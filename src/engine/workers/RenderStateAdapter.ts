@@ -317,18 +317,21 @@ class UnitSelectableView {
   }
 }
 
-/** Movement since the previous state, which animations use to tell walking from standing. */
+/** Snapshots come once per simulation step. */
+const SNAPSHOTS_PER_SECOND = 20;
+
+/** In meters per second, for whatever has to keep pace: legs, wheels and wings. */
 class VelocityView {
   constructor(public data: UnitRenderState) {}
 
   public get x(): number {
-    return this.data.x - this.data.prevX;
+    return (this.data.x - this.data.prevX) * SNAPSHOTS_PER_SECOND;
   }
   public get y(): number {
-    return this.data.y - this.data.prevY;
+    return (this.data.y - this.data.prevY) * SNAPSHOTS_PER_SECOND;
   }
   public get z(): number {
-    return this.data.z - this.data.prevZ;
+    return (this.data.z - this.data.prevZ) * SNAPSHOTS_PER_SECOND;
   }
 }
 
