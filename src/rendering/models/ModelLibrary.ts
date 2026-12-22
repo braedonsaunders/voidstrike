@@ -73,22 +73,11 @@ function readModel(id: string, spec: ModelSpec, gltf: GLTF): Model {
       if (!USED_ATTRIBUTES.has(name)) geometry.deleteAttribute(name);
     }
     // Poses already include where the mesh sits within the file
-    if (animation) widenBones(geometry);
-    else bakeTransform(geometry, matrixWorld);
+    if (!animation) bakeTransform(geometry, matrixWorld);
     return { geometry, material };
   });
   const [high, medium = high, low = medium] = levels;
   return { id, spec, levels: [high, medium, low], maps, animation };
-}
-
-/** WebGL only passes whole numbers on to shaders if they have 32 bits. */
-function widenBones(geometry: THREE.BufferGeometry): void {
-  const bones = geometry.getAttribute('skinIndex');
-  const values = new Uint32Array(bones.count * 4);
-  for (let i = 0; i < bones.count; i++) {
-    values.set([bones.getX(i), bones.getY(i), bones.getZ(i), bones.getW(i)], i * 4);
-  }
-  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(values, 4));
 }
 
 /** Compact files store positions as small integers and undo that with a matrix. */

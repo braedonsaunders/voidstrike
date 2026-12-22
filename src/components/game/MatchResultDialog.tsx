@@ -74,8 +74,10 @@ export function MatchResultDialog() {
       aria-label={title.text}
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-4xl rounded-xl border border-void-700 bg-linear-to-b from-[#120426] to-black p-8 text-center shadow-2xl">
-        <h2 className={`font-display text-6xl uppercase tracking-widest ${title.color}`}>
+      <div className="game-window w-[860px] px-2 text-center">
+        <h2
+          className={`match-result font-display text-7xl font-bold uppercase tracking-[0.14em] ${title.color}`}
+        >
           {title.text}
         </h2>
         <p className="mt-3 text-lg text-white">
@@ -86,7 +88,7 @@ export function MatchResultDialog() {
         <div className="mt-6 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-void-800 text-xs text-void-300">
+              <tr className="border-b border-white/15 text-xs text-white/55">
                 <th className="py-2 pr-4 text-left font-normal">Player</th>
                 {COLUMNS.map(({ name }) => (
                   <th key={name} className="px-2 py-2 text-right font-normal">
@@ -99,7 +101,7 @@ export function MatchResultDialog() {
               {playerSlots
                 .filter(({ id }) => result.stats[id])
                 .map(({ id }) => (
-                  <tr key={id} className="border-b border-void-950">
+                  <tr key={id} className="border-b border-white/5">
                     <th className="py-2 pr-4 text-left font-medium text-white">
                       <span
                         className="mr-2 inline-block h-2.5 w-2.5 rounded-xs"
@@ -124,15 +126,15 @@ export function MatchResultDialog() {
         </div>
 
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <button onClick={close} className="game-button px-6 py-3">
+          <button onClick={close} className="menu-button">
             {result.isStillRunning ? 'Keep Watching' : 'Look Around'}
           </button>
-          <button onClick={() => goTo('/')} className="game-button px-6 py-3">
+          <button onClick={() => goTo('/')} className="menu-button">
             Main Menu
           </button>
           <button
             onClick={() => goTo(isEditorPreview ? '/game/setup/editor' : '/game/setup')}
-            className="game-button-primary px-6 py-3"
+            className="menu-button menu-button-primary"
           >
             {isEditorPreview ? 'Back to Editor' : 'New Game'}
           </button>

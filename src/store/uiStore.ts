@@ -63,9 +63,6 @@ export interface PerformanceMetrics {
   // GPU indirect rendering status
 }
 
-// Renderer API type (WebGPU or WebGL)
-export type RendererAPI = 'WebGPU' | 'WebGL' | null;
-
 // GPU adapter info for display
 export interface GpuInfo {
   name: string; // Device description (e.g., "NVIDIA GeForce RTX 4090")
@@ -269,7 +266,6 @@ export interface UIState {
   // Graphics settings
   graphicsSettings: GraphicsSettings;
   showGraphicsOptions: boolean;
-  rendererAPI: RendererAPI;
   gpuInfo: GpuInfo | null;
 
   // Sound settings
@@ -325,7 +321,6 @@ export interface UIState {
   toggleGraphicsOptions: () => void;
   setGraphicsSettings: (changes: Partial<GraphicsSettings>) => void;
   applyGraphicsPreset: (preset: GraphicsPresetName) => void;
-  setRendererAPI: (api: RendererAPI) => void;
   setGpuInfo: (info: GpuInfo | null) => void;
   // Sound settings actions
   toggleSoundOptions: () => void;
@@ -387,7 +382,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   showFPS: false,
   showPing: true,
   showGraphicsOptions: false,
-  rendererAPI: null,
   gpuInfo: null,
   showSoundOptions: false,
   isFullscreen: false,
@@ -550,8 +544,6 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   toggleGraphicsOptions: () =>
     set((state) => ({ showGraphicsOptions: !state.showGraphicsOptions })),
-
-  setRendererAPI: (api) => set({ rendererAPI: api }),
 
   setGpuInfo: (info) => set({ gpuInfo: info }),
 

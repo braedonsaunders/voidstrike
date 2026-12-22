@@ -123,7 +123,7 @@ export interface BuildingRenderState {
   attackRange: number;
   selectionRadius: number;
   wall?: WallRenderState;
-  /** Only for selected buildings. */
+  /** Only for buildings that are selected, or that are making something for the player. */
   details?: BuildingDetails;
 }
 

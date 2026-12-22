@@ -32,22 +32,22 @@ function CommandTooltipInner({
   className = '',
 }: CommandTooltipProps) {
   return (
-    <div
-      className={`bg-black/95 border border-void-600 rounded-sm p-2 shadow-xl min-w-[200px] max-w-[280px] ${className}`}
-    >
+    <div className={`console-tooltip w-[320px] p-3 ${className}`}>
       {/* Header */}
       <div className="flex items-center gap-2 mb-1">
         <span className="text-void-100">{icon}</span>
-        <span className="text-white font-medium text-sm">{label}</span>
-        <span className="text-void-400 text-xs ml-auto">[ {shortcut} ]</span>
+        <span className="font-display text-[14px] font-semibold text-white">{label}</span>
+        <kbd className="ml-auto rounded-sm border border-white/20 bg-white/10 px-1.5 font-mono text-[12px] text-white/80">
+          {shortcut}
+        </kbd>
       </div>
 
       {/* Description */}
-      {description && <p className="text-void-300 text-xs leading-relaxed">{description}</p>}
+      {description && <p className="text-[13px] leading-relaxed text-white/75">{description}</p>}
 
       {/* Cost */}
       {cost && (
-        <div className="mt-2 pt-2 border-t border-void-700/50">
+        <div className="mt-2 pt-2 border-t border-white/10">
           <CostDisplay
             cost={cost}
             currentMinerals={currentMinerals}

@@ -1,8 +1,8 @@
 import type { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import { VISION_UNEXPLORED, VISION_VISIBLE } from '@/engine/systems/VisionSystem';
 
-const UNEXPLORED_ALPHA = 235;
-const EXPLORED_ALPHA = 105;
+const UNEXPLORED_ALPHA = 178;
+const EXPLORED_ALPHA = 88;
 
 /** Keeps a small canvas with the fog of war, redrawn only when the fog changes. */
 export class MinimapFog {

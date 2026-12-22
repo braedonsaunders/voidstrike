@@ -144,8 +144,6 @@ export const DebugMenuPanel = memo(function DebugMenuPanel() {
       minWidth={280}
       width={undefined}
       fontFamily="monospace"
-      backgroundColor="rgba(0, 0, 0, 0.95)"
-      borderColor="#444"
       showHeaderBorder={false}
       testId="debug-menu-panel"
     >

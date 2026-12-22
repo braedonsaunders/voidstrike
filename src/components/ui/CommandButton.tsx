@@ -1,79 +1,44 @@
 'use client';
 
-import { memo, ReactNode, MouseEvent } from 'react';
+import { memo } from 'react';
+import { GameIcon, showsModel } from './GameIcon';
 
 interface CommandButtonProps {
-  icon: ReactNode;
+  /** Decides on the picture. */
+  icon: string;
   label: string;
   shortcut: string;
   onClick: () => void;
   onDisabledClick?: () => void;
   isDisabled?: boolean;
-  hasCost?: boolean;
-  isBackButton?: boolean;
-  width?: number;
-  height?: number;
-  className?: string;
+  isActive?: boolean;
 }
 
-/**
- * Reusable command button for the command card grid.
- * Displays icon, label, and hotkey badge with disabled/back button variants.
- */
-function CommandButtonInner({
+/** One order in the command card: a picture and its key. */
+export const CommandButton = memo(function CommandButton({
   icon,
   label,
   shortcut,
   onClick,
   onDisabledClick,
   isDisabled = false,
-  hasCost = false,
-  isBackButton = false,
-  width = 72,
-  height = 60,
-  className = '',
+  isActive = false,
 }: CommandButtonProps) {
-  const handleClick = (e: MouseEvent) => {
-    if (isDisabled) {
-      e.preventDefault();
-      onDisabledClick?.();
-      return;
-    }
-    onClick();
-  };
-
   return (
     <button
-      className={`
-        relative flex flex-col items-center justify-center
-        rounded-md bg-white/5 transition-colors
-        ${isDisabled ? 'opacity-35 cursor-not-allowed' : 'hover:bg-white/15 active:bg-white/10'}
-        ${isBackButton ? 'bg-white/10' : ''}
-        ${className}
-      `}
-      style={{ width: `${width}px`, height: `${height}px` }}
-      onClick={handleClick}
-      disabled={isDisabled && !onDisabledClick}
+      aria-label={label}
+      aria-disabled={isDisabled}
+      aria-pressed={isActive}
+      onClick={isDisabled ? onDisabledClick : onClick}
+      className="command-button relative h-full w-full"
     >
-      {/* Icon */}
-      <span className="mb-0.5 text-void-100">{icon}</span>
-
-      {/* Label */}
-      <span className="text-[11px] text-void-300 w-full text-center truncate px-1 leading-none">
-        {label}
-      </span>
-
-      {/* Hotkey badge */}
-      <span className="absolute right-1 top-0.5 font-mono text-[10px] text-void-400">
-        {shortcut}
-      </span>
-
-      {/* Can't afford indicator */}
-      {hasCost && isDisabled && (
-        <div className="absolute inset-0 border border-red-500/40 rounded-sm pointer-events-none" />
-      )}
+      <GameIcon
+        id={icon}
+        className={showsModel(icon) ? 'm-[7%] h-[86%] w-[86%]' : 'h-full w-full'}
+      />
+      <kbd className="absolute left-[4px] top-[1px] font-display text-[12px] font-bold text-white">
+        {shortcut === 'Delete' ? 'Del' : shortcut}
+      </kbd>
     </button>
   );
-}
-
-export const CommandButton = memo(CommandButtonInner);
+});

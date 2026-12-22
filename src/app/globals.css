@@ -50,10 +50,6 @@
            hover:bg-accent-bright;
 }
 
-@utility minimap-container {
-  @apply relative h-52 w-52 overflow-hidden rounded-lg border border-white/10 bg-black shadow-lg;
-}
-
 @utility selection-box {
   @apply absolute border-2 border-blue-400/80 bg-blue-400/15 pointer-events-none
            shadow-[0_0_8px_rgba(59,130,246,0.3)];
@@ -118,6 +114,300 @@
   ::-webkit-scrollbar-thumb:hover {
     background: rgba(255, 255, 255, 0.35);
   }
+}
+
+/*
+ * The interface of a match: painted frames in public/ui, and the glass, slots and
+ * lamps in them. Each race has its own light.
+ */
+.race-theme {
+  --console-glow: #4aa8ff;
+  --console-edge: rgb(120 160 210 / 0.35);
+  --console-slot: rgb(24 38 58 / 0.75);
+  --console-deep: #070c14;
+  --window: url('/ui/dominion_window.webp');
+  color: #d6e4f5;
+
+  &[data-race='synthesis'] {
+    --console-glow: #35e8d0;
+    --console-edge: rgb(214 178 104 / 0.45);
+    --console-slot: rgb(20 48 52 / 0.7);
+    --console-deep: #06110f;
+    --window: url('/ui/synthesis_window.webp');
+    color: #e6f6ee;
+  }
+
+  &[data-race='swarm'] {
+    --console-glow: #b4ee3c;
+    --console-edge: rgb(190 84 72 / 0.45);
+    --console-slot: rgb(56 20 24 / 0.75);
+    --console-deep: #12060a;
+    --window: url('/ui/swarm_window.webp');
+    color: #f3e2d6;
+  }
+}
+
+/* A painted frame around whatever is in front of the match */
+.game-window {
+  position: relative;
+  box-sizing: content-box;
+  max-width: calc(95vw - 176px) !important;
+  border: 74px solid transparent;
+  border-image: var(--window) 26% / 88px / 0 stretch;
+  background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--console-glow) 9%, var(--console-deep)),
+      var(--console-deep) 60%
+    )
+    padding-box;
+  color: inherit;
+  filter: drop-shadow(0 18px 50px black);
+  animation: window-opens 0.22s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+
+  /* The frame's inner edge is not quite straight */
+  &::before {
+    position: absolute;
+    inset: -26px;
+    z-index: -1;
+    background: var(--console-deep);
+    content: '';
+  }
+}
+
+@keyframes window-opens {
+  from {
+    opacity: 0;
+    transform: scale(0.93) translateY(10px);
+  }
+}
+
+.menu-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 18px;
+  border: 1px solid var(--console-edge);
+  border-radius: 5px;
+  background: linear-gradient(180deg, var(--console-slot), rgb(0 0 0 / 0.5));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s,
+    filter 0.12s;
+
+  &:hover {
+    border-color: var(--console-glow);
+    box-shadow:
+      inset 0 0 22px color-mix(in srgb, var(--console-glow) 22%, transparent),
+      0 0 10px color-mix(in srgb, var(--console-glow) 40%, transparent);
+    filter: brightness(1.2);
+  }
+
+  &:active {
+    filter: brightness(0.9);
+  }
+}
+
+.menu-button-primary {
+  border-color: var(--console-glow);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--console-glow) 42%, black),
+    color-mix(in srgb, var(--console-glow) 16%, black)
+  );
+  color: white;
+}
+
+/* Slams onto the screen */
+.match-result {
+  text-shadow:
+    0 0 40px currentcolor,
+    0 4px 12px black;
+  animation: match-result 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes match-result {
+  from {
+    opacity: 0;
+    transform: scale(2.4);
+    filter: blur(8px);
+  }
+}
+
+.menu-button-danger {
+  --console-glow: #ff5440;
+  color: #ffb4a8;
+}
+
+.console-art {
+  background-size: 100% 100%;
+}
+
+/* Both reach below the frame, whose inner edge is not quite straight */
+.console-glass {
+  box-shadow: 0 0 0 16px var(--console-deep);
+}
+
+.console-map {
+  border-radius: 14px;
+  box-shadow: 0 0 0 9px black;
+}
+
+.console-glass {
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      color-mix(in srgb, var(--console-glow) 13%, transparent),
+      transparent 70%
+    ),
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.014) 0 1px, transparent 1px 3px),
+    var(--console-deep);
+}
+
+.portrait-glass {
+  background:
+    linear-gradient(115deg, rgb(255 255 255 / 0.09) 0%, transparent 32%),
+    radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.65) 100%);
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--console-glow) 45%, transparent);
+}
+
+.console-slot,
+.command-slot {
+  border: 1px solid var(--console-edge);
+  border-radius: 4px;
+  background: linear-gradient(180deg, var(--console-slot), rgb(0 0 0 / 0.55));
+  box-shadow: inset 0 1px 6px rgb(0 0 0 / 0.7);
+}
+
+.command-slot {
+  opacity: 0.35;
+}
+
+button.console-slot {
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+
+  &:hover {
+    border-color: var(--console-glow);
+    box-shadow:
+      inset 0 1px 6px rgb(0 0 0 / 0.7),
+      0 0 9px color-mix(in srgb, var(--console-glow) 55%, transparent);
+  }
+}
+
+.console-chip {
+  border-radius: 4px;
+  border: 1px solid var(--console-edge);
+  background: rgb(0 0 0 / 0.45);
+  color: var(--console-glow);
+}
+
+.console-heading {
+  margin-bottom: 5px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--console-glow);
+  opacity: 0.85;
+}
+
+.console-readout {
+  color: var(--console-glow);
+  text-shadow:
+    0 0 7px color-mix(in srgb, var(--console-glow) 80%, transparent),
+    0 1px 2px black;
+}
+
+.console-bar {
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.75);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09);
+
+  > * {
+    height: 100%;
+    transition: width 0.25s linear;
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.4), transparent 55%) !important;
+  }
+}
+
+.console-tab {
+  border: 1px solid var(--console-edge);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(180deg, var(--console-slot), var(--console-deep));
+  color: inherit;
+  transition: transform 0.12s;
+
+  &:hover {
+    transform: translateY(-2px);
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--console-glow);
+    box-shadow: 0 -2px 12px color-mix(in srgb, var(--console-glow) 45%, transparent);
+  }
+}
+
+.command-button {
+  overflow: hidden;
+  border: 1px solid var(--console-edge);
+  border-radius: 5px;
+  background: linear-gradient(180deg, var(--console-slot), rgb(0 0 0 / 0.6));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 -8px 14px rgb(0 0 0 / 0.5),
+    0 2px 3px rgb(0 0 0 / 0.8);
+  transition:
+    transform 0.08s,
+    filter 0.12s,
+    box-shadow 0.12s;
+
+  kbd {
+    text-shadow:
+      0 0 3px black,
+      0 1px 2px black,
+      0 0 6px black;
+  }
+
+  &:hover {
+    filter: brightness(1.22);
+    border-color: var(--console-glow);
+    box-shadow:
+      inset 0 0 0 1px var(--console-glow),
+      0 0 12px color-mix(in srgb, var(--console-glow) 60%, transparent);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+
+  &[aria-disabled='true'] {
+    filter: grayscale(0.85) brightness(0.42);
+    cursor: default;
+  }
+}
+
+.resource-count {
+  text-shadow:
+    0 0 4px black,
+    0 1px 3px black,
+    0 0 10px rgb(0 0 0 / 0.8);
+}
+
+.console-tooltip {
+  border: 1px solid var(--console-edge);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgb(12 18 28 / 0.97), rgb(4 6 10 / 0.97));
+  box-shadow:
+    0 8px 30px rgb(0 0 0 / 0.7),
+    inset 0 1px 0 rgb(255 255 255 / 0.1);
 }
 
 /* The time an announcement stays comes from the component. */
@@ -186,4 +476,57 @@
 .game-container {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Cursors that say what a click will do. */
+.game-container {
+  cursor:
+    image-set(url('/ui/cursors/dominion.png') 1x, url('/ui/cursors/dominion@2x.png') 2x) 2 2,
+    default;
+}
+
+.game-container[data-race='synthesis'] {
+  cursor:
+    image-set(url('/ui/cursors/synthesis.png') 1x, url('/ui/cursors/synthesis@2x.png') 2x) 2 2,
+    default;
+}
+
+.game-container[data-race='swarm'] {
+  cursor:
+    image-set(url('/ui/cursors/swarm.png') 1x, url('/ui/cursors/swarm@2x.png') 2x) 2 2,
+    default;
+}
+
+.game-container button {
+  cursor: inherit;
+}
+
+.game-container [data-cursor='enemy'] {
+  cursor:
+    image-set(url('/ui/cursors/enemy.png') 1x, url('/ui/cursors/enemy@2x.png') 2x) 16 16,
+    crosshair;
+}
+
+.game-container [data-cursor='select'] {
+  cursor:
+    image-set(url('/ui/cursors/select.png') 1x, url('/ui/cursors/select@2x.png') 2x) 16 16,
+    crosshair;
+}
+
+.game-container [data-cursor='neutral'] {
+  cursor:
+    image-set(url('/ui/cursors/neutral.png') 1x, url('/ui/cursors/neutral@2x.png') 2x) 16 16,
+    crosshair;
+}
+
+.game-container [data-cursor='attack'] {
+  cursor:
+    image-set(url('/ui/cursors/attack.png') 1x, url('/ui/cursors/attack@2x.png') 2x) 16 16,
+    crosshair;
+}
+
+.game-container [data-cursor='move'] {
+  cursor:
+    image-set(url('/ui/cursors/move.png') 1x, url('/ui/cursors/move@2x.png') 2x) 16 16,
+    crosshair;
 }

@@ -148,7 +148,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export const GraphicsOptionsPanel = memo(function GraphicsOptionsPanel() {
   const isOpen = useUIStore((state) => state.showGraphicsOptions);
   const settings = useUIStore((state) => state.graphicsSettings);
-  const rendererAPI = useUIStore((state) => state.rendererAPI);
   const gpuInfo = useUIStore((state) => state.gpuInfo);
   const toggleGraphicsOptions = useUIStore((state) => state.toggleGraphicsOptions);
   const setGraphicsSettings = useUIStore((state) => state.setGraphicsSettings);
@@ -166,10 +165,6 @@ export const GraphicsOptionsPanel = memo(function GraphicsOptionsPanel() {
       title="Graphics"
       onClose={toggleGraphicsOptions}
       width={300}
-      badge={{
-        text: rendererAPI ?? 'Unknown',
-        color: rendererAPI === 'WebGPU' ? 'green' : 'yellow',
-      }}
       testId="graphics-options-panel"
     >
       {gpuInfo && (

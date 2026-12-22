@@ -11,6 +11,11 @@ export interface CameraConfig {
   edgeScrollSpeed: number;
   edgeScrollThreshold: number;
   boundaryPadding: number;
+  /**
+   * How far below the target the middle of the screen is, as a share of the zoom.
+   * The console covers the lower part, so what matters belongs a little higher.
+   */
+  viewShift: number;
 }
 
 const DEFAULT_CONFIG: CameraConfig = DEFAULT_CAMERA_CONFIG;
@@ -32,6 +37,7 @@ export class RTSCamera {
   public camera: THREE.PerspectiveCamera;
   public target: THREE.Vector3;
 
+  private readonly lookedAt = new THREE.Vector3();
   private config: CameraConfig;
   private currentZoom: number;
   private targetZoom: number; // For smooth zoom interpolation
@@ -341,11 +347,14 @@ export class RTSCamera {
 
   private updateCameraPosition(): void {
     this.target.y = this.groundHeight;
-    const x =
-      this.target.x + this.currentZoom * Math.sin(this.currentAngle) * Math.cos(this.currentPitch);
+    const shift = this.currentZoom * this.config.viewShift;
+    this.lookedAt.copy(this.target);
+    this.lookedAt.x += shift * Math.sin(this.currentAngle);
+    this.lookedAt.z += shift * Math.cos(this.currentAngle);
+    const reach = this.currentZoom * Math.cos(this.currentPitch);
+    const x = this.lookedAt.x + reach * Math.sin(this.currentAngle);
     let y = this.target.y + this.currentZoom * Math.sin(this.currentPitch);
-    const z =
-      this.target.z + this.currentZoom * Math.cos(this.currentAngle) * Math.cos(this.currentPitch);
+    const z = this.lookedAt.z + reach * Math.cos(this.currentAngle);
 
     // Ensure camera stays above terrain at its position
     if (this.getTerrainHeight) {
@@ -357,7 +366,7 @@ export class RTSCamera {
     }
 
     this.camera.position.set(x, y, z);
-    this.camera.lookAt(this.target);
+    this.camera.lookAt(this.lookedAt);
   }
 
   public setPosition(x: number, z: number): void {

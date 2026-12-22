@@ -18,10 +18,11 @@ import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { getPlayerColor } from '@/store/gameSetupStore';
 import type { EntityOverlays } from './EntityOverlays';
 import { FrustumCuller } from './FrustumCuller';
-import { getHealthColor, getRingColor, HOLOGRAM_COLOR, SHIELD_COLOR } from './overlayColors';
+import { dim, getHealthColor, getRingColor, HOLOGRAM_COLOR, SHIELD_COLOR } from './overlayColors';
 import { ClipPlayer } from './models/BakedAnimation';
 import { GaitPlayer } from './models/gait';
 import { getAngleBetween, MachinePlayer } from './models/machine';
+import { isHovered } from './hover';
 import { LodSelector } from './models/LodSelector';
 import { ModelBatches } from './models/ModelBatch';
 import { getModel, getModelLevel } from './models/ModelLibrary';
@@ -269,17 +270,18 @@ export class UnitRenderer {
     });
 
     const radius = getModelRadius(unit.unitId);
-    if (selectable?.isSelected) {
+    const isPointedAt = isHovered(entityId);
+    if (selectable?.isSelected || isPointedAt) {
       this.overlays.addRing(
         x,
         height + 0.12,
         y,
         Math.max(0.75, radius * 1.15),
-        getRingColor(ownerId)
+        selectable?.isSelected ? getRingColor(ownerId) : dim(getRingColor(ownerId))
       );
     }
     const isShieldDown = shield < 1 && (health?.maxShield ?? 0) > 0;
-    if (share < 1 || isShieldDown || selectable?.isSelected) {
+    if (share < 1 || isShieldDown || selectable?.isSelected || isPointedAt) {
       const width = THREE.MathUtils.clamp(radius * 1.7, 1, 4);
       const top = height + size.height + HEALTH_BAR_GAP;
       this.overlays.addBar(x, top, y, width, share, getHealthColor(share));

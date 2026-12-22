@@ -1,0 +1,51 @@
+import * as THREE from 'three/webgpu';
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import { isBase } from '@/data/factions';
+import { MODELS } from '@/data/models';
+import type { Building } from '@/engine/components/Building';
+import type { Health } from '@/engine/components/Health';
+import type { Resource } from '@/engine/components/Resource';
+import type { Selectable } from '@/engine/components/Selectable';
+import type { Unit } from '@/engine/components/Unit';
+import type { IEntity } from '@/engine/ecs/IWorldProvider';
+import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
+import { getLocalPlayerId, getPlayerColor } from '@/store/gameSetupStore';
+import { useGameStore } from '@/store/gameStore';
+import type { PortraitSubject } from './Portrait';
+
+const _color = new THREE.Color();
+
+function describe(entity: IEntity): PortraitSubject | null {
+  const building = entity.get<Building>('Building');
+  const modelId =
+    entity.get<Unit>('Unit')?.unitId ??
+    building?.buildingId ??
+    entity.get<Resource>('Resource')?.resourceType;
+  if (!modelId || !(modelId in MODELS)) return null;
+  const health = entity.get<Health>('Health');
+  const share = health && building?.state !== 'constructing' ? health.current / health.max : 1;
+  return {
+    entityId: entity.id,
+    modelId,
+    color: _color.set(getPlayerColor(entity.get<Selectable>('Selectable')?.playerId ?? '')),
+    race: (UNIT_DEFINITIONS[modelId] ?? BUILDING_DEFINITIONS[modelId])?.faction ?? '',
+    damage: THREE.MathUtils.clamp(0.7 - share, 0, 0.6),
+  };
+}
+
+/** Whoever is selected first, or the player's base while nobody is. */
+export function getPortraitSubject(): PortraitSubject | null {
+  const world = RenderStateWorldAdapter.getInstance();
+  for (const id of useGameStore.getState().selectedUnits) {
+    const entity = world.getEntity(id);
+    const subject = entity && describe(entity);
+    if (subject) return subject;
+  }
+  const playerId = getLocalPlayerId();
+  for (const entity of world.getEntitiesWith('Building', 'Selectable')) {
+    if (entity.get<Selectable>('Selectable')?.playerId !== playerId) continue;
+    if (isBase(entity.get<Building>('Building')!.buildingId)) return describe(entity);
+  }
+  return null;
+}

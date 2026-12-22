@@ -17,12 +17,14 @@ import { getLocalPlayerId, getPlayerColor, isSpectatorMode } from '@/store/gameS
 import type { Particles } from './effects/Particles';
 import type { EntityOverlays } from './EntityOverlays';
 import { FrustumCuller } from './FrustumCuller';
+import { isHovered } from './hover';
 import { MachinePlayer } from './models/machine';
 import { ModelBatches } from './models/ModelBatch';
 import { LodSelector } from './models/LodSelector';
 import { getBoxLevel, getModelLevel } from './models/ModelLibrary';
 import {
   CONSTRUCTION_COLOR,
+  dim,
   getHealthColor,
   getRingColor,
   HOLOGRAM_COLOR,
@@ -407,14 +409,16 @@ export class BuildingRenderer {
   ): void {
     const { building, x, y, base, modelHeight } = site;
     const longerSide = Math.max(building.width, building.height);
-    if (isSelected) {
-      this.overlays.addRing(x, base + 0.12, y, longerSide * 0.72, getRingColor(ownerId));
+    const isPointedAt = isHovered(site.id);
+    if (isSelected || isPointedAt) {
+      const color = getRingColor(ownerId);
+      this.overlays.addRing(x, base + 0.12, y, longerSide * 0.72, isSelected ? color : dim(color));
     }
     const width = Math.min(longerSide, 5);
     const top = base + modelHeight + BAR_GAP;
     const isDone = isFinished(building);
     const isHurt = healthShare < 1 || (shieldShare ?? 1) < 1;
-    if (isDone && (isHurt || isSelected)) {
+    if (isDone && (isHurt || isSelected || isPointedAt)) {
       this.overlays.addBar(x, top, y, width, healthShare, getHealthColor(healthShare));
       if (shieldShare !== null) {
         this.overlays.addBar(x, top + SHIELD_BAR_GAP, y, width, shieldShare, SHIELD_COLOR);

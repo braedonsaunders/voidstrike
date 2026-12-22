@@ -1,7 +1,7 @@
 # Rendering
 
-Three.js `WebGPURenderer` with materials written in TSL. Without WebGPU the same code
-runs on WebGL 2. `useWebGPURenderer` creates everything, runs the frame loop, and sets
+Three.js `WebGPURenderer` with materials written in TSL. There is no WebGL fallback:
+without WebGPU the game says so and stops. `useWebGPURenderer` creates everything, runs the frame loop, and sets
 the graphics up again when the graphics card stops responding.
 
 ## What draws what (`src/rendering`)
@@ -66,6 +66,12 @@ preset for players who never chose one if the game is slow.
 Sizes come from the files into `src/data/modelSizes.json`. The simulation never looks
 at them: what affects a match is in `src/data/unitDimensions.ts`.
 
+## Portrait
+
+`Portrait` draws whoever is selected in a second scene, after the picture is finished
+and right onto the canvas, where the console has a hole. `portraitElement.ts` says where
+that is.
+
 ## Ground
 
 The map is split into chunks for culling. How steep the ground is decides what it is
@@ -77,7 +83,7 @@ Cliffs are shaped into rock and cells marked `void` drop into chasms, for the ey
 corners of cliffs sideways, so that plateaus are round although maps are made of squares.
 
 Each biome has two compressed texture arrays in `public/textures/ground` with one layer
-per material (`groundTextures.ts`), since WebGL allows no more than 16 textures.
+per material (`groundTextures.ts`), which keeps the number of textures per shader low.
 
 Growth and power fields are areas that the simulation publishes (`TerritorySystem`).
 `TerritoryLayer` paints them into a small picture of the map, five times a second at

@@ -1,126 +1,111 @@
 'use client';
 
-import { memo, useMemo, useEffect, useRef, useState } from 'react';
-import { useGameStore, GameState } from '@/store/gameStore';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useGameSetupStore } from '@/store/gameSetupStore';
+import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
-import { useGameSetupStore, GameSetupState } from '@/store/gameSetupStore';
+import { formatGameTime } from './console/GameClock';
 
-// PERFORMANCE: Memoized ResourcePanel to prevent unnecessary re-renders
-export const ResourcePanel = memo(function ResourcePanel() {
-  // Use selectors to minimize re-renders - only re-render when these specific values change
-  const minerals = useGameStore((state: GameState) => state.minerals);
-  const plasma = useGameStore((state: GameState) => state.plasma);
-  const supply = useGameStore((state: GameState) => state.supply);
-  const maxSupply = useGameStore((state: GameState) => state.maxSupply);
-  const gameTime = useGameStore((state: GameState) => state.gameTime);
-  const showFPS = useUIStore((state) => state.showFPS);
-  const isSpectator = useGameSetupStore((state: GameSetupState) => state.isSpectator());
-  const [fps, setFps] = useState(0);
-  const frameCountRef = useRef(0);
-  // Initialize in effect to avoid impure function during render
-  const lastTimeRef = useRef(0);
+/** Numbers run to their new value instead of jumping, in this time. */
+const COUNT_MS = 260;
 
-  // FPS counter
+function useCounting(value: number): number {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
   useEffect(() => {
-    if (!showFPS) return;
-
-    // Initialize timing ref on effect start
-    lastTimeRef.current = performance.now();
-    let animationId: number;
-    const updateFPS = () => {
-      frameCountRef.current++;
-      const now = performance.now();
-      const elapsed = now - lastTimeRef.current;
-
-      if (elapsed >= 1000) {
-        setFps(Math.round((frameCountRef.current * 1000) / elapsed));
-        frameCountRef.current = 0;
-        lastTimeRef.current = now;
-      }
-
-      animationId = requestAnimationFrame(updateFPS);
+    const start = performance.now();
+    const first = from.current;
+    let frame = 0;
+    const step = (now: number): void => {
+      const share = Math.min(1, (now - start) / COUNT_MS);
+      from.current = Math.round(first + (value - first) * share);
+      setShown(from.current);
+      if (share < 1) frame = requestAnimationFrame(step);
     };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return shown;
+}
 
-    animationId = requestAnimationFrame(updateFPS);
-    return () => cancelAnimationFrame(animationId);
-  }, [showFPS]);
+function FrameRate() {
+  const [fps, setFps] = useState(0);
+  useEffect(() => {
+    let frames = 0;
+    let since = performance.now();
+    let frame = 0;
+    const count = (now: number): void => {
+      frames++;
+      if (now - since >= 1000) {
+        setFps(Math.round((frames * 1000) / (now - since)));
+        frames = 0;
+        since = now;
+      }
+      frame = requestAnimationFrame(count);
+    };
+    frame = requestAnimationFrame(count);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <span className="font-mono text-xs text-green-300">{fps} FPS</span>;
+}
 
-  // PERFORMANCE: Memoize derived values
-  const formattedTime = useMemo(() => {
-    const minutes = Math.floor(gameTime / 60);
-    const seconds = Math.floor(gameTime % 60);
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-  }, [gameTime]);
-
-  const { isSupplyBlocked } = useMemo(
-    () => ({
-      isSupplyBlocked: supply >= maxSupply && maxSupply > 0,
-    }),
-    [supply, maxSupply]
+function Resource({
+  icon,
+  label,
+  children,
+  tone = 'text-white',
+}: {
+  icon: string;
+  label: string;
+  children: ReactNode;
+  tone?: string;
+}) {
+  return (
+    <div className="flex items-center gap-1.5" title={label}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- tiny, and already in its final format */}
+      <img src={`/ui/${icon}.webp`} alt="" className="h-8 w-8" draggable={false} />
+      <span className={`resource-count min-w-[2.6ch] font-mono text-[17px] font-semibold ${tone}`}>
+        {children}
+      </span>
+    </div>
   );
+}
+
+/** What the player can spend, in the corner where every strategy game has it. */
+export const ResourcePanel = memo(function ResourcePanel() {
+  const minerals = useCounting(useGameStore((state) => state.minerals));
+  const plasma = useCounting(useGameStore((state) => state.plasma));
+  const supply = useGameStore((state) => state.supply);
+  const maxSupply = useGameStore((state) => state.maxSupply);
+  const gameTime = useGameStore((state) => state.gameTime);
+  const showFPS = useUIStore((state) => state.showFPS);
+  const isSpectator = useGameSetupStore((state) => state.isSpectator());
+  const isSupplyBlocked = supply >= maxSupply && maxSupply > 0;
 
   return (
-    <div className="game-panel flex items-center gap-3 px-3 py-1.5 text-sm">
-      {/* Game Time */}
-      <span className="font-mono text-void-300">{formattedTime}</span>
-
-      {/* Spectator Mode Indicator */}
-      {isSpectator && (
+    <div className="flex h-9 items-center gap-5">
+      {showFPS && <FrameRate />}
+      {isSpectator ? (
+        <span className="resource-count font-mono text-sm text-amber-300">
+          Watching {formatGameTime(gameTime)}
+        </span>
+      ) : (
         <>
-          <div className="w-px h-4 bg-void-600" />
-          <span className="font-mono text-orange-400 text-xs font-semibold">SPECTATING</span>
-        </>
-      )}
-
-      {/* Resources - Only show if not spectating */}
-      {!isSpectator && (
-        <>
-          <div className="w-px h-4 bg-void-600" />
-
-          {/* Minerals */}
-          <div className="flex items-center gap-1.5">
-            <div className="w-3 h-3 bg-blue-400 rounded-xs transform rotate-45" />
-            <span className="font-mono text-blue-300 font-semibold">{minerals}</span>
-          </div>
-
-          {/* Plasma */}
-          <div className="flex items-center gap-1.5">
-            <div className="w-3 h-3 bg-green-500 rounded-full" />
-            <span className="font-mono text-green-400 font-semibold">{plasma}</span>
-          </div>
-
-          {/* Supply */}
-          <div className="flex items-center gap-1.5">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              className={`w-3 h-3 ${isSupplyBlocked ? 'text-red-400' : 'text-yellow-400'}`}
-            >
-              <circle cx="9" cy="7" r="4" />
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-            </svg>
-            <span
-              className={`font-mono font-semibold ${isSupplyBlocked ? 'text-red-400' : 'text-yellow-300'}`}
-            >
-              {supply}/{maxSupply}
-            </span>
-            {isSupplyBlocked && <span className="text-red-400 text-xs animate-pulse">!</span>}
-          </div>
-        </>
-      )}
-
-      {/* FPS Counter */}
-      {showFPS && (
-        <>
-          <div className="w-px h-4 bg-void-600" />
-          <span className="font-mono text-green-400 text-xs">{fps} FPS</span>
+          <Resource icon="minerals" label="Minerals">
+            {minerals}
+          </Resource>
+          <Resource icon="plasma" label="Plasma">
+            {plasma}
+          </Resource>
+          <Resource
+            icon="supply"
+            label="Supply"
+            tone={isSupplyBlocked ? 'text-red-400 animate-pulse' : 'text-white'}
+          >
+            {supply}/{maxSupply}
+          </Resource>
         </>
       )}
     </div>
   );
 });
-
-// Set display name for debugging
-ResourcePanel.displayName = 'ResourcePanel';

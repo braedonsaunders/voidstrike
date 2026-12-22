@@ -15,12 +15,13 @@ import { clamp } from '@/utils/math';
 import { drawTerrain } from '@/rendering/terrainColors';
 import { MinimapFog } from './MinimapFog';
 
-const MINIMAP_SIZE = 208;
+/** Pixels along each side, more than it has on most screens. */
+const MINIMAP_SIZE = 448;
 const FRAME_INTERVAL_MS = 1000 / 15;
 const PING_DURATION_MS = 1000;
 const ALERT_DURATION_MS = 3000;
-const MIN_BUILDING_SIZE = 4;
-const UNIT_RADIUS = 2;
+const MIN_BUILDING_SIZE = 8;
+const UNIT_RADIUS = 3.5;
 
 interface Point {
   x: number;
@@ -108,9 +109,10 @@ export function Minimap() {
     (event: React.MouseEvent): Point => {
       const rect = canvasRef.current!.getBoundingClientRect();
       const { scale, offsetX, offsetY } = getProjection(map);
+      const zoom = MINIMAP_SIZE / rect.width;
       return {
-        x: clamp((event.clientX - rect.left - offsetX) / scale, 0, map.width),
-        y: clamp((event.clientY - rect.top - offsetY) / scale, 0, map.height),
+        x: clamp(((event.clientX - rect.left) * zoom - offsetX) / scale, 0, map.width),
+        y: clamp(((event.clientY - rect.top) * zoom - offsetY) / scale, 0, map.height),
       };
     },
     [map]
@@ -167,13 +169,13 @@ export function Minimap() {
   const border = commandTargetMode ? TARGET_MODE_BORDERS[commandTargetMode] : 'border-transparent';
 
   return (
-    <div className="minimap-container relative">
+    <div className="relative h-full w-full bg-black">
       <canvas
         ref={canvasRef}
         width={MINIMAP_SIZE}
         height={MINIMAP_SIZE}
         aria-label="Minimap"
-        className={cursor}
+        className={`h-full w-full ${cursor}`}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={() => setIsDragging(false)}
@@ -184,7 +186,7 @@ export function Minimap() {
         }}
       />
       <div
-        className={`absolute inset-0 pointer-events-none border-2 ${border} rounded-sm transition-colors duration-150`}
+        className={`absolute inset-0 pointer-events-none border-2 ${border} transition-colors duration-150`}
       />
     </div>
   );
@@ -216,7 +218,7 @@ function drawMinimap(
     const { x, y } = entity.get<Point>('Transform')!;
     const { resourceType } = entity.get<{ resourceType: string }>('Resource')!;
     context.fillStyle = resourceType === 'minerals' ? '#5bc8ff' : '#4dff8f';
-    context.fillRect(x * scale - 1, y * scale - 1, 2, 2);
+    context.fillRect(x * scale - 2, y * scale - 2, 4, 4);
   }
 
   const fogImage = isSpectatorMode() ? null : fog.getImage(world);
@@ -264,9 +266,9 @@ function drawMinimap(
     const progress = (now - startTime) / duration;
     if (progress >= 1) continue;
     context.strokeStyle = `rgba(${color}, ${1 - progress})`;
-    context.lineWidth = 2;
+    context.lineWidth = 4;
     context.beginPath();
-    context.arc(x * scale, y * scale, 5 + ((progress * 3) % 1) * 15, 0, Math.PI * 2);
+    context.arc(x * scale, y * scale, 8 + ((progress * 3) % 1) * 30, 0, Math.PI * 2);
     context.stroke();
   }
 }
@@ -276,7 +278,7 @@ function drawCameraOutline(context: CanvasRenderingContext2D, scale: number): vo
   const corners = getCameraRef()?.getViewCorners();
   if (!corners) return;
   context.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-  context.lineWidth = 1.5;
+  context.lineWidth = 2.5;
   context.beginPath();
   for (const { x, z } of corners) context.lineTo(x * scale, z * scale);
   context.closePath();

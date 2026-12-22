@@ -3,9 +3,7 @@
 /**
  * WebGPU Game Canvas
  *
- * This component uses the WebGPU renderer with automatic WebGL fallback.
- * All shaders are written in TSL (Three.js Shading Language) for cross-backend
- * compatibility.
+ * All shaders are written in TSL (Three.js Shading Language).
  *
  * Architecture:
  * ┌────────────────────────────────────────┐
@@ -32,6 +30,7 @@
 
 import { loadGroundTextures } from '@/rendering/groundTextures';
 import { getModelProgress, loadModels } from '@/rendering/models/ModelLibrary';
+import { NO_WEBGPU_MESSAGE, requestAdapter } from '@/rendering/tsl/WebGPURenderer';
 import { useRef, useEffect, useMemo } from 'react';
 
 import { RenderStateWorldAdapter } from '@/engine/workers';
@@ -39,6 +38,7 @@ import { useGameStore } from '@/store/gameStore';
 import { useGameSetupStore } from '@/store/gameSetupStore';
 import { InputManager, type InputContext } from '@/engine/input';
 import { SelectionBox } from './SelectionBox';
+import { useHover } from './hooks/useHover';
 import { ModeHint } from './ModeHint';
 import { MatchAnnouncements } from './MatchAnnouncements';
 import { LoadingScreen } from './LoadingScreen';
@@ -123,6 +123,8 @@ export function WebGPUGameCanvas() {
     gameRef,
   });
 
+  useHover(containerRef, refs.camera);
+
   // Input handling hook
   const { selectionState } = useGameInput({
     containerRef,
@@ -145,6 +147,10 @@ export function WebGPUGameCanvas() {
 
     const initializeGame = async () => {
       try {
+        if (!(await requestAdapter())) {
+          setProgress(0, `Error: ${NO_WEBGPU_MESSAGE}`);
+          return;
+        }
         debugInitialization.log(
           `[WebGPUGameCanvas] Loading map: ${currentMap.name} (${currentMap.width}x${currentMap.height})`
         );
@@ -178,7 +184,7 @@ export function WebGPUGameCanvas() {
         if (!success) {
           debugInitialization.error('[WebGPUGameCanvas] Renderer initialization failed');
           initializationStartedRef.current = false;
-          setProgress(0, 'Error: this browser cannot show the game. It needs WebGPU or WebGL 2');
+          setProgress(0, 'Error: the graphics could not be started');
           return;
         }
 
