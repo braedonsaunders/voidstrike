@@ -18,7 +18,12 @@ import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { WALL_DEFINITIONS } from '@/data/buildings/walls';
 import { debugBuildingPlacement } from '@/utils/debugLogger';
 import { SeededRandom, clamp } from '@/utils/math';
-import { deterministicDistance as distance } from '@/utils/DeterministicMath';
+import {
+  deterministicAtan2,
+  deterministicCos,
+  deterministicDistance as distance,
+  deterministicSin,
+} from '@/utils/DeterministicMath';
 
 /**
  * BuildingPlacementSystem handles placing new buildings when workers construct them.
@@ -32,6 +37,9 @@ import { deterministicDistance as distance } from '@/utils/DeterministicMath';
  * 6. When complete, worker is released and returns to idle
  */
 const SITE_APPROACH_DISTANCE = 1;
+
+/** How long a worker welds at one spot, roughly. */
+const WELD_SECONDS = 2.4;
 
 /** How far from the middle of a site a worker can stand and still build it. */
 function getConstructionRange(building: Building, isWall: boolean): number {
@@ -71,6 +79,8 @@ export class BuildingPlacementSystem extends System {
 
     // Handle addon construction
     this.game.eventBus.on('building:build_addon', this.handleBuildAddon.bind(this));
+
+    this.game.eventBus.on('building:unreachable', this.handleUnreachableSite.bind(this));
 
     // Handle worker resuming construction on a paused/in-progress building
     this.game.eventBus.on('command:resume_construction', this.handleResumeConstruction.bind(this));
@@ -872,34 +882,9 @@ export class BuildingPlacementSystem extends System {
 
         // Check if this is a helper worker that should return to their original task
         if (unit.isHelperWorker) {
-          const previousGatherTargetId = unit.previousGatherTargetId;
+          if (this.returnToGathering(unit)) continue;
           const returnX = unit.returnPositionX;
           const returnY = unit.returnPositionY;
-
-          // Check if the worker had a previous gather target and it still exists
-          if (previousGatherTargetId !== null) {
-            const resourceEntity = this.world.getEntity(previousGatherTargetId);
-            if (resourceEntity) {
-              const resource = resourceEntity.get<Resource>('Resource');
-              // Verify resource still exists and has resources left
-              if (resource && resource.amount > 0) {
-                // Restore gathering task
-                unit.cancelBuilding();
-                unit.gatherTargetId = previousGatherTargetId;
-                unit.state = 'gathering';
-                // Get resource position and move to it
-                const resourceTransform = resourceEntity.get<Transform>('Transform');
-                if (resourceTransform) {
-                  unit.targetX = resourceTransform.x;
-                  unit.targetY = resourceTransform.y;
-                }
-                debugBuildingPlacement.log(
-                  `Helper worker ${entity.id} returning to gather resource ${previousGatherTargetId}`
-                );
-                continue;
-              }
-            }
-          }
 
           // Fall back to returning to original position if no valid gather target
           if (returnX !== null && returnY !== null) {
@@ -940,12 +925,27 @@ export class BuildingPlacementSystem extends System {
             unit.cancelBuilding();
           }
           debugBuildingPlacement.log(`Worker ${entity.id} released from construction`);
-        } else {
+        } else if (unit.commandQueue.length > 0) {
           unit.cancelBuilding();
-          debugBuildingPlacement.log(`Worker ${entity.id} released from construction`);
+          unit.executeNextCommand();
+        } else if (!this.returnToGathering(unit)) {
+          unit.cancelBuilding();
         }
       }
     }
+  }
+
+  /** Go back to what the worker was mining before, if there is any of it left. */
+  private returnToGathering(unit: Unit): boolean {
+    const targetId = unit.previousGatherTargetId;
+    const target = targetId === null ? undefined : this.world.getEntity(targetId);
+    const position = target?.get<Transform>('Transform');
+    if (targetId === null || !position || !target?.get<Resource>('Resource')?.amount) return false;
+    unit.cancelBuilding();
+    unit.setGatherTarget(targetId);
+    unit.targetX = position.x;
+    unit.targetY = position.y;
+    return true;
   }
 
   /**
@@ -1212,12 +1212,12 @@ export class BuildingPlacementSystem extends System {
 
   // Track worker wander state for RTS-style construction movement
   private readonly siteApproaches = new Map<number, { siteId: number; x: number; y: number }>();
-  private workerWanderState: Map<number, { targetX: number; targetY: number; timer: number }> =
-    new Map();
+  /** Where along the edge of its site a worker is busy, as an angle, and for how much longer. */
+  private readonly workerWanderState = new Map<number, { angle: number; timer: number }>();
 
   /**
    * Handle workers moving to and arriving at construction sites
-   * RTS-style: Workers move around inside the building footprint while constructing
+   * Workers go around the site while constructing
    */
   private updateWorkerConstruction(dt: number): void {
     const workers = this.world.getEntitiesWith('Unit', 'Transform');
@@ -1228,6 +1228,8 @@ export class BuildingPlacementSystem extends System {
       if (!unit || !transform) continue;
 
       if (unit.state !== 'building' || unit.constructingBuildingId === null) {
+        // Sent elsewhere. A site that still counts on this worker would wait forever
+        if (unit.constructingBuildingId !== null) unit.leaveConstruction();
         this.workerWanderState.delete(entity.id);
         this.siteApproaches.delete(entity.id);
         continue;
@@ -1285,46 +1287,7 @@ export class BuildingPlacementSystem extends System {
       const isCloseEnough = dist <= getConstructionRange(building, buildingEntity.has('Wall'));
 
       if (isCloseEnough && building.state === 'constructing') {
-        // Worker is actively constructing - move around inside the building
-        let wander = this.workerWanderState.get(entity.id);
-
-        // Initialize or update wander target
-        if (!wander || wander.timer <= 0) {
-          // Pick new random position inside building footprint
-          // Use deterministic RNG seeded by entity ID + tick for multiplayer sync
-          const currentTick = this.game.getCurrentTick();
-          this.wanderRng.reseed(entity.id * 31337 + currentTick);
-          const halfW = building.width * 0.35;
-          const halfH = building.height * 0.35;
-          const newX = buildingTransform.x + (this.wanderRng.next() - 0.5) * halfW * 2;
-          const newY = buildingTransform.y + (this.wanderRng.next() - 0.5) * halfH * 2;
-          wander = {
-            targetX: newX,
-            targetY: newY,
-            timer: 0.8 + this.wanderRng.next() * 1.2, // Wander to new spot every 0.8-2 seconds
-          };
-          this.workerWanderState.set(entity.id, wander);
-        }
-
-        // Update timer
-        wander.timer -= dt;
-
-        // Move towards wander target at slow speed
-        const wanderDx = wander.targetX - transform.x;
-        const wanderDy = wander.targetY - transform.y;
-        const wanderDist = distance(0, 0, wanderDx, wanderDy);
-
-        if (wanderDist > 0.3) {
-          // Move slowly inside building (1/3 normal speed)
-          const wanderSpeed = unit.speed * 0.33 * dt;
-          transform.x += (wanderDx / wanderDist) * Math.min(wanderSpeed, wanderDist);
-          transform.y += (wanderDy / wanderDist) * Math.min(wanderSpeed, wanderDist);
-        }
-
-        // Clear pathfinding targets (handled manually here)
-        unit.targetX = null;
-        unit.targetY = null;
-        unit.currentSpeed = 0;
+        this.workAround(entity.id, unit, transform, buildingTransform, building, dt);
       } else if (isCloseEnough) {
         // Worker has arrived but construction not active - just wait
         unit.targetX = null;
@@ -1342,6 +1305,48 @@ export class BuildingPlacementSystem extends System {
           building
         );
       }
+    }
+  }
+
+  /** Weld at one spot for a moment, then go on to another one. */
+  private workAround(
+    workerId: number,
+    unit: Unit,
+    position: Transform,
+    site: Transform,
+    building: Building,
+    dt: number
+  ): void {
+    const angleHere = deterministicAtan2(position.y - site.y, position.x - site.x);
+    let spot = this.workerWanderState.get(workerId);
+    if (!spot) {
+      spot = { angle: angleHere, timer: WELD_SECONDS };
+      this.workerWanderState.set(workerId, spot);
+      unit.targetX = null;
+      unit.targetY = null;
+    }
+    spot.timer -= dt;
+    if (spot.timer <= 0) {
+      this.wanderRng.reseed(workerId * 31337 + this.game.getCurrentTick());
+      const side = this.wanderRng.next() < 0.5 ? -1 : 1;
+      spot.angle = angleHere + side * (0.6 + this.wanderRng.next() * 1.1);
+      spot.timer = WELD_SECONDS * (0.8 + this.wanderRng.next() * 0.6);
+      const [dx, dy] = [deterministicCos(spot.angle), deterministicSin(spot.angle)];
+      const reach = Math.min(
+        (building.width / 2 + SITE_APPROACH_DISTANCE) / Math.max(Math.abs(dx), 0.01),
+        (building.height / 2 + SITE_APPROACH_DISTANCE) / Math.max(Math.abs(dy), 0.01)
+      );
+      const [x, y] = [site.x + dx * reach, site.y + dy * reach];
+      if (this.game.pathfindingSystem.isWalkable(x, y)) {
+        unit.targetX = x;
+        unit.targetY = y;
+        unit.path = [];
+        unit.pathIndex = 0;
+      }
+    }
+    if (unit.targetX === null) {
+      unit.currentSpeed = 0;
+      position.rotation = deterministicAtan2(-(site.y - position.y), site.x - position.x);
     }
   }
 
@@ -1770,84 +1775,56 @@ export class BuildingPlacementSystem extends System {
     }
   }
 
-  /**
-   * Cancel orphaned blueprints (buildings in waiting_for_worker state with no workers assigned)
-   * and refund resources to the player.
-   */
+  /** Plans that nobody is on the way to are given up. */
   private cancelOrphanedBlueprints(): void {
-    const buildings = this.world.getEntitiesWith('Building', 'Selectable', 'Transform');
-
-    for (const entity of buildings) {
-      const building = entity.get<Building>('Building')!;
-      const selectable = entity.get<Selectable>('Selectable')!;
-      const transform = entity.get<Transform>('Transform')!;
-
-      // Only check blueprints that are waiting for a worker
-      if (building.state !== 'waiting_for_worker') {
-        continue;
-      }
-
-      // Check if any worker is assigned to this building
-      if (this.hasWorkerAssigned(entity.id)) {
-        continue;
-      }
-
-      // No worker assigned - cancel the blueprint
-      const definition = BUILDING_DEFINITIONS[building.buildingId];
-      if (definition) {
-        // Check AI status FIRST before checking local player for refund
-        const aiSystem = this.getAISystem();
-        const aiPlayer = aiSystem?.getAIPlayer(selectable.playerId);
-        if (aiPlayer) {
-          // Refund to AI player
-          aiPlayer.minerals += definition.mineralCost;
-          aiPlayer.plasma += definition.plasmaCost;
-          debugBuildingPlacement.log(
-            `BuildingPlacementSystem: Refunded ${definition.mineralCost} minerals, ${definition.plasmaCost} plasma to AI ${selectable.playerId} for cancelled ${building.name}`
-          );
-        } else {
-          this.game.statePort.addResources(
-            definition.mineralCost,
-            definition.plasmaCost,
-            selectable.playerId
-          );
-          debugBuildingPlacement.log(
-            `BuildingPlacementSystem: Refunded ${definition.mineralCost} minerals, ${definition.plasmaCost} plasma for cancelled ${building.name}`
-          );
-        }
-
-        // PERF: If this is an extractor/refinery, restore the plasma geyser visibility
-        // Uses O(1) reverse lookup via linkedResourceId instead of O(n) scan
-        if (isExtractor(building.buildingId)) {
-          if (building.linkedResourceId !== null) {
-            const resourceEntity = this.world.getEntity(building.linkedResourceId);
-            if (resourceEntity) {
-              const resource = resourceEntity.get<Resource>('Resource');
-              if (resource) {
-                resource.extractorEntityId = null;
-                debugBuildingPlacement.log(
-                  `BuildingPlacementSystem: Extractor cancelled, plasma geyser ${building.linkedResourceId} restored`
-                );
-              }
-            }
-          }
-        }
-
-        // Emit cancellation event
-        this.game.eventBus.emit('building:cancelled', {
-          entityId: entity.id,
-          buildingType: building.buildingId,
-          playerId: selectable.playerId,
-          position: { x: transform.x, y: transform.y },
-        });
-
-        debugBuildingPlacement.log(
-          `BuildingPlacementSystem: Cancelled orphaned blueprint ${building.name} at (${transform.x}, ${transform.y}) - no workers assigned`
-        );
-      }
-
-      // Remove the building entity
-      this.world.destroyEntity(entity.id);
+    for (const entity of this.world.getEntitiesWith('Building', 'Selectable', 'Transform')) {
+      const { state } = entity.get<Building>('Building')!;
+      if (state !== 'waiting_for_worker' || this.hasWorkerAssigned(entity.id)) continue;
+      this.cancelBlueprint(entity);
     }
+  }
+
+  /** Without this, the next worker would be sent to where the last one got stuck. */
+  private handleUnreachableSite({ buildingId }: { buildingId: number }): void {
+    const entity = this.world.getEntity(buildingId);
+    if (entity?.get<Building>('Building')?.state !== 'waiting_for_worker') return;
+    const { playerId } = entity.get<Selectable>('Selectable')!;
+    this.game.eventBus.emit('ui:error', { message: 'Workers cannot get there', playerId });
+    this.cancelBlueprint(entity);
+  }
+
+  /** Take back a building that has not been started, for its full price. */
+  private cancelBlueprint(entity: Entity): void {
+    const building = entity.get<Building>('Building')!;
+    const { playerId } = entity.get<Selectable>('Selectable')!;
+    const { x, y } = entity.get<Transform>('Transform')!;
+    const definition = BUILDING_DEFINITIONS[building.buildingId];
+    if (definition) {
+      const { mineralCost, plasmaCost } = definition;
+      const aiPlayer = this.getAISystem()?.getAIPlayer(playerId);
+      if (aiPlayer) {
+        aiPlayer.minerals += mineralCost;
+        aiPlayer.plasma += plasmaCost;
+      } else {
+        this.game.statePort.addResources(mineralCost, plasmaCost, playerId);
+      }
+
+      // The geyser below an extractor can be used again
+      if (isExtractor(building.buildingId) && building.linkedResourceId !== null) {
+        const geyser = this.world.getEntity(building.linkedResourceId)?.get<Resource>('Resource');
+        if (geyser) geyser.extractorEntityId = null;
+      }
+
+      this.game.eventBus.emit('building:cancelled', {
+        entityId: entity.id,
+        buildingType: building.buildingId,
+        playerId,
+        position: { x, y },
+      });
+      debugBuildingPlacement.log(
+        `BuildingPlacementSystem: Cancelled blueprint ${building.name} at (${x}, ${y})`
+      );
+    }
+    this.world.destroyEntity(entity.id);
   }
 }

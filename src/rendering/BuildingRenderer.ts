@@ -1,21 +1,23 @@
 import * as THREE from 'three/webgpu';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { getFaction } from '@/data/factions';
-import { getModelSize } from '@/data/models';
+import { getModelSize, MODELS } from '@/data/models';
 import { RENDER_ORDER } from '@/data/rendering.config';
 import type { Building } from '@/engine/components/Building';
 import type { Health } from '@/engine/components/Health';
 import type { ConstructionStyle } from '@/engine/definitions/types';
 import type { Selectable } from '@/engine/components/Selectable';
 import type { Transform } from '@/engine/components/Transform';
+import type { EventBus } from '@/engine/core/EventBus';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { isCovered } from '@/engine/systems/TerritorySystem';
 import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import type { WallRenderState } from '@/engine/workers/types';
-import { getLocalPlayerId, getPlayerColor } from '@/store/gameSetupStore';
+import { getLocalPlayerId, getPlayerColor, isSpectatorMode } from '@/store/gameSetupStore';
 import type { Particles } from './effects/Particles';
 import type { EntityOverlays } from './EntityOverlays';
 import { FrustumCuller } from './FrustumCuller';
+import { MachinePlayer } from './models/machine';
 import { ModelBatches } from './models/ModelBatch';
 import { LodSelector } from './models/LodSelector';
 import { getBoxLevel, getModelLevel } from './models/ModelLibrary';
@@ -33,7 +35,8 @@ const FLYING_HEIGHT = 8;
 /** How much of a lowered building disappears into the ground. */
 const LOWERED_SHARE = 0.85;
 /** Models face +X. Their fronts look better towards the camera. */
-const FACING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
+const HEADING = -Math.PI / 2;
+const FACING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), HEADING);
 
 /** Buildings smoke below the first share of their health and burn below the second. */
 const SMOKING_SHARE = 0.66;
@@ -50,6 +53,8 @@ const SPROUT_SIZE = 0.25;
 const LIGHT_COLOR = new THREE.Color(0x38f0d8);
 const ACID_COLOR = new THREE.Color(0xa8f020);
 const FLESH_COLOR = new THREE.Color(0x3a0c14);
+/** Dimmer than other holograms: it must not outshine what is really there. */
+const PLAN_COLOR = HOLOGRAM_COLOR.clone().multiplyScalar(0.55);
 
 const HOLOGRAM_FROM_GROUND = -1000;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -59,6 +64,8 @@ const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();
 const _scale = new THREE.Vector3();
 const _point = new THREE.Vector3();
+const _light = new THREE.Color();
+const _inwards = new THREE.Vector3();
 
 const randomBetween = (min: number, max: number): number => min + Math.random() * (max - min);
 
@@ -75,6 +82,7 @@ interface Site {
   color: THREE.Color;
   style: ConstructionStyle;
   hasPower: boolean;
+  isOwn: boolean;
 }
 
 /** Draws all buildings, from their first plans until they burn. */
@@ -83,20 +91,35 @@ export class BuildingRenderer {
   private readonly culler = new FrustumCuller();
   private readonly lods = new LodSelector();
   private readonly colors = new Map<string, THREE.Color>();
+  /** Of buildings that shoot. */
+  private readonly turrets = new Map<number, MachinePlayer>();
+  private readonly unsubscribe: () => void;
   private deltaSeconds = 0;
+  private time = 0;
 
   constructor(
     scene: THREE.Scene,
     private readonly world: IWorldProvider,
     private readonly terrain: Terrain,
     private readonly overlays: EntityOverlays,
-    private readonly particles: Particles
+    private readonly particles: Particles,
+    eventBus: EventBus
   ) {
     this.batches = new ModelBatches(scene, RENDER_ORDER.UNIT);
+    this.unsubscribe = eventBus.on<{
+      attackerEntityId?: number;
+      attackerPos?: { x: number; y: number };
+      targetPos?: { x: number; y: number };
+    }>('combat:attack', ({ attackerEntityId, attackerPos, targetPos }) => {
+      if (attackerEntityId === undefined || !attackerPos || !targetPos) return;
+      const [dx, dy] = [targetPos.x - attackerPos.x, targetPos.y - attackerPos.y];
+      this.turrets.get(attackerEntityId)?.shootAt(Math.atan2(-dy, dx));
+    });
   }
 
   public update(deltaSeconds: number, camera: THREE.Camera): void {
     this.deltaSeconds = deltaSeconds;
+    this.time += deltaSeconds;
     this.culler.update(camera);
     this.batches.begin();
     for (const entity of this.world.getEntitiesWith('Transform', 'Building')) {
@@ -124,6 +147,7 @@ export class BuildingRenderer {
         color: this.getColor(ownerId),
         style: getStyle(building.buildingId),
         hasPower: hasPower(building.buildingId, x, y, ownerId),
+        isOwn: ownerId === getLocalPlayerId() || isSpectatorMode(),
       };
       const health = entity.get<Health>('Health');
       const share = health ? health.current / health.max : 1;
@@ -135,6 +159,7 @@ export class BuildingRenderer {
         if (wall) this.drawWallExtras(site, wall);
         if (lift > 0) this.emitThrust(site);
         if (share < SMOKING_SHARE && !wall) this.emitFire(site, share);
+        if (building.productionQueue.length > 0) this.emitProduction(site);
       } else if (building.state === 'constructing' && !wall) {
         this.emitWork(site);
       }
@@ -166,8 +191,10 @@ export class BuildingRenderer {
     const matrix = this.place(site);
 
     if (state === 'waiting_for_worker') {
+      // Where somebody is going to build is for them to know
+      if (!site.isOwn) return;
       this.batches.add(key, level, matrix, {
-        color: HOLOGRAM_COLOR,
+        color: PLAN_COLOR,
         ghostFrom: HOLOGRAM_FROM_GROUND,
       });
       return;
@@ -177,6 +204,8 @@ export class BuildingRenderer {
         color,
         teamAmount: site.hasPower ? 1 : UNPOWERED_TEAM_AMOUNT,
         damage: THREE.MathUtils.clamp((SMOKING_SHARE - healthShare) * 1.3, 0, 0.85),
+        player: this.getTurret(site),
+        id: site.id,
       });
       return;
     }
@@ -185,10 +214,31 @@ export class BuildingRenderer {
       this.batches.add(key, level, this.place(site, size), { color });
       return;
     }
-    // What is still missing is shown as a plan
+    if (site.style === 'warp') {
+      // It is all there from the beginning, but made of light, and turns solid from below
+      const front = ground + Math.max(0.02, buildProgress ** 1.4) * modelHeight;
+      const beat = 0.75 + 0.35 * Math.sin(this.time * 5 + site.id);
+      _light.copy(LIGHT_COLOR).multiplyScalar(beat * (1.4 - buildProgress * 0.6));
+      this.batches.add(key, level, matrix, { color, builtUpTo: front, teamAmount: 2 });
+      this.batches.add(key, level, matrix, { color: _light, ghostFrom: front });
+      return;
+    }
+    // What is still missing is a scaffold
     const front = ground + Math.max(0.05, buildProgress) * modelHeight;
     this.batches.add(key, level, matrix, { color, builtUpTo: front });
-    this.batches.add(key, level, matrix, { color: HOLOGRAM_COLOR, ghostFrom: front });
+    this.batches.add(key, level, matrix, { color, ghostFrom: front, isScaffold: true });
+  }
+
+  private getTurret({ id, building }: Site): MachinePlayer | undefined {
+    const turret = MODELS[building.buildingId]?.machine?.turret;
+    if (!turret) return undefined;
+    let player = this.turrets.get(id);
+    if (!player) {
+      player = new MachinePlayer(turret.facesBack ? Math.PI : 0);
+      this.turrets.set(id, player);
+    }
+    player.update(this.deltaSeconds, HEADING, 0);
+    return player;
   }
 
   private drawWallExtras(site: Site, wall: WallRenderState): void {
@@ -245,10 +295,7 @@ export class BuildingRenderer {
     const { building, ground, modelHeight, style } = site;
     const front = ground + building.buildProgress * modelHeight;
     if (style === 'warp') {
-      if (!this.isDue(16)) return;
-      const point = this.getPointOn(site, 0.9, front);
-      this.particles.emit('energy', point, 1, { color: LIGHT_COLOR, scale: 0.7 });
-      this.particles.emit('spark', point, 1, { color: LIGHT_COLOR, scale: 0.4 });
+      this.emitWarp(site);
       return;
     }
     if (style === 'morph') {
@@ -268,6 +315,50 @@ export class BuildingRenderer {
         direction: UP,
         spread: 1.5,
       });
+    }
+  }
+
+  /** Light streams together from a circle on the ground. */
+  private emitWarp({ building, x, y, ground, modelHeight }: Site): void {
+    const radius = Math.max(building.width, building.height) * 0.72;
+    const beat = 1 + 0.04 * Math.sin(this.time * 4);
+    this.overlays.addRing(x, ground + 0.1, y, radius * beat, LIGHT_COLOR);
+    this.overlays.addRing(x, ground + 0.1, y, radius * 0.55 * (2 - beat), LIGHT_COLOR);
+    if (this.isDue(26)) {
+      const angle = Math.random() * Math.PI * 2;
+      _point.set(x + Math.cos(angle) * radius, ground + 0.15, y + Math.sin(angle) * radius);
+      _inwards.set(-Math.cos(angle) * 0.6, 1, -Math.sin(angle) * 0.6).normalize();
+      this.particles.emit('energy', _point, 1, {
+        color: LIGHT_COLOR,
+        direction: _inwards,
+        spread: 0.1,
+        scale: 0.8,
+      });
+    }
+    if (this.isDue(9)) {
+      const angle = Math.random() * Math.PI * 2;
+      _point.set(
+        x + Math.cos(angle) * radius,
+        ground + modelHeight * randomBetween(0.6, 1.3),
+        y + Math.sin(angle) * radius
+      );
+      _inwards.set(x, ground + building.buildProgress * modelHeight, y);
+      this.particles.emitBeam(_point, _inwards, 0.12, LIGHT_COLOR);
+    }
+  }
+
+  /** Something is going on inside. */
+  private emitProduction(site: Site): void {
+    const { building, base, modelHeight, style } = site;
+    const area = Math.sqrt(building.width * building.height);
+    if (!this.isDue(area * 0.9)) return;
+    const roof = this.getPointOn(site, 0.45, base + modelHeight * 0.85);
+    if (style === 'warp') {
+      this.particles.emit('energy', roof, 1, { color: LIGHT_COLOR, scale: 0.7, direction: UP });
+    } else if (style === 'morph') {
+      this.particles.emit('drop', roof, 1, { color: ACID_COLOR, scale: 0.6 });
+    } else {
+      this.particles.emit('steam', roof, 1, { direction: UP, spread: 0.35, scale: 0.9 });
     }
   }
 
@@ -346,6 +437,7 @@ export class BuildingRenderer {
   }
 
   public dispose(): void {
+    this.unsubscribe();
     this.batches.dispose();
   }
 }

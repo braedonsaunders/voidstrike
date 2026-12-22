@@ -80,6 +80,7 @@ export function WorkerMixin<TBase extends Constructor<WorkerBase>>(Base: TBase) 
      */
     public startBuilding(buildingType: string, targetX: number, targetY: number): void {
       if (!this.isWorker) return;
+      if (this.state === 'gathering') this.previousGatherTargetId = this.gatherTargetId;
       this.buildingType = buildingType;
       this.buildTargetX = targetX;
       this.buildTargetY = targetY;
@@ -108,14 +109,21 @@ export function WorkerMixin<TBase extends Constructor<WorkerBase>>(Base: TBase) 
      * Cancel construction task
      */
     public cancelBuilding(): void {
+      this.leaveConstruction();
+      this.state = 'idle';
+      this.targetX = null;
+      this.targetY = null;
+    }
+
+    /**
+     * Forget the construction site and go on with whatever it was ordered to do since
+     */
+    public leaveConstruction(): void {
       this.constructingBuildingId = null;
       this.buildTargetX = null;
       this.buildTargetY = null;
       this.buildingType = null;
       this.wallLineSegments = [];
-      this.state = 'idle';
-      this.targetX = null;
-      this.targetY = null;
       this.isHelperWorker = false;
       this.returnPositionX = null;
       this.returnPositionY = null;

@@ -537,7 +537,7 @@ Fabricators have to stay until a building is finished:
 2. Worker is assigned and moves to the construction site
 3. Worker is "locked" to construction - they stay there building unless explicitly commanded to move
 4. Construction progresses only while a worker is actively present at the site
-5. When complete, the worker is released and returns to idle state
+5. When complete, the worker goes on with its next order, or back to what it was mining
 
 **Paused Construction:**
 
@@ -545,6 +545,11 @@ Fabricators have to stay until a building is finished:
 - The building remains at its current progress and health, waiting for a worker
 - Any worker can resume construction by right-clicking on the paused building
 - Paused buildings are NOT cancelled automatically - they persist indefinitely
+
+**Plans that nobody builds:**
+
+- If the worker is sent elsewhere before it arrives, another one within 15 meters takes over
+- Without one, or if the site cannot be reached, the plan disappears and is refunded in full
 
 **Worker Assignment:**
 

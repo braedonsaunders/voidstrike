@@ -72,6 +72,33 @@ describe('moving', () => {
 });
 
 describe('economy', () => {
+  it('gives the money back when the builder is sent elsewhere before it got there', () => {
+    const { x, y } = box.arena;
+    const worker = box.spawnUnit('fabricator', ME, -12, 0);
+    const before = minerals(ME);
+    box.game.eventBus.emit('building:place', {
+      buildingType: 'supply_cache',
+      position: { x: x + 8, y },
+      playerId: ME,
+      workerIds: [worker.id],
+    });
+    box.seconds(0.5);
+    const isPlan = (entity: Entity): boolean =>
+      entity.get<Building>('Building')!.state === 'waiting_for_worker';
+    expect(own(ME, 'Building').filter(isPlan)).toHaveLength(1);
+    expect(minerals(ME)).toBeLessThan(before);
+
+    // Too far away for anybody to take over
+    box.order(ME, {
+      type: 'MOVE',
+      entityIds: [worker.id],
+      targetPosition: { x: x - 14, y },
+    });
+    box.seconds(8);
+    expect(own(ME, 'Building').filter(isPlan)).toHaveLength(0);
+    expect(minerals(ME)).toBeGreaterThanOrEqual(before);
+  });
+
   it('charges whoever trains the unit', () => {
     const [mine, theirs] = [minerals(ME), minerals(ENEMY)];
     const bay = box.spawnBuilding('infantry_bay', ENEMY);

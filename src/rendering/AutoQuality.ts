@@ -1,6 +1,7 @@
 import type { GraphicsPresetName } from '@/data/graphicsSettings';
 
-const TOO_SLOW_FPS = 35;
+/** Everyone should see about 60, also in battle. */
+const TOO_SLOW_FPS = 48;
 const SECONDS_TOO_SLOW = 4;
 /** The first seconds after a start or a change of settings are always slower. */
 const SETTLING_SECONDS = 6;

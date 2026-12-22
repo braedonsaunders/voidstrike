@@ -1,5 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { getAltitude, getModelRadius, getModelSize, MODELS } from '@/data/models';
+import {
+  getAltitude,
+  getClipSpeeds,
+  getModelRadius,
+  getModelSize,
+  MODELS,
+  RUN_FROM,
+} from '@/data/models';
 import { RENDER_ORDER } from '@/data/rendering.config';
 import type { Health } from '@/engine/components/Health';
 import type { Selectable } from '@/engine/components/Selectable';
@@ -14,6 +21,7 @@ import { FrustumCuller } from './FrustumCuller';
 import { getHealthColor, getRingColor, HOLOGRAM_COLOR, SHIELD_COLOR } from './overlayColors';
 import { ClipPlayer } from './models/BakedAnimation';
 import { GaitPlayer } from './models/gait';
+import { getAngleBetween, MachinePlayer } from './models/machine';
 import { LodSelector } from './models/LodSelector';
 import { ModelBatches } from './models/ModelBatch';
 import { getModel, getModelLevel } from './models/ModelLibrary';
@@ -24,12 +32,14 @@ const TURN_SECONDS = 0.1;
 /** The same for leaning into slopes and turns. */
 const LEAN_SECONDS = 0.18;
 const MAX_BANK = 0.55;
+/** Springs of vehicles, for how far they tip when their speed changes or they shoot. */
+const PITCH_PER_SPEED = 0.12;
+const RECOIL_PITCH = 0.09;
+const STIFFNESS = 90;
+const DAMPING = 9;
 const BOB_HEIGHT = 0.14;
 const MOVING_SPEED = 0.05;
 const CLIP_FADE_SECONDS = 0.18;
-/** Speed in meters per second at which feet match the ground, per meter of height. */
-const WALK_CLIP_SPEED = 1.25;
-const RUN_CLIP_SPEED = 2.6;
 
 /** Below any ground, so that all of a cloaked unit is a hologram. */
 const NOWHERE = -1000;
@@ -53,6 +63,12 @@ const CLIPS = {
   death: ['death'],
 } as const satisfies Record<string, readonly string[]>;
 
+interface AttackEvent {
+  attackerEntityId?: number;
+  attackerPos?: { x: number; y: number };
+  targetPos?: { x: number; y: number };
+}
+
 /** What is remembered about a unit from one frame to the next. */
 interface UnitView {
   unitId: string;
@@ -62,6 +78,11 @@ interface UnitView {
   up: THREE.Vector3;
   player: ClipPlayer | null;
   gait: GaitPlayer | null;
+  machine: MachinePlayer | null;
+  speed: number;
+  /** Nose up or down, and how fast that changes. */
+  pitch: number;
+  pitchSpeed: number;
   color: THREE.Color;
   health: number;
   shield: number;
@@ -83,20 +104,15 @@ const _normal = new THREE.Vector3();
 const _facing = new THREE.Quaternion();
 const _lean = new THREE.Quaternion();
 const _roll = new THREE.Quaternion();
+const _pitch = new THREE.Quaternion();
 const _scale = new THREE.Vector3(1, 1, 1);
 const _matrix = new THREE.Matrix4();
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
 const follow = (deltaSeconds: number, seconds: number): number =>
   1 - Math.exp(-deltaSeconds / seconds);
-
-function getAngleBetween(from: number, to: number): number {
-  const difference = (to - from) % (Math.PI * 2);
-  if (difference > Math.PI) return difference - Math.PI * 2;
-  if (difference < -Math.PI) return difference + Math.PI * 2;
-  return difference;
-}
 
 /** Draws all units, and for a few seconds what is left of the ones that died. */
 export class UnitRenderer {
@@ -105,7 +121,7 @@ export class UnitRenderer {
   private readonly wrecks: Wreck[] = [];
   private readonly culler = new FrustumCuller();
   private readonly lods = new LodSelector();
-  private readonly unsubscribe: () => void;
+  private readonly unsubscribe: (() => void)[];
   private frame = 0;
   private time = 0;
 
@@ -117,13 +133,20 @@ export class UnitRenderer {
     private readonly overlays: EntityOverlays
   ) {
     this.batches = new ModelBatches(scene, RENDER_ORDER.UNIT);
-    this.unsubscribe = eventBus.on<{ entityId?: number }>('unit:died', ({ entityId }) => {
-      const view = entityId === undefined ? undefined : this.views.get(entityId);
-      if (!view || entityId === undefined || getModel(view.unitId)?.spec.altitude) return;
-      view.player?.play(CLIPS.death, true);
-      this.wrecks.push({ entityId, view, age: 0 });
-      this.views.delete(entityId);
-    });
+    this.unsubscribe = [
+      eventBus.on<AttackEvent>('combat:attack', ({ attackerEntityId, attackerPos, targetPos }) => {
+        if (attackerEntityId === undefined || !attackerPos || !targetPos) return;
+        const [dx, dy] = [targetPos.x - attackerPos.x, targetPos.y - attackerPos.y];
+        this.views.get(attackerEntityId)?.machine?.shootAt(Math.atan2(-dy, dx));
+      }),
+      eventBus.on<{ entityId?: number }>('unit:died', ({ entityId }) => {
+        const view = entityId === undefined ? undefined : this.views.get(entityId);
+        if (!view || entityId === undefined || getModel(view.unitId)?.spec.altitude) return;
+        view.player?.play(CLIPS.death, true);
+        this.wrecks.push({ entityId, view, age: 0 });
+        this.views.delete(entityId);
+      }),
+    ];
   }
 
   public update(deltaSeconds: number, camera: THREE.Camera): void {
@@ -166,6 +189,10 @@ export class UnitRenderer {
         player,
         color: new THREE.Color(getPlayerColor(ownerId)),
         gait: gait ? new GaitPlayer(gait, (entityId * 0.618) % 1) : null,
+        machine: gait || animation ? null : new MachinePlayer(),
+        speed: 0,
+        pitch: 0,
+        pitchSpeed: 0,
         health: 0,
         shield: 0,
         flash: 0,
@@ -204,7 +231,8 @@ export class UnitRenderer {
 
     const speed = velocity ? Math.hypot(velocity.x, velocity.y) : 0;
     this.lean(view, unit, x, y, size.length, turn / Math.max(deltaSeconds, 0.001), deltaSeconds);
-    if (view.player) this.animate(view, unit, speed, size.height, deltaSeconds);
+    if (view.player) this.animate(view, unit, speed, deltaSeconds);
+    if (view.machine) this.rock(view, view.machine, speed, deltaSeconds);
     view.gait?.update(deltaSeconds, speed, unit.state === 'attacking' ? unit.attackSpeed : 0);
 
     const share = health ? health.current / health.max : 1;
@@ -223,7 +251,12 @@ export class UnitRenderer {
     _facing.setFromAxisAngle(Y_AXIS, view.heading);
     _lean.setFromUnitVectors(Y_AXIS, view.up);
     _roll.setFromAxisAngle(X_AXIS, view.bank);
-    view.matrix.compose(_position, _lean.multiply(_facing).multiply(_roll), _scale);
+    _pitch.setFromAxisAngle(Z_AXIS, view.pitch);
+    view.matrix.compose(
+      _position,
+      _lean.multiply(_facing).multiply(_roll).multiply(_pitch),
+      _scale
+    );
 
     const level = this.lods.select(camera, entityId, x, height, y);
     this.batches.add(`${unit.unitId}/${level}`, getModelLevel(unit.unitId, level), view.matrix, {
@@ -231,7 +264,7 @@ export class UnitRenderer {
       ghostFrom: unit.isCloaked ? NOWHERE : undefined,
       damage: Math.max(0, 0.75 - share),
       flash: view.flash,
-      player: view.player ?? view.gait ?? undefined,
+      player: view.player ?? view.gait ?? view.machine ?? undefined,
       id: entityId,
     });
 
@@ -286,20 +319,27 @@ export class UnitRenderer {
     view.up.lerp(_normal, speed).normalize();
   }
 
-  private animate(
-    view: UnitView,
-    unit: Unit,
-    speed: number,
-    height: number,
-    deltaSeconds: number
-  ): void {
+  /** Machines have weight: they dip when they brake, and shots push them back. */
+  private rock(view: UnitView, machine: MachinePlayer, speed: number, deltaSeconds: number): void {
+    machine.update(deltaSeconds, view.heading, speed);
+    const step = Math.min(deltaSeconds, 0.05);
+    view.pitchSpeed += (speed - view.speed) * PITCH_PER_SPEED;
+    view.speed = speed;
+    const recoil = machine.recoil * RECOIL_PITCH;
+    view.pitchSpeed += ((recoil - view.pitch) * STIFFNESS - view.pitchSpeed * DAMPING) * step;
+    view.pitch = THREE.MathUtils.clamp(view.pitch + view.pitchSpeed * step, -0.2, 0.2);
+  }
+
+  private animate(view: UnitView, unit: Unit, speed: number, deltaSeconds: number): void {
     const { player } = view;
     if (!player) return;
     let pace = 1;
     if (speed > MOVING_SPEED) {
-      const isRunning = speed > height * (WALK_CLIP_SPEED + RUN_CLIP_SPEED) * 0.5;
+      const { walk, run } = getClipSpeeds(unit.unitId);
+      const isRunning = speed > walk * RUN_FROM;
       player.play(isRunning ? CLIPS.run : CLIPS.walk);
-      pace = speed / (height * (isRunning ? RUN_CLIP_SPEED : WALK_CLIP_SPEED));
+      // Feet have to stay where they touch the ground
+      pace = speed / (isRunning ? run : walk);
     } else if (unit.state === 'attacking') {
       player.play(CLIPS.attack);
     } else if (unit.state === 'gathering' || unit.state === 'building') {
@@ -307,7 +347,7 @@ export class UnitRenderer {
     } else {
       player.play(CLIPS.idle);
     }
-    player.update(deltaSeconds, THREE.MathUtils.clamp(pace, 0.5, 2.2), CLIP_FADE_SECONDS);
+    player.update(deltaSeconds, THREE.MathUtils.clamp(pace, 0.4, 2.4), CLIP_FADE_SECONDS);
   }
 
   private drawWrecks(deltaSeconds: number, camera: THREE.Camera): void {
@@ -339,14 +379,14 @@ export class UnitRenderer {
       this.batches.add(`${view.unitId}/${level}`, getModelLevel(view.unitId, level), _matrix, {
         color: view.color,
         damage: view.player ? 0.3 : view.gait ? 0.6 : 1,
-        player: view.player ?? view.gait ?? undefined,
+        player: view.player ?? view.gait ?? view.machine ?? undefined,
         id: entityId,
       });
     }
   }
 
   public dispose(): void {
-    this.unsubscribe();
+    for (const stop of this.unsubscribe) stop();
     this.batches.dispose();
     this.views.clear();
     this.wrecks.length = 0;

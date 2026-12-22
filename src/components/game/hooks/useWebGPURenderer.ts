@@ -475,7 +475,7 @@ export function useWebGPURenderer({
         gameTime,
         camera.target,
         viewportBounds,
-        threeCamera.position
+        threeCamera
       );
       mapOverlayRef.current?.update(deltaSeconds);
       damageNumbersRef.current?.update(deltaSeconds);

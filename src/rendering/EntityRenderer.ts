@@ -55,7 +55,14 @@ export class EntityRenderer {
     this.particles = new Particles(effectsScene, environment.getSunDirection());
     this.marks = new GroundMarks(effectsScene, getHeightAt);
     this.units = new UnitRenderer(scene, eventBus, world, terrain, this.overlays);
-    this.buildings = new BuildingRenderer(scene, world, terrain, this.overlays, this.particles);
+    this.buildings = new BuildingRenderer(
+      scene,
+      world,
+      terrain,
+      this.overlays,
+      this.particles,
+      eventBus
+    );
     this.resources = new ResourceRenderer(
       scene,
       effectsScene,
@@ -81,7 +88,7 @@ export class EntityRenderer {
       lights,
       getHeightAt
     );
-    this.trails = new UnitTrails(world, terrain, this.particles);
+    this.trails = new UnitTrails(world, terrain, this.particles, lights);
     this.orders = new OrderPaths(eventBus, world, this.overlays, getHeightAt);
     this.orderMarkers = new OrderMarkers(eventBus, world, this.marks);
     this.ranges = new RangeRings(world, this.overlays, getHeightAt);

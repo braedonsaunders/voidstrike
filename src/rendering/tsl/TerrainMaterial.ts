@@ -68,7 +68,7 @@ const tint = (r: number, g = r, b = r): Tint => [r, g, b];
 const GROUNDS: Record<BiomeType, BiomeGround> = {
   grassland: {
     ground: tint(1.15, 1.2, 1.1),
-    patches: tint(0.95),
+    patches: tint(0.74, 0.8, 0.84),
     slope: tint(0.62, 0.62, 0.55),
     cliff: tint(2.4),
   },
@@ -200,6 +200,17 @@ function sampleFromSides(layer: Layer, size: number): Sample {
   };
 }
 
+/** Rock from all directions: its level parts would be smeared if seen from the side. */
+function sampleRock(layer: Layer, size: number): Sample {
+  const sides = sampleFromSides(layer, size);
+  const top = sampleFromAbove(layer, size);
+  const isLevel = smoothstep(0.55, 0.8, normalWorldGeometry.y).toVar();
+  return {
+    color: mix(sides.color, top.color, isLevel),
+    surface: mix(sides.surface, top.surface, isLevel),
+  };
+}
+
 interface Growth {
   share: THREE.Node<'float'>;
   color: Vec3Node;
@@ -222,7 +233,7 @@ function getGrowth(depth: THREE.Node<'float'>): Growth {
     .toVar();
   const vein = smoothstep(0.05, 0, abs(wide.r.sub(0.5))).toVar();
   const fine = smoothstep(0.06, 0, abs(near.g.sub(0.5))).toVar();
-  const flesh = mix(vec3(0.03, 0.011, 0.02), vec3(0.105, 0.03, 0.046), near.b);
+  const flesh = mix(vec3(0.022, 0.009, 0.016), vec3(0.07, 0.022, 0.034), near.b);
   const color = mix(
     mix(flesh, vec3(0.2, 0.075, 0.07), fine.mul(0.5)),
     vec3(0.24, 0.1, 0.085),
@@ -253,9 +264,11 @@ function getPower(depth: THREE.Node<'float'>): Vec3Node {
 export class TSLTerrainMaterial {
   public readonly material = new THREE.MeshStandardNodeMaterial();
   private readonly overlayTexture = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  /** Pictures that take its place are sampled the same way, whatever they ask for. */
+  private readonly noTerritory = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   private readonly overlay = texture(this.overlayTexture);
   private readonly uOverlayStrength = uniform(0);
-  private readonly territory = texture(this.overlayTexture);
+  private readonly territory = texture(this.noTerritory);
   private readonly uHasTerritory = uniform(0);
 
   constructor(
@@ -264,6 +277,7 @@ export class TSLTerrainMaterial {
     mapHeight: number,
     chasm: { color: number; brightness: number }
   ) {
+    this.noTerritory.magFilter = this.noTerritory.minFilter = THREE.LinearFilter;
     const textures = getGroundTextures(biome);
     const tints = GROUNDS[biome];
     const layer = (name: 'ground' | 'patches' | 'slope' | 'cliff'): Layer => ({
@@ -294,7 +308,7 @@ export class TSLTerrainMaterial {
       sampleGround(layer('ground'), smoothstep(0.2, 0.8, variation.g)),
       sampleFromAbove(layer('patches'), GROUND_SIZE),
       sampleFromAbove(layer('slope'), SLOPE_SIZE),
-      sampleFromSides(layer('cliff'), CLIFF_SIZE),
+      sampleRock(layer('cliff'), CLIFF_SIZE),
     ];
     const weights = [
       isLevel.mul(bare.oneMinus()),
@@ -374,12 +388,13 @@ export class TSLTerrainMaterial {
   }
 
   public setTerritory(picture: THREE.Texture | null): void {
-    this.territory.value = picture ?? this.overlayTexture;
+    this.territory.value = picture ?? this.noTerritory;
     this.uHasTerritory.value = picture ? 1 : 0;
   }
 
   public dispose(): void {
     this.overlayTexture.dispose();
+    this.noTerritory.dispose();
     this.material.dispose();
   }
 }

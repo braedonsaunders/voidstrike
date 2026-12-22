@@ -3,33 +3,33 @@
 /** Camera of a strategy game: it looks down more steeply the farther away it is. */
 export const CAMERA = {
   /** Minimum zoom distance (closest to ground) */
-  MIN_ZOOM: 14,
+  MIN_ZOOM: 18,
   /** Maximum zoom distance (furthest from ground) */
-  MAX_ZOOM: 80,
-  /** Initial zoom level - default for good base overview */
-  INITIAL_ZOOM: 45,
+  MAX_ZOOM: 72,
+  /** Shows a base and its surroundings, about 24 meters from top to bottom */
+  INITIAL_ZOOM: 42,
   /** Camera pan speed (units per second) */
-  PAN_SPEED: 80,
+  PAN_SPEED: 60,
   /** Mouse wheel zoom speed multiplier */
   ZOOM_SPEED: 5,
   /** Middle mouse rotation speed */
   ROTATION_SPEED: 2,
   /** Edge scroll pan speed (units per second) */
-  EDGE_SCROLL_SPEED: 60,
+  EDGE_SCROLL_SPEED: 48,
   /** Pixels from screen edge to trigger scroll */
   EDGE_SCROLL_THRESHOLD: 50,
   /** Boundary padding for map edges */
   BOUNDARY_PADDING: 10,
-  /** Perspective camera field of view (degrees) */
-  FOV: 60,
+  /** In degrees. Narrow like a telephoto lens, so that units keep their shape at the edges. */
+  FOV: 32,
   /** Near clipping plane. The farther away, the more exact are depths, which effects compare. */
-  NEAR_PLANE: 1.5,
+  NEAR_PLANE: 4,
   /** Far clipping plane */
   FAR_PLANE: 300,
   /** Pitch when zoomed in, where the sides of buildings are visible */
-  MIN_PITCH: 0.5,
+  MIN_PITCH: 0.62,
   /** Pitch when zoomed out (more top-down view) */
-  MAX_PITCH: Math.PI / 2.5,
+  MAX_PITCH: 1.12,
   /** Pitch clamp minimum to prevent looking straight ahead */
   PITCH_CLAMP_MIN: 0.15,
   /** Pitch clamp maximum to prevent looking straight down */
@@ -40,7 +40,7 @@ export const CAMERA = {
   /** Smooth zoom interpolation factor (higher = faster) */
   ZOOM_LERP_FACTOR: 8,
   /** View half-size factor for pan clamping */
-  VIEW_HALF_SIZE_FACTOR: 0.3,
+  VIEW_HALF_SIZE_FACTOR: 0.2,
   /** Minimum height above terrain */
   MIN_TERRAIN_CLEARANCE: 2,
   /** Zoom delta multiplier from wheel */

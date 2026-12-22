@@ -2,7 +2,9 @@ import * as THREE from 'three/webgpu';
 import { getAltitude, getModelSize, MODELS, type TrailType } from '@/data/models';
 import type { Transform } from '@/engine/components/Transform';
 import type { Unit } from '@/engine/components/Unit';
-import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
+import type { Velocity } from '@/engine/components/Velocity';
+import type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
+import type { SceneLights } from '../SceneLights';
 import type { Terrain } from '../Terrain';
 import type { Particles } from './Particles';
 import type { ParticleType } from './particleLooks';
@@ -41,22 +43,47 @@ const LOOKS: Record<TrailType, TrailLook> = {
 
 const MAX_DISTANCE = 110;
 const MOVING_STATES = new Set(['moving', 'attackmoving', 'patrolling', 'gathering']);
+const WELD_COLOR = new THREE.Color(0x9fd4ff);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const _point = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 
 /** Dust behind tracks, flames behind jets, foam behind ships. */
 export class UnitTrails {
+  private time = 0;
+
   constructor(
     private readonly world: IWorldProvider,
     private readonly terrain: Terrain,
-    private readonly particles: Particles
+    private readonly particles: Particles,
+    private readonly lights: SceneLights
   ) {}
+
+  /** Sparks where a worker stands and builds. */
+  private weld(entity: IEntity, unit: Unit, { x, y, rotation }: Transform, seconds: number): void {
+    const velocity = entity.get<Velocity>('Velocity');
+    if (unit.targetX !== null) return;
+    if (velocity && Math.hypot(velocity.x, velocity.y) > 0.1) return;
+    // Bursts with pauses, as when somebody looks at what they have done
+    this.time += seconds;
+    if (Math.sin(this.time * 2.6 + entity.id * 2.1) < -0.35) return;
+    const { height, length } = getModelSize(unit.unitId);
+    _direction.set(1, 0, 0).applyAxisAngle(Y_AXIS, rotation);
+    _point.set(x, this.terrain.getHeightAt(x, y) + height * 0.55, y);
+    _point.addScaledVector(_direction, length * 0.5 + 0.35);
+    if (Math.random() < 22 * seconds) {
+      this.particles.emit('flash', _point, 1, { scale: 0.32, color: WELD_COLOR });
+      this.particles.emit('spark', _point, 3, { scale: 0.6 });
+    }
+    if (Math.random() < 5 * seconds) this.lights.flash(_point, WELD_COLOR, 18, 5, 0.12);
+    if (Math.random() < 3 * seconds) this.particles.emit('trail', _point, 1, { scale: 1.2 });
+  }
 
   public update(deltaSeconds: number, camera: THREE.Camera): void {
     for (const entity of this.world.getEntitiesWith('Transform', 'Unit')) {
       const unit = entity.get<Unit>('Unit');
       const transform = entity.get<Transform>('Transform');
+      if (unit?.state === 'building' && transform) this.weld(entity, unit, transform, deltaSeconds);
       const trails = unit && MODELS[unit.unitId]?.trails;
       if (!trails || !transform || unit.isCloaked) continue;
       const { x, y, rotation } = transform;

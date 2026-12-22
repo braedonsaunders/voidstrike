@@ -24,9 +24,16 @@ const ARRIVED_DISTANCE = 0.5;
 const _from = new THREE.Vector3();
 const _to = new THREE.Vector3();
 
-/** Shows where selected units are going and where selected buildings send theirs. */
+/**
+ * Shows where selected buildings send their units, and where selected units are
+ * going: with several orders in a row, or while Shift is held.
+ */
 export class OrderPaths {
   private readonly unsubscribe: () => void;
+  private isShiftHeld = false;
+  private readonly followShift = ({ shiftKey }: KeyboardEvent): void => {
+    this.isShiftHeld = shiftKey;
+  };
 
   constructor(
     eventBus: EventBus,
@@ -41,6 +48,8 @@ export class OrderPaths {
         building?.setRallyPoint(x, y, targetId ?? null);
       }
     );
+    window.addEventListener('keydown', this.followShift);
+    window.addEventListener('keyup', this.followShift);
   }
 
   public update(): void {
@@ -54,6 +63,8 @@ export class OrderPaths {
       const unit = entity.get<Unit>('Unit');
       const building = entity.get<Building>('Building');
       if (unit) {
+        // One order is confirmed by its marker. A list of them has to be seen to be planned
+        if (!this.isShiftHeld && unit.commandQueue.length === 0) continue;
         const altitude = unit.isFlying ? getAltitude(unit.unitId) : 0;
         this.draw(transform, this.getWaypoints(unit, transform), altitude);
       } else if (building && building.rallyX !== null && building.rallyY !== null) {
@@ -103,5 +114,7 @@ export class OrderPaths {
 
   public dispose(): void {
     this.unsubscribe();
+    window.removeEventListener('keydown', this.followShift);
+    window.removeEventListener('keyup', this.followShift);
   }
 }

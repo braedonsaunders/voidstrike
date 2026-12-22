@@ -80,7 +80,7 @@ export class EnvironmentManager {
     gameTime: number,
     focus: THREE.Vector3,
     view: ViewBounds,
-    camera: THREE.Vector3
+    camera: THREE.Camera
   ): void {
     this.sun.update(view, focus);
     this.lights.update(deltaSeconds, focus);

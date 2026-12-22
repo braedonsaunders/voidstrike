@@ -58,11 +58,12 @@ function readModel(id: string, spec: ModelSpec, gltf: GLTF): Model {
       : null;
   const maps = readMaps(detailed.material as THREE.Material);
   const { glow = DEFAULT_GLOW, pulse, translucency, sway, gait, breath } = spec;
+  const machine = spec.machine && { parts: spec.machine, size: getModelSize(id) };
   const life = gait || breath ? { gait, breath, size: getModelSize(id) } : undefined;
   const tint = spec.tint === undefined ? undefined : new THREE.Color(spec.tint);
   const material = new ModelMaterial(
     maps,
-    { glow, pulse, translucency, sway, tint, life },
+    { glow, pulse, translucency, sway, tint, life, machine },
     animation,
     spec.kind !== 'decorations'
   );

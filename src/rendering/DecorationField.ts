@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { MapData } from '@/data/maps';
 import { getModelSize, MODELS } from '@/data/models';
+import { getMagnification } from './models/LodSelector';
 import { getModel, type DetailLevel } from './models/ModelLibrary';
 import type { SceneLights } from './SceneLights';
 
@@ -83,10 +84,11 @@ export class DecorationField {
     }
   }
 
-  public update(camera: THREE.Vector3, detailDistance: number): void {
+  public update(camera: THREE.Camera, detailDistance: number): void {
+    const scale = getMagnification(camera) / detailDistance;
     for (const chunk of this.chunks.values()) {
       const distance =
-        Math.max(0, camera.distanceTo(chunk.center) - CHUNK_SIZE / 2) / detailDistance;
+        Math.max(0, camera.position.distanceTo(chunk.center) - CHUNK_SIZE / 2) * scale;
       const level: DetailLevel =
         distance > DETAIL_LIMITS[1] ? 2 : chunk.isBorder || distance > DETAIL_LIMITS[0] ? 1 : 0;
       chunk.levels[level] ??= this.createMesh(chunk, level);

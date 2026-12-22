@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
-import { getAltitude, getModelRadius, getModelSize, MODELS } from '@/data/models';
+import { getAltitude, getModelRadius, getModelSize, MODELS, RUN_FROM } from '@/data/models';
 import { getCollisionRadius, getCombatRadius } from '@/data/unitDimensions';
+import clipSpeeds from '@/data/clipSpeeds.json';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 
 describe('models', () => {
@@ -29,6 +30,32 @@ describe('models', () => {
   it('gives every unit a body to bump into', () => {
     for (const id of Object.keys(UNIT_DEFINITIONS)) {
       expect(getCollisionRadius(id), id).toBeGreaterThan(0);
+    }
+  });
+
+  it('knows how fast every soldier walks, and never slows a clip down to slow motion', () => {
+    for (const [id, speeds] of Object.entries(clipSpeeds)) {
+      const { speed } = UNIT_DEFINITIONS[id];
+      // Below 0 it would walk backwards
+      expect(speeds.walk, id).toBeGreaterThan(0.5);
+      expect(speeds.run, id).toBeGreaterThan(speeds.walk);
+      const isRunning = speed > speeds.walk * RUN_FROM;
+      const pace = speed / (isRunning ? speeds.run : speeds.walk);
+      expect(pace, id).toBeGreaterThan(0.6);
+      expect(pace, id).toBeLessThan(2.2);
+    }
+  });
+
+  it('only gives turrets and wheels to things without a skeleton', () => {
+    for (const [id, { machine, gait }] of Object.entries(MODELS)) {
+      if (!machine) continue;
+      expect(gait, id).toBeUndefined();
+      expect(clipSpeeds, id).not.toHaveProperty(id);
+      for (const part of [machine.turret, machine.spin]) {
+        if (!part) continue;
+        expect(part.above, id).toBeGreaterThan(0);
+        expect(part.above, id).toBeLessThan(1);
+      }
     }
   });
 
