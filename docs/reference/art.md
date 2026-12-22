@@ -1,0 +1,50 @@
+# Art guide
+
+## Model files
+
+One GLB per thing at `public/models/{kind}/{id}.glb`, compressed with
+[gltfpack](https://meshoptimizer.org/gltf/) (`-cc -tc -tq 8 -kn -km`).
+
+- Meters, standing on the ground at the origin. Units face +X.
+- Three meshes for three levels of detail, sharing one material.
+- Color texture: where the alpha channel is dark, the owner's color replaces the paint.
+- Normal texture.
+- Surface texture: glow in red, roughness in green, metalness in blue.
+- Soldiers and mechs have a skeleton with the clips `idle`, `walk`, `run`, `shoot` or
+  `work`, and `death`.
+
+Add the thing to `src/data/models.ts`, its measured size to `src/data/modelSizes.json`
+and a picture for buttons to `public/icons/{id}.webp`. `tests/rendering/models.test.ts`
+says what is missing.
+
+| Thing             | Triangles at the closest level |
+| ----------------- | ------------------------------ |
+| Soldier           | 9,000 to 11,000                |
+| Vehicle, aircraft | 8,000 to 12,000                |
+| Capital ship      | 16,000                         |
+| Building          | 7,000 to 16,000                |
+| Tree              | 9,000 to 12,000                |
+| Rock, debris      | 2,500 to 5,000                 |
+
+## Ground textures
+
+`public/textures/ground/{biome}_color.ktx2` and `{biome}_normal.ktx2` are arrays with
+the layers ground, patches, slope, cliff and platform, 1024 pixels wide. Color has the
+height in its alpha channel, normal has the roughness.
+
+```
+basisu -ktx2 -uastc -uastc_rdo_l 3 -mipmap -tex_type 2darray -y_flip \
+  -output_file grassland_color.ktx2 -file ground.png -file patches.png ...
+```
+
+Add `-linear` for the normals.
+
+## Where everything comes from
+
+| What                         | Made with                                                    | License                   |
+| ---------------------------- | ------------------------------------------------------------ | ------------------------- |
+| Concept pictures and key art | FLUX.2 klein 4B                                              | Apache 2.0                |
+| Models, from the pictures    | Pixal3D, then finished in Blender                            | MIT                       |
+| Skeletons                    | [SkinTokens](https://github.com/VAST-AI-Research/SkinTokens) | MIT                       |
+| Motion clips                 | [NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo)          | NVIDIA Open Model License |
+| Ground scans                 | [ambientCG](https://ambientcg.com)                           | CC0                       |

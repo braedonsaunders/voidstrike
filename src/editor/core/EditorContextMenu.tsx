@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { MenuItem } from './Dropdown';
 
 export interface ContextAction {
   label: string;
-  icon: string;
+  icon: ReactNode;
   shortcut?: string;
   isDisabled?: boolean;
   onClick: () => void;

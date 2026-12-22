@@ -353,43 +353,6 @@ export class FormationControl {
   }
 
   /**
-   * Calculate line positions (perpendicular to facing)
-   */
-  private calculateLinePositions(
-    center: { x: number; y: number },
-    facing: { x: number; y: number },
-    count: number,
-    distanceOffset: number
-  ): Array<{ x: number; y: number }> {
-    if (count === 0) return [];
-
-    const positions: Array<{ x: number; y: number }> = [];
-
-    // Perpendicular direction
-    const perpX = -facing.y;
-    const perpY = facing.x;
-
-    // Line center offset by distance
-    const lineCenter = {
-      x: center.x - facing.x * distanceOffset,
-      y: center.y - facing.y * distanceOffset,
-    };
-
-    const totalWidth = (count - 1) * this.config.unitSpacing;
-    const startOffset = -totalWidth / 2;
-
-    for (let i = 0; i < count; i++) {
-      const offset = startOffset + i * this.config.unitSpacing;
-      positions.push({
-        x: lineCenter.x + perpX * offset,
-        y: lineCenter.y + perpY * offset,
-      });
-    }
-
-    return positions;
-  }
-
-  /**
    * Calculate air unit positions for flanking attacks.
    * Air units spread in a wide arc on the far side of the enemy,
    * creating a pincer with the ground army.

@@ -30,7 +30,6 @@ import { debugAI } from '@/utils/debugLogger';
 import type { AICoordinator, AIPlayer, EnemyRelation } from './AICoordinator';
 import { isEnemy } from '../../combat/TargetAcquisition';
 import type { ThreatAnalysis } from '../../ai/InfluenceMap';
-import type { FormationType } from '../../ai/FormationControl';
 import { deterministicMagnitude, deterministicPow } from '@/utils/DeterministicMath';
 
 // Threat assessment constants
@@ -729,48 +728,6 @@ export class AITacticsManager {
   }
 
   /**
-   * Get army units with their positions for formation calculations.
-   */
-  private getArmyUnitsWithPositions(playerId: string): Array<{
-    entityId: number;
-    x: number;
-    y: number;
-    unitId: string;
-    attackRange: number;
-  }> {
-    const units: Array<{
-      entityId: number;
-      x: number;
-      y: number;
-      unitId: string;
-      attackRange: number;
-    }> = [];
-    const entities = this.coordinator.getCachedUnitsWithTransform();
-
-    for (const entity of entities) {
-      const selectable = entity.get<Selectable>('Selectable')!;
-      const unit = entity.get<Unit>('Unit')!;
-      const health = entity.get<Health>('Health')!;
-      const transform = entity.get<Transform>('Transform')!;
-
-      if (selectable.playerId !== playerId) continue;
-      if (unit.isWorker) continue;
-      if (health.isDead()) continue;
-      if (unit.attackDamage === 0) continue;
-
-      units.push({
-        entityId: entity.id,
-        x: transform.x,
-        y: transform.y,
-        unitId: unit.unitId,
-        attackRange: unit.attackRange,
-      });
-    }
-
-    return units;
-  }
-
-  /**
    * Get fast units suitable for harassment.
    */
   public getHarassUnits(ai: AIPlayer): number[] {
@@ -902,66 +859,6 @@ export class AITacticsManager {
 
   // Track active formation groups per player
   private activeFormationGroups: Map<string, string> = new Map();
-
-  /**
-   * Calculate and apply formation positions for army units before attack.
-   */
-  private applyFormation(
-    ai: AIPlayer,
-    armyUnits: Array<{
-      entityId: number;
-      x: number;
-      y: number;
-      unitId: string;
-      attackRange: number;
-    }>,
-    targetPosition: { x: number; y: number },
-    formationType: FormationType
-  ): Array<{ entityId: number; position: { x: number; y: number } }> {
-    const formationControl = ai.formationControl;
-
-    // Get or create formation group for this player
-    let groupId = this.activeFormationGroups.get(ai.playerId);
-
-    // Delete old group and create new one with current unit IDs
-    if (groupId) {
-      formationControl.deleteGroup(groupId);
-    }
-
-    const unitIds = armyUnits.map((u) => u.entityId);
-    groupId = formationControl.createGroup(this.world, unitIds, ai.playerId);
-    this.activeFormationGroups.set(ai.playerId, groupId);
-
-    // Calculate formation based on type (returns FormationSlot[])
-    let formationSlots;
-
-    switch (formationType) {
-      case 'concave':
-        formationSlots = formationControl.calculateConcaveFormation(
-          this.world,
-          groupId,
-          targetPosition
-        );
-        break;
-      case 'box':
-        formationSlots = formationControl.calculateBoxFormation(this.world, groupId);
-        break;
-      case 'spread':
-        formationSlots = formationControl.calculateSpreadFormation(this.world, groupId);
-        break;
-      case 'line':
-      default:
-        // Line formation - use box as fallback since line doesn't exist
-        formationSlots = formationControl.calculateBoxFormation(this.world, groupId);
-        break;
-    }
-
-    // Convert FormationSlot[] to expected return type
-    return formationSlots.map((slot) => ({
-      entityId: slot.entityId,
-      position: slot.targetPosition,
-    }));
-  }
 
   // === Phase Execution ===
 

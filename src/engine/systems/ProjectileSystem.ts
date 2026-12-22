@@ -17,7 +17,7 @@ import {
 import { getDamageMultiplier } from '@/data/combat/combat';
 import { isEnemy } from '../combat/TargetAcquisition';
 import { debugCombat as debugProjectile } from '@/utils/debugLogger';
-import { AssetManager } from '@/assets/AssetManager';
+import { getAltitude } from '@/data/models';
 import { validateEntityAlive } from '@/utils/EntityValidator';
 
 /**
@@ -133,10 +133,8 @@ export class ProjectileSystem extends System {
           // Update target position including Z for flying units
           projectile.targetX = targetTransform.x;
           projectile.targetY = targetTransform.y;
-          // Add flying height offset if target is airborne (use per-unit height from assets.json)
-          const flyingOffset = targetUnit?.isFlying
-            ? AssetManager.getAirborneHeight(targetUnit.unitId)
-            : 0.5;
+          // Add flying height offset if target is airborne (use per-unit height from models.ts)
+          const flyingOffset = targetUnit?.isFlying ? getAltitude(targetUnit.unitId) : 0.5;
           projectile.targetZ = targetTransform.z + flyingOffset;
         } else {
           // Target died - continue to last known position
@@ -291,8 +289,7 @@ export class ProjectileSystem extends System {
 
           const isKillingBlow = targetHealth.isDead();
           const targetIsFlying = targetUnit?.isFlying ?? false;
-          const targetHeight =
-            targetIsFlying && targetUnit ? AssetManager.getAirborneHeight(targetUnit.unitId) : 0;
+          const targetHeight = targetIsFlying && targetUnit ? getAltitude(targetUnit.unitId) : 0;
 
           debugProjectile.log(
             `Projectile ${entity.id} hit target ${projectile.targetEntityId} for ${finalDamage} damage ` +
@@ -311,9 +308,7 @@ export class ProjectileSystem extends System {
               targetPlayerId: targetSelectable?.playerId,
               isKillingBlow,
             });
-
           }
-
         }
       } else {
         debugProjectile.log(
@@ -398,7 +393,7 @@ export class ProjectileSystem extends System {
 
       const isKillingBlow = health.isDead();
       const targetIsFlying = unit?.isFlying ?? false;
-      const targetHeight = targetIsFlying && unit ? AssetManager.getAirborneHeight(unit.unitId) : 0;
+      const targetHeight = targetIsFlying && unit ? getAltitude(unit.unitId) : 0;
 
       debugProjectile.log(
         `Splash hit entity ${entityId} for ${damageWithMultiplier} damage (falloff: ${falloffFactor.toFixed(2)})${isKillingBlow ? ' [KILL]' : ''}`
@@ -415,8 +410,6 @@ export class ProjectileSystem extends System {
         targetPlayerId: selectable.playerId,
         isKillingBlow,
       });
-
-
     }
 
     // Also check buildings in splash radius
@@ -470,8 +463,6 @@ export class ProjectileSystem extends System {
         targetPlayerId: selectable.playerId,
         isKillingBlow,
       });
-
-
     }
   }
 

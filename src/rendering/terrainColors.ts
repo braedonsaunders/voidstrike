@@ -4,7 +4,7 @@
  */
 
 import type { MapCell, MapData } from '@/data/maps/MapTypes';
-import { BIOMES } from './Biomes';
+import type { BiomeType } from './Biomes';
 
 export type RGB = [number, number, number];
 
@@ -16,6 +16,16 @@ const MUD: RGB = [92, 72, 48];
 const ROAD: RGB = [150, 142, 128];
 const VOID: RGB = [10, 8, 18];
 const PLATFORM: RGB = [120, 122, 132];
+
+const GROUND_COLORS: Record<BiomeType, TerrainPalette> = {
+  grassland: { ground: [92, 110, 58], cliff: [110, 106, 98] },
+  desert: { ground: [196, 163, 112], cliff: [139, 96, 66] },
+  frozen: { ground: [200, 216, 232], cliff: [120, 136, 160] },
+  volcanic: { ground: [70, 60, 54], cliff: [58, 48, 46] },
+  void: { ground: [58, 46, 92], cliff: [46, 34, 72] },
+  jungle: { ground: [66, 92, 44], cliff: [90, 96, 74] },
+  ocean: { ground: [206, 190, 150], cliff: [122, 134, 138] },
+};
 
 /** Brightness given to the strongest channel of dark ground colors. */
 const MIN_BRIGHTNESS = 150;
@@ -35,21 +45,17 @@ export interface TerrainPalette {
   cliff: RGB;
 }
 
-function toRGB(color: { r: number; g: number; b: number }): RGB {
-  // Biome colors are linear; the canvas wants sRGB
-  const encode = (value: number): number => Math.pow(value, 1 / 2.2) * 255;
-  const rgb: RGB = [encode(color.r), encode(color.g), encode(color.b)];
-  // Dark biomes are lifted, or the map would be unreadable at this size
-  const boost = Math.max(1, MIN_BRIGHTNESS / Math.max(...rgb, 1));
+/** Dark biomes are lifted, or the map would be unreadable at this size. */
+function brighten(rgb: RGB): RGB {
+  const boost = Math.max(1, MIN_BRIGHTNESS / Math.max(...rgb));
   return rgb.map((channel) => channel * boost) as RGB;
 }
 
 export function getTerrainPalette(biome: MapData['biome'] | undefined): TerrainPalette {
-  const { colors } = BIOMES[biome ?? 'grassland'] ?? BIOMES.grassland;
-  const cliff = toRGB(colors.cliff[0]);
+  const { ground, cliff } = GROUND_COLORS[biome ?? 'grassland'];
   return {
-    ground: toRGB(colors.ground[0]),
-    cliff: cliff.map((channel) => channel * 0.45) as RGB,
+    ground: brighten(ground),
+    cliff: brighten(cliff).map((channel) => channel * 0.45) as RGB,
   };
 }
 

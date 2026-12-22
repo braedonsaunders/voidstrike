@@ -1,7 +1,7 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { EventBus } from '@/engine/core/EventBus';
-import { RENDER_ORDER } from '@/data/rendering.config';
-import type { AdvancedParticleSystem } from './AdvancedParticleSystem';
+import type { CombatEffects } from './CombatEffects';
+import type { GroundMarks } from './GroundMarks';
 
 interface AbilityEvent {
   type: string;
@@ -17,13 +17,6 @@ interface RingStyle {
   from: number;
   /** Used when the ability does not say how large its area is. */
   radius?: number;
-}
-
-interface Ring {
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  age: number;
-  style: RingStyle;
-  radius: number;
 }
 
 /** Warnings close in on the target; the rest expand from where they happen. */
@@ -58,18 +51,15 @@ const EXPLOSIONS: Record<string, number> = {
 const NUKE_WARNING: RingStyle = { color: 0xff2222, seconds: 10, from: 1 };
 const NUKE_BLAST: RingStyle = { color: 0xffbb66, seconds: 1.6, from: 0.05 };
 const NUKE_RADIUS = 8;
-const MAX_RINGS = 48;
 
 /** Shows the areas and impacts of abilities on the ground. */
 export class AbilityEffects {
-  private readonly geometry = new THREE.RingGeometry(0.88, 1, 64).rotateX(-Math.PI / 2);
-  private readonly rings: Ring[] = [];
   private readonly unsubscribe: Array<() => void>;
 
   constructor(
-    private readonly scene: THREE.Scene,
     eventBus: EventBus,
-    private readonly particles: AdvancedParticleSystem,
+    private readonly combat: CombatEffects,
+    private readonly marks: GroundMarks,
     private readonly getHeightAt: (x: number, y: number) => number
   ) {
     this.unsubscribe = [
@@ -100,56 +90,21 @@ export class AbilityEffects {
     if (EXPLOSIONS[type]) this.explode(position, EXPLOSIONS[type]);
   }
 
-  private explode({ x, y }: { x: number; y: number }, intensity: number): void {
-    this.particles.emitExplosion(
-      new THREE.Vector3(x, this.getHeightAt(x, y) + 0.5, y),
-      intensity
-    );
+  private explode({ x, y }: { x: number; y: number }, size: number): void {
+    this.combat.explode(new THREE.Vector3(x, this.getHeightAt(x, y) + 0.5, y), size);
   }
 
   private addRing({ x, y }: { x: number; y: number }, radius: number, style: RingStyle): void {
-    if (this.rings.length >= MAX_RINGS) this.removeRing(0);
-    const material = new THREE.MeshBasicMaterial({
-      color: style.color,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+    this.marks.addRing(x, y, {
+      color: new THREE.Color(style.color),
+      from: radius * style.from,
+      to: radius,
+      seconds: style.seconds,
+      isWarning: style.from === 1,
     });
-    const mesh = new THREE.Mesh(this.geometry, material);
-    mesh.position.set(x, this.getHeightAt(x, y) + 0.25, y);
-    mesh.renderOrder = RENDER_ORDER.UNIT - 1;
-    this.scene.add(mesh);
-    this.rings.push({ mesh, age: 0, style, radius });
-  }
-
-  private removeRing(index: number): void {
-    const [{ mesh }] = this.rings.splice(index, 1);
-    this.scene.remove(mesh);
-    mesh.material.dispose();
-  }
-
-  public update(deltaTime: number): void {
-    for (let i = this.rings.length - 1; i >= 0; i--) {
-      const ring = this.rings[i];
-      ring.age += deltaTime;
-      const progress = ring.age / ring.style.seconds;
-      if (progress >= 1) {
-        this.removeRing(i);
-        continue;
-      }
-      const { from } = ring.style;
-      const eased = 1 - (1 - progress) * (1 - progress);
-      ring.mesh.scale.setScalar(ring.radius * (from + (1 - from) * eased));
-      // Warnings blink faster as impact approaches; expanding rings just fade
-      ring.mesh.material.opacity =
-        from === 1 ? 0.45 + 0.4 * Math.sin(ring.age * (6 + progress * 20)) : 1 - progress;
-    }
   }
 
   public dispose(): void {
     for (const stop of this.unsubscribe) stop();
-    while (this.rings.length > 0) this.removeRing(0);
-    this.geometry.dispose();
   }
 }

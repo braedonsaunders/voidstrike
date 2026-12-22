@@ -28,7 +28,7 @@ export function PaintPanel({ config, store: { state, configure } }: PanelProps) 
                       title={`${tool.name} (${tool.shortcut})`}
                       className="flex items-center gap-1.5 text-left"
                     >
-                      <span className="w-4 text-center">{tool.icon}</span>
+                      <tool.icon className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{tool.name}</span>
                     </OptionButton>
                   ))}
@@ -60,7 +60,7 @@ export function PaintPanel({ config, store: { state, configure } }: PanelProps) 
               title={level.description}
               className="flex items-center gap-1.5"
             >
-              <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: level.color }} />
+              <span className="h-3 w-3 rounded-xs" style={{ backgroundColor: level.color }} />
               {level.name}
             </OptionButton>
           ))}
@@ -84,7 +84,7 @@ export function PaintPanel({ config, store: { state, configure } }: PanelProps) 
               title={describeFeature(feature)}
               className="flex items-center gap-1.5 text-left"
             >
-              <span>{feature.icon}</span>
+              <feature.icon className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{feature.name}</span>
             </OptionButton>
           ))}

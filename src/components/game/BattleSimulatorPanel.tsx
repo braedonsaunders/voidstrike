@@ -1,8 +1,9 @@
 'use client';
 
+import { GameIcon } from '@/components/ui/GameIcon';
 import { memo, useEffect, useState } from 'react';
 import { DefinitionRegistry } from '@/engine/definitions/DefinitionRegistry';
-import AssetManager from '@/assets/AssetManager';
+import { getModelRadius } from '@/data/models';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
 import { getPlayerColor, useGameSetupStore } from '@/store/gameSetupStore';
@@ -49,7 +50,7 @@ function spawnGroup(unitType: string, team: Team, count: number, x: number, y: n
   const bridge = getWorkerBridge();
   const columns = Math.ceil(Math.sqrt(count));
   const rows = Math.ceil(count / columns);
-  const spacing = AssetManager.getCachedVisualRadius(unitType, 0.6) * 2 + 0.5;
+  const spacing = Math.max(0.6, getModelRadius(unitType)) * 2 + 0.5;
   for (let i = 0; i < count; i++) {
     bridge?.spawnUnit(
       unitType,
@@ -184,7 +185,7 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
           </button>
           <button
             onClick={clear}
-            className="px-2 py-1 text-xs bg-red-700 hover:bg-red-600 text-white rounded transition-colors"
+            className="px-2 py-1 text-xs bg-red-700 hover:bg-red-600 text-white rounded-sm transition-colors"
           >
             Clear
           </button>
@@ -203,7 +204,7 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
             style={{ borderLeftColor: teamColor(id) }}
           >
             <div className="font-medium">Team {index + 1}</div>
-            <div className="text-[10px] text-void-300">
+            <div className="text-[11px] text-void-300">
               {armies[id].count} units, {armies[id].supply} supply
             </div>
           </button>
@@ -211,7 +212,7 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
         <button
           onClick={fight}
           disabled={!canFight}
-          className="col-span-2 px-4 py-2 text-sm font-bold bg-orange-700 hover:bg-orange-600 text-white rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="col-span-2 px-4 py-2 text-sm font-bold bg-orange-700 hover:bg-orange-600 text-white rounded-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           Fight
         </button>
@@ -221,7 +222,7 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
             setCommandedTeam(commandedTeam === team ? null : team);
             if (commandedTeam !== team) takeControl(team);
           }}
-          className="col-span-2 px-2 py-1 text-xs bg-void-800 hover:bg-void-700 text-void-200 rounded transition-colors"
+          className="col-span-2 px-2 py-1 text-xs bg-void-800 hover:bg-void-700 text-void-200 rounded-sm transition-colors"
         >
           {commandedTeam === team ? 'Let this team fight on its own' : 'Command this team yourself'}
         </button>
@@ -251,21 +252,24 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
             key={id}
             onClick={() => setUnitType(unitType === id ? null : id)}
             aria-pressed={unitType === id}
-            className={`px-2 py-1.5 text-left rounded text-xs transition-all ${
+            className={`flex items-center gap-1.5 rounded p-1 text-left text-xs transition-all ${
               unitType === id
-                ? 'bg-void-600 text-white ring-1 ring-void-400'
+                ? 'bg-void-600 text-white ring-1 ring-accent-bright'
                 : 'bg-void-800/50 text-void-300 hover:bg-void-700 hover:text-white'
             }`}
           >
-            <div className="font-medium truncate">{name}</div>
-            <div className="text-[10px] text-void-400">
-              {isFlying ? 'Air' : isNaval ? 'Naval' : 'Ground'}, {maxHealth} HP
+            <GameIcon id={id} className="h-9 w-9 shrink-0" />
+            <div className="min-w-0">
+              <div className="truncate font-medium">{name}</div>
+              <div className="text-[11px] text-void-400">
+                {isFlying ? 'Air' : isNaval ? 'Naval' : 'Ground'}, {maxHealth} HP
+              </div>
             </div>
           </button>
         ))}
       </div>
 
-      <div className="px-3 py-2 border-t border-void-800 text-void-400 text-[10px]">
+      <div className="px-3 py-2 border-t border-void-800 text-void-400 text-[11px]">
         {unitType
           ? `Click the map to place ${quantity} ${UNIT_DEFINITIONS[unitType]?.name} for Team ${TEAMS.indexOf(team) + 1}`
           : 'Pick a unit, place it for each team, then start the fight'}

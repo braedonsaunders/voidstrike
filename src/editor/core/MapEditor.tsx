@@ -1,12 +1,29 @@
+'use client';
+
 /**
  * MapEditor - The whole map editor: opening, editing, checking, saving and
  * playing maps.
  */
 
-'use client';
-
+import {
+  ChevronLeft,
+  ChevronRight,
+  ClipboardPaste,
+  Copy,
+  Mountain,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
+import { GameIcon } from '@/components/ui/GameIcon';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ALL_MAPS, findMap, isBuiltInMap, mapDataToJson, useCustomMaps, type MapData } from '@/data/maps';
+import {
+  ALL_MAPS,
+  findMap,
+  isBuiltInMap,
+  mapDataToJson,
+  useCustomMaps,
+  type MapData,
+} from '@/data/maps';
 import { useGameSetupMusic } from '@/hooks/useGameSetupMusic';
 import type { EditorConfig, EditorMapData, ValidationResult } from '../config/EditorConfig';
 import { useEditorShortcuts } from '../hooks/useEditorShortcuts';
@@ -22,11 +39,7 @@ import {
 } from '../mapData';
 import { getObjectType, isBase, removeObjects } from '../objects';
 import { applyUpdates, disc, type CellUpdate, type Point } from '../tools/terrain';
-import {
-  Editor3DCanvas,
-  type EditorContextRequest,
-  type EditorVisibility,
-} from './Editor3DCanvas';
+import { Editor3DCanvas, type EditorContextRequest, type EditorVisibility } from './Editor3DCanvas';
 import { EditorContextMenu, type ContextAction } from './EditorContextMenu';
 import { EditorHeader } from './EditorHeader';
 import { EditorToolbar } from './EditorToolbar';
@@ -250,7 +263,7 @@ export function MapEditor({
         ? [
             {
               label: `Edit ${type.name}`,
-              icon: '✏️',
+              icon: <Pencil />,
               onClick: () =>
                 configure({
                   activeTool: 'select',
@@ -261,12 +274,12 @@ export function MapEditor({
             },
             {
               label: 'Place another',
-              icon: type.icon,
+              icon: <GameIcon id={type.icon} />,
               onClick: () => configure({ placingType: type.id }),
             },
             {
               label: `Delete ${type.name}`,
-              icon: '🗑️',
+              icon: <Trash2 />,
               onClick: () => editMap((current) => removeObjects(current, [object.id])),
             },
           ]
@@ -275,13 +288,13 @@ export function MapEditor({
         ? [
             {
               label: `Use this height (${level.elevation})`,
-              icon: '⛰️',
+              icon: <Mountain />,
               onClick: () => configure({ selectedElevation: level.elevation }),
             },
-            { label: 'Copy terrain', icon: '📋', shortcut: 'Ctrl+C', onClick: copyTerrain },
+            { label: 'Copy terrain', icon: <Copy />, shortcut: 'Ctrl+C', onClick: copyTerrain },
             {
               label: 'Paste terrain',
-              icon: '📄',
+              icon: <ClipboardPaste />,
               shortcut: 'Ctrl+V',
               isDisabled: clipboard.length === 0,
               onClick: pasteTerrain,
@@ -290,7 +303,7 @@ export function MapEditor({
         : [],
       config.objectTypes.filter(isPlaceableHere).map((objectType) => ({
         label: `Place ${objectType.name}`,
-        icon: objectType.icon,
+        icon: <GameIcon id={objectType.icon} />,
         onClick: () => configure({ placingType: objectType.id }),
       })),
     ];
@@ -302,9 +315,7 @@ export function MapEditor({
   const closeContextMenu = useCallback(() => setContextRequest(null), []);
 
   return (
-    <div
-      className="flex h-screen flex-col overflow-hidden bg-black text-white"
-    >
+    <div className="flex h-screen flex-col overflow-hidden bg-black text-white">
       <EditorHeader
         mapName={map?.name || 'Untitled Map'}
         mapId={map?.id}
@@ -382,7 +393,7 @@ export function MapEditor({
           className="absolute top-1/2 z-20 h-14 w-5 -translate-y-1/2 rounded-l-md border border-r-0 border-void-800 bg-editor text-[10px] text-void-300"
           style={{ right: isPanelOpen ? '18rem' : 0 }}
         >
-          {isPanelOpen ? '▶' : '◀'}
+          {isPanelOpen ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
       </div>
       {contextRequest && (

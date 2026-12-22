@@ -28,19 +28,25 @@ export function JoinLobbyModal({
 
         <div className="space-y-4">
           <div>
-            <label className="block text-void-300 text-sm mb-1">Your Name</label>
+            <label htmlFor="join-name" className="block text-void-300 text-sm mb-1">
+              Your Name
+            </label>
             <input
+              id="join-name"
               type="text"
               value={playerName}
               onChange={(e) => onPlayerNameChange(e.target.value)}
               placeholder="Enter your name"
-              className="w-full bg-void-800 border border-void-600 rounded px-3 py-2 text-white"
+              className="w-full bg-void-800 border border-void-600 rounded-sm px-3 py-2 text-white"
             />
           </div>
 
           <div>
-            <label className="block text-void-300 text-sm mb-1">Lobby Code</label>
+            <label htmlFor="join-code" className="block text-void-300 text-sm mb-1">
+              Lobby Code
+            </label>
             <input
+              id="join-code"
               type="text"
               value={joinCode}
               onChange={(e) => onJoinCodeChange(e.target.value.toUpperCase())}
@@ -55,22 +61,20 @@ export function JoinLobbyModal({
             <p className="text-void-400 text-sm text-center">Looking for lobby...</p>
           )}
 
-          {lobbyError && (
-            <p className="text-red-400 text-sm text-center">{lobbyError}</p>
-          )}
+          {lobbyError && <p className="text-red-400 text-sm text-center">{lobbyError}</p>}
         </div>
 
         <div className="flex gap-3 mt-6">
           <button
             onClick={onClose}
-            className="flex-1 px-4 py-2 bg-void-800 hover:bg-void-700 text-white rounded transition"
+            className="flex-1 px-4 py-2 bg-void-800 hover:bg-void-700 text-white rounded-sm transition"
           >
             Cancel
           </button>
           <button
             onClick={onJoin}
             disabled={joinCode.length !== 4 || lobbyStatus === 'joining'}
-            className="flex-1 px-4 py-2 bg-void-500 hover:bg-void-400 disabled:bg-void-700
+            className="flex-1 px-4 py-2 bg-accent hover:bg-accent-bright disabled:bg-void-700
                        disabled:cursor-not-allowed text-white rounded transition"
           >
             Join

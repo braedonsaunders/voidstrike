@@ -30,7 +30,6 @@ import { isHostilePlayer } from '@/store/gameSetupStore';
 import type { GameCommand } from '@/engine/core/GameCommand';
 import type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { isMultiplayerMode } from '@/store/multiplayerStore';
-import { getOverlayCoordinator } from '@/engine/overlay';
 import { findEntityAtScreenPosition } from './findEntityAtScreenPosition';
 
 // =============================================================================
@@ -121,8 +120,7 @@ export class GameplayInputHandler implements InputHandler {
     // Hide attack range when 'a' is released (regardless of alt state)
     // or when alt is released while showing
     if (event.code === 'KeyA' || key === 'alt') {
-      const coordinator = getOverlayCoordinator();
-      if (coordinator.isShowingAttackRange()) {
+      if (useUIStore.getState().overlaySettings.showAttackRange) {
         return this.handleAttackRangeOverlayRelease();
       }
     }
@@ -130,8 +128,7 @@ export class GameplayInputHandler implements InputHandler {
     // Hide vision range when 'v' is released (regardless of alt state)
     // or when alt is released while showing
     if (event.code === 'KeyV' || key === 'alt') {
-      const coordinator = getOverlayCoordinator();
-      if (coordinator.isShowingVisionRange()) {
+      if (useUIStore.getState().overlaySettings.showVisionRange) {
         return this.handleVisionRangeOverlayRelease();
       }
     }
@@ -327,18 +324,16 @@ export class GameplayInputHandler implements InputHandler {
     }
 
     // Move flying buildings
-    if (flyingBuildingIds.length > 0) {
-      for (const buildingId of flyingBuildingIds) {
-        if (game) {
-          game.issueCommand({
-            tick: game.getCurrentTick(),
-            playerId: localPlayer,
-            type: 'FLYING_BUILDING_MOVE',
-            entityIds: [buildingId],
-            buildingId,
-            targetPosition: { x: event.worldPosition.x, y: event.worldPosition.z },
-          });
-        }
+    for (const buildingId of flyingBuildingIds) {
+      if (game) {
+        game.issueCommand({
+          tick: game.getCurrentTick(),
+          playerId: localPlayer,
+          type: 'FLYING_BUILDING_MOVE',
+          entityIds: [buildingId],
+          buildingId,
+          targetPosition: { x: event.worldPosition.x, y: event.worldPosition.z },
+        });
       }
     }
 
@@ -616,8 +611,7 @@ export class GameplayInputHandler implements InputHandler {
   }
 
   private handleOverlayToggle(): boolean {
-    const coordinator = getOverlayCoordinator();
-    coordinator.cycleOverlay();
+    useUIStore.getState().cycleOverlay();
     return true;
   }
 
@@ -644,8 +638,7 @@ export class GameplayInputHandler implements InputHandler {
    * Called on Alt+A keydown.
    */
   private handleAttackRangeOverlay(): boolean {
-    const coordinator = getOverlayCoordinator();
-    coordinator.setShowAttackRange(true);
+    useUIStore.getState().setShowAttackRange(true);
     return true;
   }
 
@@ -654,8 +647,7 @@ export class GameplayInputHandler implements InputHandler {
    * Called on Alt+V keydown.
    */
   private handleVisionRangeOverlay(): boolean {
-    const coordinator = getOverlayCoordinator();
-    coordinator.setShowVisionRange(true);
+    useUIStore.getState().setShowVisionRange(true);
     return true;
   }
 
@@ -663,8 +655,7 @@ export class GameplayInputHandler implements InputHandler {
    * Hide attack range overlay when Alt+A is released.
    */
   private handleAttackRangeOverlayRelease(): boolean {
-    const coordinator = getOverlayCoordinator();
-    coordinator.setShowAttackRange(false);
+    useUIStore.getState().setShowAttackRange(false);
     return true;
   }
 
@@ -672,8 +663,7 @@ export class GameplayInputHandler implements InputHandler {
    * Hide vision range overlay when Alt+V is released.
    */
   private handleVisionRangeOverlayRelease(): boolean {
-    const coordinator = getOverlayCoordinator();
-    coordinator.setShowVisionRange(false);
+    useUIStore.getState().setShowVisionRange(false);
     return true;
   }
 

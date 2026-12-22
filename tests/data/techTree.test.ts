@@ -3,13 +3,11 @@ import {
   BUILDING_RESEARCH_MAP,
   buildTechCategories,
   formatEffect,
-  getEffectIcon,
   checkRequirements,
 } from '@/data/tech-tree';
-import { RESEARCH_DEFINITIONS, UpgradeEffect } from '@/data/research/dominion';
+import { RESEARCH_DEFINITIONS, type UpgradeEffect } from '@/data/research/dominion';
 
 describe('Tech Tree', () => {
-
   describe('buildTechCategories', () => {
     it('returns array of categories', () => {
       const categories = buildTechCategories();
@@ -31,7 +29,7 @@ describe('Tech Tree', () => {
 
     it('creates categories from BUILDING_RESEARCH_MAP', () => {
       const categories = buildTechCategories();
-      const categoryIds = categories.map(c => c.id);
+      const categoryIds = categories.map((c) => c.id);
 
       for (const buildingId of Object.keys(BUILDING_RESEARCH_MAP)) {
         expect(categoryIds).toContain(buildingId);
@@ -45,7 +43,7 @@ describe('Tech Tree', () => {
         const expectedResearchIds = BUILDING_RESEARCH_MAP[category.buildingId];
         if (expectedResearchIds) {
           for (const researchId of expectedResearchIds) {
-            const hasUpgrade = category.upgrades.some(u => u.id === researchId);
+            const hasUpgrade = category.upgrades.some((u) => u.id === researchId);
             if (RESEARCH_DEFINITIONS[researchId]) {
               expect(hasUpgrade).toBe(true);
             }
@@ -132,44 +130,14 @@ describe('Tech Tree', () => {
     });
 
     it('includes unit types when specified', () => {
-      const effect: UpgradeEffect = { type: 'damage_bonus', value: 1, unitTypes: ['infantry', 'vehicle'] };
+      const effect: UpgradeEffect = {
+        type: 'damage_bonus',
+        value: 1,
+        unitTypes: ['infantry', 'vehicle'],
+      };
       const result = formatEffect(effect);
       expect(result).toContain('infantry');
       expect(result).toContain('vehicle');
-    });
-  });
-
-  describe('getEffectIcon', () => {
-    it('returns sword for damage bonus', () => {
-      expect(getEffectIcon('damage_bonus')).toBe('⚔️');
-    });
-
-    it('returns shield for armor bonus', () => {
-      expect(getEffectIcon('armor_bonus')).toBe('🛡️');
-    });
-
-    it('returns lightning for attack speed', () => {
-      expect(getEffectIcon('attack_speed')).toBe('⚡');
-    });
-
-    it('returns sparkle for ability unlock', () => {
-      expect(getEffectIcon('ability_unlock')).toBe('✨');
-    });
-
-    it('returns target for range bonus', () => {
-      expect(getEffectIcon('range_bonus')).toBe('🎯');
-    });
-
-    it('returns heart for health bonus', () => {
-      expect(getEffectIcon('health_bonus')).toBe('❤️');
-    });
-
-    it('returns wind for speed bonus', () => {
-      expect(getEffectIcon('speed_bonus')).toBe('💨');
-    });
-
-    it('returns default for unknown type', () => {
-      expect(getEffectIcon('unknown' as UpgradeEffect['type'])).toBe('◆');
     });
   });
 
@@ -262,14 +230,14 @@ describe('Tech Tree', () => {
 
   describe('category properties', () => {
     it('tech_center has infantry upgrades', () => {
-      const techCenter = buildTechCategories().find(c => c.id === 'tech_center');
+      const techCenter = buildTechCategories().find((c) => c.id === 'tech_center');
       if (techCenter) {
         expect(techCenter.name).toContain('Infantry');
       }
     });
 
     it('arsenal has vehicle/ship upgrades', () => {
-      const arsenal = buildTechCategories().find(c => c.id === 'arsenal');
+      const arsenal = buildTechCategories().find((c) => c.id === 'arsenal');
       if (arsenal) {
         expect(arsenal.name).toContain('Vehicle');
       }

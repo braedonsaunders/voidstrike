@@ -29,9 +29,9 @@ export class EnhancedAISystem extends System {
   private coordinator: AICoordinator;
   private isSuspended = false;
 
-  constructor(game: IGameInstance, difficulty: AIDifficulty = 'medium') {
+  constructor(game: IGameInstance) {
     super(game);
-    this.coordinator = new AICoordinator(game, difficulty);
+    this.coordinator = new AICoordinator(game);
   }
 
   public init(world: World): void {

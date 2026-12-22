@@ -34,7 +34,7 @@ import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
 import { Building } from '../components/Building';
 import { findBestTarget as findBestTargetShared } from '../combat/TargetAcquisition';
-import AssetManager from '@/assets/AssetManager';
+import { getCombatRadius } from '@/data/unitDimensions';
 import { deterministicDistance as distance } from '@/utils/DeterministicMath';
 
 // ==================== HELPER FUNCTIONS ====================
@@ -174,7 +174,7 @@ function findBestTarget(ctx: BehaviorContext): number | null {
     canAttackGround: unit.canAttackGround,
     canAttackNaval: unit.canAttackNaval,
     includeBuildingsInSearch: unit.canAttackGround,
-    attackerVisualRadius: AssetManager.getCachedVisualRadius(unit.unitId, unit.collisionRadius),
+    attackerVisualRadius: getCombatRadius(unit.collisionRadius),
     excludeEntityId: ctx.entityId,
     // AI behavior tree uses slightly different weights
     scoringConfig: {

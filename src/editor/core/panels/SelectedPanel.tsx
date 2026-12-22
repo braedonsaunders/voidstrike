@@ -1,5 +1,6 @@
 'use client';
 
+import { GameIcon } from '@/components/ui/GameIcon';
 import type { ObjectPropertyConfig } from '../../config/EditorConfig';
 import { getObjectType, removeObjects, setObjectProperty } from '../../objects';
 import type { PanelProps } from './EditorPanels';
@@ -89,7 +90,7 @@ export function SelectedPanel({ config, store }: PanelProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <span className="text-xl">{type.icon}</span>
+        <GameIcon id={type.icon} className="h-10 w-10" />
         <div>
           <h3 className="text-sm font-medium">
             {selected.length > 1 ? `${selected.length} objects` : type.name}

@@ -7,15 +7,14 @@
     "prebuild": "node scripts/generate-music-manifest.js",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "type-check": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "optimize-models": "node scripts/optimize-models.js",
     "generate-maps": "tsx scripts/regenerate-maps.ts",
     "validate-maps": "tsx scripts/validate-maps.mts",
     "simulate": "tsx scripts/simulate.mts",
@@ -23,20 +22,19 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "@recast-navigation/generators": "0.43.0",
+    "@recast-navigation/generators": "^0.44.0",
+    "lucide-react": "^1.95.0",
     "next": "^16.5.3",
-    "nostr-tools": "^2.10.4",
-    "pako": "^2.1.0",
-    "phaser": "^4.0.0-rc.6",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
-    "recast-navigation": "^0.43.0",
-    "three": "^0.182.0",
-    "zustand": "^5.0.10"
+    "nostr-tools": "^2.26.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recast-navigation": "^0.44.0",
+    "three": "^0.188.0",
+    "zustand": "^5.1.1"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs}": [
-      "eslint --fix",
+      "oxlint --fix",
       "prettier --write"
     ],
     "*.{json,css,scss,md,yml,yaml}": [
@@ -44,23 +42,20 @@
     ]
   },
   "devDependencies": {
-    "@types/node": "^20.10.5",
-    "@types/pako": "^2.0.3",
-    "@types/react": "^19.2.8",
-    "@types/react-dom": "^19.2.3",
-    "@types/three": "^0.172.0",
-    "@vitest/coverage-v8": "^4.0.18",
-    "autoprefixer": "^10.4.16",
-    "eslint": "^9.39.2",
-    "eslint-config-next": "^16.1.6",
-    "eslint-config-prettier": "^10.1.8",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "husky": "^9.1.7",
-    "lint-staged": "^16.2.7",
-    "postcss": "^8.4.32",
-    "prettier": "^3.8.1",
-    "tailwindcss": "^3.4.0",
+    "lint-staged": "^17.7.1",
+    "oxlint": "^1.99.0",
+    "postcss": "^8.5.35",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
-    "typescript": "^5.3.3",
-    "vitest": "^4.0.18"
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

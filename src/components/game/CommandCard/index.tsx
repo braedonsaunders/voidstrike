@@ -5,7 +5,7 @@ import { useGameStore } from '@/store/gameStore';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
 import { CommandTooltip } from '@/components/ui/CommandTooltip';
-import { getCommandIcon } from '@/utils/commandIcons';
+import { GameIcon } from '@/components/ui/GameIcon';
 import { CommandGrid } from './CommandGrid';
 import { getBuildingCommands } from './buildingCommands';
 import { COMMAND_SLOTS } from './constants';
@@ -73,11 +73,7 @@ export const CommandCard = memo(function CommandCard() {
 
   const commands = useMemo(() => {
     void refreshCount;
-    return getCommands(
-      { selectedIds, minerals, plasma, supply, maxSupply },
-      menuMode,
-      setMenuMode
-    );
+    return getCommands({ selectedIds, minerals, plasma, supply, maxSupply }, menuMode, setMenuMode);
   }, [selectedIds, minerals, plasma, supply, maxSupply, menuMode, setMenuMode, refreshCount]);
 
   const explainDisabled = useCallback(
@@ -99,9 +95,7 @@ export const CommandCard = memo(function CommandCard() {
   useCommandShortcuts(commands, explainDisabled);
 
   if (commands.length === 0) {
-    return (
-      <div className="w-80 h-52 bg-black/80 border border-void-700/50 rounded-lg backdrop-blur-sm" />
-    );
+    return <div className="game-panel h-52 w-80" />;
   }
 
   const hovered = commands.find(({ id }) => id === hoveredId);
@@ -112,18 +106,14 @@ export const CommandCard = memo(function CommandCard() {
         <div className="absolute -top-6 left-0 text-xs text-void-400">{MENU_TITLES[menuMode]}</div>
       )}
 
-      <div className="w-80 h-52 bg-black/80 border border-void-700/50 rounded-lg p-2 backdrop-blur-sm">
-        <CommandGrid
-          commands={commands}
-          onHover={setHoveredId}
-          onDisabledClick={explainDisabled}
-        />
+      <div className="game-panel h-52 w-80 p-2">
+        <CommandGrid commands={commands} onHover={setHoveredId} onDisabledClick={explainDisabled} />
       </div>
 
       {hovered && (
         <div className="absolute bottom-full right-0 mb-2 z-50 pointer-events-none">
           <CommandTooltip
-            icon={getCommandIcon(hovered.id)}
+            icon={<GameIcon id={hovered.id} className="h-8 w-8" />}
             label={hovered.label}
             shortcut={hovered.shortcut}
             description={hovered.tooltip}

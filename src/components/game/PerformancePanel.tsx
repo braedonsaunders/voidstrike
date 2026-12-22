@@ -27,18 +27,23 @@ export const PerformancePanel = memo(function PerformancePanel() {
       testId="performance-panel"
     >
       {/* FPS Counter Toggle */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: '8px 10px',
-        marginBottom: '12px',
-        backgroundColor: '#1a1a1c',
-        borderRadius: '6px',
-      }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '8px 10px',
+          marginBottom: '12px',
+          backgroundColor: '#1a1a1c',
+          borderRadius: '6px',
+        }}
+      >
         <span style={{ fontSize: '11px', color: '#aaa' }}>FPS Counter (In-Game)</span>
         <button
           onClick={() => toggleFPS()}
+          role="switch"
+          aria-checked={showFPS}
+          aria-label="FPS counter"
           style={{
             width: '36px',
             height: '18px',
@@ -50,17 +55,19 @@ export const PerformancePanel = memo(function PerformancePanel() {
             transition: 'background-color 0.15s',
           }}
         >
-          <div style={{
-            width: '14px',
-            height: '14px',
-            borderRadius: '7px',
-            backgroundColor: '#fff',
-            position: 'absolute',
-            top: '2px',
-            left: showFPS ? '20px' : '2px',
-            transition: 'left 0.15s',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
-          }} />
+          <div
+            style={{
+              width: '14px',
+              height: '14px',
+              borderRadius: '7px',
+              backgroundColor: '#fff',
+              position: 'absolute',
+              top: '2px',
+              left: showFPS ? '20px' : '2px',
+              transition: 'left 0.15s',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
+            }}
+          />
         </button>
       </div>
 

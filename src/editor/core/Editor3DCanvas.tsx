@@ -8,7 +8,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { createWebGPURenderer } from '@/rendering/tsl/WebGPURenderer';
 import { RTSCamera } from '@/rendering/Camera';
 import type { EditorConfig, EditorObject, EditorState, ToolConfig } from '../config/EditorConfig';
 import type { EditorStore } from '../hooks/useEditorState';
@@ -64,7 +65,7 @@ const TOOL_COLORS: Partial<Record<ToolConfig['type'], number>> = {
 };
 
 interface Scene {
-  renderer: THREE.WebGLRenderer;
+  renderer: THREE.WebGPURenderer;
   scene: THREE.Scene;
   terrain: EditorTerrain;
   objects: EditorObjects;
@@ -101,30 +102,38 @@ export function Editor3DCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x07040f);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x8890b0, 2.2));
     const sun = new THREE.DirectionalLight(0xfff4e0, 2);
     sun.position.set(60, 80, 30);
     scene.add(sun);
-
     const terrain = new EditorTerrain();
     const objects = new EditorObjects(config, (x, y) => terrain.getHeightAt(x, y));
     scene.add(terrain.mesh, objects.group);
-    setView({ renderer, scene, terrain, objects });
+
+    let renderer: THREE.WebGPURenderer | null = null;
+    let isClosed = false;
+    void createWebGPURenderer({
+      canvas,
+      onDeviceLost: () => window.location.reload(),
+    }).then((context) => {
+      if (isClosed) {
+        context.renderer.dispose();
+        return;
+      }
+      ({ renderer } = context);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.NeutralToneMapping;
+      setView({ renderer, scene, terrain, objects });
+    });
 
     return () => {
+      isClosed = true;
       setView(null);
       terrain.dispose();
       objects.dispose();
-      renderer.dispose();
+      renderer?.dispose();
     };
   }, [config]);
 
@@ -157,13 +166,13 @@ export function Editor3DCanvas({
     observer.observe(container);
 
     let last = performance.now();
-    view.renderer.setAnimationLoop((now: number) => {
+    void view.renderer.setAnimationLoop((now: number) => {
       camera.update(Math.min(100, now - last));
       last = now;
       view.renderer.render(view.scene, camera.camera);
     });
     return () => {
-      view.renderer.setAnimationLoop(null);
+      void view.renderer.setAnimationLoop(null);
       observer.disconnect();
       camera.dispose();
       cameraRef.current = null;
@@ -188,7 +197,11 @@ export function Editor3DCanvas({
 
   useEffect(() => {
     if (!view || !mapObjects) return;
-    view.objects.showMarkers({ selectedIds: selectedObjects, hoveredId, showLabels: visibility.labels });
+    view.objects.showMarkers({
+      selectedIds: selectedObjects,
+      hoveredId,
+      showLabels: visibility.labels,
+    });
   }, [view, mapObjects, terrain, visibility, selectedObjects, hoveredId]);
 
   useEffect(() => view?.terrain.setGridVisible(visibility.grid), [view, visibility.grid]);

@@ -1,13 +1,10 @@
-import * as THREE from 'three';
-import { AssetManager } from '@/assets/AssetManager';
+import * as THREE from 'three/webgpu';
+import { getModelRadius, getModelSize } from '@/data/models';
 
-/**
- * Tells which units and buildings the camera can see.
- *
- * Something just outside the view still counts, since its shadow may fall into it.
- */
+/** Something just outside the view still counts, since its shadow may fall into it. */
 const SHADOW_MARGIN = 4;
 
+/** Tells which units and buildings the camera can see. */
 export class FrustumCuller {
   private readonly frustum = new THREE.Frustum();
   private readonly projection = new THREE.Matrix4();
@@ -21,11 +18,10 @@ export class FrustumCuller {
   }
 
   /** Whether a model standing at this point is in view. Uses Three.js axes (y is up). */
-  public isVisible(assetId: string, x: number, y: number, z: number): boolean {
-    const height = AssetManager.getModelHeight(assetId);
+  public isVisible(modelId: string, x: number, y: number, z: number): boolean {
+    const { height } = getModelSize(modelId);
     this.sphere.center.set(x, y + height / 2, z);
-    this.sphere.radius =
-      Math.max(AssetManager.getCachedVisualRadius(assetId), height / 2) + SHADOW_MARGIN;
+    this.sphere.radius = Math.max(getModelRadius(modelId), height / 2) + SHADOW_MARGIN;
     return this.frustum.intersectsSphere(this.sphere);
   }
 }

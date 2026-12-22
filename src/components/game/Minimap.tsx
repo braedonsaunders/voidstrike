@@ -164,7 +164,7 @@ export function Minimap() {
     : commandTargetMode && commandTargetMode !== 'move'
       ? 'cursor-crosshair'
       : 'cursor-pointer';
-  const border = commandTargetMode ? TARGET_MODE_BORDERS[commandTargetMode] : 'border-void-600';
+  const border = commandTargetMode ? TARGET_MODE_BORDERS[commandTargetMode] : 'border-transparent';
 
   return (
     <div className="minimap-container relative">
@@ -184,7 +184,7 @@ export function Minimap() {
         }}
       />
       <div
-        className={`absolute inset-0 pointer-events-none border-2 ${border} rounded transition-colors duration-150`}
+        className={`absolute inset-0 pointer-events-none border-2 ${border} rounded-sm transition-colors duration-150`}
       />
     </div>
   );

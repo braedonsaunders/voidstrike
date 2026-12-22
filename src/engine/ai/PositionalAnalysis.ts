@@ -87,8 +87,6 @@ export class PositionalAnalysis {
   private readonly cellSize: number;
   private readonly cols: number;
   private readonly rows: number;
-  private readonly mapWidth: number;
-  private readonly mapHeight: number;
 
   private analysis: MapAnalysis | null = null;
 
@@ -97,8 +95,6 @@ export class PositionalAnalysis {
   private readonly maxChokeWidth: number = 6;
 
   constructor(mapWidth: number, mapHeight: number, cellSize: number = 2) {
-    this.mapWidth = mapWidth;
-    this.mapHeight = mapHeight;
     this.cellSize = cellSize;
     this.cols = Math.ceil(mapWidth / cellSize);
     this.rows = Math.ceil(mapHeight / cellSize);

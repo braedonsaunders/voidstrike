@@ -1,6 +1,7 @@
 'use client';
 
-import { memo, useCallback, useMemo } from 'react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { memo, useCallback } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
@@ -9,7 +10,7 @@ import { Tooltip } from '@/components/ui/Tooltip';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
-import { getUnitIcon, getBuildingIcon } from './icons';
+import { GameIcon } from '@/components/ui/GameIcon';
 
 interface ProductionQueueItem {
   id: string;
@@ -96,7 +97,13 @@ export const SelectionPanel = memo(function SelectionPanel() {
           name?: string;
           buildingId: string;
           state: string;
-          productionQueue?: { id: string; progress: number; buildTime: number; supplyAllocated: boolean; produceCount?: number }[];
+          productionQueue?: {
+            id: string;
+            progress: number;
+            buildTime: number;
+            supplyAllocated: boolean;
+            produceCount?: number;
+          }[];
           isComplete?: () => boolean;
         }>('Building');
         const health = entity.get<{
@@ -185,7 +192,8 @@ export const SelectionPanel = memo(function SelectionPanel() {
           });
         } else if (resource) {
           // Resource (mineral patch or plasma geyser)
-          const resourceName = resource.resourceType === 'minerals' ? 'Mineral Field' : 'Plasma Geyser';
+          const resourceName =
+            resource.resourceType === 'minerals' ? 'Mineral Field' : 'Plasma Geyser';
           const currentGatherers = resource.getCurrentGatherers?.() ?? 0;
           info.push({
             id: entityId,
@@ -222,30 +230,20 @@ export const SelectionPanel = memo(function SelectionPanel() {
   if (selectedInfo.length === 1) {
     const entity = selectedInfo[0];
     const healthPercent = (entity.health / entity.maxHealth) * 100;
-    const shieldPercent = entity.maxShield
-      ? ((entity.shield || 0) / entity.maxShield) * 100
-      : 0;
+    const shieldPercent = entity.maxShield ? ((entity.shield || 0) / entity.maxShield) * 100 : 0;
 
     // Health bar color based on percentage (resources use different colors)
     const isResource = entity.type === 'resource';
     const isBuilding = entity.type === 'building';
     const healthColor = isResource
-      ? (entity.resourceType === 'minerals' ? 'from-blue-600 to-blue-400' : 'from-green-600 to-green-400')
-      : (healthPercent > 60 ? 'from-green-600 to-green-400'
-        : healthPercent > 30 ? 'from-yellow-600 to-yellow-400'
-        : 'from-red-600 to-red-400');
-
-    // Get icon for entity type - use shared icons
-    const getEntityIconEmoji = () => {
-      if (entity.type === 'unit' && entity.unitId) {
-        return getUnitIcon(entity.unitId);
-      } else if (entity.type === 'building' && entity.buildingId) {
-        return getBuildingIcon(entity.buildingId);
-      } else if (entity.type === 'resource') {
-        return entity.resourceType === 'minerals' ? '💎' : '💚';
-      }
-      return '◆';
-    };
+      ? entity.resourceType === 'minerals'
+        ? 'from-blue-600 to-blue-400'
+        : 'from-green-600 to-green-400'
+      : healthPercent > 60
+        ? 'from-green-600 to-green-400'
+        : healthPercent > 30
+          ? 'from-yellow-600 to-yellow-400'
+          : 'from-red-600 to-red-400';
 
     // Get production queue info for buildings
     const productionQueue = entity.productionQueue || [];
@@ -258,14 +256,15 @@ export const SelectionPanel = memo(function SelectionPanel() {
           {/* Left side: Portrait and entity info */}
           <div className="flex flex-col min-w-0 flex-1">
             <div className="flex items-start gap-3">
-              {/* Portrait - emoji icon style */}
-              <div className="w-12 h-12 bg-gradient-to-br from-void-800 to-void-900 border border-void-600 rounded-lg flex items-center justify-center flex-shrink-0 shadow-inner">
-                <span className="text-2xl">{getEntityIconEmoji()}</span>
+              <div className="h-24 w-24 rounded-lg bg-white/5 flex items-center justify-center shrink-0 overflow-hidden">
+                <GameIcon id={getIconId(entity)} className="h-[88px] w-[88px]" />
               </div>
 
               <div className="flex-1 min-w-0">
-                <h3 className="font-medium text-base text-white truncate">{entity.name}</h3>
-                {!isResource && !isBuilding && <p className="text-xs text-void-400 capitalize">{entity.state}</p>}
+                <h3 className="font-medium text-lg text-white truncate">{entity.name}</h3>
+                {!isResource && !isBuilding && (
+                  <p className="text-xs text-void-400 capitalize">{entity.state}</p>
+                )}
                 {isBuilding && (
                   <p className="text-xs text-void-400">
                     {BUILDING_STATE_LABELS[entity.state ?? ''] ?? ''}
@@ -282,16 +281,16 @@ export const SelectionPanel = memo(function SelectionPanel() {
             {/* Health/Amount bar */}
             <div className="mt-2 space-y-1">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-void-400 w-6 uppercase tracking-wide">
+                <span className="text-[11px] text-void-400 w-6 uppercase tracking-wide">
                   {isResource ? 'AMT' : 'HP'}
                 </span>
                 <div className="flex-1 h-1.5 bg-void-900 rounded-full overflow-hidden border border-void-700/50">
                   <div
-                    className={`h-full bg-gradient-to-r ${healthColor} transition-all duration-300`}
+                    className={`h-full bg-linear-to-r ${healthColor} transition-all duration-300`}
                     style={{ width: `${healthPercent}%` }}
                   />
                 </div>
-                <span className="text-[10px] text-void-300 w-16 text-right font-mono">
+                <span className="text-[11px] text-void-300 w-16 text-right font-mono">
                   {Math.ceil(entity.health)}/{entity.maxHealth}
                 </span>
               </div>
@@ -299,14 +298,14 @@ export const SelectionPanel = memo(function SelectionPanel() {
               {/* Shield bar */}
               {(entity.maxShield ?? 0) > 0 && (
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-void-400 w-6 uppercase tracking-wide">SH</span>
+                  <span className="text-[11px] text-void-400 w-6 uppercase tracking-wide">SH</span>
                   <div className="flex-1 h-1.5 bg-void-900 rounded-full overflow-hidden border border-void-700/50">
                     <div
-                      className="h-full bg-gradient-to-r from-blue-600 to-blue-400 transition-all duration-300"
+                      className="h-full bg-linear-to-r from-blue-600 to-blue-400 transition-all duration-300"
                       style={{ width: `${shieldPercent}%` }}
                     />
                   </div>
-                  <span className="text-[10px] text-void-300 w-16 text-right font-mono">
+                  <span className="text-[11px] text-void-300 w-16 text-right font-mono">
                     {Math.ceil(entity.shield || 0)}/{entity.maxShield}
                   </span>
                 </div>
@@ -315,26 +314,26 @@ export const SelectionPanel = memo(function SelectionPanel() {
 
             {entity.maxEnergy !== undefined && entity.maxEnergy > 0 && (
               <div className="mt-1 flex items-center gap-2">
-                <span className="text-[10px] text-void-400 w-6 uppercase tracking-wide">EN</span>
+                <span className="text-[11px] text-void-400 w-6 uppercase tracking-wide">EN</span>
                 <div className="flex-1 h-1.5 bg-void-900 rounded-full overflow-hidden border border-void-700/50">
                   <div
-                    className="h-full bg-gradient-to-r from-purple-600 to-purple-400"
+                    className="h-full bg-linear-to-r from-purple-600 to-purple-400"
                     style={{ width: `${((entity.energy ?? 0) / entity.maxEnergy) * 100}%` }}
                   />
                 </div>
-                <span className="text-[10px] text-void-300 w-16 text-right font-mono">
+                <span className="text-[11px] text-void-300 w-16 text-right font-mono">
                   {Math.floor(entity.energy ?? 0)}/{entity.maxEnergy}
                 </span>
               </div>
             )}
 
             {entity.capacity !== undefined && entity.capacity > 0 && (
-              <div className="mt-2 flex items-center gap-1 text-[10px] text-void-400">
+              <div className="mt-2 flex items-center gap-1 text-[11px] text-void-400">
                 <span>On board:</span>
                 {entity.passengers?.length ? (
                   entity.passengers.map((type, index) => (
-                    <span key={index} className="text-base" title={UNIT_DEFINITIONS[type]?.name}>
-                      {getUnitIcon(type)}
+                    <span key={index} title={UNIT_DEFINITIONS[type]?.name}>
+                      <GameIcon id={type} className="h-6 w-6" />
                     </span>
                   ))
                 ) : (
@@ -345,7 +344,7 @@ export const SelectionPanel = memo(function SelectionPanel() {
 
             {/* Combat Stats for units - compact */}
             {entity.type === 'unit' && entity.attackDamage !== undefined && (
-              <div className="mt-2 flex gap-3 text-[10px]">
+              <div className="mt-2 flex gap-3 text-[11px]">
                 <StatItem label="DMG" value={entity.attackDamage} color="text-red-400" />
                 <StatItem label="SPD" value={entity.speed?.toFixed(1)} color="text-yellow-400" />
                 <StatItem label="RNG" value={entity.attackRange} color="text-blue-400" />
@@ -355,15 +354,19 @@ export const SelectionPanel = memo(function SelectionPanel() {
 
             {/* Building armor */}
             {isBuilding && entity.armor !== undefined && (
-              <div className="mt-2 flex gap-3 text-[10px]">
+              <div className="mt-2 flex gap-3 text-[11px]">
                 <StatItem label="ARM" value={entity.armor} color="text-green-400" />
               </div>
             )}
 
             {/* Resource info */}
             {isResource && (
-              <div className="mt-2 text-[10px] text-void-400">
-                <span className={entity.resourceType === 'minerals' ? 'text-blue-400' : 'text-green-400'}>
+              <div className="mt-2 text-[11px] text-void-400">
+                <span
+                  className={
+                    entity.resourceType === 'minerals' ? 'text-blue-400' : 'text-green-400'
+                  }
+                >
                   {Math.floor(healthPercent)}% remaining
                 </span>
               </div>
@@ -386,7 +389,8 @@ export const SelectionPanel = memo(function SelectionPanel() {
   // Multiple selection - improved grid with tooltips
   // Separate buildings with production queues
   const buildingsWithQueues = selectedInfo.filter(
-    (e) => e.type === 'building' && e.isComplete && e.productionQueue && e.productionQueue.length > 0
+    (e) =>
+      e.type === 'building' && e.isComplete && e.productionQueue && e.productionQueue.length > 0
   );
   const hasProductionQueues = buildingsWithQueues.length > 0;
 
@@ -395,71 +399,73 @@ export const SelectionPanel = memo(function SelectionPanel() {
       <div className="flex gap-3 h-full">
         {/* Left side: Entity icons grid */}
         <div className={`${hasProductionQueues ? 'flex-1' : 'w-full'}`}>
-          <div className="grid grid-cols-8 gap-1.5">
-            {selectedInfo.slice(0, hasProductionQueues ? 16 : 24).map((entity) => (
+          <div className="flex flex-wrap gap-1.5">
+            {selectedInfo.slice(0, hasProductionQueues ? 24 : 39).map((entity) => (
               <MultiSelectEntityIcon key={entity.id} entity={entity} />
             ))}
           </div>
-          {selectedInfo.length > (hasProductionQueues ? 16 : 24) && (
+          {selectedInfo.length > (hasProductionQueues ? 24 : 39) && (
             <p className="text-xs text-void-400 mt-2 text-center">
-              +{selectedInfo.length - (hasProductionQueues ? 16 : 24)} more
+              +{selectedInfo.length - (hasProductionQueues ? 24 : 39)} more
             </p>
           )}
         </div>
 
         {/* Right side: Production queues for all selected buildings */}
-        {hasProductionQueues && (
-          <MultiSelectProductionQueues buildings={buildingsWithQueues} />
-        )}
+        {hasProductionQueues && <MultiSelectProductionQueues buildings={buildingsWithQueues} />}
       </div>
     </div>
   );
 });
 
 // PERF: Memoized component for multi-select entity icons to prevent re-renders
-const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({ entity }: { entity: SelectedEntityInfo }) {
+const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({
+  entity,
+}: {
+  entity: SelectedEntityInfo;
+}) {
   const hp = (entity.health / entity.maxHealth) * 100;
   const isResource = entity.type === 'resource';
   const barColor = isResource
-    ? (entity.resourceType === 'minerals' ? 'bg-blue-500' : 'bg-green-500')
-    : (hp > 60 ? 'bg-green-500' : hp > 30 ? 'bg-yellow-500' : 'bg-red-500');
-
-  // Get icon for entity type - use shared icons
-  const icon = useMemo(() => {
-    if (entity.type === 'unit' && entity.unitId) {
-      return getUnitIcon(entity.unitId);
-    } else if (entity.type === 'building' && entity.buildingId) {
-      return getBuildingIcon(entity.buildingId);
-    } else if (entity.type === 'resource') {
-      return entity.resourceType === 'minerals' ? '💎' : '💚';
-    }
-    return '◆';
-  }, [entity.type, entity.unitId, entity.buildingId, entity.resourceType]);
+    ? entity.resourceType === 'minerals'
+      ? 'bg-blue-500'
+      : 'bg-green-500'
+    : hp > 60
+      ? 'bg-green-500'
+      : hp > 30
+        ? 'bg-yellow-500'
+        : 'bg-red-500';
 
   return (
-    <Tooltip
-      content={<EntityTooltipContent entity={entity} />}
-      delay={300}
-    >
+    <Tooltip content={<EntityTooltipContent entity={entity} />} delay={300}>
       <div
         onClick={() => useGameStore.getState().selectUnits([entity.id])}
-        className="w-10 h-10 bg-gradient-to-b from-void-800 to-void-900 border border-void-600/50 rounded flex items-center justify-center relative hover:border-blue-500/50 transition-colors cursor-pointer"
+        className="relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-md bg-white/5 transition-colors hover:bg-white/15"
       >
-        <span className="text-base">{icon}</span>
+        <GameIcon id={getIconId(entity)} className="h-12 w-12" />
         {/* Mini health/amount bar */}
-        <div className="absolute bottom-0 left-0.5 right-0.5 h-1 bg-void-900 rounded-full overflow-hidden">
-          <div
-            className={`h-full ${barColor}`}
-            style={{ width: `${hp}%` }}
-          />
+        <div className="absolute inset-x-1 bottom-0.5 h-1 overflow-hidden rounded-full bg-black/60">
+          <div className={`h-full ${barColor}`} style={{ width: `${hp}%` }} />
         </div>
       </div>
     </Tooltip>
   );
 });
 
+function getIconId({ unitId, buildingId, resourceType, name }: SelectedEntityInfo): string {
+  return unitId ?? buildingId ?? resourceType ?? name;
+}
+
 // PERFORMANCE: Memoized helper component for stat display
-const StatItem = memo(function StatItem({ label, value, color }: { label: string; value: number | string | undefined; color: string }) {
+const StatItem = memo(function StatItem({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: number | string | undefined;
+  color: string;
+}) {
   return (
     <div className="flex items-center gap-1">
       <span className="text-void-400">{label}:</span>
@@ -492,8 +498,8 @@ const MultiSelectProductionQueues = memo(function MultiSelectProductionQueues({
   }, []);
 
   return (
-    <div className="w-44 flex-shrink-0 border-l border-void-700/50 pl-3 overflow-y-auto max-h-full">
-      <div className="text-[10px] text-void-400 mb-1">
+    <div className="w-44 shrink-0 border-l border-void-700/50 pl-3 overflow-y-auto max-h-full">
+      <div className="text-[11px] text-void-400 mb-1">
         Production ({buildings.length} building{buildings.length > 1 ? 's' : ''})
       </div>
       <div className="space-y-2">
@@ -506,39 +512,40 @@ const MultiSelectProductionQueues = memo(function MultiSelectProductionQueues({
             <div key={building.id} className="group">
               {/* Building name and queue count */}
               <div className="flex items-center gap-1 mb-1">
-                <span className="text-[9px]">{getBuildingIcon(building.buildingId || '')}</span>
-                <span className="text-[9px] text-void-300 truncate flex-1">{building.name}</span>
-                <span className="text-[8px] text-void-400">{queue.length}</span>
+                <GameIcon id={building.buildingId || ''} className="h-4 w-4" />
+                <span className="text-[11px] text-void-300 truncate flex-1">{building.name}</span>
+                <span className="text-[11px] text-void-400">{queue.length}</span>
               </div>
 
               {/* Active production item */}
               {activeItem && (
                 <div className="flex items-center gap-1">
-                  <div className="w-6 h-6 bg-void-800 border border-plasma-500/50 rounded flex items-center justify-center flex-shrink-0 relative">
-                    <span className="text-[10px]">{getUnitIcon(activeItem.id)}</span>
+                  <div className="w-6 h-6 bg-void-800 border border-plasma-500/50 rounded-sm flex items-center justify-center shrink-0 relative">
+                    <GameIcon id={activeItem.id} className="h-5 w-5" />
                     {activeItem.produceCount > 1 && (
-                      <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-plasma-600 border border-plasma-400 rounded-full text-[7px] flex items-center justify-center text-white font-bold">
+                      <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-plasma-600 border border-plasma-400 rounded-full text-[11px] flex items-center justify-center text-white font-bold">
                         x{activeItem.produceCount}
                       </span>
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="h-1 bg-void-800 rounded overflow-hidden">
+                    <div className="h-1 bg-void-800 rounded-sm overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-plasma-600 to-plasma-400"
+                        className="h-full bg-linear-to-r from-plasma-600 to-plasma-400"
                         style={{ width: `${activeItem.progress * 100}%` }}
                       />
                     </div>
-                    <div className="text-[8px] text-void-400">
-                      {Math.floor(activeItem.progress * 100)}%{activeItem.produceCount > 1 ? ` (x${activeItem.produceCount})` : ''}
+                    <div className="text-[11px] text-void-400">
+                      {Math.floor(activeItem.progress * 100)}%
+                      {activeItem.produceCount > 1 ? ` (x${activeItem.produceCount})` : ''}
                     </div>
                   </div>
                   <button
                     onClick={() => handleCancelItem(building.id, 0)}
-                    className="w-4 h-4 bg-red-900/50 hover:bg-red-800/70 border border-red-700/50 rounded flex items-center justify-center text-red-400 hover:text-red-300 transition-colors opacity-0 group-hover:opacity-100 text-[8px] flex-shrink-0"
+                    className="w-4 h-4 bg-red-900/50 hover:bg-red-800/70 border border-red-700/50 rounded-sm flex items-center justify-center text-red-400 hover:text-red-300 transition-colors opacity-0 group-hover:opacity-100 text-[11px] shrink-0"
                     title="Cancel"
                   >
-                    ✕
+                    <X className="h-3 w-3" />
                   </button>
                 </div>
               )}
@@ -549,13 +556,13 @@ const MultiSelectProductionQueues = memo(function MultiSelectProductionQueues({
                   {queue.slice(1, 5).map((item, idx) => (
                     <div
                       key={`${building.id}-q-${idx}`}
-                      className="w-4 h-4 bg-void-900/80 border border-void-600 rounded flex items-center justify-center"
+                      className="w-4 h-4 bg-void-900/80 border border-void-600 rounded-sm flex items-center justify-center"
                     >
-                      <span className="text-[7px]">{getUnitIcon(item.id)}</span>
+                      <GameIcon id={item.id} className="h-3.5 w-3.5" />
                     </div>
                   ))}
                   {queuedCount > 4 && (
-                    <span className="text-[8px] text-void-400">+{queuedCount - 4}</span>
+                    <span className="text-[11px] text-void-400">+{queuedCount - 4}</span>
                   )}
                 </div>
               )}
@@ -577,62 +584,71 @@ const ProductionQueueDisplay = memo(function ProductionQueueDisplay({
   activeItem: ProductionQueueItem | undefined;
   queuedItems: ProductionQueueItem[];
 }) {
-  const handleCancelItem = useCallback((index: number) => {
-    const bridge = getWorkerBridge();
-    if (!bridge) return;
+  const handleCancelItem = useCallback(
+    (index: number) => {
+      const bridge = getWorkerBridge();
+      if (!bridge) return;
 
-    const localPlayer = getLocalPlayerId();
-    if (!localPlayer) return;
+      const localPlayer = getLocalPlayerId();
+      if (!localPlayer) return;
 
-    // Use issueCommand for multiplayer sync
-    bridge.issueCommand({
-      tick: bridge.currentTick,
-      playerId: localPlayer,
-      type: 'CANCEL_PRODUCTION',
-      entityIds: [entityId],
-      queueIndex: index,
-    });
-  }, [entityId]);
+      // Use issueCommand for multiplayer sync
+      bridge.issueCommand({
+        tick: bridge.currentTick,
+        playerId: localPlayer,
+        type: 'CANCEL_PRODUCTION',
+        entityIds: [entityId],
+        queueIndex: index,
+      });
+    },
+    [entityId]
+  );
 
-  const handleMoveUp = useCallback((index: number) => {
-    const bridge = getWorkerBridge();
-    if (!bridge) return;
+  const handleMoveUp = useCallback(
+    (index: number) => {
+      const bridge = getWorkerBridge();
+      if (!bridge) return;
 
-    const localPlayer = getLocalPlayerId();
-    if (!localPlayer) return;
+      const localPlayer = getLocalPlayerId();
+      if (!localPlayer) return;
 
-    // Use issueCommand for multiplayer sync - move up means newIndex = index - 1
-    bridge.issueCommand({
-      tick: bridge.currentTick,
-      playerId: localPlayer,
-      type: 'QUEUE_REORDER',
-      entityIds: [entityId],
-      queueIndex: index,
-      newQueueIndex: index - 1,
-    });
-  }, [entityId]);
+      // Use issueCommand for multiplayer sync - move up means newIndex = index - 1
+      bridge.issueCommand({
+        tick: bridge.currentTick,
+        playerId: localPlayer,
+        type: 'QUEUE_REORDER',
+        entityIds: [entityId],
+        queueIndex: index,
+        newQueueIndex: index - 1,
+      });
+    },
+    [entityId]
+  );
 
-  const handleMoveDown = useCallback((index: number) => {
-    const bridge = getWorkerBridge();
-    if (!bridge) return;
+  const handleMoveDown = useCallback(
+    (index: number) => {
+      const bridge = getWorkerBridge();
+      if (!bridge) return;
 
-    const localPlayer = getLocalPlayerId();
-    if (!localPlayer) return;
+      const localPlayer = getLocalPlayerId();
+      if (!localPlayer) return;
 
-    // Use issueCommand for multiplayer sync - move down means newIndex = index + 1
-    bridge.issueCommand({
-      tick: bridge.currentTick,
-      playerId: localPlayer,
-      type: 'QUEUE_REORDER',
-      entityIds: [entityId],
-      queueIndex: index,
-      newQueueIndex: index + 1,
-    });
-  }, [entityId]);
+      // Use issueCommand for multiplayer sync - move down means newIndex = index + 1
+      bridge.issueCommand({
+        tick: bridge.currentTick,
+        playerId: localPlayer,
+        type: 'QUEUE_REORDER',
+        entityIds: [entityId],
+        queueIndex: index,
+        newQueueIndex: index + 1,
+      });
+    },
+    [entityId]
+  );
 
   return (
-    <div className="w-36 flex-shrink-0 border-l border-void-700/50 pl-3 overflow-y-auto max-h-full">
-      <div className="text-[10px] text-void-400 mb-1 flex justify-between">
+    <div className="w-36 shrink-0 border-l border-void-700/50 pl-3 overflow-y-auto max-h-full">
+      <div className="text-[11px] text-void-400 mb-1 flex justify-between">
         <span>Production</span>
         <span className="text-void-400">{(activeItem ? 1 : 0) + queuedItems.length}</span>
       </div>
@@ -640,34 +656,35 @@ const ProductionQueueDisplay = memo(function ProductionQueueDisplay({
       {/* Active item */}
       {activeItem && (
         <div className="flex items-center gap-1.5 mb-2 group">
-          <div className="w-8 h-8 bg-void-800 border border-plasma-500/50 rounded flex items-center justify-center flex-shrink-0 relative">
-            <span className="text-sm">{getUnitIcon(activeItem.id)}</span>
+          <div className="w-8 h-8 bg-void-800 border border-plasma-500/50 rounded-sm flex items-center justify-center shrink-0 relative">
+            <GameIcon id={activeItem.id} className="h-7 w-7" />
             {activeItem.produceCount > 1 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-plasma-600 border border-plasma-400 rounded-full text-[8px] flex items-center justify-center text-white font-bold">
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-plasma-600 border border-plasma-400 rounded-full text-[11px] flex items-center justify-center text-white font-bold">
                 x{activeItem.produceCount}
               </span>
             )}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-[10px] text-void-200 truncate">
-              {activeItem.name}{activeItem.produceCount > 1 ? ` (x${activeItem.produceCount})` : ''}
+            <div className="text-[11px] text-void-200 truncate">
+              {activeItem.name}
+              {activeItem.produceCount > 1 ? ` (x${activeItem.produceCount})` : ''}
             </div>
-            <div className="h-1 bg-void-800 rounded overflow-hidden mt-0.5">
+            <div className="h-1 bg-void-800 rounded-sm overflow-hidden mt-0.5">
               <div
-                className="h-full bg-gradient-to-r from-plasma-600 to-plasma-400"
+                className="h-full bg-linear-to-r from-plasma-600 to-plasma-400"
                 style={{ width: `${activeItem.progress * 100}%` }}
               />
             </div>
-            <div className="text-[9px] text-void-400 mt-0.5">
+            <div className="text-[11px] text-void-400 mt-0.5">
               {Math.floor(activeItem.progress * 100)}%
             </div>
           </div>
           <button
             onClick={() => handleCancelItem(0)}
-            className="w-5 h-5 bg-red-900/50 hover:bg-red-800/70 border border-red-700/50 rounded flex items-center justify-center text-red-400 hover:text-red-300 transition-colors opacity-0 group-hover:opacity-100 text-[10px] flex-shrink-0"
+            className="w-5 h-5 bg-red-900/50 hover:bg-red-800/70 border border-red-700/50 rounded-sm flex items-center justify-center text-red-400 hover:text-red-300 transition-colors opacity-0 group-hover:opacity-100 text-[11px] shrink-0"
             title="Cancel production"
           >
-            ✕
+            <X className="h-3 w-3" />
           </button>
         </div>
       )}
@@ -681,57 +698,60 @@ const ProductionQueueDisplay = memo(function ProductionQueueDisplay({
 
             return (
               <div key={`queue-${item.index}`} className="flex items-center gap-1 group">
-                <div className="relative flex-shrink-0">
-                  <div className="w-6 h-6 bg-void-900/80 border border-void-600 rounded flex items-center justify-center">
-                    <span className="text-[10px]">{getUnitIcon(item.id)}</span>
+                <div className="relative shrink-0">
+                  <div className="w-6 h-6 bg-void-900/80 border border-void-600 rounded-sm flex items-center justify-center">
+                    <GameIcon id={item.id} className="h-5 w-5" />
                   </div>
                   {item.produceCount > 1 ? (
-                    <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-plasma-600 border border-plasma-400 rounded-full text-[7px] flex items-center justify-center text-white font-bold">
+                    <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-plasma-600 border border-plasma-400 rounded-full text-[11px] flex items-center justify-center text-white font-bold">
                       x{item.produceCount}
                     </span>
                   ) : (
-                    <span className="absolute -top-1 -right-1 w-3 h-3 bg-void-700 border border-void-500 rounded-full text-[7px] flex items-center justify-center text-void-300">
+                    <span className="absolute -top-1 -right-1 w-3 h-3 bg-void-700 border border-accent rounded-full text-[11px] flex items-center justify-center text-void-300">
                       {displayIdx + 2}
                     </span>
                   )}
                 </div>
 
-                <span className="text-[9px] text-void-400 flex-1 truncate">{item.name}{item.produceCount > 1 ? ` x${item.produceCount}` : ''}</span>
+                <span className="text-[11px] text-void-400 flex-1 truncate">
+                  {item.name}
+                  {item.produceCount > 1 ? ` x${item.produceCount}` : ''}
+                </span>
 
                 {/* Reorder buttons */}
                 <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
                     onClick={() => handleMoveUp(item.index)}
                     disabled={isFirst}
-                    className={`w-4 h-4 rounded flex items-center justify-center text-[8px] transition-colors ${
+                    className={`w-4 h-4 rounded flex items-center justify-center text-[11px] transition-colors ${
                       isFirst
                         ? 'bg-void-800/30 text-void-400 cursor-not-allowed'
                         : 'bg-void-700/50 hover:bg-void-600/70 text-void-300 hover:text-void-100'
                     }`}
                     title="Move up"
                   >
-                    ▲
+                    <ChevronUp className="h-3 w-3" />
                   </button>
                   <button
                     onClick={() => handleMoveDown(item.index)}
                     disabled={isLast}
-                    className={`w-4 h-4 rounded flex items-center justify-center text-[8px] transition-colors ${
+                    className={`w-4 h-4 rounded flex items-center justify-center text-[11px] transition-colors ${
                       isLast
                         ? 'bg-void-800/30 text-void-400 cursor-not-allowed'
                         : 'bg-void-700/50 hover:bg-void-600/70 text-void-300 hover:text-void-100'
                     }`}
                     title="Move down"
                   >
-                    ▼
+                    <ChevronDown className="h-3 w-3" />
                   </button>
                 </div>
 
                 <button
                   onClick={() => handleCancelItem(item.index)}
-                  className="w-4 h-4 bg-red-900/50 hover:bg-red-800/70 border border-red-700/50 rounded flex items-center justify-center text-red-400 hover:text-red-300 transition-colors opacity-0 group-hover:opacity-100 text-[8px] flex-shrink-0"
+                  className="w-4 h-4 bg-red-900/50 hover:bg-red-800/70 border border-red-700/50 rounded-sm flex items-center justify-center text-red-400 hover:text-red-300 transition-colors opacity-0 group-hover:opacity-100 text-[11px] shrink-0"
                   title={`Cancel ${item.name}`}
                 >
-                  ✕
+                  <X className="h-3 w-3" />
                 </button>
               </div>
             );
@@ -743,7 +763,11 @@ const ProductionQueueDisplay = memo(function ProductionQueueDisplay({
 });
 
 // PERFORMANCE: Memoized tooltip content for entities in multi-selection
-const EntityTooltipContent = memo(function EntityTooltipContent({ entity }: { entity: SelectedEntityInfo }) {
+const EntityTooltipContent = memo(function EntityTooltipContent({
+  entity,
+}: {
+  entity: SelectedEntityInfo;
+}) {
   const healthPercent = Math.floor((entity.health / entity.maxHealth) * 100);
   const isResource = entity.type === 'resource';
 
@@ -755,11 +779,19 @@ const EntityTooltipContent = memo(function EntityTooltipContent({ entity }: { en
       {/* Health/Amount */}
       <div className="flex items-center justify-between text-xs mb-1">
         <span className="text-void-400">{isResource ? 'Amount:' : 'Health:'}</span>
-        <span className={
-          isResource
-            ? (entity.resourceType === 'minerals' ? 'text-blue-400' : 'text-green-400')
-            : (healthPercent > 60 ? 'text-green-400' : healthPercent > 30 ? 'text-yellow-400' : 'text-red-400')
-        }>
+        <span
+          className={
+            isResource
+              ? entity.resourceType === 'minerals'
+                ? 'text-blue-400'
+                : 'text-green-400'
+              : healthPercent > 60
+                ? 'text-green-400'
+                : healthPercent > 30
+                  ? 'text-yellow-400'
+                  : 'text-red-400'
+          }
+        >
           {Math.ceil(entity.health)}/{entity.maxHealth} ({healthPercent}%)
         </span>
       </div>
@@ -780,7 +812,9 @@ const EntityTooltipContent = memo(function EntityTooltipContent({ entity }: { en
           <div className="border-t border-void-700 my-2" />
           <div className="flex justify-between text-xs">
             <span className="text-void-400">Gatherers:</span>
-            <span className="text-yellow-400">{entity.currentGatherers}/{entity.maxGatherers}</span>
+            <span className="text-yellow-400">
+              {entity.currentGatherers}/{entity.maxGatherers}
+            </span>
           </div>
         </>
       )}

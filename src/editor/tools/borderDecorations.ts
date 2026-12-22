@@ -1,5 +1,6 @@
 /** Rows of rocks, crystals or trees along the edges of a map. */
 
+import { BIOME_TREES } from '@/data/maps/MapTypes';
 import { SeededRandom } from '@/utils/math';
 import type { EditorMapData, EditorObject } from '../config/EditorConfig';
 import { createObjectId, isBase } from '../objects';
@@ -22,10 +23,9 @@ export interface BorderSettings {
   scale: number;
 }
 
-const MODELS: Record<BorderStyle, string[]> = {
+const MODELS: Record<Exclude<BorderStyle, 'trees'>, readonly string[]> = {
   rocks: ['rocks_large', 'rocks_small', 'rock_single'],
   crystals: ['crystal_formation'],
-  trees: ['tree_pine_tall', 'tree_dead'],
   dead_trees: ['tree_dead'],
   alien: ['tree_alien', 'crystal_formation'],
   mixed: ['rocks_large', 'rocks_small', 'crystal_formation', 'tree_dead'],
@@ -45,7 +45,7 @@ export function addBorderDecorations(
   const map = removeBorderDecorations(original);
   const random = new SeededRandom(Date.now());
   const bases = map.objects.filter(isBase);
-  const models = MODELS[style];
+  const models = style === 'trees' ? BIOME_TREES[original.biomeId] : MODELS[style];
   const added: EditorObject[] = [];
 
   for (const row of ROWS) {
@@ -80,7 +80,11 @@ export function removeBorderDecorations(map: EditorMapData): EditorMapData {
   return objects.length === map.objects.length ? map : { ...map, objects };
 }
 
-function pointOnRectangle(distance: number, width: number, height: number): { x: number; y: number } {
+function pointOnRectangle(
+  distance: number,
+  width: number,
+  height: number
+): { x: number; y: number } {
   if (distance < width) return { x: distance, y: 0 };
   if (distance < width + height) return { x: width, y: distance - width };
   if (distance < 2 * width + height) return { x: 2 * width + height - distance, y: height };

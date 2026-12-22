@@ -6,7 +6,7 @@
  * would differ between clients, desynchronizing multiplayer matches.
  */
 
-import { DECORATIONS } from '@/data/rendering.config';
+import { TREE_COLLISION_RADIUS } from '@/data/rendering.config';
 import type { MapCell, MapData, MapDecoration, WatchTower } from './MapTypes';
 import type { NavigationBlocker } from './navmesh/generateWalkableNavmeshGeometry';
 
@@ -52,7 +52,7 @@ export function getDecorationCollisionRadius(decoration: MapDecoration): number 
     return (ROCK_BASE_RADIUS[decoration.type] ?? 1.0) * scale;
   }
   if (decoration.type.includes('tree')) {
-    return DECORATIONS.TREE_COLLISION_RADIUS * scale;
+    return TREE_COLLISION_RADIUS * scale;
   }
   return 0;
 }

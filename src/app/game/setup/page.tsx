@@ -1,10 +1,22 @@
 'use client';
 
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Maximize,
+  Minimize,
+  Plus,
+  Search,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ALL_MAPS, findMap, useCustomMaps } from '@/data/maps';
 import { useGameSetupStore, type PlayerSlot } from '@/store/gameSetupStore';
+import { KeyArt } from '@/components/ui/KeyArt';
 import { InstallAppButton } from '@/components/pwa/InstallPrompt';
 import { LobbyBrowser } from '@/components/lobby/LobbyBrowser';
 import { getStartGameButtonState } from './getStartGameButtonState';
@@ -16,6 +28,40 @@ import { MapPreview, PlayerSlotRow, SettingSelect, JoinLobbyModal } from '@/comp
 import { useGameSetupMusic } from '@/hooks/useGameSetupMusic';
 import { useLobbySync } from '@/hooks/useLobbySync';
 import { useGameStart } from '@/hooks/useGameStart';
+
+const ICON_BUTTON =
+  'flex h-9 w-9 items-center justify-center rounded-md bg-white/10 transition-colors hover:bg-white/20';
+const HEADER_BUTTON =
+  'rounded-md bg-white/10 px-4 py-2 text-sm transition-colors hover:bg-white/20 disabled:opacity-40';
+const FIELD =
+  'rounded-md border border-white/15 bg-black/40 px-3 py-1.5 text-sm placeholder:text-white/40 focus:border-accent-bright focus:outline-hidden';
+
+/** Why the match cannot start yet. */
+const START_PROBLEMS: Record<string, string> = {
+  hydrating: 'Preparing…',
+  'not-enough-players': 'At least two players are needed',
+  'waiting-for-guests': 'Waiting for players to join',
+};
+
+function Panel({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-lg bg-black/45 p-4 backdrop-blur-md">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="font-display text-base">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default function GameSetupPage() {
   const router = useRouter();
@@ -75,7 +121,6 @@ export default function GameSetupPage() {
     setGameSpeed,
     setFogOfWar,
     setPlayerSlotType,
-    setPlayerSlotFaction,
     setPlayerSlotColor,
     setPlayerSlotAIDifficulty,
     setPlayerSlotTeam,
@@ -167,113 +212,115 @@ export default function GameSetupPage() {
   }, [playerName, firstSlotId, firstSlotName, isGuestMode, setPlayerSlotName]);
 
   return (
-    <main className="h-screen bg-black overflow-hidden flex flex-col">
-      {/* Background */}
-      <div className="fixed inset-0 bg-gradient-to-b from-void-950/50 via-black to-black" />
-      <div className="fixed inset-0 bg-[radial-gradient(ellipse_at_center,rgba(132,61,255,0.1),transparent_70%)]" />
+    <main className="relative h-screen text-white">
+      <KeyArt key={displayMap.biome} name={`loading_${displayMap.biome}`}>
+        <div className="absolute inset-0 bg-black/70" />
+      </KeyArt>
 
-      {/* Content */}
-      <div className="relative z-10 flex-1 flex flex-col min-h-0">
-        <div className="max-w-6xl w-full mx-auto px-6 py-3 flex-1 flex flex-col min-h-0">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-3 flex-shrink-0">
-            <div>
-              <Link
-                href="/"
-                className="text-void-400 hover:text-void-300 text-sm mb-0.5 inline-block"
-              >
-                &larr; Back to Menu
-              </Link>
-              <h1 className="font-display text-xl text-white">
-                {isGuestMode ? 'Joining Lobby' : 'Game Setup'}
-              </h1>
-            </div>
-
-            {/* Header actions */}
-            <div className="flex items-center gap-3">
-              {!isGuestMode && (
-                <>
-                  <button
-                    onClick={() => setShowLobbyBrowser(true)}
-                    disabled={lobbyStatus === 'joining'}
-                    className="px-4 py-2 bg-plasma-700 hover:bg-plasma-600 text-white text-sm rounded-lg
-                               border border-plasma-600 transition-colors disabled:opacity-50
-                               disabled:cursor-not-allowed"
-                  >
-                    Browse Lobbies
-                  </button>
-                  <button
-                    onClick={() => setShowJoinModal(true)}
-                    disabled={lobbyStatus === 'joining'}
-                    className="px-4 py-2 bg-void-700 hover:bg-void-600 text-white text-sm rounded-lg
-                               border border-void-600 transition-colors disabled:opacity-50
-                               disabled:cursor-not-allowed"
-                  >
-                    Join Game
-                  </button>
-                </>
-              )}
-
-              {isGuestMode && (
-                <button
-                  onClick={leaveLobby}
-                  className="px-4 py-2 bg-red-900/50 hover:bg-red-800/50 text-red-300 text-sm rounded-lg
-                             border border-red-700/50 transition-colors"
-                >
-                  Leave Lobby
-                </button>
-              )}
-
+      <div className="absolute inset-0 mx-auto flex max-w-7xl flex-col px-6">
+        <header className="flex shrink-0 flex-wrap items-center gap-3 py-5">
+          <Link href="/" className={ICON_BUTTON} aria-label="Back to menu" title="Back to menu">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <h1 className="mr-auto font-display text-2xl">
+            {isGuestMode ? 'Joining a match' : 'New match'}
+          </h1>
+          {isGuestMode ? (
+            <button
+              onClick={leaveLobby}
+              className="rounded-md bg-red-900/60 px-4 py-2 text-sm text-red-100 transition-colors hover:bg-red-800/70"
+            >
+              Leave lobby
+            </button>
+          ) : (
+            <>
               <button
-                onClick={handleMusicToggle}
-                className="w-9 h-9 rounded-full flex items-center justify-center
-                         bg-white/5 hover:bg-white/10 border border-white/10
-                         transition-all duration-200 hover:scale-105 hover:border-void-500/50"
-                title={musicEnabled ? 'Mute Music' : 'Unmute Music'}
+                onClick={() => setShowLobbyBrowser(true)}
+                disabled={lobbyStatus === 'joining'}
+                className={HEADER_BUTTON}
               >
-                <span className="text-sm">{musicEnabled ? '🔊' : '🔇'}</span>
+                Browse lobbies
               </button>
               <button
-                onClick={toggleFullscreen}
-                className="w-9 h-9 rounded-full flex items-center justify-center
-                         bg-white/5 hover:bg-white/10 border border-white/10
-                         transition-all duration-200 hover:scale-105 hover:border-void-500/50"
-                title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                onClick={() => setShowJoinModal(true)}
+                disabled={lobbyStatus === 'joining'}
+                className={HEADER_BUTTON}
               >
-                <span className="text-sm">{isFullscreen ? '⛶' : '⛶'}</span>
+                Join with a code
               </button>
-              <InstallAppButton
-                className="w-9 h-9 rounded-full flex items-center justify-center
-                         bg-white/5 hover:bg-white/10 border border-white/10
-                         transition-all duration-200 hover:scale-105 hover:border-void-500/50"
-                iconClassName="w-4 h-4"
-              />
-            </div>
-          </div>
+            </>
+          )}
+          <button
+            onClick={handleMusicToggle}
+            className={ICON_BUTTON}
+            aria-label={musicEnabled ? 'Mute music' : 'Play music'}
+            title={musicEnabled ? 'Mute music' : 'Play music'}
+          >
+            {musicEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          </button>
+          <button
+            onClick={toggleFullscreen}
+            className={ICON_BUTTON}
+            aria-label={isFullscreen ? 'Leave full screen' : 'Full screen'}
+            title={isFullscreen ? 'Leave full screen' : 'Full screen'}
+          >
+            {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+          </button>
+          <InstallAppButton className={ICON_BUTTON} iconClassName="h-4 w-4" />
+        </header>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 flex-1 min-h-0">
-            {/* Players Section */}
-            <div className="lg:col-span-2 flex flex-col min-h-0">
-              <div className="flex items-center justify-between mb-2 flex-shrink-0">
-                <h2 className="font-display text-base text-white">
-                  Players ({displayActivePlayerCount}/{displayMap.maxPlayers})
-                </h2>
-                {!isGuestMode && (
+        <div className="grid min-h-0 flex-1 content-start gap-6 lg:content-stretch lg:grid-rows-[minmax(0,1fr)] overflow-y-auto pb-4 lg:grid-cols-[1fr_28rem] lg:overflow-hidden">
+          {isGuestMode ? (
+            <section className="lg:min-h-0">
+              <MapPreview map={displayMap} isCustom={false} isSelected />
+              <p className="mt-3 text-sm text-white/70">{displayMap.description}</p>
+            </section>
+          ) : (
+            <section className="flex flex-col lg:min-h-0" aria-label="Map">
+              <label className="relative mb-3 shrink-0">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-white/40" />
+                <input
+                  type="search"
+                  value={mapSearch}
+                  onChange={(event) => setMapSearch(event.target.value)}
+                  placeholder="Search maps"
+                  aria-label="Search maps"
+                  className={`${FIELD} w-full pl-9`}
+                />
+              </label>
+              <div className="grid content-start gap-3 sm:grid-cols-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-2 xl:grid-cols-3">
+                {maps.map((map) => (
+                  <MapPreview
+                    key={map.id}
+                    map={map}
+                    isCustom={savedMaps.includes(map)}
+                    isSelected={selectedMapId === map.id}
+                    onSelect={() => handleMapSelect(map.id)}
+                    onEdit={() =>
+                      router.push(`/game/setup/editor?map=${encodeURIComponent(map.id)}`)
+                    }
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+            <Panel
+              title={`Players ${displayActivePlayerCount}/${displayMap.maxPlayers}`}
+              action={
+                !isGuestMode && (
                   <button
                     onClick={addPlayerSlot}
                     disabled={!canAddPlayer}
-                    className={`text-xs px-2 py-1 rounded border transition-colors
-                      ${
-                        canAddPlayer
-                          ? 'text-void-400 hover:text-void-300 border-void-700 hover:border-void-500'
-                          : 'text-void-400 border-void-800 cursor-not-allowed opacity-50'
-                      }`}
+                    className="flex items-center gap-1 text-sm text-void-300 transition-colors hover:text-white disabled:pointer-events-none disabled:opacity-30"
                   >
-                    + Add Player
+                    <Plus className="h-4 w-4" /> Add
                   </button>
-                )}
-              </div>
-              <div className="space-y-1.5 overflow-y-auto flex-1 min-h-0 pr-1">
+                )
+              }
+            >
+              <div className="space-y-3">
                 {displayPlayerSlots.map((slot, index) => (
                   <PlayerSlotRow
                     key={slot.id}
@@ -281,17 +328,13 @@ export default function GameSetupPage() {
                     index={index}
                     usedColors={usedColors}
                     onTypeChange={(type) => setPlayerSlotType(slot.id, type)}
-                    onFactionChange={(faction) => setPlayerSlotFaction(slot.id, faction)}
                     onColorChange={(colorId) => setPlayerSlotColor(slot.id, colorId)}
                     onDifficultyChange={(diff) => setPlayerSlotAIDifficulty(slot.id, diff)}
                     onTeamChange={(team) => setPlayerSlotTeam(slot.id, team)}
                     onRemove={() => {
-                      if (slot.isGuest) {
-                        const guest = guests.find((g) => g.slotId === slot.id);
-                        if (guest) kickGuest(guest.pubkey);
-                      } else {
-                        removePlayerSlot(slot.id);
-                      }
+                      const guest = slot.isGuest && guests.find(({ slotId }) => slotId === slot.id);
+                      if (guest) kickGuest(guest.pubkey);
+                      else if (!slot.isGuest) removePlayerSlot(slot.id);
                     }}
                     canRemove={canRemovePlayer && !isGuestMode}
                     isLocalPlayer={isGuestMode ? slot.id === mySlotId : false}
@@ -299,264 +342,142 @@ export default function GameSetupPage() {
                   />
                 ))}
               </div>
-            </div>
+            </Panel>
 
-            {/* Right Column */}
-            <div className="flex flex-col gap-3 min-h-0">
-              {/* Multiplayer Section (host only) */}
-              {isHost && (
-                <div className="bg-void-900/50 rounded-lg border border-void-800/50 p-3 flex-shrink-0">
-                  <div className="flex items-center justify-between mb-2">
-                    <h2 className="font-display text-base text-white">Multiplayer</h2>
+            <Panel title="Rules">
+              <SettingSelect
+                label="Starting resources"
+                value={isGuestMode ? displayStartingResources : startingResources}
+                isReadOnly={isGuestMode}
+                options={[
+                  { value: 'normal', label: 'Normal' },
+                  { value: 'high', label: 'High' },
+                  { value: 'insane', label: 'Insane' },
+                ]}
+                onChange={setStartingResources}
+              />
+              <SettingSelect
+                label="Game speed"
+                value={isGuestMode ? displayGameSpeed : gameSpeed}
+                isReadOnly={isGuestMode}
+                options={[
+                  { value: 'slower', label: '0.5x' },
+                  { value: 'normal', label: '1x' },
+                  { value: 'faster', label: '1.5x' },
+                  { value: 'fastest', label: '2x' },
+                ]}
+                onChange={setGameSpeed}
+              />
+              <label className="flex cursor-pointer items-center justify-between py-1.5 text-sm text-white/80">
+                Fog of war
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={isGuestMode ? displayFogOfWar : fogOfWar}
+                  checked={isGuestMode ? displayFogOfWar : fogOfWar}
+                  disabled={isGuestMode}
+                  onChange={(event) => setFogOfWar(event.target.checked)}
+                  className="peer sr-only"
+                />
+                <span className="relative h-5 w-9 rounded-full bg-white/20 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-accent peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-white" />
+              </label>
+            </Panel>
+
+            {isHost && (
+              <Panel
+                title="Play with friends"
+                action={
+                  <>
                     {lobbyStatus === 'initializing' && (
-                      <span className="text-void-400 text-xs">...</span>
-                    )}
-                    {lobbyStatus === 'hosting' && lobbyCode && (
-                      <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(lobbyCode);
-                          setCodeCopied(true);
-                          setTimeout(() => setCodeCopied(false), 1500);
-                        }}
-                        className="flex items-center gap-1.5 px-2 py-1 bg-void-700 hover:bg-void-600 rounded transition group relative"
-                        title="Click to copy"
-                      >
-                        <span className="font-mono text-base text-white tracking-wider">
-                          {lobbyCode}
-                        </span>
-                        {codeCopied ? (
-                          <span className="text-green-400 text-[10px] animate-pulse">Copied!</span>
-                        ) : (
-                          <span className="text-void-400 group-hover:text-void-300 text-[10px]">
-                            📋
-                          </span>
-                        )}
-                      </button>
+                      <span className="text-sm text-white/50">Connecting…</span>
                     )}
                     {lobbyStatus === 'error' && (
                       <button
                         onClick={leaveLobby}
                         title={lobbyError ?? undefined}
-                        className="text-red-400 hover:text-red-300 text-xs underline"
+                        className="text-sm text-red-300 underline hover:text-red-200"
                       >
                         Offline, try again
                       </button>
                     )}
-                  </div>
-
-                  <div className="mb-2">
-                    <label className="block text-void-400 text-[10px] mb-0.5">Your Name</label>
-                    <input
-                      type="text"
-                      value={playerName}
-                      onChange={(e) => setPlayerName(e.target.value)}
-                      placeholder="Enter your name"
-                      className="w-full bg-void-800 border border-void-700 rounded px-2 py-1 text-white text-sm
-                                 focus:outline-none focus:border-void-500"
-                    />
-                  </div>
-
-                  <div className="mb-2">
-                    <label className="flex items-center gap-2 cursor-pointer group">
-                      <input
-                        type="checkbox"
-                        checked={isPublicLobby}
-                        onChange={(e) => setIsPublicLobby(e.target.checked)}
-                        className="w-4 h-4 rounded border-void-600 bg-void-800 text-plasma-500
-                                   focus:ring-plasma-500 focus:ring-offset-0 cursor-pointer"
-                      />
-                      <span className="text-void-300 text-xs group-hover:text-void-200 transition-colors">
-                        Make lobby public
-                      </span>
-                    </label>
-                    {isPublicLobby && (
-                      <p className="text-plasma-400/70 text-[10px] mt-0.5 ml-6">
-                        Your lobby will appear in the public browser
-                      </p>
-                    )}
-                  </div>
-
-                  <p className="text-void-400 text-[10px]">
-                    Share code with friends. Set slot to &quot;Open&quot; to let them join.
-                  </p>
-
-                  {hasOpenSlot && (
-                    <p className="text-green-400/70 text-[10px] mt-0.5">Waiting for players...</p>
-                  )}
-                  {hasGuests && (
-                    <p className="text-green-400 text-[10px] mt-0.5">
-                      {guests.length} player{guests.length > 1 ? 's' : ''} connected
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {/* Guest mode indicator */}
-              {isGuestMode && (
-                <div className="flex flex-col gap-3">
-                  <div className="bg-green-900/30 rounded-lg border border-green-700/50 p-3 flex-shrink-0">
-                    <h2 className="font-display text-base text-green-300 mb-0.5">
-                      Connected to Lobby
-                    </h2>
-                    <p className="text-green-400/70 text-[10px]">
-                      Waiting for host to start the game...
-                    </p>
-                  </div>
-
-                  {/* Map display for guest (read-only) */}
-                  <div className="flex-shrink-0">
-                    <h2 className="font-display text-base text-white mb-1">Map</h2>
-                    <div className="p-2 bg-void-900/50 rounded-lg border border-void-800/50">
-                      <div className="flex items-center justify-between mb-0.5">
-                        <h3 className="font-display text-xs text-white">{displayMap.name}</h3>
-                        <span className="text-void-400 text-[10px]">
-                          {displayMap.width}x{displayMap.height} • {displayMap.maxPlayers}P
-                        </span>
-                      </div>
-                      <p className="text-void-400 text-[10px] line-clamp-1">
-                        {displayMap.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Settings display for guest (read-only) */}
-                  <div className="flex-shrink-0">
-                    <h2 className="font-display text-base text-white mb-1">Game Settings</h2>
-                    <div className="bg-void-900/50 rounded-lg border border-void-800/50 p-2 space-y-1 text-xs">
-                      <div className="flex items-center justify-between text-void-300">
-                        <span>Starting Resources</span>
-                        <span className="text-white capitalize">{displayStartingResources}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-void-300">
-                        <span>Game Speed</span>
-                        <span className="text-white capitalize">{displayGameSpeed}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-void-300">
-                        <span>Fog of War</span>
-                        <span className="text-white">{displayFogOfWar ? 'On' : 'Off'}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Map Selection (host only) */}
-              {!isGuestMode && (
-                <div className="flex-1 flex flex-col min-h-0">
-                  <h2 className="font-display text-base text-white mb-1 flex-shrink-0">
-                    Select Map
-                  </h2>
+                  </>
+                }
+              >
+                {lobbyStatus === 'hosting' && lobbyCode && (
+                  <button
+                    onClick={() => {
+                      void navigator.clipboard.writeText(lobbyCode);
+                      setCodeCopied(true);
+                      setTimeout(() => setCodeCopied(false), 1500);
+                    }}
+                    title="Copy the code"
+                    className="mb-3 flex w-full items-center justify-between rounded-md bg-black/40 px-4 py-2 transition-colors hover:bg-black/70"
+                  >
+                    <span className="font-mono text-2xl tracking-[0.3em]">{lobbyCode}</span>
+                    <span className="flex items-center gap-1.5 text-sm text-white/60">
+                      {codeCopied ? (
+                        <>
+                          <Check className="h-4 w-4 text-green-400" /> Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-4 w-4" /> Copy
+                        </>
+                      )}
+                    </span>
+                  </button>
+                )}
+                <p className="mb-3 text-sm text-white/60">
+                  {hasOpenSlot
+                    ? 'Give friends this code. The match can start once they are here.'
+                    : 'Set a player to “Open” and give a friend this code.'}
+                  {hasGuests && ` ${guests.length} connected.`}
+                </p>
+                <label className="flex items-center justify-between gap-4 text-sm text-white/80">
+                  Your name
                   <input
                     type="text"
-                    value={mapSearch}
-                    onChange={(e) => setMapSearch(e.target.value)}
-                    placeholder="Search maps..."
-                    className="w-full bg-void-900 border border-void-700 rounded px-2 py-1 text-white text-xs
-                               placeholder:text-void-400 focus:outline-none focus:border-void-500 mb-1 flex-shrink-0"
+                    value={playerName}
+                    onChange={(event) => setPlayerName(event.target.value)}
+                    className={`${FIELD} w-48`}
                   />
-                  <div className="flex-1 overflow-y-auto min-h-0">
-                    <div className="grid grid-cols-2 gap-1">
-                      {maps.map((map) => (
-                        <MapPreview
-                          key={map.id}
-                          map={map}
-                          isCustom={savedMaps.includes(map)}
-                          isSelected={selectedMapId === map.id}
-                          onSelect={() => handleMapSelect(map.id)}
-                          onEdit={() => router.push(`/game/setup/editor?map=${encodeURIComponent(map.id)}`)}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="mt-1 p-1.5 bg-void-900/50 rounded-lg border border-void-800/50 flex-shrink-0">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-display text-xs text-white">{selectedMap.name}</h3>
-                      <span className="text-void-400 text-[10px]">
-                        {selectedMap.width}x{selectedMap.height} • {selectedMap.maxPlayers}P
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Game Settings (host only) */}
-              {!isGuestMode && (
-                <div className="flex-shrink-0">
-                  <h2 className="font-display text-base text-white mb-1">Game Settings</h2>
-                  <div className="bg-void-900/50 rounded-lg border border-void-800/50 p-2">
-                    <SettingSelect
-                      label="Starting Resources"
-                      value={startingResources}
-                      options={[
-                        { value: 'normal', label: 'Normal' },
-                        { value: 'high', label: 'High' },
-                        { value: 'insane', label: 'Insane' },
-                      ]}
-                      onChange={setStartingResources}
-                    />
-
-                    <SettingSelect
-                      label="Game Speed"
-                      value={gameSpeed}
-                      options={[
-                        { value: 'slower', label: '0.5x' },
-                        { value: 'normal', label: '1x' },
-                        { value: 'faster', label: '1.5x' },
-                        { value: 'fastest', label: '2x' },
-                      ]}
-                      onChange={setGameSpeed}
-                    />
-
-                    <div className="flex items-center justify-between py-1">
-                      <span className="text-void-300 text-xs">Fog of War</span>
-                      <button
-                        onClick={() => setFogOfWar(!fogOfWar)}
-                        className={`w-10 h-5 rounded-full transition-all duration-200 relative
-                          ${fogOfWar ? 'bg-void-500' : 'bg-void-800'}`}
-                      >
-                        <div
-                          className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all duration-200
-                          ${fogOfWar ? 'left-5' : 'left-0.5'}`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Start Game Button (host only) */}
-              {!isGuestMode && (
-                <div className="flex-shrink-0">
-                  <button
-                    onClick={handleStartGame}
-                    disabled={startGameButtonState.disabled}
-                    className="w-full game-button-primary text-base px-6 py-2 font-display disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Start Game
-                  </button>
-
-                  {startGameButtonState.reason === 'hydrating' && (
-                    <p className="text-center text-void-400 text-[10px] mt-1">Preparing lobby...</p>
-                  )}
-                  {startGameButtonState.reason === 'not-enough-players' && (
-                    <p className="text-center text-red-400 text-[10px] mt-1">
-                      At least 2 players required
-                    </p>
-                  )}
-                  {startGameButtonState.reason === 'waiting-for-guests' && (
-                    <p className="text-center text-yellow-400 text-[10px] mt-1">
-                      Waiting for {guestSlotCount - connectedGuestCount} guest(s) to connect...
-                    </p>
-                  )}
-                  {startGameError && (
-                    <p className="text-center text-red-400 text-[10px] mt-1">{startGameError}</p>
-                  )}
-                </div>
-              )}
-            </div>
+                </label>
+                <label className="mt-2 flex cursor-pointer items-center justify-between py-1 text-sm text-white/80">
+                  Anyone can join
+                  <input
+                    type="checkbox"
+                    checked={isPublicLobby}
+                    onChange={(event) => setIsPublicLobby(event.target.checked)}
+                    className="h-4 w-4 accent-accent"
+                  />
+                </label>
+              </Panel>
+            )}
           </div>
         </div>
+
+        <footer className="flex shrink-0 items-center gap-6 border-t border-white/10 py-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-lg">{displayMap.name}</h2>
+            <p className="truncate text-sm text-white/60">{displayMap.description}</p>
+          </div>
+          {isGuestMode ? (
+            <p className="text-sm text-white/70">Waiting for the host to start</p>
+          ) : (
+            <>
+              <p role="status" className="text-right text-sm text-amber-300">
+                {startGameError ?? START_PROBLEMS[startGameButtonState.reason ?? ''] ?? ''}
+              </p>
+              <button
+                onClick={handleStartGame}
+                disabled={startGameButtonState.disabled}
+                className="shrink-0 rounded-md bg-accent px-10 py-3.5 font-display text-base font-semibold tracking-wide transition-colors hover:bg-accent-bright disabled:pointer-events-none disabled:opacity-40"
+              >
+                Start Game
+              </button>
+            </>
+          )}
+        </footer>
       </div>
 
       {/* Join Lobby Modal */}

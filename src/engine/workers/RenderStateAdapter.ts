@@ -29,7 +29,7 @@ import {
   VISION_VISIBLE,
   type WatchTowerState,
 } from '../systems/VisionSystem';
-import AssetManager from '@/assets/AssetManager';
+import { getAltitude } from '@/data/models';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { WALL_DEFINITIONS } from '@/data/buildings/walls';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
@@ -312,7 +312,7 @@ class UnitSelectableView {
     return maxHealth > 300 ? 1.5 : maxHealth > 150 ? 1.2 : 1;
   }
   public get visualHeight(): number {
-    return this.data.isFlying ? AssetManager.getAirborneHeight(this.data.unitId) : 0;
+    return this.data.isFlying ? getAltitude(this.data.unitId) : 0;
   }
 }
 

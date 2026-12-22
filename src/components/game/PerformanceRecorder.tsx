@@ -226,10 +226,10 @@ export const PerformanceRecorder = memo(function PerformanceRecorder() {
     if (samples.length === 0) return;
 
     // Calculate summary statistics
-    const fpsValues = samples.map(s => s.fps);
-    const frameTimeValues = samples.map(s => s.frameTime);
-    const cpuTimeValues = samples.map(s => s.cpuTime);
-    const gpuTimeValues = samples.map(s => s.gpuTime);
+    const fpsValues = samples.map((s) => s.fps);
+    const frameTimeValues = samples.map((s) => s.frameTime);
+    const cpuTimeValues = samples.map((s) => s.cpuTime);
+    const gpuTimeValues = samples.map((s) => s.gpuTime);
 
     const avgFPS = fpsValues.reduce((a, b) => a + b, 0) / fpsValues.length;
     const minFPS = Math.min(...fpsValues);
@@ -238,7 +238,7 @@ export const PerformanceRecorder = memo(function PerformanceRecorder() {
     const maxFrameTime = Math.max(...frameTimeValues);
     const avgCpuTime = cpuTimeValues.reduce((a, b) => a + b, 0) / cpuTimeValues.length;
     const avgGpuTime = gpuTimeValues.reduce((a, b) => a + b, 0) / gpuTimeValues.length;
-    const droppedFrames = fpsValues.filter(fps => fps < 30).length;
+    const droppedFrames = fpsValues.filter((fps) => fps < 30).length;
 
     const session: RecordingSession = {
       startTime: startTimeRef.current,
@@ -310,38 +310,42 @@ Dropped Frames: ${summary.droppedFrames} (${((summary.droppedFrames / summary.to
   }, []);
 
   return (
-    <div style={{
-      marginTop: '12px',
-      paddingTop: '12px',
-      borderTop: '1px solid #333',
-    }}>
+    <div
+      style={{
+        marginTop: '12px',
+        paddingTop: '12px',
+        borderTop: '1px solid #333',
+      }}
+    >
       {/* Header */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: '8px',
-      }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: '8px',
+        }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontSize: '11px', fontWeight: 600, color: '#aaa' }}>
             Performance Recorder
           </span>
           {isRecording && (
-            <span style={{
-              fontSize: '9px',
-              padding: '2px 6px',
-              borderRadius: '3px',
-              backgroundColor: 'rgba(239, 68, 68, 0.2)',
-              color: '#ef4444',
-              animation: 'pulse 1s ease-in-out infinite',
-            }}>
+            <span
+              style={{
+                fontSize: '9px',
+                padding: '2px 6px',
+                borderRadius: '3px',
+                backgroundColor: 'rgba(239, 68, 68, 0.2)',
+                color: '#ef4444',
+                animation: 'pulse 1s ease-in-out infinite',
+              }}
+            >
               REC
             </span>
           )}
         </div>
-        <span style={{ fontSize: '9px', color: '#555' }}>
-          {MAX_RECORDING_DURATION}s max
-        </span>
+        <span style={{ fontSize: '9px', color: '#555' }}>{MAX_RECORDING_DURATION}s max</span>
       </div>
 
       {/* Record/Stop Button */}
@@ -352,9 +356,7 @@ Dropped Frames: ${summary.droppedFrames} (${((summary.droppedFrames / summary.to
           padding: '10px 12px',
           borderRadius: '6px',
           border: 'none',
-          backgroundColor: isRecording
-            ? 'rgba(239, 68, 68, 0.15)'
-            : 'rgba(34, 197, 94, 0.15)',
+          backgroundColor: isRecording ? 'rgba(239, 68, 68, 0.15)' : 'rgba(34, 197, 94, 0.15)',
           cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
@@ -381,34 +383,48 @@ Dropped Frames: ${summary.droppedFrames} (${((summary.droppedFrames / summary.to
         )}
 
         {/* Button content */}
-        <div style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+          }}
+        >
           {/* Record/Stop icon */}
-          <div style={{
-            width: '18px',
-            height: '18px',
-            borderRadius: isRecording ? '3px' : '50%',
-            backgroundColor: isRecording ? '#ef4444' : '#22c55e',
-            boxShadow: isRecording
-              ? '0 0 8px rgba(239, 68, 68, 0.5), 0 0 16px rgba(239, 68, 68, 0.3)'
-              : '0 0 8px rgba(34, 197, 94, 0.5), 0 0 16px rgba(34, 197, 94, 0.3)',
-            transition: 'all 0.2s',
-          }} />
+          <div
+            style={{
+              width: '18px',
+              height: '18px',
+              borderRadius: isRecording ? '3px' : '50%',
+              backgroundColor: isRecording ? '#ef4444' : '#22c55e',
+              boxShadow: isRecording
+                ? '0 0 8px rgba(239, 68, 68, 0.5), 0 0 16px rgba(239, 68, 68, 0.3)'
+                : '0 0 8px rgba(34, 197, 94, 0.5), 0 0 16px rgba(34, 197, 94, 0.3)',
+              transition: 'all 0.2s',
+            }}
+          />
 
-          <span style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            color: isRecording ? '#ef4444' : '#22c55e',
-            letterSpacing: '0.5px',
-          }}>
+          <span
+            style={{
+              fontSize: '12px',
+              fontWeight: 600,
+              color: isRecording ? '#ef4444' : '#22c55e',
+              letterSpacing: '0.5px',
+            }}
+          >
             {isRecording ? 'STOP RECORDING' : 'START RECORDING'}
           </span>
 
           {isRecording && (
-            <span style={{
-              fontSize: '11px',
-              fontFamily: 'monospace',
-              color: '#888',
-            }}>
+            <span
+              style={{
+                fontSize: '11px',
+                fontFamily: 'monospace',
+                color: '#888',
+              }}
+            >
               {((recordingProgress / 100) * MAX_RECORDING_DURATION).toFixed(1)}s
             </span>
           )}
@@ -417,101 +433,139 @@ Dropped Frames: ${summary.droppedFrames} (${((summary.droppedFrames / summary.to
 
       {/* Recording info */}
       {!isRecording && !showResults && (
-        <div style={{
-          fontSize: '9px',
-          color: '#555',
-          textAlign: 'center',
-          marginTop: '6px',
-          lineHeight: 1.4,
-        }}>
+        <div
+          style={{
+            fontSize: '9px',
+            color: '#555',
+            textAlign: 'center',
+            marginTop: '6px',
+            lineHeight: 1.4,
+          }}
+        >
           Records FPS, frame times, CPU/GPU times, system timings, entity counts, memory, and more
         </div>
       )}
 
       {/* Results Panel */}
       {showResults && lastSession && (
-        <div style={{
-          marginTop: '10px',
-          padding: '10px',
-          backgroundColor: 'rgba(0, 0, 0, 0.3)',
-          borderRadius: '6px',
-          border: '1px solid #333',
-        }}>
+        <div
+          style={{
+            marginTop: '10px',
+            padding: '10px',
+            backgroundColor: 'rgba(0, 0, 0, 0.3)',
+            borderRadius: '6px',
+            border: '1px solid #333',
+          }}
+        >
           {/* Summary Header */}
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '8px',
-          }}>
-            <span style={{ fontSize: '10px', fontWeight: 600, color: '#888', textTransform: 'uppercase' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '8px',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '10px',
+                fontWeight: 600,
+                color: '#888',
+                textTransform: 'uppercase',
+              }}
+            >
               Recording Summary
             </span>
             <span style={{ fontSize: '9px', color: '#555' }}>
-              {(lastSession.duration / 1000).toFixed(1)}s • {lastSession.summary.totalSamples} samples
+              {(lastSession.duration / 1000).toFixed(1)}s • {lastSession.summary.totalSamples}{' '}
+              samples
             </span>
           </div>
 
           {/* Stats Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '10px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '6px',
+              marginBottom: '10px',
+            }}
+          >
             {/* FPS */}
-            <div style={{
-              padding: '6px 8px',
-              backgroundColor: 'rgba(34, 197, 94, 0.1)',
-              borderRadius: '4px',
-            }}>
+            <div
+              style={{
+                padding: '6px 8px',
+                backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                borderRadius: '4px',
+              }}
+            >
               <div style={{ fontSize: '9px', color: '#888', marginBottom: '2px' }}>Avg FPS</div>
               <div style={{ fontSize: '14px', fontWeight: 700, color: '#22c55e' }}>
                 {lastSession.summary.avgFPS.toFixed(1)}
               </div>
             </div>
 
-            <div style={{
-              padding: '6px 8px',
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              borderRadius: '4px',
-            }}>
+            <div
+              style={{
+                padding: '6px 8px',
+                backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                borderRadius: '4px',
+              }}
+            >
               <div style={{ fontSize: '9px', color: '#888', marginBottom: '2px' }}>Min FPS</div>
               <div style={{ fontSize: '14px', fontWeight: 700, color: '#ef4444' }}>
                 {lastSession.summary.minFPS.toFixed(0)}
               </div>
             </div>
 
-            <div style={{
-              padding: '6px 8px',
-              backgroundColor: 'rgba(59, 130, 246, 0.1)',
-              borderRadius: '4px',
-            }}>
+            <div
+              style={{
+                padding: '6px 8px',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                borderRadius: '4px',
+              }}
+            >
               <div style={{ fontSize: '9px', color: '#888', marginBottom: '2px' }}>Avg Frame</div>
               <div style={{ fontSize: '14px', fontWeight: 700, color: '#3b82f6' }}>
                 {lastSession.summary.avgFrameTime.toFixed(1)}ms
               </div>
             </div>
 
-            <div style={{
-              padding: '6px 8px',
-              backgroundColor: 'rgba(234, 179, 8, 0.1)',
-              borderRadius: '4px',
-            }}>
+            <div
+              style={{
+                padding: '6px 8px',
+                backgroundColor: 'rgba(234, 179, 8, 0.1)',
+                borderRadius: '4px',
+              }}
+            >
               <div style={{ fontSize: '9px', color: '#888', marginBottom: '2px' }}>Dropped</div>
               <div style={{ fontSize: '14px', fontWeight: 700, color: '#eab308' }}>
                 {lastSession.summary.droppedFrames}
-                <span style={{ fontSize: '10px', fontWeight: 400, color: '#888', marginLeft: '4px' }}>
-                  ({((lastSession.summary.droppedFrames / lastSession.summary.totalSamples) * 100).toFixed(1)}%)
+                <span
+                  style={{ fontSize: '10px', fontWeight: 400, color: '#888', marginLeft: '4px' }}
+                >
+                  (
+                  {(
+                    (lastSession.summary.droppedFrames / lastSession.summary.totalSamples) *
+                    100
+                  ).toFixed(1)}
+                  %)
                 </span>
               </div>
             </div>
           </div>
 
           {/* Additional Stats */}
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            fontSize: '10px',
-            color: '#666',
-            marginBottom: '10px',
-            padding: '0 4px',
-          }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: '10px',
+              color: '#666',
+              marginBottom: '10px',
+              padding: '0 4px',
+            }}
+          >
             <span>CPU: {lastSession.summary.avgCpuTime.toFixed(1)}ms</span>
             <span>GPU: {lastSession.summary.avgGpuTime.toFixed(1)}ms</span>
             <span>Max: {lastSession.summary.maxFPS.toFixed(0)} fps</span>

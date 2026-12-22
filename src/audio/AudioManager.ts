@@ -1,9 +1,10 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { debugAudio } from '@/utils/debugLogger';
 import { audioConfig } from './audioConfig';
 import { clamp } from '@/utils/math';
 
-export type SoundCategory = 'ui' | 'combat' | 'unit' | 'building' | 'ambient' | 'music' | 'voice' | 'alert';
+export type SoundCategory =
+  'ui' | 'combat' | 'unit' | 'building' | 'ambient' | 'music' | 'voice' | 'alert';
 
 /**
  * Priority levels for voice stealing (higher = more important)
@@ -258,14 +259,19 @@ class AudioManagerClass {
       this.audioContext = this.listener.context;
       this.initializePool();
     } else {
-      this.audioContext = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      this.audioContext = new (
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+      )();
     }
 
     // Resume audio context - handle both initial autoplay policy and subsequent suspensions
     // Browsers can suspend AudioContext when tabs go to background for power saving
     this.setupAudioContextResume();
 
-    debugAudio.log(`AudioManager initialized with pool size: ${POOL_SIZE}, max concurrent: ${MAX_CONCURRENT_SOUNDS}`);
+    debugAudio.log(
+      `AudioManager initialized with pool size: ${POOL_SIZE}, max concurrent: ${MAX_CONCURRENT_SOUNDS}`
+    );
   }
 
   /**
@@ -404,7 +410,10 @@ class AudioManagerClass {
     if (!this.checkCooldown(soundId, config)) return;
 
     // Check global budget (except for critical sounds)
-    if (config.priority !== SoundPriority.CRITICAL && this.activeSoundCount >= MAX_CONCURRENT_SOUNDS) {
+    if (
+      config.priority !== SoundPriority.CRITICAL &&
+      this.activeSoundCount >= MAX_CONCURRENT_SOUNDS
+    ) {
       if (!this.stealLowestPrioritySound(config.priority ?? SoundPriority.NORMAL)) {
         return;
       }
@@ -534,7 +543,10 @@ class AudioManagerClass {
     }
 
     // Check global budget
-    if (config.priority !== SoundPriority.CRITICAL && this.activeSoundCount >= MAX_CONCURRENT_SOUNDS) {
+    if (
+      config.priority !== SoundPriority.CRITICAL &&
+      this.activeSoundCount >= MAX_CONCURRENT_SOUNDS
+    ) {
       if (!this.stealLowestPrioritySound(config.priority ?? SoundPriority.NORMAL)) {
         return;
       }
@@ -546,7 +558,11 @@ class AudioManagerClass {
       return;
     }
 
-    const pooledSource = this.acquirePooledSource(soundId, config.priority ?? SoundPriority.NORMAL, position);
+    const pooledSource = this.acquirePooledSource(
+      soundId,
+      config.priority ?? SoundPriority.NORMAL,
+      position
+    );
     if (!pooledSource) {
       return;
     }
@@ -555,7 +571,8 @@ class AudioManagerClass {
     sound.setBuffer(buffer);
 
     const distanceFactor = 1 - Math.min(distance / maxDistance, 1);
-    const attenuatedVolume = this.getEffectiveVolume(config) * volumeMultiplier * (0.3 + 0.7 * distanceFactor);
+    const attenuatedVolume =
+      this.getEffectiveVolume(config) * volumeMultiplier * (0.3 + 0.7 * distanceFactor);
     sound.setVolume(attenuatedVolume);
 
     sound.setLoop(config.loop || false);
@@ -580,7 +597,11 @@ class AudioManagerClass {
   // POOL MANAGEMENT
   // ============================================================================
 
-  private acquirePooledSource(soundId: string, priority: SoundPriority, position: THREE.Vector3): PooledAudioSource | null {
+  private acquirePooledSource(
+    soundId: string,
+    priority: SoundPriority,
+    position: THREE.Vector3
+  ): PooledAudioSource | null {
     for (const source of this.audioPool) {
       if (!source.inUse) {
         source.inUse = true;
@@ -600,8 +621,10 @@ class AudioManagerClass {
     for (const source of this.audioPool) {
       if (source.fadeOutStart !== null) continue;
 
-      if (source.priority < lowestPriority ||
-          (source.priority === lowestPriority && source.startTime < oldestTime)) {
+      if (
+        source.priority < lowestPriority ||
+        (source.priority === lowestPriority && source.startTime < oldestTime)
+      ) {
         lowestPriority = source.priority;
         oldestTime = source.startTime;
         lowestPrioritySource = source;
@@ -616,7 +639,12 @@ class AudioManagerClass {
     return null;
   }
 
-  private fadeOutAndSteal(source: PooledAudioSource, newSoundId: string, newPriority: SoundPriority, newPosition: THREE.Vector3): void {
+  private fadeOutAndSteal(
+    source: PooledAudioSource,
+    newSoundId: string,
+    newPriority: SoundPriority,
+    newPosition: THREE.Vector3
+  ): void {
     source.fadeOutStart = Date.now();
     const originalVolume = source.audio.getVolume();
 
@@ -659,7 +687,7 @@ class AudioManagerClass {
     if (!clusters) return false;
 
     const now = Date.now();
-    const validClusters = clusters.filter(c => now - c.time < CLUSTER_TIME_WINDOW);
+    const validClusters = clusters.filter((c) => now - c.time < CLUSTER_TIME_WINDOW);
     this.spatialClusters.set(soundId, validClusters);
 
     for (const cluster of validClusters) {

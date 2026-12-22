@@ -28,11 +28,13 @@ const Sparkline = memo(function Sparkline({
   if (data.length < 2) return null;
 
   const max = maxValue ?? Math.max(...data, 1);
-  const points = data.map((value, i) => {
-    const x = (i / (data.length - 1)) * width;
-    const y = height - (value / max) * height;
-    return `${x},${y}`;
-  }).join(' ');
+  const points = data
+    .map((value, i) => {
+      const x = (i / (data.length - 1)) * width;
+      const y = height - (value / max) * height;
+      return `${x},${y}`;
+    })
+    .join(' ');
 
   // Determine color based on latest value and thresholds
   let lineColor = color;
@@ -48,7 +50,15 @@ const Sparkline = memo(function Sparkline({
   return (
     <svg width={width} height={height} style={{ display: 'block' }}>
       {/* Reference lines */}
-      <line x1="0" y1={height * 0.5} x2={width} y2={height * 0.5} stroke="#333" strokeWidth="1" strokeDasharray="2,2" />
+      <line
+        x1="0"
+        y1={height * 0.5}
+        x2={width}
+        y2={height * 0.5}
+        stroke="#333"
+        strokeWidth="1"
+        strokeDasharray="2,2"
+      />
       <polyline
         points={points}
         fill="none"
@@ -74,11 +84,20 @@ const SystemTimingBar = memo(function SystemTimingBar({
 
   return (
     <div style={{ marginBottom: '4px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', marginBottom: '2px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          fontSize: '10px',
+          marginBottom: '2px',
+        }}
+      >
         <span style={{ color: '#aaa' }}>{timing.name.replace('System', '')}</span>
         <span style={{ color: barColor }}>{timing.duration.toFixed(2)}ms</span>
       </div>
-      <div style={{ height: '4px', backgroundColor: '#222', borderRadius: '2px', overflow: 'hidden' }}>
+      <div
+        style={{ height: '4px', backgroundColor: '#222', borderRadius: '2px', overflow: 'hidden' }}
+      >
         <div
           style={{
             height: '100%',
@@ -103,14 +122,16 @@ const EntityCountBadge = memo(function EntityCountBadge({
   color: string;
 }) {
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      gap: '4px',
-      padding: '2px 6px',
-      backgroundColor: 'rgba(0,0,0,0.3)',
-      borderRadius: '4px',
-    }}>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '4px',
+        padding: '2px 6px',
+        backgroundColor: 'rgba(0,0,0,0.3)',
+        borderRadius: '4px',
+      }}
+    >
       <span style={{ fontSize: '10px', color: '#888' }}>{label}</span>
       <span style={{ fontSize: '11px', color, fontWeight: 'bold' }}>{count}</span>
     </div>
@@ -185,7 +206,7 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
 
   const { grade, color: gradeColor } = PerformanceMonitor.getPerformanceGrade();
   const avgSystemTimings = PerformanceMonitor.getAverageSystemTimings();
-  const maxSystemDuration = Math.max(...avgSystemTimings.map(t => t.duration), 1);
+  const maxSystemDuration = Math.max(...avgSystemTimings.map((t) => t.duration), 1);
 
   // Top 5 systems by duration
   const topSystems = avgSystemTimings.slice(0, showSystemDetails ? 15 : 5);
@@ -194,19 +215,28 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
     <div style={{ fontSize: '11px' }}>
       {/* FPS Section */}
       <div style={{ marginBottom: '12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '4px',
+          }}
+        >
           <span style={{ fontWeight: 'bold', color: '#aaa' }}>FPS</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ fontSize: '16px', fontWeight: 'bold', color: gradeColor }}>
               {snapshot.fps.toFixed(0)}
             </span>
-            <span style={{
-              fontSize: '9px',
-              padding: '2px 4px',
-              backgroundColor: gradeColor + '33',
-              color: gradeColor,
-              borderRadius: '3px',
-            }}>
+            <span
+              style={{
+                fontSize: '9px',
+                padding: '2px 4px',
+                backgroundColor: gradeColor + '33',
+                color: gradeColor,
+                borderRadius: '3px',
+              }}
+            >
               {grade}
             </span>
           </div>
@@ -225,7 +255,15 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
             { value: 55, color: '#22c55e' },
           ]}
         />
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9px', color: '#666', marginTop: '2px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            fontSize: '9px',
+            color: '#666',
+            marginTop: '2px',
+          }}
+        >
           <span>Frame: {snapshot.frameTime.toFixed(1)}ms</span>
           <span>Range: 0-{Math.round(Math.max(...fpsHistory, 60) * 1.1)}</span>
         </div>
@@ -233,13 +271,23 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
 
       {/* Tick Time Section */}
       <div style={{ marginBottom: '12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '4px',
+          }}
+        >
           <span style={{ fontWeight: 'bold', color: '#aaa' }}>Game Tick</span>
-          <span style={{
-            fontSize: '14px',
-            fontWeight: 'bold',
-            color: snapshot.tickTime > 10 ? '#ef4444' : snapshot.tickTime > 5 ? '#eab308' : '#22c55e',
-          }}>
+          <span
+            style={{
+              fontSize: '14px',
+              fontWeight: 'bold',
+              color:
+                snapshot.tickTime > 10 ? '#ef4444' : snapshot.tickTime > 5 ? '#eab308' : '#22c55e',
+            }}
+          >
             {snapshot.tickTime.toFixed(1)}ms
           </span>
         </div>
@@ -255,7 +303,15 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
             { value: 10, color: '#ef4444' },
           ]}
         />
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9px', color: '#666', marginTop: '2px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            fontSize: '9px',
+            color: '#666',
+            marginTop: '2px',
+          }}
+        >
           <span>Budget: 50ms (20 tick/sec)</span>
           <span>{snapshot.tickTime < 50 ? 'OK' : 'OVER BUDGET'}</span>
         </div>
@@ -283,14 +339,12 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
           </div>
           <div>
             {topSystems.map((timing) => (
-              <SystemTimingBar
-                key={timing.name}
-                timing={timing}
-                maxDuration={maxSystemDuration}
-              />
+              <SystemTimingBar key={timing.name} timing={timing} maxDuration={maxSystemDuration} />
             ))}
             {!showSystemDetails && avgSystemTimings.length > 5 && (
-              <div style={{ fontSize: '9px', color: '#666', textAlign: 'center', marginTop: '4px' }}>
+              <div
+                style={{ fontSize: '9px', color: '#666', textAlign: 'center', marginTop: '4px' }}
+              >
                 +{avgSystemTimings.length - 5} more systems
               </div>
             )}
@@ -305,52 +359,58 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '8px' }}>
             <EntityCountBadge label="Total" count={snapshot.entityCounts.total} color="#fff" />
             <EntityCountBadge label="Units" count={snapshot.entityCounts.units} color="#3b82f6" />
-            <EntityCountBadge label="Buildings" count={snapshot.entityCounts.buildings} color="#f59e0b" />
-            <EntityCountBadge label="Resources" count={snapshot.entityCounts.resources} color="#10b981" />
-            <EntityCountBadge label="Projectiles" count={snapshot.entityCounts.projectiles} color="#ef4444" />
+            <EntityCountBadge
+              label="Buildings"
+              count={snapshot.entityCounts.buildings}
+              color="#f59e0b"
+            />
+            <EntityCountBadge
+              label="Resources"
+              count={snapshot.entityCounts.resources}
+              color="#10b981"
+            />
+            <EntityCountBadge
+              label="Projectiles"
+              count={snapshot.entityCounts.projectiles}
+              color="#ef4444"
+            />
           </div>
-          {/* GPU Memory per category */}
-          {snapshot.gpuMemory.totalMB > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', fontSize: '9px' }}>
-              {snapshot.gpuMemory.categories
-                .filter(cat => cat.currentMB > 0.1)
-                .map(cat => (
-                  <div
-                    key={cat.name}
-                    style={{
-                      padding: '2px 5px',
-                      backgroundColor: 'rgba(59, 130, 246, 0.15)',
-                      borderRadius: '3px',
-                    }}
-                  >
-                    <span style={{ color: '#666' }}>{cat.name}: </span>
-                    <span style={{ color: '#6b9fdb' }}>{cat.currentMB.toFixed(1)}MB</span>
-                  </div>
-                ))
-              }
-            </div>
-          )}
         </div>
       )}
 
       {/* JS Heap Memory (Chrome only) */}
       {expanded && snapshot.memory.available && (
         <div style={{ marginBottom: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '4px',
+            }}
+          >
             <span style={{ fontWeight: 'bold', color: '#aaa' }}>JS Heap</span>
             <span style={{ fontSize: '10px', color: '#888' }}>
               {PerformanceMonitor.formatBytes(snapshot.memory.usedJSHeapSize)} /
               {PerformanceMonitor.formatBytes(snapshot.memory.jsHeapSizeLimit)}
             </span>
           </div>
-          <div style={{ height: '4px', backgroundColor: '#222', borderRadius: '2px', overflow: 'hidden' }}>
+          <div
+            style={{
+              height: '4px',
+              backgroundColor: '#222',
+              borderRadius: '2px',
+              overflow: 'hidden',
+            }}
+          >
             <div
               style={{
                 height: '100%',
                 width: `${(snapshot.memory.usedJSHeapSize / snapshot.memory.jsHeapSizeLimit) * 100}%`,
-                backgroundColor: snapshot.memory.usedJSHeapSize > snapshot.memory.jsHeapSizeLimit * 0.8
-                  ? '#ef4444'
-                  : '#3b82f6',
+                backgroundColor:
+                  snapshot.memory.usedJSHeapSize > snapshot.memory.jsHeapSizeLimit * 0.8
+                    ? '#ef4444'
+                    : '#3b82f6',
                 transition: 'width 0.3s ease-out',
               }}
             />
@@ -361,45 +421,48 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
       {/* GPU (Timing + Memory + Pipeline Status) */}
       {expanded && (
         <div style={{ marginBottom: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '4px',
+            }}
+          >
             <span style={{ fontWeight: 'bold', color: '#aaa' }}>GPU</span>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               {snapshot.render.gpuTimingAvailable && (
-                <span style={{
-                  fontSize: '10px',
-                  color: snapshot.render.gpuFrameTimeMs > 12 ? '#ef4444' :
-                         snapshot.render.gpuFrameTimeMs > 8 ? '#eab308' : '#22c55e',
-                }}>
+                <span
+                  style={{
+                    fontSize: '10px',
+                    color:
+                      snapshot.render.gpuFrameTimeMs > 12
+                        ? '#ef4444'
+                        : snapshot.render.gpuFrameTimeMs > 8
+                          ? '#eab308'
+                          : '#22c55e',
+                  }}
+                >
                   {snapshot.render.gpuFrameTimeAvgMs.toFixed(2)}ms
                 </span>
               )}
-              {snapshot.gpuMemory.totalMB > 0 && (
-                <span style={{
-                  fontSize: '10px',
-                  color: snapshot.gpuMemory.usagePercent > 80 ? '#ef4444' :
-                         snapshot.gpuMemory.usagePercent > 60 ? '#eab308' : '#888',
-                }}>
-                  {snapshot.gpuMemory.totalMB.toFixed(0)}MB
+              {snapshot.gpuMemoryMB > 0 && (
+                <span style={{ fontSize: '10px', color: '#888' }}>
+                  {snapshot.gpuMemoryMB.toFixed(0)}MB
                 </span>
               )}
             </div>
           </div>
-          {/* GPU Memory bar */}
-          {snapshot.gpuMemory.totalMB > 0 && (
-            <div style={{ height: '4px', backgroundColor: '#222', borderRadius: '2px', overflow: 'hidden', marginBottom: '6px' }}>
-              <div
-                style={{
-                  height: '100%',
-                  width: `${Math.min(snapshot.gpuMemory.usagePercent, 100)}%`,
-                  backgroundColor: snapshot.gpuMemory.usagePercent > 80 ? '#ef4444' :
-                                   snapshot.gpuMemory.usagePercent > 60 ? '#eab308' : '#3b82f6',
-                  transition: 'width 0.3s ease-out',
-                }}
-              />
-            </div>
-          )}
           {/* Draw Calls, Triangles, Resolution */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', fontSize: '9px', marginBottom: '4px' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '8px',
+              fontSize: '9px',
+              marginBottom: '4px',
+            }}
+          >
             <div>
               <span style={{ color: '#666' }}>Draws: </span>
               <span style={{ color: snapshot.render.drawCalls > 500 ? '#eab308' : '#aaa' }}>
@@ -428,10 +491,17 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontWeight: 'bold', color: '#aaa' }}>Network</span>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <span style={{
-                fontSize: '10px',
-                color: snapshot.network.rtt > 100 ? '#ef4444' : snapshot.network.rtt > 50 ? '#eab308' : '#22c55e',
-              }}>
+              <span
+                style={{
+                  fontSize: '10px',
+                  color:
+                    snapshot.network.rtt > 100
+                      ? '#ef4444'
+                      : snapshot.network.rtt > 50
+                        ? '#eab308'
+                        : '#22c55e',
+                }}
+              >
                 RTT: {snapshot.network.rtt.toFixed(0)}ms
               </span>
               {snapshot.network.packetLoss > 0 && (
@@ -443,7 +513,6 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
           </div>
         </div>
       )}
-
     </div>
   );
 });

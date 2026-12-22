@@ -33,19 +33,17 @@ function CommandTooltipInner({
 }: CommandTooltipProps) {
   return (
     <div
-      className={`bg-black/95 border border-void-600 rounded p-2 shadow-xl min-w-[200px] max-w-[280px] ${className}`}
+      className={`bg-black/95 border border-void-600 rounded-sm p-2 shadow-xl min-w-[200px] max-w-[280px] ${className}`}
     >
       {/* Header */}
       <div className="flex items-center gap-2 mb-1">
-        <span className="text-base">{icon}</span>
+        <span className="text-void-100">{icon}</span>
         <span className="text-white font-medium text-sm">{label}</span>
         <span className="text-void-400 text-xs ml-auto">[ {shortcut} ]</span>
       </div>
 
       {/* Description */}
-      {description && (
-        <p className="text-void-300 text-xs leading-relaxed">{description}</p>
-      )}
+      {description && <p className="text-void-300 text-xs leading-relaxed">{description}</p>}
 
       {/* Cost */}
       {cost && (

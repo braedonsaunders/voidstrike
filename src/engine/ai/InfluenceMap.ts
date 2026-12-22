@@ -185,8 +185,6 @@ export class InfluenceMap {
   private readonly cellSize: number;
   private readonly cols: number;
   private readonly rows: number;
-  private readonly mapWidth: number;
-  private readonly mapHeight: number;
 
   private config: InfluenceConfig;
 
@@ -200,9 +198,6 @@ export class InfluenceMap {
   private threatMap: Float32Array; // Enemy threat from perspective of any player
   private controlMap: Float32Array; // Who controls each area (-1 to 1)
 
-  // Update interval (ticks)
-  private readonly updateInterval: number = 10;
-
   // Pre-computed decay lookup for performance
   private readonly decayLookup: Float32Array;
   private readonly propagationOffsets: PropagationOffset[];
@@ -214,8 +209,6 @@ export class InfluenceMap {
   private metricsCount: number = 0;
 
   constructor(mapWidth: number, mapHeight: number, cellSize: number = 4) {
-    this.mapWidth = mapWidth;
-    this.mapHeight = mapHeight;
     this.cellSize = cellSize;
     this.cols = Math.ceil(mapWidth / cellSize);
     this.rows = Math.ceil(mapHeight / cellSize);

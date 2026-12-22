@@ -19,7 +19,6 @@ import type { EventBus } from '@/engine/core/EventBus';
 import { RTSCamera } from '@/rendering/Camera';
 import { BuildingPlacementPreview } from '@/rendering/BuildingPlacementPreview';
 import { WallPlacementPreview } from '@/rendering/WallPlacementPreview';
-import { TSLGameOverlayManager } from '@/rendering/tsl';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import {
   InputManager,
@@ -46,7 +45,6 @@ export interface UseGameInputProps {
   isGameInitialized?: boolean;
   placementPreviewRef: MutableRefObject<BuildingPlacementPreview | null>;
   wallPlacementPreviewRef: MutableRefObject<WallPlacementPreview | null>;
-  overlayManagerRef: MutableRefObject<TSLGameOverlayManager | null>;
   lastControlGroupTap: MutableRefObject<{ group: number; time: number } | null>;
 }
 
@@ -176,7 +174,7 @@ export function useGameInput({
   // =============================================================================
 
   // Forward visual feedback events from game.eventBus to bridge.eventBus
-  // OverlayScene (Phaser) listens on bridge.eventBus for ground click indicators
+  // OrderMarkers listens on bridge.eventBus for ground click indicators
   useEffect(() => {
     const gameEventBus = gameRef.current?.eventBus;
     const bridgeEventBus = eventBusRef?.current;

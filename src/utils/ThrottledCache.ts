@@ -156,8 +156,9 @@ export class ThrottledCache<K, V = void> {
 
     // Enforce max entries by removing oldest
     if (this.maxEntries > 0 && this.cache.size > this.maxEntries) {
-      const entries = Array.from(this.cache.entries())
-        .sort((a, b) => a[1].timestamp - b[1].timestamp);
+      const entries = Array.from(this.cache.entries()).sort(
+        (a, b) => a[1].timestamp - b[1].timestamp
+      );
 
       const toRemove = entries.slice(0, this.cache.size - this.maxEntries);
       for (const [key] of toRemove) {
@@ -165,18 +166,4 @@ export class ThrottledCache<K, V = void> {
       }
     }
   }
-}
-
-/**
- * Convenience function to create a simple rate-limiter (no cached values)
- */
-export function createRateLimiter<K>(cooldown: number): ThrottledCache<K, void> {
-  return new ThrottledCache<K, void>({ cooldown });
-}
-
-/**
- * Convenience function to create a result cache with expiration
- */
-export function createResultCache<K, V>(cooldown: number, maxEntries?: number): ThrottledCache<K, V> {
-  return new ThrottledCache<K, V>({ cooldown, maxEntries });
 }

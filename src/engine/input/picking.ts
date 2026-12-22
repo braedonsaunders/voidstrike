@@ -5,7 +5,7 @@ import type { Health } from '../components/Health';
 import type { Selectable } from '../components/Selectable';
 import type { Transform } from '../components/Transform';
 import type { IEntity, IWorldProvider } from '../ecs/IWorldProvider';
-import { AssetManager } from '@/assets/AssetManager';
+import { getModelRadius, getModelSize } from '@/data/models';
 
 export interface ScreenProjection {
   toScreen: (x: number, y: number, height: number) => { x: number; y: number } | null;
@@ -30,14 +30,14 @@ function describe(entity: IEntity): Target | null {
 
   const unit = entity.get<{ unitId: string }>('Unit');
   if (unit) {
-    const radius = Math.max(0.6, AssetManager.getCachedVisualRadius(unit.unitId)) * UNIT_SLACK;
-    const height = lift + AssetManager.getModelHeight(unit.unitId) / 2;
+    const radius = Math.max(0.6, getModelRadius(unit.unitId)) * UNIT_SLACK;
+    const height = lift + getModelSize(unit.unitId).height / 2;
     return { rank: 3, radius, height, minPixels: MIN_UNIT_RADIUS_PX };
   }
   const building = entity.get<Building>('Building');
   if (building) {
     const radius = Math.max(building.width, building.height) * 0.6;
-    const height = lift + AssetManager.getModelHeight(building.buildingId) / 3;
+    const height = lift + getModelSize(building.buildingId).height / 3;
     return { rank: 2, radius, height, minPixels: 0 };
   }
   if (entity.has('Resource')) {

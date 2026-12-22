@@ -1,5 +1,6 @@
 'use client';
 
+import { Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { MapData } from '@/data/maps';
 import { drawTerrain } from '@/rendering/terrainColors';
@@ -9,8 +10,9 @@ interface MapPreviewProps {
   /** Made in the editor by the player. */
   isCustom: boolean;
   isSelected: boolean;
-  onSelect: () => void;
-  onEdit: () => void;
+  /** Left out where the map cannot be changed. */
+  onSelect?: () => void;
+  onEdit?: () => void;
 }
 
 const thumbnails = new WeakMap<MapData, string>();
@@ -47,41 +49,49 @@ export function MapPreview({ map, isCustom, isSelected, onSelect, onEdit }: MapP
 
   return (
     <div
-      className={`relative overflow-hidden rounded-lg border-2 transition-colors ${
-        isSelected
-          ? 'border-void-400 shadow-[0_0_20px_rgba(132,61,255,0.4)]'
-          : 'border-void-800/50 hover:border-void-600'
+      className={`group relative overflow-hidden rounded-lg border-2 bg-black/50 transition-colors ${
+        isSelected ? 'border-accent-bright' : 'border-transparent hover:border-white/25'
       }`}
     >
-      <button onClick={onSelect} aria-pressed={isSelected} className="w-full text-left">
-        <div
-          className="h-24 w-full relative bg-black bg-contain bg-center bg-no-repeat"
-          style={{ backgroundImage: thumbnail && `url(${thumbnail})` }}
-        >
-          <span className="absolute top-1 right-1 bg-black/70 px-1 py-0.5 rounded text-[9px] text-void-200">
-            {map.maxPlayers} players
-          </span>
+      <button
+        onClick={onSelect}
+        disabled={!onSelect}
+        aria-pressed={isSelected}
+        className="w-full text-left"
+      >
+        <div className="relative aspect-16/10 overflow-hidden bg-black">
+          {thumbnail && (
+            // eslint-disable-next-line @next/next/no-img-element -- drawn in the browser
+            <img
+              src={thumbnail}
+              alt=""
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            />
+          )}
           {isCustom && (
-            <span className="absolute top-1 left-1 bg-void-600/90 px-1 py-0.5 rounded text-[9px] text-white">
+            <span className="absolute left-2 top-2 rounded-sm bg-void-600 px-1.5 py-0.5 text-xs">
               My map
             </span>
           )}
         </div>
-        <div className="px-1.5 py-1 bg-void-950">
-          <h3 className="font-display text-white text-[11px] leading-tight">{map.name}</h3>
-          <p className="text-void-400 text-[9px] capitalize">
-            {map.width}x{map.height} {map.biome ?? 'grassland'}
+        <div className="px-3 py-2.5">
+          <h3 className="truncate font-display text-sm">{map.name}</h3>
+          <p className="mt-0.5 text-xs text-white/60">
+            {map.maxPlayers} players, {map.width} × {map.height},{' '}
+            <span className="capitalize">{map.biome}</span>
           </p>
         </div>
       </button>
-
-      <button
-        onClick={onEdit}
-        className="absolute bottom-1 right-1 px-1.5 py-0.5 bg-void-700/80 hover:bg-void-600 text-void-200 text-[9px] rounded transition-colors"
-        title={`Open ${map.name} in the map editor`}
-      >
-        Edit
-      </button>
+      {onEdit && (
+        <button
+          onClick={onEdit}
+          aria-label={`Open ${map.name} in the map editor`}
+          title="Open in the map editor"
+          className="absolute right-2 top-2 rounded-sm bg-black/60 p-1.5 text-white/80 transition-colors hover:bg-black hover:text-white"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }

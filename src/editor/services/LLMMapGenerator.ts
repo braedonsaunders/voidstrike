@@ -15,11 +15,7 @@ import type {
 import { generateMap } from '@/data/maps/core/ElevationMapGenerator';
 import { repairMap } from '@/data/maps/repair';
 import type { MapData } from '@/data/maps/MapTypes';
-import {
-  createBaseResources,
-  DIR,
-  MINERAL_DISTANCE_NATURAL,
-} from '@/data/maps/MapTypes';
+import { createBaseResources, DIR, MINERAL_DISTANCE_NATURAL } from '@/data/maps/MapTypes';
 
 // ============================================================================
 // TYPES
@@ -71,7 +67,10 @@ const MAP_BLUEPRINT_SCHEMA = {
         id: { type: 'string', description: 'Unique snake_case identifier' },
         name: { type: 'string', description: 'Display name for the map' },
         author: { type: 'string', description: 'Map author (use "AI Generator")' },
-        description: { type: 'string', description: 'Brief description of the map theme and gameplay' },
+        description: {
+          type: 'string',
+          description: 'Brief description of the map theme and gameplay',
+        },
         players: { type: 'number', enum: [2, 4, 6, 8], description: 'Number of players' },
       },
     },
@@ -90,7 +89,8 @@ const MAP_BLUEPRINT_SCHEMA = {
     },
     paint: {
       type: 'array',
-      description: 'Paint commands executed in order to build terrain. Order matters - later commands override earlier ones.',
+      description:
+        'Paint commands executed in order to build terrain. Order matters - later commands override earlier ones.',
       items: {
         oneOf: [
           {
@@ -156,7 +156,11 @@ const MAP_BLUEPRINT_SCHEMA = {
               radius: { type: 'number', description: 'For circular water' },
               width: { type: 'number', description: 'For rectangular water' },
               height: { type: 'number', description: 'For rectangular water' },
-              depth: { type: 'string', enum: ['shallow', 'deep'], description: 'shallow=walkable slow, deep=impassable' },
+              depth: {
+                type: 'string',
+                enum: ['shallow', 'deep'],
+                description: 'shallow=walkable slow, deep=impassable',
+              },
             },
           },
           {
@@ -229,7 +233,8 @@ const MAP_BLUEPRINT_SCHEMA = {
     },
     bases: {
       type: 'array',
-      description: 'Base locations including spawns and expansions. Each player needs main + natural + third minimum.',
+      description:
+        'Base locations including spawns and expansions. Each player needs main + natural + third minimum.',
       items: {
         type: 'object',
         required: ['x', 'y', 'type'],
@@ -239,7 +244,8 @@ const MAP_BLUEPRINT_SCHEMA = {
           type: {
             type: 'string',
             enum: ['main', 'natural', 'third', 'fourth', 'fifth', 'gold', 'pocket'],
-            description: 'main=spawn, natural=first expansion, third/fourth=later expansions, gold=rich minerals',
+            description:
+              'main=spawn, natural=first expansion, third/fourth=later expansions, gold=rich minerals',
           },
           playerSlot: { type: 'number', description: 'Player number (1-8) for main bases' },
           mineralDirection: {
@@ -271,7 +277,10 @@ const MAP_BLUEPRINT_SCHEMA = {
         border: {
           type: 'object',
           properties: {
-            style: { type: 'string', enum: ['rocks', 'crystals', 'trees', 'mixed', 'alien', 'dead_trees'] },
+            style: {
+              type: 'string',
+              enum: ['rocks', 'crystals', 'trees', 'mixed', 'alien', 'dead_trees'],
+            },
             density: { type: 'number', description: '0-1, how densely packed' },
             scale: {
               type: 'array',
@@ -329,9 +338,20 @@ const MAP_BLUEPRINT_SCHEMA = {
           type: {
             type: 'string',
             enum: [
-              'rocks_small', 'rocks_large', 'rock_single', 'crystal_formation',
-              'tree_dead', 'tree_alien', 'tree_pine_tall', 'tree_palm', 'tree_mushroom',
-              'shrub', 'debris', 'ruined_wall', 'alien_tower',
+              'rocks_small',
+              'rocks_large',
+              'rock_single',
+              'crystal_formation',
+              'tree_broadleaf',
+              'tree_dead',
+              'tree_alien',
+              'tree_pine_tall',
+              'tree_palm',
+              'tree_mushroom',
+              'shrub',
+              'debris',
+              'ruined_wall',
+              'alien_tower',
             ],
           },
           x: { type: 'number' },
@@ -358,7 +378,10 @@ const GEMINI_SCHEMA = {
         id: { type: 'string', description: 'Unique snake_case identifier' },
         name: { type: 'string', description: 'Display name for the map' },
         author: { type: 'string', description: 'Map author (use "AI Generator")' },
-        description: { type: 'string', description: 'Brief description of the map theme and gameplay' },
+        description: {
+          type: 'string',
+          description: 'Brief description of the map theme and gameplay',
+        },
         players: { type: 'integer', description: 'Number of players: 2, 4, 6, or 8' },
       },
     },
@@ -377,14 +400,27 @@ const GEMINI_SCHEMA = {
     },
     paint: {
       type: 'array',
-      description: 'Paint commands executed in order. Each object has cmd (fill/plateau/rect/ramp/water/forest/void/road/unwalkable/border/mud) plus relevant properties.',
+      description:
+        'Paint commands executed in order. Each object has cmd (fill/plateau/rect/ramp/water/forest/void/road/unwalkable/border/mud) plus relevant properties.',
       items: {
         type: 'object',
         required: ['cmd'],
         properties: {
           cmd: {
             type: 'string',
-            enum: ['fill', 'plateau', 'rect', 'ramp', 'water', 'forest', 'void', 'road', 'unwalkable', 'border', 'mud'],
+            enum: [
+              'fill',
+              'plateau',
+              'rect',
+              'ramp',
+              'water',
+              'forest',
+              'void',
+              'road',
+              'unwalkable',
+              'border',
+              'mud',
+            ],
             description: 'Command type',
           },
           elevation: { type: 'integer', description: 'Elevation: 60=LOW, 140=MID, 220=HIGH' },
@@ -405,7 +441,11 @@ const GEMINI_SCHEMA = {
             description: '[x, y] end point for ramps/roads',
           },
           depth: { type: 'string', enum: ['shallow', 'deep'], description: 'Water depth' },
-          density: { type: 'string', enum: ['sparse', 'light', 'medium', 'dense'], description: 'Forest density' },
+          density: {
+            type: 'string',
+            enum: ['sparse', 'light', 'medium', 'dense'],
+            description: 'Forest density',
+          },
         },
       },
     },
@@ -453,7 +493,10 @@ const GEMINI_SCHEMA = {
         border: {
           type: 'object',
           properties: {
-            style: { type: 'string', enum: ['rocks', 'crystals', 'trees', 'mixed', 'alien', 'dead_trees'] },
+            style: {
+              type: 'string',
+              enum: ['rocks', 'crystals', 'trees', 'mixed', 'alien', 'dead_trees'],
+            },
             density: { type: 'number', description: '0-1' },
             scale: {
               type: 'array',
@@ -544,7 +587,8 @@ IMPORTANT:
 // ============================================================================
 
 const TOOL_NAME = 'generate_map_blueprint';
-const TOOL_DESCRIPTION = 'Generate a complete RTS map blueprint with terrain, bases, and decorations';
+const TOOL_DESCRIPTION =
+  'Generate a complete RTS map blueprint with terrain, bases, and decorations';
 /** Room for a detailed blueprint after any thinking. */
 const MAX_OUTPUT_TOKENS = 32_000;
 
@@ -558,7 +602,11 @@ function getClaudeHeaders(apiKey: string): Record<string, string> {
   };
 }
 
-async function request<T>(url: string, headers: Record<string, string>, body?: unknown): Promise<T> {
+async function request<T>(
+  url: string,
+  headers: Record<string, string>,
+  body?: unknown
+): Promise<T> {
   const response = await fetch(url, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { ...headers, ...(body !== undefined && { 'Content-Type': 'application/json' }) },
@@ -624,9 +672,7 @@ async function callClaude({ apiKey, model }: LLMConfig, prompt: string): Promise
     model,
     max_tokens: MAX_OUTPUT_TOKENS,
     system: SYSTEM_PROMPT,
-    tools: [
-      { name: TOOL_NAME, description: TOOL_DESCRIPTION, input_schema: MAP_BLUEPRINT_SCHEMA },
-    ],
+    tools: [{ name: TOOL_NAME, description: TOOL_DESCRIPTION, input_schema: MAP_BLUEPRINT_SCHEMA }],
     // Current models reject a forced tool, so the prompt asks for it instead
     tool_choice: { type: 'auto', disable_parallel_tool_use: true },
     messages: [
@@ -634,7 +680,8 @@ async function callClaude({ apiKey, model }: LLMConfig, prompt: string): Promise
     ],
   });
   if (response.stop_reason === 'refusal') throw new Error('Claude declined to make this map.');
-  if (response.stop_reason === 'max_tokens') throw new Error('The map got too long. Try a smaller one.');
+  if (response.stop_reason === 'max_tokens')
+    throw new Error('The map got too long. Try a smaller one.');
   const call = response.content.find(({ type, name }) => type === 'tool_use' && name === TOOL_NAME);
   if (!call) throw new Error('Claude did not return a map. Try again.');
   return call.input as MapBlueprint;
@@ -697,22 +744,24 @@ async function callGemini({ apiKey, model }: LLMConfig, prompt: string): Promise
       generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
     }
   );
-  const call = response.candidates?.[0]?.content?.parts?.find(({ functionCall }) => functionCall)
-    ?.functionCall;
+  const call = response.candidates?.[0]?.content?.parts?.find(
+    ({ functionCall }) => functionCall
+  )?.functionCall;
   if (call?.name !== TOOL_NAME) throw new Error('Gemini did not return a map. Try again.');
   return call.args as MapBlueprint;
 }
 
-const PROVIDERS: Record<
-  LLMProvider,
-  (config: LLMConfig, prompt: string) => Promise<MapBlueprint>
-> = { claude: callClaude, openai: callOpenAI, gemini: callGemini };
+const PROVIDERS: Record<LLMProvider, (config: LLMConfig, prompt: string) => Promise<MapBlueprint>> =
+  { claude: callClaude, openai: callOpenAI, gemini: callGemini };
 
 // ============================================================================
 // PROMPT BUILDING
 // ============================================================================
 
-function buildUserPrompt(settings: MapGenerationSettings, size: { width: number; height: number }): string {
+function buildUserPrompt(
+  settings: MapGenerationSettings,
+  size: { width: number; height: number }
+): string {
   const lines: string[] = [
     `Create a ${settings.playerCount}-player competitive RTS map with the following specifications:`,
     '',
@@ -808,7 +857,7 @@ function buildUserPrompt(settings: MapGenerationSettings, size: { width: number;
     '- Create a unique, interesting layout - avoid generic symmetric patterns',
     '- Consider asymmetric elements that are still competitively balanced',
     '- Vary elevation patterns - not everything needs to be a simple plateau',
-    '- Add interesting terrain features that create strategic decisions',
+    '- Add interesting terrain features that create strategic decisions'
   );
 
   return lines.join('\n');
@@ -842,8 +891,8 @@ export async function buildMap(
 
 // Elevation constants for base generation
 const ELEVATION_HIGH = 220; // Main base level
-const ELEVATION_MID = 140;  // Natural expansion level
-const ELEVATION_LOW = 60;   // Ground level
+const ELEVATION_MID = 140; // Natural expansion level
+const ELEVATION_LOW = 60; // Ground level
 
 /**
  * Check if a plateau command exists near a given position
@@ -854,7 +903,7 @@ function hasPlateauNear(
   y: number,
   minElevation: number
 ): boolean {
-  return paint.some(cmd => {
+  return paint.some((cmd) => {
     if (cmd.cmd === 'plateau') {
       const dx = cmd.x - x;
       const dy = cmd.y - y;
@@ -882,7 +931,7 @@ function hasRampBetween(
   x2: number,
   y2: number
 ): boolean {
-  return paint.some(cmd => {
+  return paint.some((cmd) => {
     if (cmd.cmd !== 'ramp') return false;
 
     // Skip malformed ramp commands missing from/to
@@ -948,22 +997,37 @@ function calculateRampPosition(
 
 /** All possible mineral directions */
 const ALL_MINERAL_DIRECTIONS: ResourceDirection[] = [
-  'up', 'down', 'left', 'right',
-  'up_left', 'up_right', 'down_left', 'down_right',
+  'up',
+  'down',
+  'left',
+  'right',
+  'up_left',
+  'up_right',
+  'down_left',
+  'down_right',
 ];
 
 /** Convert ResourceDirection string to radians */
 function directionToRadians(dir: ResourceDirection): number {
   switch (dir) {
-    case 'up': return DIR.UP;
-    case 'down': return DIR.DOWN;
-    case 'left': return DIR.LEFT;
-    case 'right': return DIR.RIGHT;
-    case 'up_left': return DIR.UP_LEFT;
-    case 'up_right': return DIR.UP_RIGHT;
-    case 'down_left': return DIR.DOWN_LEFT;
-    case 'down_right': return DIR.DOWN_RIGHT;
-    default: return DIR.DOWN;
+    case 'up':
+      return DIR.UP;
+    case 'down':
+      return DIR.DOWN;
+    case 'left':
+      return DIR.LEFT;
+    case 'right':
+      return DIR.RIGHT;
+    case 'up_left':
+      return DIR.UP_LEFT;
+    case 'up_right':
+      return DIR.UP_RIGHT;
+    case 'down_left':
+      return DIR.DOWN_LEFT;
+    case 'down_right':
+      return DIR.DOWN_RIGHT;
+    default:
+      return DIR.DOWN;
   }
 }
 
@@ -981,7 +1045,15 @@ function getMineralPositions(
 ): Array<{ x: number; y: number }> {
   const dirRadians = directionToRadians(direction);
   const mineralDistance = isNatural ? MINERAL_DISTANCE_NATURAL : 7;
-  const resources = createBaseResources(baseX, baseY, dirRadians, 1500, 2250, false, mineralDistance);
+  const resources = createBaseResources(
+    baseX,
+    baseY,
+    dirRadians,
+    1500,
+    2250,
+    false,
+    mineralDistance
+  );
 
   const positions: Array<{ x: number; y: number }> = [];
   for (const mineral of resources.minerals) {
@@ -1019,8 +1091,7 @@ function isPositionInWaterOrVoid(
         }
       } else if (cmd.width !== undefined && cmd.height !== undefined) {
         // Rectangular water/void
-        if (x >= cmd.x && x <= cmd.x + cmd.width &&
-            y >= cmd.y && y <= cmd.y + cmd.height) {
+        if (x >= cmd.x && x <= cmd.x + cmd.width && y >= cmd.y && y <= cmd.y + cmd.height) {
           return true;
         }
       }
@@ -1042,14 +1113,14 @@ function findNearestWaterDirection(
 ): { dx: number; dy: number } | null {
   // Sample in 8 directions to find nearest water
   const directions = [
-    { dx: 0, dy: -1 },   // up
-    { dx: 1, dy: -1 },   // up-right
-    { dx: 1, dy: 0 },    // right
-    { dx: 1, dy: 1 },    // down-right
-    { dx: 0, dy: 1 },    // down
-    { dx: -1, dy: 1 },   // down-left
-    { dx: -1, dy: 0 },   // left
-    { dx: -1, dy: -1 },  // up-left
+    { dx: 0, dy: -1 }, // up
+    { dx: 1, dy: -1 }, // up-right
+    { dx: 1, dy: 0 }, // right
+    { dx: 1, dy: 1 }, // down-right
+    { dx: 0, dy: 1 }, // down
+    { dx: -1, dy: 1 }, // down-left
+    { dx: -1, dy: 0 }, // left
+    { dx: -1, dy: -1 }, // up-left
   ];
 
   let nearestDir: { dx: number; dy: number } | null = null;
@@ -1116,9 +1187,9 @@ function doesCircleOverlapWater(
 
 /** Minimum land radius requirements for base types */
 const MIN_LAND_RADIUS = {
-  main: 35,     // Main bases need largest area
-  natural: 25,  // Naturals need medium area
-  third: 20,    // Expansion bases need smaller area
+  main: 35, // Main bases need largest area
+  natural: 25, // Naturals need medium area
+  third: 20, // Expansion bases need smaller area
   fourth: 20,
   fifth: 20,
   gold: 20,
@@ -1209,7 +1280,7 @@ function findValidMineralDirection(
 ): { direction: ResourceDirection; clearPercent: number } | null {
   // Start with preferred direction, then try others
   const directionsToTry: ResourceDirection[] = preferredDirection
-    ? [preferredDirection, ...ALL_MINERAL_DIRECTIONS.filter(d => d !== preferredDirection)]
+    ? [preferredDirection, ...ALL_MINERAL_DIRECTIONS.filter((d) => d !== preferredDirection)]
     : ALL_MINERAL_DIRECTIONS;
 
   let bestDirection: ResourceDirection | null = null;
@@ -1279,14 +1350,16 @@ function validateAndFixBlueprint(
   }
 
   // Filter out malformed ramp commands (missing from/to coordinates)
-  const malformedRamps = fixed.paint.filter(cmd => cmd.cmd === 'ramp' && (!cmd.from || !cmd.to));
+  const malformedRamps = fixed.paint.filter((cmd) => cmd.cmd === 'ramp' && (!cmd.from || !cmd.to));
   if (malformedRamps.length > 0) {
-    debugInitialization.warn(`Removing ${malformedRamps.length} malformed ramp command(s) missing from/to coordinates`);
-    fixed.paint = fixed.paint.filter(cmd => !(cmd.cmd === 'ramp' && (!cmd.from || !cmd.to)));
+    debugInitialization.warn(
+      `Removing ${malformedRamps.length} malformed ramp command(s) missing from/to coordinates`
+    );
+    fixed.paint = fixed.paint.filter((cmd) => !(cmd.cmd === 'ramp' && (!cmd.from || !cmd.to)));
   }
 
   // Ensure border command exists
-  const hasBorder = fixed.paint.some(cmd => cmd.cmd === 'border');
+  const hasBorder = fixed.paint.some((cmd) => cmd.cmd === 'border');
   if (!hasBorder) {
     fixed.paint.push({ cmd: 'border', thickness: 12 });
   }
@@ -1302,10 +1375,10 @@ function validateAndFixBlueprint(
   // ============================================================================
 
   // Group bases by type
-  const mainBases = fixed.bases.filter(b => b.type === 'main' && b.playerSlot !== undefined);
-  const naturalBases = fixed.bases.filter(b => b.type === 'natural');
-  const thirdBases = fixed.bases.filter(b => b.type === 'third');
-  const otherBases = fixed.bases.filter(b => b.type === 'fourth' || b.type === 'gold');
+  const mainBases = fixed.bases.filter((b) => b.type === 'main' && b.playerSlot !== undefined);
+  const naturalBases = fixed.bases.filter((b) => b.type === 'natural');
+  const thirdBases = fixed.bases.filter((b) => b.type === 'third');
+  const otherBases = fixed.bases.filter((b) => b.type === 'fourth' || b.type === 'gold');
 
   // Commands to insert (after fill, before border)
   const elevationCommands: MapBlueprint['paint'] = [];
@@ -1419,7 +1492,7 @@ function validateAndFixBlueprint(
   // Insert ramps after elevation commands
   if (elevationCommands.length > 0 || rampCommands.length > 0) {
     // Find border index
-    const borderIndex = fixed.paint.findIndex(cmd => cmd.cmd === 'border');
+    const borderIndex = fixed.paint.findIndex((cmd) => cmd.cmd === 'border');
     const insertIndex = borderIndex > 0 ? borderIndex : fixed.paint.length;
 
     // Insert elevation first, then ramps (order matters - ramps read elevation)
@@ -1448,7 +1521,7 @@ function validateAndFixBlueprint(
       // This plateau will be painted AFTER water, overwriting it with land
       debugInitialization.warn(
         `Base at (${base.x}, ${base.y}) type='${base.type}' is in water or lacks adequate land. ` +
-        `Adding land plateau with radius ${requiredRadius}.`
+          `Adding land plateau with radius ${requiredRadius}.`
       );
 
       landPlateauCommands.push({
@@ -1464,7 +1537,7 @@ function validateAndFixBlueprint(
   // Insert land plateaus AFTER water commands but BEFORE border
   // This ensures land is painted over water where bases need to be
   if (landPlateauCommands.length > 0) {
-    const borderIndex = fixed.paint.findIndex(cmd => cmd.cmd === 'border');
+    const borderIndex = fixed.paint.findIndex((cmd) => cmd.cmd === 'border');
     const insertIndex = borderIndex > 0 ? borderIndex : fixed.paint.length;
     fixed.paint.splice(insertIndex, 0, ...landPlateauCommands);
   }
@@ -1474,14 +1547,14 @@ function validateAndFixBlueprint(
   // ============================================================================
 
   // Build list of base protection zones
-  const baseProtectionZones = fixed.bases.map(base => ({
+  const baseProtectionZones = fixed.bases.map((base) => ({
     x: base.x,
     y: base.y,
     radius: MIN_LAND_RADIUS[base.type as keyof typeof MIN_LAND_RADIUS] || 20,
   }));
 
   // Remove water commands that are entirely within a base protection zone
-  fixed.paint = fixed.paint.filter(cmd => {
+  fixed.paint = fixed.paint.filter((cmd) => {
     if (cmd.cmd !== 'water') return true;
 
     // Check if this water command is entirely inside any base zone
@@ -1523,15 +1596,23 @@ function validateAndFixBlueprint(
       const baseRadius = MIN_LAND_RADIUS[base.type as keyof typeof MIN_LAND_RADIUS] || 20;
 
       // Find the direction to the nearest water
-      const waterDirection = findNearestWaterDirection(base.x, base.y, baseRadius, fixed.paint, size);
+      const waterDirection = findNearestWaterDirection(
+        base.x,
+        base.y,
+        baseRadius,
+        fixed.paint,
+        size
+      );
 
       if (waterDirection) {
         // Check if a beach access ramp already exists in this direction
         const beachX = base.x + waterDirection.dx * (baseRadius + 10);
         const beachY = base.y + waterDirection.dy * (baseRadius + 10);
 
-        if (!hasRampBetween(fixed.paint, base.x, base.y, beachX, beachY) &&
-            !hasRampBetween(beachAccessRamps, base.x, base.y, beachX, beachY)) {
+        if (
+          !hasRampBetween(fixed.paint, base.x, base.y, beachX, beachY) &&
+          !hasRampBetween(beachAccessRamps, base.x, base.y, beachX, beachY)
+        ) {
           // Calculate beach access ramp position
           const rampStart = baseRadius - 5; // Start just inside plateau edge
           const rampLength = 15; // Length to reach beach level
@@ -1557,7 +1638,7 @@ function validateAndFixBlueprint(
 
     // Insert beach access ramps
     if (beachAccessRamps.length > 0) {
-      const borderIndex = fixed.paint.findIndex(cmd => cmd.cmd === 'border');
+      const borderIndex = fixed.paint.findIndex((cmd) => cmd.cmd === 'border');
       const insertIndex = borderIndex > 0 ? borderIndex : fixed.paint.length;
       fixed.paint.splice(insertIndex, 0, ...beachAccessRamps);
     }
@@ -1574,7 +1655,13 @@ function validateAndFixBlueprint(
 
     // Check if current mineral direction would place minerals in water/void
     const inWater = checkMineralsInWater(base.x, base.y, currentDirection, isNatural, fixed.paint);
-    const clearPercent = checkMineralSpaceAvailable(base.x, base.y, currentDirection, isNatural, fixed.paint);
+    const clearPercent = checkMineralSpaceAvailable(
+      base.x,
+      base.y,
+      currentDirection,
+      isNatural,
+      fixed.paint
+    );
 
     if (inWater || clearPercent < 0.8) {
       // Try to find a better direction
@@ -1602,7 +1689,7 @@ function validateAndFixBlueprint(
         // No valid direction found - warn user
         debugInitialization.warn(
           `WARNING: Base at (${base.x}, ${base.y}) cannot place minerals without overlapping water/void. ` +
-          `Consider moving this base or adjusting nearby water features.`
+            `Consider moving this base or adjusting nearby water features.`
         );
       }
     }
@@ -1655,7 +1742,7 @@ function validateAndFixBlueprint(
   if (fixed.explicitDecorations && fixed.explicitDecorations.length > 0) {
     const originalCount = fixed.explicitDecorations.length;
 
-    fixed.explicitDecorations = fixed.explicitDecorations.filter(deco => {
+    fixed.explicitDecorations = fixed.explicitDecorations.filter((deco) => {
       const inWater = isPositionInWaterOrVoid(deco.x, deco.y, fixed.paint);
       if (inWater) {
         debugInitialization.warn(

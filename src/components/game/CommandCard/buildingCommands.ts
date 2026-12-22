@@ -11,7 +11,7 @@ import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
-import { getAttackTypeText } from '@/utils/commandIcons';
+import { getAttackTypeText } from '@/utils/attackType';
 import {
   canAfford,
   getAbilityCommands,
@@ -339,9 +339,7 @@ function getWallCommands(context: CommandContext): CommandButtonData[] {
       label: name,
       shortcut: name.charAt(0),
       isDisabled:
-        !isUnlocked ||
-        context.minerals < applyCost.minerals ||
-        context.plasma < applyCost.plasma,
+        !isUnlocked || context.minerals < applyCost.minerals || context.plasma < applyCost.plasma,
       action: () =>
         issueCommand({ type: 'WALL_UPGRADE', entityIds: selectedIds, upgradeType: type }),
       tooltip: description + (isUnlocked ? '' : ' (Requires: research at the Tech Center)'),

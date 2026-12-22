@@ -34,7 +34,7 @@ import {
 } from '@/utils/DeterministicMath';
 import { stateToEnum } from '../../core/SpatialGrid';
 import { collisionConfig } from '@/data/collisionConfig';
-import AssetManager from '@/assets/AssetManager';
+import { getCombatRadius } from '@/data/unitDimensions';
 import {
   TRULY_IDLE_THRESHOLD_TICKS,
   TRULY_IDLE_PROCESS_INTERVAL,
@@ -120,7 +120,7 @@ export class MovementOrchestrator {
       return this.pathfinding.requestPathWithCooldown(entityId, targetX, targetY, force);
     };
 
-    this.formation = new FormationMovement(world, game.eventBus, pathRequestCallback, game);
+    this.formation = new FormationMovement(world, pathRequestCallback);
   }
 
   /**
@@ -370,7 +370,10 @@ export class MovementOrchestrator {
     unit.currentSpeed = 0;
     transform.syncPrevious();
     // Orders to go somewhere mean nothing to a deployed unit
-    if (!unit.canMoveInCurrentMode() && (unit.state === 'moving' || unit.state === 'attackmoving')) {
+    if (
+      !unit.canMoveInCurrentMode() &&
+      (unit.state === 'moving' || unit.state === 'attackmoving')
+    ) {
       unit.clearTarget();
     }
     if (unit.targetEntityId === null || unit.isDisabled()) return;
@@ -658,7 +661,7 @@ export class MovementOrchestrator {
     let attackTargetY = targetTransform.y;
     let needsToEscape = false;
 
-    const attackerRadius = AssetManager.getCachedVisualRadius(unit.unitId, unit.collisionRadius);
+    const attackerRadius = getCombatRadius(unit.collisionRadius);
 
     if (targetBuilding) {
       const halfW = targetBuilding.width / 2;
@@ -704,9 +707,7 @@ export class MovementOrchestrator {
       }
     } else {
       const centerDistance = transform.distanceTo(targetTransform);
-      const targetRadius = targetUnit
-        ? AssetManager.getCachedVisualRadius(targetUnit.unitId, targetUnit.collisionRadius)
-        : 0.5;
+      const targetRadius = targetUnit ? getCombatRadius(targetUnit.collisionRadius) : 0.5;
       effectiveDistance = Math.max(0, centerDistance - attackerRadius - targetRadius);
     }
 

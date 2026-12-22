@@ -1,60 +1,78 @@
 # Rendering
 
 Three.js `WebGPURenderer` with materials written in TSL. Without WebGPU the same code
-runs on WebGL 2. `useWebGPURenderer` creates everything and runs the frame loop.
+runs on WebGL 2. `useWebGPURenderer` creates everything, runs the frame loop, and sets
+the graphics up again when the graphics card stops responding.
 
 ## What draws what (`src/rendering`)
 
-| File                                                   | Draws                                               |
-| ------------------------------------------------------ | --------------------------------------------------- |
-| `EnvironmentManager`                                   | Light, shadows, distance fog, water, decorations    |
-| `Terrain`, `tsl/TerrainMaterial`                       | The ground                                          |
-| `UnitRenderer`, `BuildingRenderer`, `ResourceRenderer` | Models, health bars, selection rings                |
-| `DecorationField`                                      | Trees, rocks and crystals                           |
-| `effects/`                                             | Shots, explosions, particles, ability effects       |
-| `tsl/GameOverlay`                                      | Ranges and debug overlays                           |
-| `tsl/PostProcessing`, `tsl/effects/`                   | Everything after the scene is drawn                 |
-| `Camera`                                               | The RTS camera. It follows the height of the ground |
+| File                                                   | Draws                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------- |
+| `EnvironmentManager`                                   | Owns the light, ground, water, weather and scenery      |
+| `Terrain`, `tsl/TerrainMaterial`                       | The ground, cliffs, ramps and chasms                    |
+| `GroundCover`, `DecorationField`                       | Grass and pebbles; trees, rocks and watch towers        |
+| `EntityRenderer`                                       | Owns everything that takes part in the match            |
+| `UnitRenderer`, `BuildingRenderer`, `ResourceRenderer` | Models                                                  |
+| `EntityOverlays`                                       | Selection rings, health bars and dashed paths           |
+| `OrderPaths`, `OrderMarkers`, `RangeRings`             | Orders and ranges                                       |
+| `effects/`                                             | Shots, explosions, smoke, marks on the ground           |
+| `MapOverlay`                                           | Heights, threats and building sites, painted on the map |
+| `DamageNumbers`                                        | A 2D canvas on top, there only while it is needed       |
+| `tsl/GameRenderPipeline`                               | Turns all of it into the final image                    |
 
-The Phaser scene in `src/phaser` lies on top: alerts, damage numbers, the countdown.
+Announcements and the countdown are React components (`MatchAnnouncements`).
 
-## Terrain
+## A frame
 
-The map is split into chunks for culling. The material blends four textures by the
-steepness of the ground, seen in the normal. Level ground is projected from above at
-two scales, mixed by the vertex attribute `aBlend`, so that the repetition does not
-show. Cliffs are projected from the side. `TEXTURE_LUMINANCE` and `TARGET_LUMINANCE`
-give every biome a brightness on which units stand out.
+1. The pre-pass draws the shape and motion of everything solid.
+2. Ambient occlusion, or on ultra global illumination and reflections, work from that.
+3. The scene is drawn with the results as its indirect light. `ClusteredLighting` lets
+   dozens of muzzle flashes, explosions and lamps light their surroundings.
+4. `FogOfWarPass` darkens what the player cannot see.
+5. Temporal upscaling (TAAU) builds a sharp image from smaller ones.
+6. Effects and markers from the `effectsScene` are laid over it. Smoke and sparks have
+   no motion the temporal filter could follow, and lines stay crisp this way. They
+   compare depths themselves (`effects/sceneDepth`).
+7. Bloom, tone mapping and color grading.
 
-Textures are WebP. WebGPU allows 16 per material and the terrain uses 12.
+`src/data/graphicsSettings.ts` has the settings and presets. `AutoQuality` lowers the
+preset for players who never chose one if the game is slow.
 
 ## Models
 
-`AssetManager` loads GLB files listed in `public/config/assets.json`, with three
-levels of detail. `scale` is the height in meters. Things without artwork (walls,
-gates, platforms, the Kraken) are built in `src/assets/proceduralModels.ts`.
+`public/models/{units,buildings,resources,decorations}/{id}.glb`, described in
+`src/data/models.ts`. See [the art guide](../reference/art.md) for what is in a file.
 
-Units of one type and player share an `InstancedMesh`. Animated units and buildings
-that are damaged, selected or under construction are drawn on their own.
-`FrustumCuller` skips what is out of view.
+- `ModelBatch` draws all visible instances of a model at one level of detail at once,
+  whoever owns them and whatever state they are in. It is filled again every frame.
+- It remembers where each entity was in the previous frame, because the temporal
+  filter has to know how everything moved.
+- `ModelMaterial` does team colors, damage, construction, holograms and hit flashes
+  from values per instance.
+- `BakedAnimation` stores the poses of all clips in a texture, so that an army of
+  animated soldiers is still one draw call.
 
-Team color is a tint on the material (`getTeamMaterial`).
+Sizes come from the files into `src/data/modelSizes.json`. The simulation never looks
+at them: what affects a match is in `src/data/unitDimensions.ts`.
 
-## After the scene
+## Ground
 
-Ambient occlusion, reflections, bloom, volumetric fog, fog of war, color grading,
-anti-aliasing and upscaling, each if switched on. `FogOfWarPass` finds the place on
-the map behind each pixel from the depth and darkens what the player cannot see.
+The map is split into chunks for culling. How steep the ground is decides what it is
+made of, and the height maps of the materials decide where one ends and the next
+begins. Vertex attributes add patches of bare earth, worn ramps and rock on cliffs.
 
-## Performance
+Cliffs are shaped into rock and cells marked `void` drop into chasms, for the eye only:
+`getHeightAt` returns the height that the simulation uses.
 
-- `AutoQuality` lowers the preset for players who never chose one if the game runs
-  below 35 frames per second.
+Each biome has two compressed texture arrays in `public/textures/ground` with one layer
+per material (`groundTextures.ts`), since WebGL allows no more than 16 textures.
+
+## Worth knowing
+
 - Give `Fn` a return type: `Fn(() => ..., 'vec4')`. Without it, the compiler works
   out the types again at every level, which takes seconds in long chains.
-- An `InstancedMesh` gets its own shader build. Many small groups with the same
-  material are cheaper as meshes with instanced attributes (see `DecorationField`).
-- Never change a texture that WebGPU may still be drawing. `GeometryQuarantine`
-  delays the disposal of buffers by a few frames for the same reason.
+- Anything that moves vertices in a shader has to set `positionPrevious` as well, or
+  the temporal filter smears it (`motion.ts`).
+- Shadows are drawn with another material, which only takes over `positionNode`.
 - `matrix.transformDirection(vector)` and `vector.transformDirection(matrix)` rotate
   in opposite directions.

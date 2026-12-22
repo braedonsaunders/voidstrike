@@ -110,7 +110,8 @@ export function MultiplayerOverlay() {
     .map((id) => playerSlots.find((slot) => slot.id === id)?.name ?? id)
     .join(', ');
   const isReconnecting =
-    connectionStatus === 'reconnecting' || waitingFor.some((id) => disconnectedPlayers.includes(id));
+    connectionStatus === 'reconnecting' ||
+    waitingFor.some((id) => disconnectedPlayers.includes(id));
   const secondsLeft = Math.max(0, Math.ceil((RECONNECT_WINDOW_MS - waitedMs) / 1000));
 
   return (

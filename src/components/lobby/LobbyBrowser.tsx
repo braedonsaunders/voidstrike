@@ -1,5 +1,6 @@
 'use client';
 
+import { X } from 'lucide-react';
 import { useEffect } from 'react';
 import { usePublicLobbies } from '@/hooks/usePublicLobbies';
 
@@ -21,7 +22,7 @@ export function LobbyBrowser({ onJoin, onClose }: LobbyBrowserProps) {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs">
       <div
         role="dialog"
         aria-label="Public lobbies"
@@ -32,9 +33,9 @@ export function LobbyBrowser({ onJoin, onClose }: LobbyBrowserProps) {
           <button
             onClick={onClose}
             aria-label="Close"
-            className="h-8 w-8 rounded text-void-300 transition-colors hover:bg-void-800 hover:text-white"
+            className="h-8 w-8 rounded-sm text-void-300 transition-colors hover:bg-void-800 hover:text-white"
           >
-            ✕
+            <X className="h-4 w-4" />
           </button>
         </header>
 
@@ -52,7 +53,7 @@ export function LobbyBrowser({ onJoin, onClose }: LobbyBrowserProps) {
                 return (
                   <li
                     key={lobby.host}
-                    className="flex items-center gap-4 rounded border border-void-700 bg-void-900/40 p-3"
+                    className="flex items-center gap-4 rounded-sm border border-void-700 bg-void-900/40 p-3"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium text-white">{lobby.hostName}</p>
@@ -64,7 +65,7 @@ export function LobbyBrowser({ onJoin, onClose }: LobbyBrowserProps) {
                     <button
                       onClick={() => onJoin(lobby.code)}
                       disabled={isFull}
-                      className="rounded bg-void-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-void-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-sm bg-void-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {isFull ? 'Full' : 'Join'}
                     </button>

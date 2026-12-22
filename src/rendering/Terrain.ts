@@ -1,41 +1,62 @@
-import * as THREE from 'three';
+import { getEdgeDistances } from './edgeDistances';
+import * as THREE from 'three/webgpu';
 import { MapData, MapCell, TerrainFeature, TERRAIN_FEATURE_CONFIG } from '@/data/maps';
 import { BiomeConfig, BIOMES } from './Biomes';
 import { TSLTerrainMaterial } from './tsl/TerrainMaterial';
 import { debugTerrain } from '@/utils/debugLogger';
 import { clamp, lerp } from '@/utils/math';
-import { getGPUMemoryTracker, estimateGeometryMemory } from '@/engine/core/GPUMemoryTracker';
 
 // Import from central pathfinding config - SINGLE SOURCE OF TRUTH
 import { elevationToHeight, RAMP_BOUNDARY_ELEVATION_THRESHOLD } from '@/data/pathfinding.config';
 
 // Import from central rendering config
-import { TERRAIN } from '@/data/rendering.config';
+import { TERRAIN_CHUNK_SIZE } from '@/data/rendering.config';
 
 /**
  * Feature color tints for rendering
  */
 const FEATURE_COLOR_TINTS: Record<TerrainFeature, THREE.Color> = {
   none: new THREE.Color(1, 1, 1), // No tint
-  water_shallow: new THREE.Color(0.6, 0.8, 1.0), // Blue tint
-  water_deep: new THREE.Color(0.2, 0.4, 0.7), // Deep blue
-  forest_light: new THREE.Color(0.7, 0.9, 0.6), // Light green
-  forest_dense: new THREE.Color(0.4, 0.6, 0.3), // Dark green
+  water_shallow: new THREE.Color(0.62, 0.68, 0.66), // Wet ground
+  water_deep: new THREE.Color(0.3, 0.4, 0.44),
+  forest_light: new THREE.Color(0.78, 0.84, 0.7),
+  forest_dense: new THREE.Color(0.5, 0.58, 0.44),
   mud: new THREE.Color(0.6, 0.5, 0.3), // Brown
   road: new THREE.Color(0.85, 0.8, 0.7), // Tan/beige
-  void: new THREE.Color(0.15, 0.1, 0.25), // Dark purple
+  void: new THREE.Color(0.8, 0.8, 0.8),
   cliff: new THREE.Color(0.5, 0.45, 0.4), // Gray-brown
 };
 
-/** Grid corners of a cell's two triangles, in the order the vertices are written. */
 const CELL_CORNERS = [
   [0, 0],
-  [0, 1],
-  [1, 0],
   [1, 0],
   [0, 1],
   [1, 1],
 ] as const;
+
+/** Cells whose corners are farther apart in height than this are cliffs. */
+const CLIFF_RISE = 0.7;
+
+/** In meters: how deep chasms are, and how far from the edge they reach that depth. */
+const CHASM_DEPTH = 17;
+const CHASM_SLOPE = 4;
+/** How far ground may reach into a chasm. */
+const CHASM_LEDGE = 5;
+
+/** A cliff cell is divided into this many pieces along each side. */
+const CLIFF_STEPS = 5;
+/** Rock grows to its full roughness within this distance from level ground, in meters. */
+const CLIFF_BLEND = 0.55;
+
+interface VertexLook {
+  normal: THREE.Vector3;
+  tint: THREE.Color;
+  /** Where the ground is bare, 0-1. */
+  blend: number;
+  chasm: number;
+  /** 1 in the middle of a ramp. */
+  ramp: number;
+}
 
 const TOUCHING_CELLS = [
   [-1, -1],
@@ -146,16 +167,9 @@ function fbmNoise(
   return total / maxValue;
 }
 
-// Simple deterministic noise for color variation
-function noise2D(x: number, y: number, seed: number = 0): number {
-  const n = Math.sin(x * 12.9898 + y * 78.233 + seed) * 43758.5453;
-  return n - Math.floor(n);
-}
-
 // PERF: Terrain chunk size for frustum culling
 // Each chunk is a separate mesh with its own bounding box
 // Chunks outside the camera frustum are automatically culled by Three.js
-const TERRAIN_CHUNK_SIZE = TERRAIN.CHUNK_SIZE;
 
 export class Terrain {
   public mesh: THREE.Group; // Group containing chunk meshes
@@ -167,11 +181,16 @@ export class Terrain {
   private chunkGeometries: THREE.BufferGeometry[] = [];
   private guardrailMesh: THREE.Mesh | null = null;
   private guardrailGeometry: THREE.BufferGeometry | null = null;
-  private material: THREE.Material;
-  private tslMaterial: TSLTerrainMaterial | null = null;
+  private readonly ground: TSLTerrainMaterial;
+
+  private readonly cliffCells = new Map<number, boolean>();
 
   // Store heightmap for queries
   private heightMap: Float32Array;
+  /** The same with chasms, which nobody can walk on, so only the eye has to know. */
+  private shownHeights!: Float32Array;
+  /** How deep in a chasm each grid point is, 0-1. */
+  private chasmDepths!: Float32Array;
   private gridWidth: number;
   private gridHeight: number;
 
@@ -185,13 +204,8 @@ export class Terrain {
     // Get biome configuration
     this.biome = BIOMES[this.mapData.biome || 'grassland'];
 
-    // Create TSL terrain material (WebGPU + WebGL compatible)
-    debugTerrain.log(
-      '[Terrain] Using TSL terrain material for biome:',
-      this.mapData.biome || 'grassland'
-    );
-    this.tslMaterial = new TSLTerrainMaterial(this.mapData.biome || 'grassland');
-    this.material = this.tslMaterial.material;
+    const { biome = 'grassland', width, height } = this.mapData;
+    this.ground = new TSLTerrainMaterial(biome, width, height, this.biome.chasm);
 
     // PERF: Create terrain as chunked meshes for frustum culling
     // Each chunk is a separate mesh that Three.js can cull independently
@@ -206,43 +220,6 @@ export class Terrain {
 
     const numChunks = this.chunkMeshes.length;
     debugTerrain.log(`[Terrain] Created ${numChunks} terrain chunks for frustum culling`);
-
-    // Report memory usage to central GPU memory tracker
-    this.updateMemoryUsage();
-  }
-
-  /**
-   * Calculate and report terrain memory usage to the central GPU memory tracker.
-   */
-  private updateMemoryUsage(): void {
-    let geometryMB = 0;
-    let heightMapMB = 0;
-
-    // Sum up chunk geometry memory
-    for (const geometry of this.chunkGeometries) {
-      geometryMB += estimateGeometryMemory(geometry);
-    }
-
-    // Guardrail geometry
-    if (this.guardrailGeometry) {
-      geometryMB += estimateGeometryMemory(this.guardrailGeometry);
-    }
-
-    // Height map memory (Float32Array)
-    heightMapMB = this.heightMap.byteLength / (1024 * 1024);
-
-    // NavMesh height map if present
-
-    const totalMB = geometryMB + heightMapMB;
-
-    getGPUMemoryTracker().updateUsage('terrain', totalMB, {
-      geometry: geometryMB,
-      heightMap: heightMapMB,
-    });
-
-    debugTerrain.log(
-      `[Terrain] Memory usage: ${totalMB.toFixed(2)}MB (geometry: ${geometryMB.toFixed(2)}MB, heightMap: ${heightMapMB.toFixed(2)}MB)`
-    );
   }
 
   /**
@@ -251,15 +228,11 @@ export class Terrain {
    */
   private createChunkedTerrain(): void {
     const { width, height, terrain } = this.mapData;
-    const cellSize = this.cellSize;
 
     // Pre-calculate height map with smooth transitions and natural variation
-    const vertexGrid: THREE.Vector3[][] = [];
     const mapScale = Math.min(width, height);
 
-    // Build vertex grid and heightmap
     for (let y = 0; y <= height; y++) {
-      vertexGrid[y] = [];
       for (let x = 0; x <= width; x++) {
         const cell = this.sampleTerrain(terrain, x, y, width, height);
         const baseHeight = elevationToHeight(cell.elevation);
@@ -290,20 +263,13 @@ export class Terrain {
         }
 
         const finalHeight = baseHeight + detailNoise;
-        vertexGrid[y][x] = new THREE.Vector3(x * cellSize, -y * cellSize, finalHeight);
         this.heightMap[y * this.gridWidth + x] = finalHeight;
       }
     }
 
     // Apply smoothing
     this.smoothHeightMap(2);
-
-    // Update vertex grid with smoothed heights
-    for (let y = 0; y <= height; y++) {
-      for (let x = 0; x <= width; x++) {
-        vertexGrid[y][x].z = this.heightMap[y * this.gridWidth + x];
-      }
-    }
+    this.digChasms();
 
     // Calculate chunk grid dimensions
     const chunksX = Math.ceil(width / TERRAIN_CHUNK_SIZE);
@@ -317,11 +283,11 @@ export class Terrain {
         const endX = Math.min(startX + TERRAIN_CHUNK_SIZE, width);
         const endY = Math.min(startY + TERRAIN_CHUNK_SIZE, height);
 
-        const geometry = this.createChunkGeometry(startX, startY, endX, endY, vertexGrid);
+        const geometry = this.createChunkGeometry(startX, startY, endX, endY);
 
-        const chunkMesh = new THREE.Mesh(geometry, this.material);
+        const chunkMesh = new THREE.Mesh(geometry, this.ground.material);
         chunkMesh.receiveShadow = true;
-        chunkMesh.castShadow = false;
+        chunkMesh.castShadow = true;
         // frustumCulled defaults to true - Three.js will cull this chunk when outside camera
 
         // Compute bounding box for proper frustum culling
@@ -335,53 +301,96 @@ export class Terrain {
     }
   }
 
+  /** Ground marked as void drops away into the mist. */
+  private digChasms(): void {
+    const { width, height, terrain } = this.mapData;
+    const distances = getEdgeDistances(width, height, (x, y) => terrain[y][x].feature === 'void');
+    this.chasmDepths = distances.map((distance, index) => {
+      const x = index % this.gridWidth;
+      const y = (index - x) / this.gridWidth;
+      // Ground juts out here and there, so that the edge does not run along the grid
+      const ledge = clamp(0.4 + perlinNoise(x * 0.13, y * 0.13) * 1.3, 0, 1) * CHASM_LEDGE;
+      const chips = perlinNoise(x * 0.55, y * 0.55) * 1.2;
+      const beyond = distance === 0 ? 0 : Math.max(0, distance - ledge - chips);
+      return 1 - (1 - Math.min(1, beyond / CHASM_SLOPE)) ** 2;
+    });
+    this.shownHeights = this.heightMap.map(
+      (value, index) => value - this.chasmDepths[index] * CHASM_DEPTH
+    );
+  }
+
   /**
    * Create geometry for a single terrain chunk.
+   *
+   * Level cells are two triangles. Cliffs are divided further and shaped into
+   * rock, which is only for the eye: `getHeightAt` does not know about it.
    */
   private createChunkGeometry(
     startX: number,
     startY: number,
     endX: number,
-    endY: number,
-    vertexGrid: THREE.Vector3[][]
+    endY: number
   ): THREE.BufferGeometry {
     const vertices: number[] = [];
     const normals: number[] = [];
     const tints: number[] = [];
     const blends: number[] = [];
-    const indices: number[] = [];
     const platforms: number[] = [];
-
-    let vertexIndex = 0;
+    const indices: number[] = [];
+    const point = new THREE.Vector3();
+    const normal = new THREE.Vector3();
 
     for (let y = startY; y < endY; y++) {
       for (let x = startX; x < endX; x++) {
-        // Get cell corners
-        const v00 = vertexGrid[y][x];
-        const v10 = vertexGrid[y][x + 1];
-        const v01 = vertexGrid[y + 1][x];
-        const v11 = vertexGrid[y + 1][x + 1];
-
-        // Triangle 1
-        vertices.push(v00.x, v00.y, v00.z);
-        vertices.push(v01.x, v01.y, v01.z);
-        vertices.push(v10.x, v10.y, v10.z);
-
-        // Triangle 2
-        vertices.push(v10.x, v10.y, v10.z);
-        vertices.push(v01.x, v01.y, v01.z);
-        vertices.push(v11.x, v11.y, v11.z);
-
-        for (const [cornerX, cornerY] of CELL_CORNERS) {
-          this.pushVertexLook(x + cornerX, y + cornerY, normals, tints, blends);
+        const isPlatform = this.isPlatformCell(x, y);
+        const steps = this.isCliffCell(x, y) && !isPlatform ? CLIFF_STEPS : 1;
+        const first = vertices.length / 3;
+        const corners = [0, 1].flatMap((dy) =>
+          [0, 1].map((dx) => this.getVertexLook(x + dx, y + dy))
+        );
+        for (let row = 0; row <= steps; row++) {
+          for (let column = 0; column <= steps; column++) {
+            const u = column / steps;
+            const v = row / steps;
+            if (steps > 1) {
+              this.shapeCliff(x + u, y + v, point);
+              this.getCliffNormal(x + u, y + v, normal);
+            } else {
+              point.set(
+                x + u,
+                -(y + v),
+                this.shownHeights[(y + row) * this.gridWidth + x + column]
+              );
+              normal.copy(corners[row * 2 + column].normal);
+            }
+            vertices.push(point.x * this.cellSize, point.y * this.cellSize, point.z);
+            normals.push(normal.x, normal.y, normal.z);
+            const mixCorners = (read: (look: VertexLook) => number): number =>
+              lerp(
+                lerp(read(corners[0]), read(corners[1]), u),
+                lerp(read(corners[2]), read(corners[3]), u),
+                v
+              );
+            tints.push(
+              mixCorners(({ tint }) => tint.r),
+              mixCorners(({ tint }) => tint.g),
+              mixCorners(({ tint }) => tint.b)
+            );
+            blends.push(
+              mixCorners(({ blend }) => blend),
+              steps > 1 ? this.getRoughness(x + u, y + v) : -mixCorners(({ ramp }) => ramp),
+              mixCorners(({ chasm }) => chasm)
+            );
+            platforms.push(isPlatform ? 1 : 0);
+          }
         }
-
-        const isPlatform = this.isPlatformCell(x, y) ? 1 : 0;
-        platforms.push(isPlatform, isPlatform, isPlatform, isPlatform, isPlatform, isPlatform);
-
-        indices.push(vertexIndex, vertexIndex + 1, vertexIndex + 2);
-        indices.push(vertexIndex + 3, vertexIndex + 4, vertexIndex + 5);
-        vertexIndex += 6;
+        for (let row = 0; row < steps; row++) {
+          for (let column = 0; column < steps; column++) {
+            const a = first + row * (steps + 1) + column;
+            const below = a + steps + 1;
+            indices.push(a, below, a + 1, a + 1, below, below + 1);
+          }
+        }
       }
     }
 
@@ -389,11 +398,86 @@ export class Terrain {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
-    geometry.setAttribute('aBlend', new THREE.Float32BufferAttribute(blends, 1));
+    geometry.setAttribute('aBlend', new THREE.Float32BufferAttribute(blends, 3));
     geometry.setAttribute('aPlatform', new THREE.Float32BufferAttribute(platforms, 1));
     geometry.setIndex(new THREE.Uint32BufferAttribute(indices, 1));
-
     return geometry;
+  }
+
+  private isCliffCell(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.mapData.width || y >= this.mapData.height) return false;
+    // Units walk up ramps, however steep they are
+    if (this.mapData.terrain[y][x].terrain === 'ramp') return false;
+    const heights = CELL_CORNERS.map(
+      ([dx, dy]) => this.shownHeights[(y + dy) * this.gridWidth + x + dx]
+    );
+    return Math.max(...heights) - Math.min(...heights) > CLIFF_RISE;
+  }
+
+  /** 0 at the border to level ground, so that there are no gaps, and 1 well within a cliff. */
+  private getRoughness(x: number, y: number): number {
+    const cellX = Math.floor(x);
+    const cellY = Math.floor(y);
+    let nearest = CLIFF_BLEND;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (this.isCliffCached(cellX + dx, cellY + dy)) continue;
+        const awayX = Math.max(cellX + dx - x, 0, x - (cellX + dx + 1));
+        const awayY = Math.max(cellY + dy - y, 0, y - (cellY + dy + 1));
+        nearest = Math.min(nearest, Math.hypot(awayX, awayY));
+      }
+    }
+    return nearest / CLIFF_BLEND;
+  }
+
+  private isCliffCached(x: number, y: number): boolean {
+    const key = y * this.gridWidth + x;
+    let isCliff = this.cliffCells.get(key);
+    if (isCliff === undefined) {
+      isCliff = this.isCliffCell(x, y);
+      this.cliffCells.set(key, isCliff);
+    }
+    return isCliff;
+  }
+
+  private sampleHeight(x: number, y: number): number {
+    const { width, height } = this.mapData;
+    const left = clamp(Math.floor(x), 0, width - 1);
+    const top = clamp(Math.floor(y), 0, height - 1);
+    const at = (dx: number, dy: number): number =>
+      this.shownHeights[(top + dy) * this.gridWidth + left + dx];
+    return lerp(lerp(at(0, 0), at(1, 0), x - left), lerp(at(0, 1), at(1, 1), x - left), y - top);
+  }
+
+  /** Where a point of a cliff ends up once it is broken into ledges and boulders. */
+  private shapeCliff(x: number, y: number, target: THREE.Vector3): THREE.Vector3 {
+    const height = this.sampleHeight(x, y);
+    const roughness = this.getRoughness(x, y);
+    if (roughness === 0) return target.set(x, -y, height);
+    const slopeX = this.sampleHeight(x + 0.5, y) - this.sampleHeight(x - 0.5, y);
+    const slopeY = this.sampleHeight(x, y + 0.5) - this.sampleHeight(x, y - 0.5);
+    const steepness = Math.hypot(slopeX, slopeY) || 1;
+
+    const boulders =
+      1 - Math.abs(perlinNoise(x * 0.9 + height * 0.35, y * 0.9 - height * 0.35)) * 2;
+    const detail = fbmNoise(x * 2.7 + height, y * 2.7 - height, 2);
+    // Layers of rock stick out by different amounts
+    const layer = Math.sin(height * 3.1 + perlinNoise(x * 0.3, y * 0.3) * 5);
+    const bulge = roughness * ((boulders - 0.6) * 0.75 + detail * 0.35 + layer * 0.16);
+    return target.set(
+      x - (slopeX / steepness) * bulge,
+      -(y - (slopeY / steepness) * bulge),
+      height + roughness * (detail * 0.3 + layer * 0.12)
+    );
+  }
+
+  private getCliffNormal(x: number, y: number, target: THREE.Vector3): THREE.Vector3 {
+    const reach = 0.12;
+    const alongX = this.shapeCliff(x + reach, y, new THREE.Vector3());
+    alongX.sub(this.shapeCliff(x - reach, y, new THREE.Vector3()));
+    const alongY = this.shapeCliff(x, y - reach, new THREE.Vector3());
+    alongY.sub(this.shapeCliff(x, y + reach, new THREE.Vector3()));
+    return target.crossVectors(alongX, alongY).normalize();
   }
 
   /** Platforms are made of metal, and so are their sides and the ramps leading onto them. */
@@ -415,37 +499,35 @@ export class Terrain {
   }
 
   /** Smooth normal, tint and texture blend at a grid point. */
-  private pushVertexLook(
-    x: number,
-    y: number,
-    normals: number[],
-    tints: number[],
-    blends: number[]
-  ): void {
+  private getVertexLook(x: number, y: number): VertexLook {
     const { width, height } = this.mapData;
     const heightAt = (gridX: number, gridY: number): number =>
-      this.heightMap[clamp(gridY, 0, height) * this.gridWidth + clamp(gridX, 0, width)];
+      this.shownHeights[clamp(gridY, 0, height) * this.gridWidth + clamp(gridX, 0, width)];
     const normal = new THREE.Vector3(
       heightAt(x - 1, y) - heightAt(x + 1, y),
       heightAt(x, y + 1) - heightAt(x, y - 1),
       2 * this.cellSize
     ).normalize();
-    normals.push(normal.x, normal.y, normal.z);
 
     const tint = new THREE.Color(0, 0, 0);
     let count = 0;
+    let ramp = 0;
     for (const [dx, dy] of TOUCHING_CELLS) {
       const cell = this.mapData.terrain[y + dy]?.[x + dx];
       if (!cell) continue;
+      if (cell.terrain === 'ramp') ramp += 1 / TOUCHING_CELLS.length;
       tint.add(FEATURE_COLOR_TINTS[cell.feature ?? 'none']);
       count++;
     }
-    const brightness = 0.9 + noise2D(x * 0.045, y * 0.045, 789) * 0.14;
-    tint.multiplyScalar(brightness / Math.max(1, count));
-    tints.push(tint.r, tint.g, tint.b);
-
-    const patches = noise2D(x * 0.09, y * 0.09, 4711) + noise2D(x * 0.31, y * 0.31, 17) * 0.35;
-    blends.push(clamp(0.5 + patches * 1.6, 0, 1));
+    tint.multiplyScalar(1 / Math.max(1, count));
+    const patches = perlinNoise(x * 0.09, y * 0.09) + perlinNoise(x * 0.31, y * 0.31) * 0.35;
+    return {
+      normal,
+      tint,
+      blend: clamp(0.5 + patches * 1.1, 0, 1),
+      chasm: this.chasmDepths[y * this.gridWidth + x],
+      ramp,
+    };
   }
 
   /**
@@ -628,11 +710,10 @@ export class Terrain {
     this.guardrailGeometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     this.guardrailGeometry.setIndex(new THREE.Uint32BufferAttribute(indices, 1));
 
-    // RTS-style yellow/orange hazard color for guardrails
     const guardrailMaterial = new THREE.MeshStandardMaterial({
-      color: 0xd4a017, // Golden/orange hazard color
-      roughness: 0.6,
-      metalness: 0.4,
+      color: 0x6f7780,
+      roughness: 0.45,
+      metalness: 0.7,
     });
 
     this.guardrailMesh = new THREE.Mesh(this.guardrailGeometry, guardrailMaterial);
@@ -1048,6 +1129,11 @@ export class Terrain {
     }
   }
 
+  /** Paints a picture of the whole map onto the ground. */
+  public setOverlay(picture: THREE.Texture | null, strength?: number): void {
+    this.ground.setOverlay(picture, strength);
+  }
+
   public dispose(): void {
     // Dispose all chunk geometries
     for (const geometry of this.chunkGeometries) {
@@ -1063,14 +1149,7 @@ export class Terrain {
     }
     this.guardrailMesh = null;
 
-    if (this.tslMaterial) {
-      this.tslMaterial.dispose();
-    } else {
-      this.material.dispose();
-    }
-
-    // Clear terrain memory from GPU tracker
-    getGPUMemoryTracker().updateUsage('terrain', 0, {});
+    this.ground.dispose();
   }
 }
 

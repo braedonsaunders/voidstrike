@@ -106,14 +106,17 @@ export const ConsolePanel = memo(function ConsolePanel() {
     };
   }, [isDragging, isResizing]);
 
-  const handleDragStart = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    dragOffset.current = {
-      x: e.clientX - position.x,
-      y: e.clientY - position.y,
-    };
-    setIsDragging(true);
-  }, [position]);
+  const handleDragStart = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      dragOffset.current = {
+        x: e.clientX - position.x,
+        y: e.clientY - position.y,
+      };
+      setIsDragging(true);
+    },
+    [position]
+  );
 
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -232,12 +235,18 @@ export const ConsolePanel = memo(function ConsolePanel() {
 
   const getEntryColor = (type: ConsoleEntry['type']): string => {
     switch (type) {
-      case 'input': return '#888';
-      case 'output': return '#ccc';
-      case 'error': return '#f66';
-      case 'success': return '#6f6';
-      case 'info': return '#6af';
-      default: return '#ccc';
+      case 'input':
+        return '#888';
+      case 'output':
+        return '#ccc';
+      case 'error':
+        return '#f66';
+      case 'success':
+        return '#6f6';
+      case 'info':
+        return '#6af';
+      default:
+        return '#ccc';
     }
   };
 
@@ -287,10 +296,54 @@ export const ConsolePanel = memo(function ConsolePanel() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {engine && (
             <span style={{ fontSize: '9px', display: 'flex', gap: '4px' }}>
-              {engine.getFlag('godMode') && <span style={{ color: '#fa0', padding: '1px 4px', backgroundColor: 'rgba(255,170,0,0.2)', borderRadius: '2px' }}>GOD</span>}
-              {engine.getFlag('fogDisabled') && <span style={{ color: '#6af', padding: '1px 4px', backgroundColor: 'rgba(102,170,255,0.2)', borderRadius: '2px' }}>REVEALED</span>}
-              {engine.getFlag('noCost') && <span style={{ color: '#6f6', padding: '1px 4px', backgroundColor: 'rgba(102,255,102,0.2)', borderRadius: '2px' }}>FREE</span>}
-              {engine.getFlag('fastBuild') && <span style={{ color: '#f6f', padding: '1px 4px', backgroundColor: 'rgba(255,102,255,0.2)', borderRadius: '2px' }}>FAST</span>}
+              {engine.getFlag('godMode') && (
+                <span
+                  style={{
+                    color: '#fa0',
+                    padding: '1px 4px',
+                    backgroundColor: 'rgba(255,170,0,0.2)',
+                    borderRadius: '2px',
+                  }}
+                >
+                  GOD
+                </span>
+              )}
+              {engine.getFlag('fogDisabled') && (
+                <span
+                  style={{
+                    color: '#6af',
+                    padding: '1px 4px',
+                    backgroundColor: 'rgba(102,170,255,0.2)',
+                    borderRadius: '2px',
+                  }}
+                >
+                  REVEALED
+                </span>
+              )}
+              {engine.getFlag('noCost') && (
+                <span
+                  style={{
+                    color: '#6f6',
+                    padding: '1px 4px',
+                    backgroundColor: 'rgba(102,255,102,0.2)',
+                    borderRadius: '2px',
+                  }}
+                >
+                  FREE
+                </span>
+              )}
+              {engine.getFlag('fastBuild') && (
+                <span
+                  style={{
+                    color: '#f6f',
+                    padding: '1px 4px',
+                    backgroundColor: 'rgba(255,102,255,0.2)',
+                    borderRadius: '2px',
+                  }}
+                >
+                  FAST
+                </span>
+              )}
             </span>
           )}
           <button
@@ -368,7 +421,8 @@ export const ConsolePanel = memo(function ConsolePanel() {
                 style={{
                   padding: '3px 8px',
                   cursor: 'pointer',
-                  backgroundColor: idx === selectedSuggestion ? 'rgba(255, 255, 255, 0.15)' : 'transparent',
+                  backgroundColor:
+                    idx === selectedSuggestion ? 'rgba(255, 255, 255, 0.15)' : 'transparent',
                   color: idx === selectedSuggestion ? '#fff' : '#aaa',
                 }}
               >

@@ -33,11 +33,7 @@ export const useCustomMaps = create<CustomMapState>((set, get) => {
   const store = async (saved: MapData[]): Promise<void> => {
     const result = await setLargeData(STORAGE_KEY, saved.map(mapDataToJson));
     if (!result.success) {
-      throw new Error(
-        result.error === 'quota_exceeded'
-          ? 'This browser is out of storage. Delete a saved map and try again.'
-          : 'The map could not be saved in this browser.'
-      );
+      throw new Error(`The map could not be saved. ${result.message}`);
     }
     set({ saved });
   };

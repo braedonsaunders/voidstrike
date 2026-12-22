@@ -1,9 +1,9 @@
 'use client';
 
+import { loadModels } from '@/rendering/models/ModelLibrary';
 import { useEffect, useState, useCallback } from 'react';
 import { MusicPlayer } from '@/audio/MusicPlayer';
 import { useUIStore } from '@/store/uiStore';
-import AssetManager from '@/assets/AssetManager';
 
 /**
  * Hook to manage music and fullscreen state for game setup page.
@@ -61,9 +61,7 @@ export function useGameSetupMusic() {
 
     // Start preloading 3D assets in the background while player configures game
     // This significantly reduces loading time when game starts
-    if (!AssetManager.isPreloadingStarted()) {
-      AssetManager.startPreloading();
-    }
+    void loadModels();
     // Don't stop on unmount - music stops when game starts
   }, [musicEnabledStore, musicVolume]);
 

@@ -3,11 +3,7 @@
 import { useEffect } from 'react';
 import { MusicPlayer } from '@/audio/MusicPlayer';
 import type { PlayerStats } from '@/engine/systems/GameStateSystem';
-import {
-  enableSpectatorMode,
-  getPlayerColor,
-  useGameSetupStore,
-} from '@/store/gameSetupStore';
+import { enableSpectatorMode, getPlayerColor, useGameSetupStore } from '@/store/gameSetupStore';
 import { useGameStore, type MatchResult } from '@/store/gameStore';
 
 const TITLES: Record<MatchResult['outcome'], { text: string; color: string }> = {
@@ -76,9 +72,9 @@ export function MatchResultDialog() {
       role="dialog"
       aria-modal="true"
       aria-label={title.text}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-4xl rounded-xl border border-void-700 bg-gradient-to-b from-[#120426] to-black p-8 text-center shadow-2xl">
+      <div className="w-full max-w-4xl rounded-xl border border-void-700 bg-linear-to-b from-[#120426] to-black p-8 text-center shadow-2xl">
         <h2 className={`font-display text-6xl uppercase tracking-widest ${title.color}`}>
           {title.text}
         </h2>
@@ -106,7 +102,7 @@ export function MatchResultDialog() {
                   <tr key={id} className="border-b border-void-950">
                     <th className="py-2 pr-4 text-left font-medium text-white">
                       <span
-                        className="mr-2 inline-block h-2.5 w-2.5 rounded-sm"
+                        className="mr-2 inline-block h-2.5 w-2.5 rounded-xs"
                         style={{
                           backgroundColor: `#${getPlayerColor(id).toString(16).padStart(6, '0')}`,
                         }}

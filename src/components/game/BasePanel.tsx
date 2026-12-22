@@ -1,5 +1,6 @@
 'use client';
 
+import { X } from 'lucide-react';
 import React, { memo, useCallback, ReactNode } from 'react';
 
 /**
@@ -173,7 +174,7 @@ export const BasePanel = memo(function BasePanel({
               }}
               aria-label="Close panel"
             >
-              ✕
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>

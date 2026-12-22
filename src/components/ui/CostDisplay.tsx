@@ -1,5 +1,6 @@
 'use client';
 
+import { Droplet, Gem, User } from 'lucide-react';
 import { memo } from 'react';
 
 export interface Cost {
@@ -43,7 +44,7 @@ function CostDisplayInner({
           canAffordMinerals ? 'text-blue-300' : 'text-red-400'
         }`}
       >
-        <span>💎</span>
+        <Gem className="h-3.5 w-3.5" aria-label="Minerals" />
         {cost.minerals}
       </span>
       {cost.plasma > 0 && (
@@ -52,17 +53,15 @@ function CostDisplayInner({
             canAffordPlasma ? 'text-green-300' : 'text-red-400'
           }`}
         >
-          <span>💚</span>
+          <Droplet className="h-3.5 w-3.5" aria-label="Plasma" />
           {cost.plasma}
         </span>
       )}
       {cost.supply !== undefined && cost.supply > 0 && (
         <span
-          className={`flex items-center gap-1 ${
-            hasSupply ? 'text-yellow-300' : 'text-red-400'
-          }`}
+          className={`flex items-center gap-1 ${hasSupply ? 'text-yellow-300' : 'text-red-400'}`}
         >
-          <span>👤</span>
+          <User className="h-3.5 w-3.5" aria-label="Supply" />
           {cost.supply}
         </span>
       )}

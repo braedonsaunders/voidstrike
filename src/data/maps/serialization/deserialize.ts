@@ -32,7 +32,8 @@ export function deserializeTerrainTypes(
     for (let x = 0; x < width; x++) {
       const index = y * width + x;
       const char = types[index] || 'g';
-      result[y][x] = (TERRAIN_CHAR_MAP[char as keyof typeof TERRAIN_CHAR_MAP] || 'ground') as TerrainType;
+      result[y][x] = (TERRAIN_CHAR_MAP[char as keyof typeof TERRAIN_CHAR_MAP] ||
+        'ground') as TerrainType;
     }
   }
 
@@ -113,7 +114,37 @@ export function deserializeTerrain(
     }
   }
 
+  fillRampHoles(result);
   return result;
+}
+
+const SIDES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
+/**
+ * Older maps have single cells within diagonal ramps that were left at the height
+ * of the ground above or below, which stand out as spikes and pits.
+ */
+export function fillRampHoles(terrain: MapCell[][]): void {
+  const holes: { x: number; y: number; elevation: number }[] = [];
+  terrain.forEach((row, y) =>
+    row.forEach((cell, x) => {
+      if (cell.terrain === 'ramp') return;
+      const around = SIDES.map(([dx, dy]) => terrain[y + dy]?.[x + dx]).filter(
+        (neighbor) => neighbor?.terrain === 'ramp'
+      );
+      if (around.length < 3) return;
+      const total = around.reduce((sum, neighbor) => sum + neighbor.elevation, 0);
+      holes.push({ x, y, elevation: Math.round(total / around.length) });
+    })
+  );
+  for (const { x, y, elevation } of holes) {
+    terrain[y][x] = { ...terrain[y][x], terrain: 'ramp', feature: 'none', elevation };
+  }
 }
 
 /**

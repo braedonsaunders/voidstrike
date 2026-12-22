@@ -5,13 +5,9 @@
  * cells in and out so that the fog moves smoothly between updates.
  */
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
-import {
-  VISION_CELL_SIZE,
-  VISION_UNEXPLORED,
-  VISION_VISIBLE,
-} from '@/engine/systems/VisionSystem';
+import { VISION_CELL_SIZE, VISION_UNEXPLORED, VISION_VISIBLE } from '@/engine/systems/VisionSystem';
 import { isSpectatorMode } from '@/store/gameSetupStore';
 
 /** Time for a cell to fade most of the way to its new state. */

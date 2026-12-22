@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 export function Section({
@@ -21,12 +22,10 @@ export function Section({
         aria-expanded={isOpen}
         className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-void-300 hover:bg-white/5"
       >
-        <span className={`text-[10px] transition-transform ${isOpen ? 'rotate-90' : ''}`}>▶</span>
+        <ChevronRight className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
         <span className="flex-1">{title}</span>
         {badge !== undefined && (
-          <span className="rounded-full bg-void-500/30 px-1.5 py-0.5 text-[10px]">
-            {badge}
-          </span>
+          <span className="rounded-full bg-accent/30 px-1.5 py-0.5 text-[10px]">{badge}</span>
         )}
       </button>
       {isOpen && <div className="px-3 pb-3">{children}</div>}
@@ -55,7 +54,7 @@ export function OptionButton({
       aria-pressed={isActive}
       className={`rounded-md border px-2 py-1.5 text-xs transition-colors ${
         isActive
-          ? 'border-void-500 bg-void-500/25 text-white'
+          ? 'border-accent bg-accent/25 text-white'
           : 'border-transparent bg-editor text-void-300 hover:bg-white/10'
       } ${className}`}
     >
@@ -89,12 +88,13 @@ export function Slider({
       </span>
       <input
         type="range"
+        aria-label={label}
         min={min}
         max={max}
         step={step}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="mt-1 w-full accent-void-500"
+        className="mt-1 w-full accent-accent"
       />
     </label>
   );
@@ -116,7 +116,7 @@ export function Toggle({
         type="checkbox"
         checked={isOn}
         onChange={(event) => onChange(event.target.checked)}
-        className="h-4 w-4 accent-void-500"
+        className="h-4 w-4 accent-accent"
       />
     </label>
   );
@@ -175,7 +175,11 @@ export function SelectField({
   return (
     <label className="block text-[11px] text-void-300">
       {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)} className={FIELD_CLASS}>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={FIELD_CLASS}
+      >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -202,9 +206,7 @@ export function ActionButton({
       onClick={onClick}
       disabled={isDisabled}
       className={`w-full rounded-md px-3 py-2 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-40 ${
-        isPrimary
-          ? 'bg-void-500 text-white'
-          : 'border border-void-800 bg-editor text-void-300'
+        isPrimary ? 'bg-accent text-white' : 'border border-void-800 bg-editor text-void-300'
       }`}
     >
       {children}

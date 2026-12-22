@@ -2,6 +2,7 @@
  * Types shared by the map editor's configuration, state and UI.
  */
 
+import type { LucideIcon } from 'lucide-react';
 import type { MapCell, TerrainFeature } from '@/data/maps/MapTypes';
 import type { BiomeType } from '@/rendering/Biomes';
 
@@ -40,8 +41,7 @@ export interface TerrainFeatureConfig {
   id: TerrainFeature;
   /** Display name */
   name: string;
-  /** Icon or emoji for UI */
-  icon: string;
+  icon: LucideIcon;
   /** Hex color for rendering */
   color: string;
   /** Whether units can walk through */
@@ -82,20 +82,20 @@ export interface TerrainConfig {
  * Built-in tool types supported by the editor
  */
 export type BuiltInToolType =
-  | 'select'           // Select and move objects
-  | 'brush'            // Paint terrain/elevation
-  | 'fill'             // Flood fill area
-  | 'ramp'             // Draw ramps between elevations
-  | 'eraser'           // Clear/reset terrain
-  | 'line'             // Draw lines between two points
-  | 'rect'             // Draw rectangles
-  | 'ellipse'          // Draw ellipses
-  | 'raise'            // Raise elevation with falloff
-  | 'lower'            // Lower elevation with falloff
-  | 'smooth'           // Smooth terrain (average neighbors)
-  | 'noise'            // Add procedural elevation noise
-  | 'platform_brush'   // Paint geometric platform terrain
-  | 'platform_rect'    // Draw rectangular platform
+  | 'select' // Select and move objects
+  | 'brush' // Paint terrain/elevation
+  | 'fill' // Flood fill area
+  | 'ramp' // Draw ramps between elevations
+  | 'eraser' // Clear/reset terrain
+  | 'line' // Draw lines between two points
+  | 'rect' // Draw rectangles
+  | 'ellipse' // Draw ellipses
+  | 'raise' // Raise elevation with falloff
+  | 'lower' // Lower elevation with falloff
+  | 'smooth' // Smooth terrain (average neighbors)
+  | 'noise' // Add procedural elevation noise
+  | 'platform_brush' // Paint geometric platform terrain
+  | 'platform_rect' // Draw rectangular platform
   | 'platform_polygon' // Draw polygon platform (click vertices)
   | 'convert_platform'; // Convert natural terrain to platform
 
@@ -110,8 +110,7 @@ export interface ToolConfig {
   id: string;
   /** Display name */
   name: string;
-  /** Icon (emoji or icon component name) */
-  icon: string;
+  icon: LucideIcon;
   /** Keyboard shortcut */
   shortcut: string;
   /** Tool type (built-in or custom) */
@@ -142,7 +141,7 @@ export interface ObjectTypeConfig {
   category: string;
   /** Display name */
   name: string;
-  /** Icon for UI */
+  /** What `GameIcon` should show. */
   icon: string;
   /** Color for rendering */
   color: string;
@@ -198,8 +197,7 @@ export interface PanelConfig {
   id: string;
   /** Display name (tab label) */
   name: string;
-  /** Icon for tab */
-  icon?: string;
+  icon: LucideIcon;
   /** Panel type */
   type: 'paint' | 'objects' | 'settings' | 'validate' | 'ai' | 'selected';
 }

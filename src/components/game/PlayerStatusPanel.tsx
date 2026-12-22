@@ -1,5 +1,6 @@
 'use client';
 
+import { House, Pickaxe, Swords } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getRenderStateAdapter } from '@/engine/workers';
 import {
@@ -57,8 +58,8 @@ export function PlayerStatusPanel() {
   const hasTeams = teams.some((team) => team !== 0);
 
   return (
-    <section className="rounded bg-black/60 px-3 py-2 text-xs">
-      <h2 className="mb-1 text-[10px] uppercase tracking-wider text-void-300">Players</h2>
+    <section className="rounded-sm bg-black/60 px-3 py-2 text-xs">
+      <h2 className="mb-1 text-[11px] uppercase tracking-wider text-void-300">Players</h2>
       {teams.map((team) => (
         <div key={team} className="mb-1 space-y-1">
           {hasTeams && <TeamName team={team} />}
@@ -81,7 +82,7 @@ export function PlayerStatusPanel() {
 function TeamName({ team }: { team: TeamNumber }) {
   const { name, color } = TEAM_COLORS[team];
   return (
-    <h3 className="text-[10px] uppercase tracking-wider" style={{ color }}>
+    <h3 className="text-[11px] uppercase tracking-wider" style={{ color }}>
       {name}
     </h3>
   );
@@ -99,18 +100,24 @@ function PlayerRow({
   const color = `#${getPlayerColor(player.id).toString(16).padStart(6, '0')}`;
   return (
     <div className={`flex items-center gap-2 ${isEliminated ? 'opacity-50' : ''}`}>
-      <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: color }} />
+      <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: color }} />
       <span className={`min-w-16 truncate text-white ${isEliminated ? 'line-through' : ''}`}>
         {player.name}
       </span>
       {isEliminated ? (
-        <span className="text-[10px] text-red-400">Defeated</span>
+        <span className="text-[11px] text-red-400">Defeated</span>
       ) : (
         forces && (
           <span className="flex gap-2 text-void-200">
-            <span title="Workers">👷 {forces.workers}</span>
-            <span title="Army">⚔️ {forces.army}</span>
-            <span title="Buildings">🏠 {forces.buildings}</span>
+            <span title="Workers" className="flex items-center gap-1">
+              <Pickaxe className="h-3 w-3" /> {forces.workers}
+            </span>
+            <span title="Army" className="flex items-center gap-1">
+              <Swords className="h-3 w-3" /> {forces.army}
+            </span>
+            <span title="Buildings" className="flex items-center gap-1">
+              <House className="h-3 w-3" /> {forces.buildings}
+            </span>
           </span>
         )
       )}

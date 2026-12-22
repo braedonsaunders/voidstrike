@@ -8,7 +8,7 @@ import { Selectable } from '../components/Selectable';
 import { Ability } from '../components/Ability';
 import { Building } from '../components/Building';
 import { clamp } from '@/utils/math';
-import AssetManager from '@/assets/AssetManager';
+import { getAltitude } from '@/data/models';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import type { GameCommand } from '../core/GameCommand';
@@ -693,7 +693,7 @@ export class UnitMechanicsSystem extends System {
       if (unit.state === 'transforming' && unit.updateTransform(dt)) {
         const selectable = entity.get<Selectable>('Selectable');
         if (selectable) {
-          selectable.visualHeight = unit.isFlying ? AssetManager.getAirborneHeight(unit.unitId) : 0;
+          selectable.visualHeight = unit.isFlying ? getAltitude(unit.unitId) : 0;
         }
         this.game.eventBus.emit('unit:transformComplete', {
           entityId: entity.id,

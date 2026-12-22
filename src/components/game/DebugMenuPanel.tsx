@@ -38,11 +38,23 @@ const otherSettings: DebugSettingInfo[] = [
   { key: 'debugAudio', label: 'Audio' },
 ];
 
-const sectionStyle: React.CSSProperties = { marginBottom: '16px', paddingBottom: '12px', borderBottom: '1px solid #333' };
+const sectionStyle: React.CSSProperties = {
+  marginBottom: '16px',
+  paddingBottom: '12px',
+  borderBottom: '1px solid #333',
+};
 const labelStyle: React.CSSProperties = { fontSize: '11px', color: '#888' };
 
 // Extracted toggle button component
-function ToggleButton({ enabled, onClick, small = false }: { enabled: boolean; onClick: () => void; small?: boolean }) {
+function ToggleButton({
+  enabled,
+  onClick,
+  small = false,
+}: {
+  enabled: boolean;
+  onClick: () => void;
+  small?: boolean;
+}) {
   return (
     <button
       onClick={(e) => {
@@ -70,14 +82,21 @@ function ToggleButton({ enabled, onClick, small = false }: { enabled: boolean; o
 function SettingRow({
   setting,
   enabled,
-  onToggle
+  onToggle,
 }: {
   setting: DebugSettingInfo;
   enabled: boolean;
   onToggle: () => void;
 }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: '6px',
+      }}
+    >
       <span style={{ fontSize: '12px' }}>{setting.label}</span>
       <ToggleButton enabled={enabled} onClick={onToggle} small />
     </div>
@@ -110,7 +129,8 @@ export const DebugMenuPanel = memo(function DebugMenuPanel() {
   if (!showDebugMenu) return null;
 
   // Count enabled settings
-  const enabledCount = Object.values(debugSettings).filter(Boolean).length - (debugSettings.debugEnabled ? 1 : 0);
+  const enabledCount =
+    Object.values(debugSettings).filter(Boolean).length - (debugSettings.debugEnabled ? 1 : 0);
   const totalSettings = Object.keys(debugSettings).length - 1; // Exclude master toggle
 
   const handleToggleSetting = (key: keyof DebugSettings) => {
@@ -131,7 +151,14 @@ export const DebugMenuPanel = memo(function DebugMenuPanel() {
     >
       {/* === MASTER TOGGLE === */}
       <div style={sectionStyle}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '8px',
+          }}
+        >
           <span style={{ fontWeight: 'bold' }}>Debug Logging (Master)</span>
           <ToggleButton
             enabled={debugSettings.debugEnabled}
@@ -234,7 +261,15 @@ export const DebugMenuPanel = memo(function DebugMenuPanel() {
       </div>
 
       {/* Info */}
-      <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #333', fontSize: '10px', color: '#666' }}>
+      <div
+        style={{
+          marginTop: '12px',
+          paddingTop: '12px',
+          borderTop: '1px solid #333',
+          fontSize: '10px',
+          color: '#666',
+        }}
+      >
         Debug logs appear in browser console (F12)
       </div>
     </BasePanel>

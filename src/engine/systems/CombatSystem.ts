@@ -16,7 +16,8 @@ import {
   deterministicAtan2,
 } from '@/utils/DeterministicMath';
 import { getDamageMultiplier, COMBAT_CONFIG } from '@/data/combat/combat';
-import AssetManager from '@/assets/AssetManager';
+import { getCombatRadius } from '@/data/unitDimensions';
+import { getAltitude } from '@/data/models';
 import { getProjectileType, DEFAULT_PROJECTILE, isInstantProjectile } from '@/data/projectiles';
 import { SpatialEntityData, SpatialUnitState } from '../core/SpatialGrid';
 import { findBestTarget as findBestTargetShared, isEnemy } from '../combat/TargetAcquisition';
@@ -82,10 +83,6 @@ export class CombatSystem extends System {
     maxEntries: 16,
   });
 
-  // Target acquisition throttling - don't search every frame
-  private readonly TARGET_SEARCH_INTERVAL = 3; // Search every 3 ticks (~150ms) for sight-range search
-  private readonly IMMEDIATE_SEARCH_INTERVAL = 1; // Search every 1 tick (~50ms) for attack-range search
-
   // Throttle for sight-range target search (uses ticks)
   private readonly targetSearchThrottle = new ThrottledCache<number>({
     cooldown: 3, // TARGET_SEARCH_INTERVAL
@@ -141,11 +138,6 @@ export class CombatSystem extends System {
   // Only units in this queue are checked for attacks
   private attackReadyQueue: Array<{ entityId: number; nextAttackTime: number }> = [];
   private attackQueueDirty: boolean = true;
-
-  // PERF OPTIMIZATION: Target visibility cache
-  // Maps attacker ID to set of visible enemy IDs
-  private visibilityCache: Map<number, { enemies: number[]; validUntilTick: number }> = new Map();
-  private readonly VISIBILITY_CACHE_DURATION = 5; // Cache valid for 5 ticks
 
   // PERF: Player ID to numeric index mapping
   private playerIdToIndex: Map<string, number> = new Map();
@@ -407,21 +399,6 @@ export class CombatSystem extends System {
   private heapPush(item: { entityId: number; nextAttackTime: number }): void {
     this.attackReadyQueue.push(item);
     this.heapSiftUp(this.attackReadyQueue.length - 1);
-  }
-
-  private heapPop(): { entityId: number; nextAttackTime: number } | undefined {
-    if (this.attackReadyQueue.length === 0) return undefined;
-    const result = this.attackReadyQueue[0];
-    const last = this.attackReadyQueue.pop()!;
-    if (this.attackReadyQueue.length > 0) {
-      this.attackReadyQueue[0] = last;
-      this.heapSiftDown(0);
-    }
-    return result;
-  }
-
-  private heapPeek(): { entityId: number; nextAttackTime: number } | undefined {
-    return this.attackReadyQueue[0];
   }
 
   private heapSiftUp(index: number): void {
@@ -968,10 +945,7 @@ export class CombatSystem extends System {
         // Calculate effective distance (edge-to-edge)
         // Uses visual radius (model scale) not just collision radius
         let effectiveDistance: number;
-        const attackerRadius = AssetManager.getCachedVisualRadius(
-          unit.unitId,
-          unit.collisionRadius
-        );
+        const attackerRadius = getCombatRadius(unit.collisionRadius);
 
         if (targetBuilding) {
           // Distance to building edge, minus attacker's visual radius
@@ -991,9 +965,7 @@ export class CombatSystem extends System {
         } else {
           // Distance between unit edges (center-to-center minus both visual radii)
           const centerDistance = transform.distanceTo(targetTransform);
-          const targetRadius = targetUnit
-            ? AssetManager.getCachedVisualRadius(targetUnit.unitId, targetUnit.collisionRadius)
-            : 0.5;
+          const targetRadius = targetUnit ? getCombatRadius(targetUnit.collisionRadius) : 0.5;
           effectiveDistance = Math.max(0, centerDistance - attackerRadius - targetRadius);
         }
 
@@ -1241,10 +1213,7 @@ export class CombatSystem extends System {
       canAttackGround: selfUnit.canAttackGround,
       canAttackNaval: selfUnit.canAttackNaval,
       includeBuildingsInSearch: selfUnit.canAttackGround,
-      attackerVisualRadius: AssetManager.getCachedVisualRadius(
-        selfUnit.unitId,
-        selfUnit.collisionRadius
-      ),
+      attackerVisualRadius: getCombatRadius(selfUnit.collisionRadius),
       excludeEntityId: selfId,
     });
 
@@ -1322,10 +1291,7 @@ export class CombatSystem extends System {
       canAttackGround: selfUnit.canAttackGround,
       canAttackNaval: selfUnit.canAttackNaval,
       includeBuildingsInSearch: selfUnit.canAttackGround,
-      attackerVisualRadius: AssetManager.getCachedVisualRadius(
-        selfUnit.unitId,
-        selfUnit.collisionRadius
-      ),
+      attackerVisualRadius: getCombatRadius(selfUnit.collisionRadius),
       excludeEntityId: selfId,
     });
 
@@ -1361,10 +1327,7 @@ export class CombatSystem extends System {
       canAttackGround: selfUnit.canAttackGround,
       canAttackNaval: selfUnit.canAttackNaval,
       includeBuildingsInSearch: false,
-      attackerVisualRadius: AssetManager.getCachedVisualRadius(
-        selfUnit.unitId,
-        selfUnit.collisionRadius
-      ),
+      attackerVisualRadius: getCombatRadius(selfUnit.collisionRadius),
       excludeEntityId: selfId,
     });
 
@@ -1458,7 +1421,7 @@ export class CombatSystem extends System {
       attackEventPayload.attackerFaction = attacker.faction || 'dominion';
       this.game.eventBus.emit('combat:attack', attackEventPayload);
 
-      // Emit damage:dealt for Phaser damage number system
+      // Emit damage:dealt for the damage numbers
       this.game.eventBus.emit('damage:dealt', {
         targetId,
         damage: finalDamage,
@@ -1483,10 +1446,9 @@ export class CombatSystem extends System {
       }
     } else {
       // PROJECTILE-BASED: Spawn projectile entity, damage on impact
-      // Use per-unit airborne heights from assets.json for accurate targeting
-      const startZ = attacker.isFlying ? AssetManager.getAirborneHeight(attacker.unitId) : 0.5;
-      const targetZ =
-        targetIsFlying && targetUnit ? AssetManager.getAirborneHeight(targetUnit.unitId) : 0.5;
+      // Use per-unit airborne heights from models.ts for accurate targeting
+      const startZ = attacker.isFlying ? getAltitude(attacker.unitId) : 0.5;
+      const targetZ = targetIsFlying && targetUnit ? getAltitude(targetUnit.unitId) : 0.5;
 
       const projectileEntity = this.game.projectileSystem.spawnProjectile({
         sourceEntityId: attackerId,
