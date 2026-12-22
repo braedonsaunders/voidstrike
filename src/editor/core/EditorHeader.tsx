@@ -1,5 +1,17 @@
 'use client';
 
+import {
+  ArrowLeft,
+  Maximize,
+  Minimize,
+  Play,
+  Plus,
+  Redo2,
+  Trash2,
+  Undo2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useRef } from 'react';
 import { InstallAppButton } from '@/components/pwa/InstallPrompt';
 import type { MapData } from '@/data/maps';
@@ -31,7 +43,7 @@ export interface EditorHeaderProps {
 }
 
 const BUTTON =
-  'h-8 whitespace-nowrap rounded-md border border-void-800 bg-black px-3 text-xs text-void-300 hover:text-white disabled:opacity-35';
+  'flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-void-800 bg-black px-3 text-xs text-void-300 hover:text-white disabled:opacity-35';
 
 export function EditorHeader(props: EditorHeaderProps) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -39,7 +51,7 @@ export function EditorHeader(props: EditorHeaderProps) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-void-800 bg-editor px-3">
       <button onClick={props.onBack} className={BUTTON}>
-        ← Back
+        <ArrowLeft className="h-3.5 w-3.5" /> Back
       </button>
       <h1 className="ml-1 truncate text-sm font-medium">{props.mapName}</h1>
       {props.isDirty && (
@@ -49,11 +61,23 @@ export function EditorHeader(props: EditorHeaderProps) {
       )}
       <div className="flex-1" />
 
-      <button onClick={props.onUndo} disabled={!props.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" className={BUTTON}>
-        ↩
+      <button
+        onClick={props.onUndo}
+        disabled={!props.canUndo}
+        title="Undo (Ctrl+Z)"
+        aria-label="Undo"
+        className={BUTTON}
+      >
+        <Undo2 className="h-4 w-4" />
       </button>
-      <button onClick={props.onRedo} disabled={!props.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" className={BUTTON}>
-        ↪
+      <button
+        onClick={props.onRedo}
+        disabled={!props.canRedo}
+        title="Redo (Ctrl+Shift+Z)"
+        aria-label="Redo"
+        className={BUTTON}
+      >
+        <Redo2 className="h-4 w-4" />
       </button>
 
       <Dropdown label="Maps" align="right">
@@ -64,7 +88,7 @@ export function EditorHeader(props: EditorHeaderProps) {
           };
           return (
             <div className="max-h-96 w-64 overflow-y-auto">
-              <MenuItem icon="+" label="New map" onClick={() => (close(), props.onNew())} />
+              <MenuItem icon={<Plus />} label="New map" onClick={() => (close(), props.onNew())} />
               {props.savedMaps.length > 0 && <MenuHeading>My maps</MenuHeading>}
               {props.savedMaps.map((map) => (
                 <div key={map.id} className="flex items-center">
@@ -81,7 +105,7 @@ export function EditorHeader(props: EditorHeaderProps) {
                     title="Delete"
                     className="px-3 py-1.5 text-xs text-red-400 hover:opacity-70"
                   >
-                    ✕
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               ))}
@@ -132,26 +156,37 @@ export function EditorHeader(props: EditorHeaderProps) {
         }}
       />
 
-      <button onClick={props.onToggleMusic} title={props.isMusicOn ? 'Mute music' : 'Play music'} className={BUTTON}>
-        {props.isMusicOn ? '🔊' : '🔇'}
+      <button
+        onClick={props.onToggleMusic}
+        title={props.isMusicOn ? 'Mute music' : 'Play music'}
+        aria-label={props.isMusicOn ? 'Mute music' : 'Play music'}
+        className={BUTTON}
+      >
+        {props.isMusicOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
       </button>
       <button
         onClick={props.onToggleFullscreen}
         title={props.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+        aria-label={props.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
         className={BUTTON}
       >
-        ⛶
+        {props.isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
       </button>
       <InstallAppButton className={BUTTON} iconClassName="w-4 h-4" />
 
-      <button onClick={props.onSave} disabled={props.isSaving} title="Save (Ctrl+S)" className={BUTTON}>
+      <button
+        onClick={props.onSave}
+        disabled={props.isSaving}
+        title="Save (Ctrl+S)"
+        className={BUTTON}
+      >
         {props.isSaving ? 'Saving…' : 'Save'}
       </button>
       <button
         onClick={props.onPlay}
-        className="h-8 rounded-md bg-void-500 px-4 text-xs font-medium text-white hover:opacity-90"
+        className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-4 text-xs font-medium text-white hover:opacity-90"
       >
-        ▶ Play
+        <Play className="h-3.5 w-3.5 fill-current" /> Play
       </button>
     </header>
   );

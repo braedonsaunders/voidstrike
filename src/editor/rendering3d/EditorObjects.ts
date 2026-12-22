@@ -5,10 +5,10 @@
  * changes, which is cheap enough even for maps with thousands of decorations.
  */
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { EditorConfig, EditorObject } from '../config/EditorConfig';
 import { getObjectType, getResources, isBase } from '../objects';
-import { getModelParts, loadEditorModels, type ModelPart } from './EditorModels';
+import { getModelPart, loadEditorModels, type ModelPart } from './EditorModels';
 
 interface Placement {
   x: number;
@@ -133,19 +133,15 @@ export class EditorObjects {
     const rotation = new THREE.Quaternion();
     const scale = new THREE.Vector3();
     for (const [type, list] of placements) {
-      const parts = getModelParts(type) ?? [this.createFallback(type)];
-      for (const part of parts) {
-        const mesh = new THREE.InstancedMesh(part.geometry, part.material, list.length);
-        list.forEach((item, index) => {
-          position.set(item.x, this.getHeightAt(item.x, item.y), item.y);
-          rotation.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, item.rotation);
-          scale.setScalar(item.scale);
-          matrix.compose(position, rotation, scale).multiply(part.matrix);
-          mesh.setMatrixAt(index, matrix);
-        });
-        mesh.frustumCulled = false;
-        this.models.add(mesh);
-      }
+      const { geometry, material } = getModelPart(type) ?? this.createFallback(type);
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+      list.forEach((item, index) => {
+        position.set(item.x, this.getHeightAt(item.x, item.y), item.y);
+        rotation.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, item.rotation);
+        mesh.setMatrixAt(index, matrix.compose(position, rotation, scale.setScalar(item.scale)));
+      });
+      mesh.frustumCulled = false;
+      this.models.add(mesh);
     }
   }
 
@@ -157,7 +153,6 @@ export class EditorObjects {
     return {
       geometry: this.fallbackGeometry,
       material,
-      matrix: new THREE.Matrix4(),
     };
   }
 
@@ -184,7 +179,7 @@ export class EditorObjects {
         const radius = isBase(object) ? 4 : (type.defaultRadius ?? 2) + 0.5;
         this.addMarker(this.ringGeometry, object, radius, SELECTION_COLOR, isSelected ? 1 : 0.5);
       }
-      if (isActive || (showLabels && !isDecoration)) this.addLabel(object, type.name, type.icon);
+      if (isActive || (showLabels && !isDecoration)) this.addLabel(object, type.name);
     }
   }
 
@@ -211,9 +206,9 @@ export class EditorObjects {
     this.markers.add(marker);
   }
 
-  private addLabel(object: EditorObject, name: string, icon: string): void {
+  private addLabel(object: EditorObject, name: string): void {
     const slot = object.properties?.playerSlot;
-    const text = `${icon} ${name}${slot ? ` ${slot}` : ''}`;
+    const text = `${name}${slot ? ` ${slot}` : ''}`;
     let texture = this.labelTextures.get(text);
     if (!texture) {
       texture = createLabelTexture(text);

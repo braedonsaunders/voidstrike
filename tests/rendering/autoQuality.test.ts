@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AutoQuality } from '@/rendering/AutoQuality';
-import type { GraphicsPresetName } from '@/store/uiStore';
+import type { GraphicsPresetName } from '@/data/graphicsSettings';
 
 function run(quality: AutoQuality, fps: number, seconds: number, preset: GraphicsPresetName) {
   const changes: GraphicsPresetName[] = [];

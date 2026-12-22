@@ -344,24 +344,22 @@ describe('InfluenceMap Performance', () => {
 
   describe('Scaling Characteristics', () => {
     it('execution time scales sub-quadratically with unit count', () => {
-      const ITERATIONS_PER_MEASUREMENT = 10;
+      const RUNS = 25;
+      const sizes = [100, 200, 400];
+      const measured = sizes.map((size) => {
+        const world = createTestWorld(size);
+        return { world, influenceMap: new InfluenceMap(200, 200, 4), fastest: Infinity };
+      });
 
-      const measureTime = (inputSize: number): number => {
-        const world = createTestWorld(inputSize);
-        const influenceMap = new InfluenceMap(200, 200, 4);
-
-        const start = performance.now();
-        for (let iter = 0; iter < ITERATIONS_PER_MEASUREMENT; iter++) {
-          influenceMap.update(world, iter);
+      // The fastest run is the one nothing else got in the way of
+      for (let run = 0; run < RUNS; run++) {
+        for (const entry of measured) {
+          const start = performance.now();
+          entry.influenceMap.update(entry.world, run);
+          entry.fastest = Math.min(entry.fastest, performance.now() - start);
         }
-        return (performance.now() - start) / ITERATIONS_PER_MEASUREMENT;
-      };
-
-      // Measure at different scales
-      const times: number[] = [];
-      for (const size of [100, 200, 400]) {
-        times.push(measureTime(size));
       }
+      const times = measured.map(({ fastest }) => fastest);
 
       // Calculate scaling ratios
       const ratios: number[] = [];

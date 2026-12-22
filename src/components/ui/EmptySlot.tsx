@@ -11,14 +11,10 @@ interface EmptySlotProps {
 /**
  * Empty placeholder slot for command grid.
  */
-function EmptySlotInner({
-  width = 72,
-  height = 58,
-  className = '',
-}: EmptySlotProps) {
+function EmptySlotInner({ width = 72, height = 60, className = '' }: EmptySlotProps) {
   return (
     <div
-      className={`bg-void-900/30 border border-void-800/20 rounded ${className}`}
+      className={`rounded-md bg-white/[0.02] ${className}`}
       style={{ width: `${width}px`, height: `${height}px` }}
     />
   );

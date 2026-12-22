@@ -2,11 +2,7 @@ import { create } from 'zustand';
 import { debugInitialization } from '@/utils/debugLogger';
 import type { MapData } from '@/data/maps/MapTypes';
 import type { EditorMapData } from '@/editor/config/EditorConfig';
-import {
-  setLargeData,
-  getLargeData,
-  removeLargeData,
-} from '@/utils/storage';
+import { setLargeData, getLargeData, removeLargeData } from '@/utils/storage';
 
 export type StartingResources = 'normal' | 'high' | 'insane';
 export type GameSpeed = 'slower' | 'normal' | 'faster' | 'fastest';
@@ -71,7 +67,6 @@ export interface GameSetupState {
 
   // Player slot actions
   setPlayerSlotType: (slotId: string, type: PlayerType) => void;
-  setPlayerSlotFaction: (slotId: string, faction: string) => void;
   setPlayerSlotColor: (slotId: string, colorId: string) => void;
   setPlayerSlotAIDifficulty: (slotId: string, difficulty: AIDifficulty) => void;
   setPlayerSlotName: (slotId: string, name: string) => void;
@@ -110,7 +105,10 @@ export interface GameSetupState {
   enableSpectatorMode: () => void;
 }
 
-export const STARTING_RESOURCES_VALUES: Record<StartingResources, { minerals: number; plasma: number }> = {
+export const STARTING_RESOURCES_VALUES: Record<
+  StartingResources,
+  { minerals: number; plasma: number }
+> = {
   normal: { minerals: 50, plasma: 0 },
   high: { minerals: 500, plasma: 200 },
   insane: { minerals: 10000, plasma: 5000 },
@@ -137,7 +135,7 @@ export const PLAYER_COLORS = [
 
 // Get color hex by color ID
 export function getColorHex(colorId: string): number {
-  const color = PLAYER_COLORS.find(c => c.id === colorId);
+  const color = PLAYER_COLORS.find((c) => c.id === colorId);
   return color?.hex ?? 0x808080;
 }
 
@@ -189,7 +187,8 @@ const initialState = {
 export const useGameSetupStore = create<GameSetupState>((set, get) => ({
   ...initialState,
 
-  setSelectedMap: (mapId) => set({ selectedMapId: mapId, customMapData: null, editorMapData: null, isEditorPreview: false }),
+  setSelectedMap: (mapId) =>
+    set({ selectedMapId: mapId, customMapData: null, editorMapData: null, isEditorPreview: false }),
   setCustomMap: (mapData) => set({ customMapData: mapData }),
   setEditorMapData: (mapData) => {
     // Persist to IndexedDB so it survives page navigation (when navigating back from preview)
@@ -197,9 +196,12 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
     if (typeof window !== 'undefined') {
       if (mapData) {
         // Fire-and-forget async storage - the state is set synchronously below
-        setLargeData('voidstrike_editor_map_data', mapData).then(result => {
+        setLargeData('voidstrike_editor_map_data', mapData).then((result) => {
           if (!result.success) {
-            debugInitialization.warn('[gameSetupStore] Failed to persist editor map data:', result.message);
+            debugInitialization.warn(
+              '[gameSetupStore] Failed to persist editor map data:',
+              result.message
+            );
           }
         });
       } else {
@@ -213,100 +215,95 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
   setGameSpeed: (speed) => set({ gameSpeed: speed }),
   setFogOfWar: (enabled) => set({ fogOfWar: enabled }),
 
-  setPlayerSlotType: (slotId, type) => set((state) => ({
-    playerSlots: state.playerSlots.map(slot =>
-      slot.id === slotId ? { ...slot, type } : slot
-    ),
-  })),
+  setPlayerSlotType: (slotId, type) =>
+    set((state) => ({
+      playerSlots: state.playerSlots.map((slot) => (slot.id === slotId ? { ...slot, type } : slot)),
+    })),
 
-  setPlayerSlotFaction: (slotId, faction) => set((state) => ({
-    playerSlots: state.playerSlots.map(slot =>
-      slot.id === slotId ? { ...slot, faction } : slot
-    ),
-  })),
+  setPlayerSlotColor: (slotId, colorId) =>
+    set((state) => {
+      // Check if color is already in use by another player
+      const currentSlot = state.playerSlots.find((s) => s.id === slotId);
+      const otherSlot = state.playerSlots.find((s) => s.id !== slotId && s.colorId === colorId);
 
-  setPlayerSlotColor: (slotId, colorId) => set((state) => {
-    // Check if color is already in use by another player
-    const currentSlot = state.playerSlots.find(s => s.id === slotId);
-    const otherSlot = state.playerSlots.find(s => s.id !== slotId && s.colorId === colorId);
+      if (otherSlot && currentSlot) {
+        // Swap colors between the two slots to maintain uniqueness
+        return {
+          playerSlots: state.playerSlots.map((slot) => {
+            if (slot.id === slotId) return { ...slot, colorId };
+            if (slot.id === otherSlot.id) return { ...slot, colorId: currentSlot.colorId };
+            return slot;
+          }),
+        };
+      }
 
-    if (otherSlot && currentSlot) {
-      // Swap colors between the two slots to maintain uniqueness
+      // No conflict, just set the color
       return {
-        playerSlots: state.playerSlots.map(slot => {
-          if (slot.id === slotId) return { ...slot, colorId };
-          if (slot.id === otherSlot.id) return { ...slot, colorId: currentSlot.colorId };
-          return slot;
-        }),
+        playerSlots: state.playerSlots.map((slot) =>
+          slot.id === slotId ? { ...slot, colorId } : slot
+        ),
       };
-    }
+    }),
 
-    // No conflict, just set the color
-    return {
-      playerSlots: state.playerSlots.map(slot =>
-        slot.id === slotId ? { ...slot, colorId } : slot
+  setPlayerSlotAIDifficulty: (slotId, difficulty) =>
+    set((state) => ({
+      playerSlots: state.playerSlots.map((slot) =>
+        slot.id === slotId ? { ...slot, aiDifficulty: difficulty } : slot
       ),
-    };
-  }),
+    })),
 
-  setPlayerSlotAIDifficulty: (slotId, difficulty) => set((state) => ({
-    playerSlots: state.playerSlots.map(slot =>
-      slot.id === slotId ? { ...slot, aiDifficulty: difficulty } : slot
-    ),
-  })),
+  setPlayerSlotName: (slotId, name) =>
+    set((state) => ({
+      playerSlots: state.playerSlots.map((slot) => (slot.id === slotId ? { ...slot, name } : slot)),
+    })),
 
-  setPlayerSlotName: (slotId, name) => set((state) => ({
-    playerSlots: state.playerSlots.map(slot =>
-      slot.id === slotId ? { ...slot, name } : slot
-    ),
-  })),
+  setPlayerSlotTeam: (slotId, team) =>
+    set((state) => ({
+      playerSlots: state.playerSlots.map((slot) => (slot.id === slotId ? { ...slot, team } : slot)),
+    })),
 
-  setPlayerSlotTeam: (slotId, team) => set((state) => ({
-    playerSlots: state.playerSlots.map(slot =>
-      slot.id === slotId ? { ...slot, team } : slot
-    ),
-  })),
+  addPlayerSlot: () =>
+    set((state) => {
+      if (state.playerSlots.length >= 8) return state;
 
-  addPlayerSlot: () => set((state) => {
-    if (state.playerSlots.length >= 8) return state;
+      // Find used colors and IDs
+      const usedColors = new Set(state.playerSlots.map((s) => s.colorId));
+      const usedIds = new Set(state.playerSlots.map((s) => s.id));
 
-    // Find used colors and IDs
-    const usedColors = new Set(state.playerSlots.map(s => s.colorId));
-    const usedIds = new Set(state.playerSlots.map(s => s.id));
+      // Find next available color
+      const availableColor = PLAYER_COLORS.find((c) => !usedColors.has(c.id))?.id ?? 'blue';
 
-    // Find next available color
-    const availableColor = PLAYER_COLORS.find(c => !usedColors.has(c.id))?.id ?? 'blue';
+      // Find next available player number (1-8)
+      let playerNumber = 1;
+      while (usedIds.has(`player${playerNumber}`) && playerNumber <= 8) {
+        playerNumber++;
+      }
 
-    // Find next available player number (1-8)
-    let playerNumber = 1;
-    while (usedIds.has(`player${playerNumber}`) && playerNumber <= 8) {
-      playerNumber++;
-    }
+      const newSlot: PlayerSlot = {
+        id: `player${playerNumber}`,
+        type: 'ai',
+        faction: 'dominion',
+        colorId: availableColor,
+        aiDifficulty: 'medium',
+        name: `Player ${playerNumber}`,
+        team: 0, // FFA by default
+      };
 
-    const newSlot: PlayerSlot = {
-      id: `player${playerNumber}`,
-      type: 'ai',
-      faction: 'dominion',
-      colorId: availableColor,
-      aiDifficulty: 'medium',
-      name: `Player ${playerNumber}`,
-      team: 0, // FFA by default
-    };
+      return { playerSlots: [...state.playerSlots, newSlot] };
+    }),
 
-    return { playerSlots: [...state.playerSlots, newSlot] };
-  }),
-
-  removePlayerSlot: (slotId) => set((state) => ({
-    playerSlots: state.playerSlots.filter(slot => slot.id !== slotId),
-  })),
+  removePlayerSlot: (slotId) =>
+    set((state) => ({
+      playerSlots: state.playerSlots.filter((slot) => slot.id !== slotId),
+    })),
 
   fillOpenSlotWithGuest: (guestName: string): string | null => {
     const state = get();
-    const openSlot = state.playerSlots.find(s => s.type === 'open');
+    const openSlot = state.playerSlots.find((s) => s.type === 'open');
     if (!openSlot) return null;
 
     set((state) => ({
-      playerSlots: state.playerSlots.map(slot =>
+      playerSlots: state.playerSlots.map((slot) =>
         slot.id === openSlot.id
           ? { ...slot, type: 'human' as PlayerType, isGuest: true, guestName, name: guestName }
           : slot
@@ -317,16 +314,22 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
 
   removeGuest: (slotId: string): void => {
     set((state) => ({
-      playerSlots: state.playerSlots.map(slot =>
+      playerSlots: state.playerSlots.map((slot) =>
         slot.id === slotId && slot.isGuest
-          ? { ...slot, type: 'open' as PlayerType, isGuest: false, guestName: undefined, name: `Player ${slot.id.replace('player', '')}` }
+          ? {
+              ...slot,
+              type: 'open' as PlayerType,
+              isGuest: false,
+              guestName: undefined,
+              name: `Player ${slot.id.replace('player', '')}`,
+            }
           : slot
       ),
     }));
   },
 
   getPlayerColorHex: (playerId: string): number => {
-    const slot = get().playerSlots.find(s => s.id === playerId);
+    const slot = get().playerSlots.find((s) => s.id === playerId);
     if (slot) {
       return getColorHex(slot.colorId);
     }
@@ -335,12 +338,12 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
 
   // Player type helpers
   isHumanPlayer: (playerId: string): boolean => {
-    const slot = get().playerSlots.find(s => s.id === playerId);
+    const slot = get().playerSlots.find((s) => s.id === playerId);
     return slot?.type === 'human';
   },
 
   isAIPlayer: (playerId: string): boolean => {
-    const slot = get().playerSlots.find(s => s.id === playerId);
+    const slot = get().playerSlots.find((s) => s.id === playerId);
     return slot?.type === 'ai';
   },
 
@@ -349,13 +352,19 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
   },
 
   getAIPlayerIds: (): string[] => {
-    const aiIds = get().playerSlots.filter(s => s.type === 'ai').map(s => s.id);
-    debugInitialization.log(`[gameSetupStore] getAIPlayerIds called, returning: ${aiIds.join(', ')}`);
+    const aiIds = get()
+      .playerSlots.filter((s) => s.type === 'ai')
+      .map((s) => s.id);
+    debugInitialization.log(
+      `[gameSetupStore] getAIPlayerIds called, returning: ${aiIds.join(', ')}`
+    );
     return aiIds;
   },
 
   getHumanPlayerIds: (): string[] => {
-    return get().playerSlots.filter(s => s.type === 'human').map(s => s.id);
+    return get()
+      .playerSlots.filter((s) => s.type === 'human')
+      .map((s) => s.id);
   },
 
   startGame: (overrideLocalPlayerId?: string) => {
@@ -365,7 +374,7 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
     if (overrideLocalPlayerId) {
       localPlayerId = overrideLocalPlayerId;
     } else {
-      const firstHumanSlot = state.playerSlots.find(s => s.type === 'human');
+      const firstHumanSlot = state.playerSlots.find((s) => s.type === 'human');
       localPlayerId = firstHumanSlot?.id ?? null;
     }
     set({
@@ -386,13 +395,42 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
       selectedMapId: 'battle_arena', // Use simple arena map
       // Set up two empty teams for simulator
       playerSlots: [
-        { id: 'player1', type: 'human', faction: 'dominion', colorId: 'blue', aiDifficulty: 'medium', name: 'Team 1', team: 1 },
-        { id: 'player2', type: 'human', faction: 'dominion', colorId: 'red', aiDifficulty: 'medium', name: 'Team 2', team: 2 },
+        {
+          id: 'player1',
+          type: 'human',
+          faction: 'dominion',
+          colorId: 'blue',
+          aiDifficulty: 'medium',
+          name: 'Team 1',
+          team: 1,
+        },
+        {
+          id: 'player2',
+          type: 'human',
+          faction: 'dominion',
+          colorId: 'red',
+          aiDifficulty: 'medium',
+          name: 'Team 2',
+          team: 2,
+        },
       ],
     });
   },
-  endGame: () => set({ gameStarted: false, isBattleSimulator: false, customMapData: null, isEditorPreview: false }),
-  reset: () => set({ ...initialState, playerSlots: [...defaultPlayerSlots], localPlayerId: 'player1', customMapData: null, isEditorPreview: false }),
+  endGame: () =>
+    set({
+      gameStarted: false,
+      isBattleSimulator: false,
+      customMapData: null,
+      isEditorPreview: false,
+    }),
+  reset: () =>
+    set({
+      ...initialState,
+      playerSlots: [...defaultPlayerSlots],
+      localPlayerId: 'player1',
+      customMapData: null,
+      isEditorPreview: false,
+    }),
   clearEditorPreviewState: () => {
     if (typeof window !== 'undefined') {
       removeLargeData('voidstrike_editor_map_data');
@@ -403,7 +441,7 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
   isSpectator: (): boolean => {
     // Check if there's no local player (all players are AI)
     const state = get();
-    return state.localPlayerId === null || !state.playerSlots.some(s => s.type === 'human');
+    return state.localPlayerId === null || !state.playerSlots.some((s) => s.type === 'human');
   },
 
   getLocalPlayerSlot: (): number => {
@@ -416,7 +454,9 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
 
   enableSpectatorMode: (): void => {
     set({ localPlayerId: null });
-    debugInitialization.log('[gameSetupStore] Spectator mode enabled - player can now spectate the game');
+    debugInitialization.log(
+      '[gameSetupStore] Spectator mode enabled - player can now spectate the game'
+    );
   },
 }));
 
@@ -452,18 +492,6 @@ export function isSpectatorMode(): boolean {
 
 export function isBattleSimulatorMode(): boolean {
   return useGameSetupStore.getState().isBattleSimulator;
-}
-
-export function getCustomMapData(): MapData | null {
-  return useGameSetupStore.getState().customMapData;
-}
-
-/**
- * Get editor map data synchronously (in-memory only).
- * Use getEditorMapDataAsync for persisted data.
- */
-export function getEditorMapData(): EditorMapData | null {
-  return useGameSetupStore.getState().editorMapData;
 }
 
 /**

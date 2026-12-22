@@ -8,8 +8,8 @@ main thread                                  game worker
 -----------                                  -----------
 React (menus, HUD)                           WorkerGame
 Three.js (map, units, effects)   commands      World: entities and components
-Phaser (alerts, damage numbers)  -------->     Systems, 20 ticks per second
-Game: input and selection                      Recast navigation (WASM)
+Game: input and selection        -------->     Systems, 20 ticks per second
+                                               Recast navigation (WASM)
 RenderStateWorldAdapter          <--------   render state and events, every tick
 ```
 
@@ -21,7 +21,7 @@ RenderStateWorldAdapter          <--------   render state and events, every tick
    `WorkerBridge`, builds the scene and waits for models.
 3. The worker loads definitions and the map, builds navigation and creates the
    starting bases.
-4. `OverlayScene` counts down and starts the simulation on "GO".
+4. `MatchAnnouncements` counts down and starts the simulation on "GO".
 5. `GameStateSystem` ends the match and `MatchResultDialog` shows the result.
 
 ## The simulation (`src/engine`)
@@ -60,19 +60,19 @@ marked `gateId` and walks through when the gate is open.
 
 ### Randomness and time
 
-See "deterministic" in `.claude/CLAUDE.md`. ESLint rejects the usual mistakes in
+See "deterministic" in `.claude/CLAUDE.md`. Oxlint rejects the usual mistakes in
 simulation code.
 
 ## Data
 
-| Path                                  | Content                                              |
-| ------------------------------------- | ---------------------------------------------------- |
-| `public/data/factions/dominion/`      | Units, buildings, abilities, research, wall upgrades |
-| `public/config/assets.json`           | Model files, sizes, flying heights, animations       |
-| `public/config/graphics-presets.json` | Low, medium, high, ultra                             |
-| `public/audio/*.config.json`          | Which sound plays when                               |
-| `src/data/`                           | Balance rules, AI plans, engine constants            |
-| `src/data/maps/json/`                 | The included maps                                    |
+| Path                             | Content                                              |
+| -------------------------------- | ---------------------------------------------------- |
+| `public/data/factions/dominion/` | Units, buildings, abilities, research, wall upgrades |
+| `src/data/models.ts`             | Models: glow, lamps, exhaust, flying heights         |
+| `src/data/graphicsSettings.ts`   | Low, medium, high, ultra                             |
+| `public/audio/*.config.json`     | Which sound plays when                               |
+| `src/data/`                      | Balance rules, AI plans, engine constants            |
+| `src/data/maps/json/`            | The included maps                                    |
 
 To add a unit or building, add its data and model there. The command card, the tech
 tree and the AI's lists come from the definitions.

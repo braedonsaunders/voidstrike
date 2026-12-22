@@ -244,28 +244,9 @@ describe('PerformanceMonitor - GPU timing', () => {
 });
 
 describe('PerformanceMonitor - GPU memory snapshot', () => {
-  it('snapshot includes gpuMemory field', () => {
-    const snapshot = PerformanceMonitor.getSnapshot();
-
-    expect(snapshot).toHaveProperty('gpuMemory');
-    expect(snapshot.gpuMemory).toHaveProperty('totalMB');
-    expect(snapshot.gpuMemory).toHaveProperty('budgetMB');
-    expect(snapshot.gpuMemory).toHaveProperty('usagePercent');
-    expect(snapshot.gpuMemory).toHaveProperty('categories');
-    expect(Array.isArray(snapshot.gpuMemory.categories)).toBe(true);
-  });
-
-  it('gpuMemory categories have correct structure', () => {
-    const snapshot = PerformanceMonitor.getSnapshot();
-
-    for (const category of snapshot.gpuMemory.categories) {
-      expect(category).toHaveProperty('name');
-      expect(category).toHaveProperty('currentMB');
-      expect(category).toHaveProperty('breakdown');
-      expect(typeof category.name).toBe('string');
-      expect(typeof category.currentMB).toBe('number');
-      expect(typeof category.breakdown).toBe('object');
-    }
+  it('reports graphics memory in megabytes', () => {
+    PerformanceMonitor.updateGPUMemory(3 * 1024 * 1024);
+    expect(PerformanceMonitor.getSnapshot().gpuMemoryMB).toBe(3);
   });
 });
 

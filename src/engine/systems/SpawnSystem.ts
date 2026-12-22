@@ -14,12 +14,12 @@ import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { DOMINION_ABILITIES } from '../components/Ability';
 import { debugSpawning } from '@/utils/debugLogger';
-import { AssetManager } from '@/assets/AssetManager';
+import { getAltitude } from '@/data/models';
 import { deterministicDistance } from '@/utils/DeterministicMath';
 import { EnhancedAISystem } from './EnhancedAISystem';
 
-// Note: Airborne height is now configured per-unit-type in assets.json
-// Use AssetManager.getAirborneHeight(unitType) to get the configured height
+// Note: Airborne height is now configured per-unit-type in models.ts
+// Use getAltitude(unitType) to get the configured height
 
 /**
  * SpawnSystem handles creating new units when production completes
@@ -92,8 +92,8 @@ export class SpawnSystem extends System {
     // Calculate visual properties for selection
     // Flying units need visualHeight to match their rendered position
     const isFlying = definition.isFlying ?? false;
-    // Per-unit-type airborne height from assets.json
-    const visualHeight = isFlying ? AssetManager.getAirborneHeight(unitType) : 0;
+    // Per-unit-type airborne height from models.ts
+    const visualHeight = isFlying ? getAltitude(unitType) : 0;
 
     // Visual scale based on unit size (larger units get bigger hitboxes)
     // This helps select larger units like capital ships more easily

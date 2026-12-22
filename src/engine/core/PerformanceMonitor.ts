@@ -11,8 +11,6 @@
  * - GPU memory usage (aggregated from all rendering systems)
  */
 
-import { getGPUMemoryTracker } from './GPUMemoryTracker';
-
 export interface SystemTiming {
   name: string;
   duration: number; // ms
@@ -50,25 +48,14 @@ export interface NetworkMetrics {
 }
 
 export interface RenderMetrics {
-  drawCalls: number;       // Draw calls this frame (from Three.js renderer.info)
-  triangles: number;       // Triangles rendered this frame
+  drawCalls: number; // Draw calls this frame (from Three.js renderer.info)
+  triangles: number; // Triangles rendered this frame
   drawCallsPerSecond: number; // Estimated draw calls per second (drawCalls * fps)
   trianglesPerSecond: number; // Estimated triangles per second (triangles * fps)
   // GPU timing (from timestamp queries)
-  gpuFrameTimeMs: number;    // Actual GPU execution time in milliseconds
+  gpuFrameTimeMs: number; // Actual GPU execution time in milliseconds
   gpuFrameTimeAvgMs: number; // Average GPU frame time over recent frames
   gpuTimingAvailable: boolean; // Whether GPU timing is supported/active
-}
-
-export interface GPUMemorySnapshot {
-  totalMB: number;
-  budgetMB: number;
-  usagePercent: number;
-  categories: Array<{
-    name: string;
-    currentMB: number;
-    breakdown: Record<string, number>;
-  }>;
 }
 
 export interface PerformanceSnapshot {
@@ -81,7 +68,8 @@ export interface PerformanceSnapshot {
   memory: MemoryMetrics;
   network: NetworkMetrics;
   render: RenderMetrics;
-  gpuMemory: GPUMemorySnapshot;
+  /** Everything three.js keeps on the graphics card, in megabytes. */
+  gpuMemoryMB: number;
 }
 
 // History buffer size (at 60fps, 300 = 5 seconds of history)
@@ -100,7 +88,7 @@ class RingBuffer {
 
   constructor(capacity: number) {
     this.capacity = capacity;
-    this.buffer = new Array(capacity).fill(0);
+    this.buffer = Array.from({ length: capacity }, () => 0);
   }
 
   push(value: number): void {
@@ -117,9 +105,9 @@ class RingBuffer {
       return this.buffer.slice(0, this.count);
     }
     // Ring wrapped - need to reorder
-    const result = new Array(this.capacity);
+    const result: number[] = [];
     for (let i = 0; i < this.capacity; i++) {
-      result[i] = this.buffer[(this.writeIndex + i) % this.capacity];
+      result.push(this.buffer[(this.writeIndex + i) % this.capacity]);
     }
     return result;
   }
@@ -407,6 +395,12 @@ class PerformanceMonitorClass {
    * @param averageMs - Rolling average GPU frame time
    * @param available - Whether GPU timing is active/supported
    */
+  private gpuMemoryMB = 0;
+
+  public updateGPUMemory(bytes: number): void {
+    this.gpuMemoryMB = bytes / (1024 * 1024);
+  }
+
   public updateGPUTiming(frameTimeMs: number, averageMs: number, available: boolean): void {
     if (!this.collectingEnabled) return;
     this.renderMetrics.gpuFrameTimeMs = frameTimeMs;
@@ -459,8 +453,7 @@ class PerformanceMonitorClass {
    * Get current system timings with percentages
    */
   public getSystemTimings(): SystemTiming[] {
-    const totalTickTime = Array.from(this.currentSystemTimings.values())
-      .reduce((a, b) => a + b, 0);
+    const totalTickTime = Array.from(this.currentSystemTimings.values()).reduce((a, b) => a + b, 0);
 
     const timings: SystemTiming[] = [];
     for (const [name, duration] of this.currentSystemTimings) {
@@ -510,9 +503,6 @@ class PerformanceMonitorClass {
    */
   public getSnapshot(): PerformanceSnapshot {
     // Get GPU memory snapshot from the central tracker
-    const memoryTracker = getGPUMemoryTracker();
-    const memSnapshot = memoryTracker.getSnapshot();
-
     return {
       timestamp: performance.now(),
       fps: this.getFPS(),
@@ -523,16 +513,7 @@ class PerformanceMonitorClass {
       memory: { ...this.memoryMetrics },
       network: { ...this.networkMetrics },
       render: { ...this.renderMetrics },
-      gpuMemory: {
-        totalMB: memSnapshot.totalMB,
-        budgetMB: memSnapshot.budgetMB,
-        usagePercent: memSnapshot.usagePercent,
-        categories: memSnapshot.categories.map((cat) => ({
-          name: cat.name,
-          currentMB: cat.currentMB,
-          breakdown: cat.breakdown,
-        })),
-      },
+      gpuMemoryMB: this.gpuMemoryMB,
     };
   }
 

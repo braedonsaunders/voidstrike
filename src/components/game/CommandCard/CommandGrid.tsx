@@ -3,7 +3,7 @@
 import { memo } from 'react';
 import { CommandButton } from '@/components/ui/CommandButton';
 import { EmptySlot } from '@/components/ui/EmptySlot';
-import { getCommandIcon } from '@/utils/commandIcons';
+import { GameIcon } from '@/components/ui/GameIcon';
 import { COMMAND_SLOTS } from './constants';
 import type { CommandButtonData } from './types';
 
@@ -29,7 +29,7 @@ export const CommandGrid = memo(function CommandGrid({
           onMouseLeave={() => onHover(null)}
         >
           <CommandButton
-            icon={getCommandIcon(command.id)}
+            icon={<GameIcon id={command.id} className="h-9 w-9" />}
             label={command.label}
             shortcut={command.shortcut}
             onClick={command.action}

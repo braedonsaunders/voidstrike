@@ -9,8 +9,8 @@
  *
  * Architecture:
  * ┌────────────────────────────────────────┐
- * │         Phaser 4 Overlay Canvas        │  <- Top layer (transparent)
- * │  (tactical view, alerts, screen FX)    │
+ * │            React and 2D canvas         │  <- Top layer
+ * │     (announcements, damage numbers)    │
  * ├────────────────────────────────────────┤
  * │       Three.js WebGPU Canvas           │  <- Bottom layer
  * │  (terrain, units, buildings, 3D FX)    │
@@ -30,6 +30,8 @@
  * └────────────────────────────────────────┘
  */
 
+import { loadGroundTextures } from '@/rendering/groundTextures';
+import { getModelProgress, loadModels } from '@/rendering/models/ModelLibrary';
 import { useRef, useEffect, useMemo } from 'react';
 
 import { RenderStateWorldAdapter } from '@/engine/workers';
@@ -37,30 +39,26 @@ import { useGameStore } from '@/store/gameStore';
 import { useGameSetupStore } from '@/store/gameSetupStore';
 import { InputManager, type InputContext } from '@/engine/input';
 import { SelectionBox } from './SelectionBox';
+import { ModeHint } from './ModeHint';
+import { MatchAnnouncements } from './MatchAnnouncements';
 import { LoadingScreen } from './LoadingScreen';
 import { GraphicsOptionsPanel } from './GraphicsOptionsPanel';
 import { DebugMenuPanel } from './DebugMenuPanel';
-import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { DEFAULT_MAP, findMap, type MapData } from '@/data/maps';
 import { debugInitialization } from '@/utils/debugLogger';
-import AssetManager from '@/assets/AssetManager';
 import { useUIStore, UIState } from '@/store/uiStore';
-import { getOverlayCoordinator, resetOverlayCoordinator } from '@/engine/overlay';
 
 import {
   useWebGPURenderer,
   useGameInput,
   useCameraControl,
-  usePostProcessing,
   useWorkerBridge,
-  usePhaserOverlay,
   useLoadingState,
 } from './hooks';
 
 export function WebGPUGameCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const threeCanvasRef = useRef<HTMLCanvasElement>(null);
-  const phaserContainerRef = useRef<HTMLDivElement>(null);
   const initializationStartedRef = useRef(false);
 
   const selectedMapId = useGameSetupStore((state) => state.selectedMapId);
@@ -100,18 +98,8 @@ export function WebGPUGameCanvas() {
     map: currentMap,
   });
 
-  // Loading state hook - manages loading screen, progress, fade-in
-  const {
-    isLoading,
-    loadingProgress,
-    loadingStatus,
-    fadeInOpacity,
-    setProgress,
-    setWebGPUDetected,
-    handleLoadingComplete,
-  } = useLoadingState({
-    eventBusRef,
-  });
+  const { isLoading, progress, status, setProgress, handleLoadingComplete } =
+    useLoadingState(eventBusRef);
 
   // Check if game is finished
   const checkGameFinished = () => isGameFinished;
@@ -127,15 +115,6 @@ export function WebGPUGameCanvas() {
     isGameFinished: checkGameFinished,
     map: currentMap,
     onProgress: setProgress,
-    onWebGPUDetected: setWebGPUDetected,
-  });
-
-  // Phaser overlay hook - manages Phaser game, scene, loop worker
-  const { initializePhaserOverlay } = usePhaserOverlay({
-    containerRef,
-    phaserContainerRef,
-    workerBridgeRef,
-    environmentRef: refs.environment,
   });
 
   // Camera control hook
@@ -154,25 +133,12 @@ export function WebGPUGameCanvas() {
     isGameInitialized: isWorkerInitialized,
     placementPreviewRef: refs.placementPreview,
     wallPlacementPreviewRef: refs.wallPlacementPreview,
-    overlayManagerRef: refs.overlayManager,
     lastControlGroupTap,
-  });
-
-  // Post-processing hook
-  usePostProcessing({
-    renderContextRef: refs.renderContext,
-    renderPipelineRef: refs.renderPipeline,
-    sceneRef: refs.scene,
-    cameraRef: refs.camera,
-    environmentRef: refs.environment,
-    lightPoolRef: refs.lightPool,
-    containerRef,
-    map: currentMap,
   });
 
   // Initialize game
   useEffect(() => {
-    if (!containerRef.current || !threeCanvasRef.current || !phaserContainerRef.current) return;
+    if (!containerRef.current || !threeCanvasRef.current) return;
     if (initializationStartedRef.current) return;
 
     initializationStartedRef.current = true;
@@ -185,13 +151,15 @@ export function WebGPUGameCanvas() {
 
         setProgress(10, 'Loading 3D models');
 
-        // Wait for asset preloading
-        const preloadStarted = AssetManager.isPreloadingStarted();
-        if (preloadStarted) {
-          setProgress(10, 'Finishing 3D model loading');
-          debugInitialization.log('[WebGPUGameCanvas] Waiting for lobby preloading to complete...');
+        const progressTimer = setInterval(
+          () => setProgress(10 + getModelProgress() * 40, 'Loading 3D models'),
+          100
+        );
+        try {
+          await Promise.all([loadModels(), loadGroundTextures(currentMap.biome ?? 'grassland')]);
+        } finally {
+          clearInterval(progressTimer);
         }
-        await AssetManager.waitForPreloading();
         setProgress(50, 'Initializing worker');
 
         // Initialize worker bridge (creates WorkerBridge, GameAudio, Game)
@@ -222,21 +190,6 @@ export function WebGPUGameCanvas() {
         await audioRef.current?.initialize(refs.camera.current?.camera, currentMap.biome);
         void audioRef.current?.startMusic();
 
-        setProgress(80, 'Initializing overlay system');
-
-        // Initialize OverlayCoordinator with renderer and event bus
-        const overlayCoordinator = getOverlayCoordinator();
-        if (refs.overlayManager.current) {
-          overlayCoordinator.setOverlayManager(refs.overlayManager.current);
-        }
-        if (eventBusRef.current) {
-          overlayCoordinator.setEventBus(eventBusRef.current);
-        }
-        overlayCoordinator.initializeFromStore();
-
-        // Initialize Phaser overlay
-        initializePhaserOverlay();
-
         setProgress(100, 'Ready');
       } catch (error) {
         debugInitialization.error('[WebGPUGameCanvas] Initialization failed:', error);
@@ -249,19 +202,15 @@ export function WebGPUGameCanvas() {
 
     return () => {
       initializationStartedRef.current = false;
-      // Reset overlay coordinator
-      resetOverlayCoordinator();
     };
   }, [
     currentMap,
     initializeRenderer,
     initializeWorkerBridge,
     spawnEntities,
-    initializePhaserOverlay,
     setProgress,
     refs.camera,
     refs.environment,
-    refs.overlayManager,
     eventBusRef,
     audioRef,
     gameRef,
@@ -358,53 +307,16 @@ export function WebGPUGameCanvas() {
     return () => unsubscribe();
   }, [workerBridgeRef]);
 
-  // Subscribe to overlay settings changes from UI (e.g., HUD overlay menu)
-  // The OverlayCoordinator handles forwarding to TSLGameOverlayManager
-  useEffect(() => {
-    const unsubscribe = useUIStore.subscribe((state: UIState, prevState: UIState) => {
-      const overlaySettings = state.overlaySettings;
-      const prevOverlaySettings = prevState.overlaySettings;
-
-      if (overlaySettings === prevOverlaySettings) return;
-
-      // Use coordinator to handle all overlay changes
-      const coordinator = getOverlayCoordinator();
-
-      // Active overlay changed
-      if (overlaySettings.activeOverlay !== prevOverlaySettings.activeOverlay) {
-        coordinator.setActiveOverlay(overlaySettings.activeOverlay);
-      }
-
-      // Attack range visibility changed (from UI, not keyboard)
-      if (overlaySettings.showAttackRange !== prevOverlaySettings.showAttackRange) {
-        coordinator.setShowAttackRange(overlaySettings.showAttackRange);
-      }
-
-      // Vision range visibility changed (from UI, not keyboard)
-      if (overlaySettings.showVisionRange !== prevOverlaySettings.showVisionRange) {
-        coordinator.setShowVisionRange(overlaySettings.showVisionRange);
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
-
   return (
     <div ref={containerRef} className="absolute inset-0">
       {/* Loading screen */}
       {isLoading && (
         <LoadingScreen
-          progress={loadingProgress}
-          status={loadingStatus}
+          mapName={currentMap.name}
+          biome={currentMap.biome ?? 'grassland'}
+          progress={progress}
+          status={status}
           onComplete={handleLoadingComplete}
-        />
-      )}
-
-      {/* Fade-in from black overlay */}
-      {!isLoading && fadeInOpacity > 0 && (
-        <div
-          className="absolute inset-0 bg-black pointer-events-none"
-          style={{ zIndex: 100, opacity: fadeInOpacity }}
         />
       )}
 
@@ -415,12 +327,7 @@ export function WebGPUGameCanvas() {
         style={{ zIndex: 0 }}
       />
 
-      {/* Phaser overlay container */}
-      <div
-        ref={phaserContainerRef}
-        className="absolute inset-0 w-full h-full pointer-events-none"
-        style={{ zIndex: 10 }}
-      />
+      {isWorkerInitialized && <MatchAnnouncements />}
 
       {/* Selection box */}
       {selectionState.isSelecting && (
@@ -432,59 +339,7 @@ export function WebGPUGameCanvas() {
         />
       )}
 
-      {/* Mode indicators */}
-      {isBuilding && (
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-void-600 z-20">
-          <span className="text-void-300">
-            Placing {(buildingType && BUILDING_DEFINITIONS[buildingType]?.name) ?? buildingType} -
-            Click to place, ESC to cancel
-          </span>
-        </div>
-      )}
-
-      {commandTargetMode === 'attack' && (
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-red-600 z-20">
-          <span className="text-red-400">
-            Attack - Click a target, ground or minimap, ESC to cancel
-          </span>
-        </div>
-      )}
-
-      {commandTargetMode === 'move' && (
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-blue-600 z-20">
-          <span className="text-blue-400">Move - Click ground or minimap, ESC to cancel</span>
-        </div>
-      )}
-
-      {isSettingRallyPoint && (
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-green-600 z-20">
-          <span className="text-green-400">Rally Point - Click to set, ESC to cancel</span>
-        </div>
-      )}
-
-      {commandTargetMode === 'patrol' && (
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-yellow-600 z-20">
-          <span className="text-yellow-400">Patrol - Click ground or minimap, ESC to cancel</span>
-        </div>
-      )}
-
-      {isRepairMode && (
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-cyan-600 z-20">
-          <span className="text-cyan-400">Repair - Click a building or machine, ESC to cancel</span>
-        </div>
-      )}
-
-      {abilityTargetMode && (
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-purple-600 z-20">
-          <span className="text-purple-400">Select Target - Click it, ESC to cancel</span>
-        </div>
-      )}
-
-      {isLandingMode && (
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-blue-600 z-20">
-          <span className="text-blue-400">Landing - Click where to land, ESC to cancel</span>
-        </div>
-      )}
+      <ModeHint />
 
       {/* Graphics Options Panel */}
       <GraphicsOptionsPanel />

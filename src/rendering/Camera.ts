@@ -1,8 +1,5 @@
-import * as THREE from 'three';
-import {
-  CAMERA,
-  DEFAULT_CAMERA_CONFIG,
-} from '@/data/rendering.config';
+import * as THREE from 'three/webgpu';
+import { CAMERA, DEFAULT_CAMERA_CONFIG } from '@/data/rendering.config';
 import { clamp } from '@/utils/math';
 
 export interface CameraConfig {
@@ -69,7 +66,6 @@ export class RTSCamera {
   private boundHandleMouseDown: (e: MouseEvent) => void;
   private boundHandleMouseUp: (e: MouseEvent) => void;
   private boundHandleWheel: (e: WheelEvent) => void;
-  private boundHandleResize: () => void;
   private boundHandleMouseLeave: () => void;
   private boundHandleMouseEnter: () => void;
 
@@ -94,7 +90,12 @@ export class RTSCamera {
     this.mapWidth = mapWidth;
     this.mapHeight = mapHeight;
 
-    this.camera = new THREE.PerspectiveCamera(CAMERA.FOV, aspect, CAMERA.NEAR_PLANE, CAMERA.FAR_PLANE);
+    this.camera = new THREE.PerspectiveCamera(
+      CAMERA.FOV,
+      aspect,
+      CAMERA.NEAR_PLANE,
+      CAMERA.FAR_PLANE
+    );
     this.target = new THREE.Vector3(mapWidth / 2, 0, mapHeight / 2);
 
     this.currentZoom = CAMERA.INITIAL_ZOOM;
@@ -111,7 +112,6 @@ export class RTSCamera {
     this.boundHandleMouseDown = this.handleMouseDown.bind(this);
     this.boundHandleMouseUp = this.handleMouseUp.bind(this);
     this.boundHandleWheel = this.handleWheel.bind(this);
-    this.boundHandleResize = this.handleResize.bind(this);
     this.boundHandleMouseLeave = this.handleMouseLeaveViewport.bind(this);
     this.boundHandleMouseEnter = this.handleMouseEnterViewport.bind(this);
 
@@ -135,7 +135,11 @@ export class RTSCamera {
     const basePitch = minPitch + t * (maxPitch - minPitch);
 
     // Clamp final pitch to valid range
-    return clamp(basePitch + this.manualPitchOffset, CAMERA.PITCH_CLAMP_MIN, CAMERA.PITCH_CLAMP_MAX);
+    return clamp(
+      basePitch + this.manualPitchOffset,
+      CAMERA.PITCH_CLAMP_MIN,
+      CAMERA.PITCH_CLAMP_MAX
+    );
   }
 
   private setupEventListeners(): void {
@@ -198,7 +202,11 @@ export class RTSCamera {
       // Adjust manual pitch offset (vertical rotation)
       // Clamp offset so total pitch stays within valid range
       const newOffset = this.manualPitchOffset + deltaY * 0.01;
-      this.manualPitchOffset = clamp(newOffset, CAMERA.MANUAL_PITCH_OFFSET_MIN, CAMERA.MANUAL_PITCH_OFFSET_MAX);
+      this.manualPitchOffset = clamp(
+        newOffset,
+        CAMERA.MANUAL_PITCH_OFFSET_MIN,
+        CAMERA.MANUAL_PITCH_OFFSET_MAX
+      );
 
       // Recalculate pitch with new offset
       this.currentPitch = this.calculateZoomBasedPitch(this.currentZoom);
@@ -250,13 +258,6 @@ export class RTSCamera {
       total += this.getTerrainHeight(this.target.x + dx, this.target.z + dz);
     }
     return total / GROUND_SAMPLES.length;
-  }
-
-  private handleResize(): void {
-    this.screenWidth = window.innerWidth;
-    this.screenHeight = window.innerHeight;
-    this.camera.aspect = this.screenWidth / this.screenHeight;
-    this.camera.updateProjectionMatrix();
   }
 
   public update(deltaTime: number): void {
@@ -340,9 +341,11 @@ export class RTSCamera {
 
   private updateCameraPosition(): void {
     this.target.y = this.groundHeight;
-    const x = this.target.x + this.currentZoom * Math.sin(this.currentAngle) * Math.cos(this.currentPitch);
+    const x =
+      this.target.x + this.currentZoom * Math.sin(this.currentAngle) * Math.cos(this.currentPitch);
     let y = this.target.y + this.currentZoom * Math.sin(this.currentPitch);
-    const z = this.target.z + this.currentZoom * Math.cos(this.currentAngle) * Math.cos(this.currentPitch);
+    const z =
+      this.target.z + this.currentZoom * Math.cos(this.currentAngle) * Math.cos(this.currentPitch);
 
     // Ensure camera stays above terrain at its position
     if (this.getTerrainHeight) {
@@ -371,10 +374,7 @@ export class RTSCamera {
   }
 
   public setZoom(zoom: number, instant = false): void {
-    const clampedZoom = Math.max(
-      this.config.minZoom,
-      Math.min(this.config.maxZoom, zoom)
-    );
+    const clampedZoom = Math.max(this.config.minZoom, Math.min(this.config.maxZoom, zoom));
     this.targetZoom = clampedZoom;
     if (instant) {
       this.currentZoom = clampedZoom;
@@ -456,7 +456,11 @@ export class RTSCamera {
   // Convert world coordinates to screen coordinates
   // Takes world position (x, y for ground plane, optionally z for height)
   // Returns screen position { x, y } in pixels, or null if behind camera
-  public worldToScreen(worldX: number, worldZ: number, worldY?: number): { x: number; y: number } | null {
+  public worldToScreen(
+    worldX: number,
+    worldZ: number,
+    worldY?: number
+  ): { x: number; y: number } | null {
     // Use provided height or get terrain height
     const height = worldY ?? (this.getTerrainHeight ? this.getTerrainHeight(worldX, worldZ) : 0);
 

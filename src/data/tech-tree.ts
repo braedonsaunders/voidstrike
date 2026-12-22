@@ -4,7 +4,12 @@
  */
 
 import { BUILDING_DEFINITIONS } from './buildings/dominion';
-import { RESEARCH_DEFINITIONS, ResearchDefinition, UpgradeEffect, BUILDING_RESEARCH_MAP } from './research/dominion';
+import {
+  RESEARCH_DEFINITIONS,
+  ResearchDefinition,
+  UpgradeEffect,
+  BUILDING_RESEARCH_MAP,
+} from './research/dominion';
 
 // Re-export for convenience
 export { BUILDING_RESEARCH_MAP };
@@ -146,32 +151,12 @@ export function formatEffect(effect: UpgradeEffect): string {
 
   let targetStr = '';
   if (effect.targets && effect.targets.length > 0) {
-    targetStr = ` (${effect.targets.map(t => t.replace('_', ' ')).join(', ')})`;
+    targetStr = ` (${effect.targets.map((t) => t.replace('_', ' ')).join(', ')})`;
   } else if (effect.unitTypes && effect.unitTypes.length > 0) {
     targetStr = ` (${effect.unitTypes.join(', ')})`;
   }
 
   return `${valueStr} ${typeLabel}${targetStr}`;
-}
-
-/**
- * Get icon for an effect type
- */
-export function getEffectIcon(effectType: UpgradeEffect['type']): string {
-  const icons: Record<UpgradeEffect['type'], string> = {
-    damage_bonus: '⚔️',
-    armor_bonus: '🛡️',
-    attack_speed: '⚡',
-    ability_unlock: '✨',
-    range_bonus: '🎯',
-    health_bonus: '❤️',
-    speed_bonus: '💨',
-    starting_energy: '🔋',
-    energy_regen: '🔋',
-    transform_speed: '🔄',
-    detection: '📡',
-  };
-  return icons[effectType] || '◆';
 }
 
 /**

@@ -206,10 +206,11 @@ export interface Ramp {
 }
 
 // Decoration types that can be placed on maps
-/** Each one has a model of the same name in public/config/assets.json. */
+/** Each one has a model of the same name in public/models/decorations. */
 export type DecorationType =
   | 'tree_pine_tall'
   | 'tree_dead'
+  | 'tree_broadleaf'
   | 'tree_alien'
   | 'tree_palm'
   | 'tree_mushroom'
@@ -221,6 +222,17 @@ export type DecorationType =
   | 'debris'
   | 'ruined_wall'
   | 'alien_tower';
+
+/** What grows in a biome. */
+export const BIOME_TREES: Record<MapData['biome'], readonly DecorationType[]> = {
+  grassland: ['tree_broadleaf', 'tree_pine_tall'],
+  desert: ['tree_dead', 'tree_palm'],
+  frozen: ['tree_pine_tall', 'tree_dead'],
+  volcanic: ['tree_dead'],
+  void: ['tree_alien'],
+  jungle: ['tree_broadleaf', 'tree_palm', 'tree_broadleaf', 'tree_mushroom'],
+  ocean: ['tree_palm', 'tree_broadleaf'],
+};
 
 export interface MapDecoration {
   type: DecorationType;

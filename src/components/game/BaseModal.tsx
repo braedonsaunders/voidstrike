@@ -1,5 +1,6 @@
 'use client';
 
+import { X } from 'lucide-react';
 import React, { memo, useEffect, useCallback, useRef, ReactNode } from 'react';
 
 export interface BaseModalProps {
@@ -91,9 +92,10 @@ export const BaseModal = memo(function BaseModal({
 
   if (!isOpen) return null;
 
-  const defaultCloseHint = closeKeys.length > 0
-    ? `Press ESC${closeKeys.map(k => ` or ${k}`).join('')} to close`
-    : 'Press ESC or click outside to close';
+  const defaultCloseHint =
+    closeKeys.length > 0
+      ? `Press ESC${closeKeys.map((k) => ` or ${k}`).join('')} to close`
+      : 'Press ESC or click outside to close';
 
   return (
     <div
@@ -116,20 +118,18 @@ export const BaseModal = memo(function BaseModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-void-700 flex-shrink-0">
+        <div className="flex items-center justify-between p-4 border-b border-void-700 shrink-0">
           <h2 className="text-xl font-bold text-white">{title}</h2>
           <div className="flex items-center gap-2">
             {showCloseHint && (
-              <span className="text-void-400 text-sm">
-                {closeHint || defaultCloseHint}
-              </span>
+              <span className="text-void-400 text-sm">{closeHint || defaultCloseHint}</span>
             )}
             <button
               onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center bg-red-900/50 hover:bg-red-800 text-white rounded border border-red-700 transition-colors text-xl leading-none"
+              className="w-8 h-8 flex items-center justify-center bg-red-900/50 hover:bg-red-800 text-white rounded-sm border border-red-700 transition-colors text-xl leading-none"
               aria-label="Close modal"
             >
-              ✕
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>

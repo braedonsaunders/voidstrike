@@ -50,32 +50,44 @@ export function SoundOptionsPanel() {
   }, [showSoundOptions]);
 
   // Sync volume changes with AudioManager and MusicPlayer
-  const handleSoundVolumeChange = useCallback((volume: number) => {
-    setSoundVolume(volume);
-    // Update combat and general sound categories
-    AudioManager.setCategoryVolume('combat', volume);
-    AudioManager.setCategoryVolume('ui', volume);
-    AudioManager.setCategoryVolume('unit', volume);
-    AudioManager.setCategoryVolume('building', volume);
-    AudioManager.setCategoryVolume('ambient', volume);
-  }, [setSoundVolume]);
+  const handleSoundVolumeChange = useCallback(
+    (volume: number) => {
+      setSoundVolume(volume);
+      // Update combat and general sound categories
+      AudioManager.setCategoryVolume('combat', volume);
+      AudioManager.setCategoryVolume('ui', volume);
+      AudioManager.setCategoryVolume('unit', volume);
+      AudioManager.setCategoryVolume('building', volume);
+      AudioManager.setCategoryVolume('ambient', volume);
+    },
+    [setSoundVolume]
+  );
 
-  const handleMusicVolumeChange = useCallback((volume: number) => {
-    setMusicVolume(volume);
-    AudioManager.setCategoryVolume('music', volume);
-    MusicPlayer.setVolume(volume);
-  }, [setMusicVolume]);
+  const handleMusicVolumeChange = useCallback(
+    (volume: number) => {
+      setMusicVolume(volume);
+      AudioManager.setCategoryVolume('music', volume);
+      MusicPlayer.setVolume(volume);
+    },
+    [setMusicVolume]
+  );
 
   // Granular audio handlers
-  const handleVoiceVolumeChange = useCallback((volume: number) => {
-    setVoiceVolume(volume);
-    AudioManager.setCategoryVolume('voice', voicesEnabled ? volume : 0);
-  }, [setVoiceVolume, voicesEnabled]);
+  const handleVoiceVolumeChange = useCallback(
+    (volume: number) => {
+      setVoiceVolume(volume);
+      AudioManager.setCategoryVolume('voice', voicesEnabled ? volume : 0);
+    },
+    [setVoiceVolume, voicesEnabled]
+  );
 
-  const handleAlertVolumeChange = useCallback((volume: number) => {
-    setAlertVolume(volume);
-    AudioManager.setCategoryVolume('alert', alertsEnabled ? volume : 0);
-  }, [setAlertVolume, alertsEnabled]);
+  const handleAlertVolumeChange = useCallback(
+    (volume: number) => {
+      setAlertVolume(volume);
+      AudioManager.setCategoryVolume('alert', alertsEnabled ? volume : 0);
+    },
+    [setAlertVolume, alertsEnabled]
+  );
 
   const handleVoicesToggle = useCallback(() => {
     toggleVoices();
@@ -144,36 +156,44 @@ export function SoundOptionsPanel() {
       testId="sound-options-panel"
     >
       {/* Now Playing Section */}
-      <div style={{
-        backgroundColor: 'rgba(40, 40, 60, 0.5)',
-        borderRadius: '8px',
-        padding: '10px 12px',
-        marginBottom: '14px',
-      }}>
-        <div style={{
-          fontSize: '10px',
-          color: '#888',
-          textTransform: 'uppercase',
-          letterSpacing: '0.5px',
-          marginBottom: '6px'
-        }}>
+      <div
+        style={{
+          backgroundColor: 'rgba(40, 40, 60, 0.5)',
+          borderRadius: '8px',
+          padding: '10px 12px',
+          marginBottom: '14px',
+        }}
+      >
+        <div
+          style={{
+            fontSize: '10px',
+            color: '#888',
+            textTransform: 'uppercase',
+            letterSpacing: '0.5px',
+            marginBottom: '6px',
+          }}
+        >
           Now Playing
         </div>
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '10px',
-        }}>
-          <div style={{
-            flex: 1,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            fontSize: '13px',
-            color: currentTrack ? '#fff' : '#666',
-            fontWeight: 500,
-          }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+          }}
+        >
+          <div
+            style={{
+              flex: 1,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              fontSize: '13px',
+              color: currentTrack ? '#fff' : '#666',
+              fontWeight: 500,
+            }}
+          >
             {currentTrack || 'No music playing'}
           </div>
           <div style={{ display: 'flex', gap: '6px' }}>
@@ -196,8 +216,12 @@ export function SoundOptionsPanel() {
                 transition: 'background-color 0.2s, transform 0.1s',
                 opacity: musicEnabled ? 1 : 0.5,
               }}
-              onMouseEnter={(e) => musicEnabled && (e.currentTarget.style.backgroundColor = '#5a7fb5')}
-              onMouseLeave={(e) => musicEnabled && (e.currentTarget.style.backgroundColor = '#4a6fa5')}
+              onMouseEnter={(e) =>
+                musicEnabled && (e.currentTarget.style.backgroundColor = '#5a7fb5')
+              }
+              onMouseLeave={(e) =>
+                musicEnabled && (e.currentTarget.style.backgroundColor = '#4a6fa5')
+              }
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? '||' : '\u25B6'}
@@ -221,8 +245,12 @@ export function SoundOptionsPanel() {
                 transition: 'background-color 0.2s',
                 opacity: musicEnabled ? 1 : 0.5,
               }}
-              onMouseEnter={(e) => musicEnabled && (e.currentTarget.style.backgroundColor = '#4a5a6a')}
-              onMouseLeave={(e) => musicEnabled && (e.currentTarget.style.backgroundColor = '#3a4a5a')}
+              onMouseEnter={(e) =>
+                musicEnabled && (e.currentTarget.style.backgroundColor = '#4a5a6a')
+              }
+              onMouseLeave={(e) =>
+                musicEnabled && (e.currentTarget.style.backgroundColor = '#3a4a5a')
+              }
               title="Skip"
             >
               {'\u25B6\u25B6'}
@@ -233,12 +261,14 @@ export function SoundOptionsPanel() {
 
       {/* Music Volume */}
       <div style={{ marginBottom: '14px' }}>
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '6px'
-        }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '6px',
+          }}
+        >
           <span style={{ fontSize: '12px', color: '#aaa' }}>Music</span>
           <button
             onClick={handleMusicToggle}
@@ -276,12 +306,14 @@ export function SoundOptionsPanel() {
               opacity: musicEnabled ? 1 : 0.5,
             }}
           />
-          <span style={{
-            fontSize: '11px',
-            color: '#888',
-            minWidth: '35px',
-            textAlign: 'right'
-          }}>
+          <span
+            style={{
+              fontSize: '11px',
+              color: '#888',
+              minWidth: '35px',
+              textAlign: 'right',
+            }}
+          >
             {Math.round(musicVolume * 100)}%
           </span>
         </div>
@@ -289,12 +321,14 @@ export function SoundOptionsPanel() {
 
       {/* SFX Volume */}
       <div style={{ marginBottom: '14px' }}>
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '6px'
-        }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '6px',
+          }}
+        >
           <span style={{ fontSize: '12px', color: '#aaa' }}>Sound Effects</span>
           <button
             onClick={handleSoundToggle}
@@ -332,47 +366,57 @@ export function SoundOptionsPanel() {
               opacity: soundEnabled ? 1 : 0.5,
             }}
           />
-          <span style={{
-            fontSize: '11px',
-            color: '#888',
-            minWidth: '35px',
-            textAlign: 'right'
-          }}>
+          <span
+            style={{
+              fontSize: '11px',
+              color: '#888',
+              minWidth: '35px',
+              textAlign: 'right',
+            }}
+          >
             {Math.round(soundVolume * 100)}%
           </span>
         </div>
       </div>
 
       {/* Granular Audio Controls Divider */}
-      <div style={{
-        borderTop: '1px solid #2a2a3a',
-        paddingTop: '12px',
-        marginTop: '2px',
-      }}>
-        <div style={{
-          fontSize: '10px',
-          color: '#666',
-          textTransform: 'uppercase',
-          letterSpacing: '0.5px',
-          marginBottom: '10px'
-        }}>
+      <div
+        style={{
+          borderTop: '1px solid #2a2a3a',
+          paddingTop: '12px',
+          marginTop: '2px',
+        }}
+      >
+        <div
+          style={{
+            fontSize: '10px',
+            color: '#666',
+            textTransform: 'uppercase',
+            letterSpacing: '0.5px',
+            marginBottom: '10px',
+          }}
+        >
           Advanced
         </div>
 
         {/* Voice Lines Volume */}
         <div style={{ marginBottom: '12px' }}>
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '4px'
-          }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '4px',
+            }}
+          >
             <span style={{ fontSize: '11px', color: '#999' }}>Unit Voices</span>
             <button
               onClick={handleVoicesToggle}
               style={{
                 padding: '2px 8px',
-                backgroundColor: voicesEnabled ? 'rgba(80, 160, 80, 0.25)' : 'rgba(160, 80, 80, 0.25)',
+                backgroundColor: voicesEnabled
+                  ? 'rgba(80, 160, 80, 0.25)'
+                  : 'rgba(160, 80, 80, 0.25)',
                 border: `1px solid ${voicesEnabled ? '#4a8a4a' : '#8a4a4a'}`,
                 borderRadius: '3px',
                 color: voicesEnabled ? '#8fc88f' : '#c88f8f',
@@ -404,12 +448,14 @@ export function SoundOptionsPanel() {
                 opacity: voicesEnabled ? 1 : 0.4,
               }}
             />
-            <span style={{
-              fontSize: '10px',
-              color: '#777',
-              minWidth: '30px',
-              textAlign: 'right'
-            }}>
+            <span
+              style={{
+                fontSize: '10px',
+                color: '#777',
+                minWidth: '30px',
+                textAlign: 'right',
+              }}
+            >
               {Math.round(voiceVolume * 100)}%
             </span>
           </div>
@@ -417,18 +463,22 @@ export function SoundOptionsPanel() {
 
         {/* Alerts Volume */}
         <div>
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '4px'
-          }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '4px',
+            }}
+          >
             <span style={{ fontSize: '11px', color: '#999' }}>Alerts</span>
             <button
               onClick={handleAlertsToggle}
               style={{
                 padding: '2px 8px',
-                backgroundColor: alertsEnabled ? 'rgba(80, 160, 80, 0.25)' : 'rgba(160, 80, 80, 0.25)',
+                backgroundColor: alertsEnabled
+                  ? 'rgba(80, 160, 80, 0.25)'
+                  : 'rgba(160, 80, 80, 0.25)',
                 border: `1px solid ${alertsEnabled ? '#4a8a4a' : '#8a4a4a'}`,
                 borderRadius: '3px',
                 color: alertsEnabled ? '#8fc88f' : '#c88f8f',
@@ -460,12 +510,14 @@ export function SoundOptionsPanel() {
                 opacity: alertsEnabled ? 1 : 0.4,
               }}
             />
-            <span style={{
-              fontSize: '10px',
-              color: '#777',
-              minWidth: '30px',
-              textAlign: 'right'
-            }}>
+            <span
+              style={{
+                fontSize: '10px',
+                color: '#777',
+                minWidth: '30px',
+                textAlign: 'right',
+              }}
+            >
               {Math.round(alertVolume * 100)}%
             </span>
           </div>

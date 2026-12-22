@@ -43,15 +43,11 @@ export function EditorStatusBar({
   else if (polygonCorners > 0) hint = 'Enter or click the first corner to finish, Esc to cancel';
 
   return (
-    <div
-      className="absolute inset-x-0 bottom-0 flex h-7 items-center gap-4 border-t border-void-800 bg-editor px-3 text-xs text-void-300"
-    >
-      <span className="text-white">
-        {placing ? `${placing.icon} Place ${placing.name}` : `${tool.icon} ${tool.name}`}
-      </span>
+    <div className="absolute inset-x-0 bottom-0 flex h-7 items-center gap-4 border-t border-void-800 bg-editor px-3 text-xs text-void-300">
+      <span className="text-white">{placing ? `Place ${placing.name}` : tool.name}</span>
       <span className="text-void-400">{hint}</span>
       <span className="flex-1" />
-      {hovered && <span>{`${hovered.icon} ${hovered.name}`}</span>}
+      {hovered && <span>{hovered.name}</span>}
       {cursor && cell && (
         <span className="font-mono">
           {`${cursor.x}, ${cursor.y} · height ${cell.elevation}`}

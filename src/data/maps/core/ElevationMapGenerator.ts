@@ -20,6 +20,8 @@ import {
 } from './ElevationMap';
 
 import {
+  BIOME_TREES,
+  type DecorationType,
   MapData,
   MapCell,
   MapDecoration,
@@ -34,12 +36,9 @@ import {
   TERRAIN_FEATURE_CONFIG,
 } from '../MapTypes';
 
-import { SeededRandom, distance } from '../../../utils/math';
+import { clamp, SeededRandom, distance } from '../../../utils/math';
 import { debugTerrain } from '@/utils/debugLogger';
-import {
-  calculateMinRampLength,
-  MAX_RAMP_ELEVATION_PER_CELL,
-} from '@/data/pathfinding.config';
+import { calculateMinRampLength, MAX_RAMP_ELEVATION_PER_CELL } from '@/data/pathfinding.config';
 
 // ============================================================================
 // INTERNAL GRID TYPES
@@ -49,7 +48,7 @@ interface GenerationGrid {
   width: number;
   height: number;
   elevation: number[][]; // 0-255 per cell
-  ramps: boolean[][];    // True if cell is part of a ramp
+  ramps: boolean[][]; // True if cell is part of a ramp
   features: TerrainFeature[][]; // Terrain features overlay
 }
 
@@ -167,30 +166,28 @@ function paintRamp(
     length = minRequiredLength;
     debugTerrain.log(
       `[ElevationMapGenerator] Ramp auto-extended: elevation delta ${elevationDelta} ` +
-      `requires min length ${minRequiredLength} (max ${MAX_RAMP_ELEVATION_PER_CELL} per cell)`
+        `requires min length ${minRequiredLength} (max ${MAX_RAMP_ELEVATION_PER_CELL} per cell)`
     );
   }
 
-  const steps = Math.ceil(length);
-  const perpX = -dy / length;
-  const perpY = dx / length;
+  const directionX = dx / length;
+  const directionY = dy / length;
+  const reach = Math.hypot(length, width) / 2 + 1;
+  const centerX = fromX + dx / 2;
+  const centerY = fromY + dy / 2;
 
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const cx = fromX + dx * t;
-    const cy = fromY + dy * t;
-    const elevation = Math.round(fromElev + (toElev - fromElev) * t);
-
-    for (let w = -width / 2; w <= width / 2; w++) {
-      const px = Math.floor(cx + perpX * w);
-      const py = Math.floor(cy + perpY * w);
-
-      if (py >= 0 && py < grid.height && px >= 0 && px < grid.width) {
-        grid.elevation[py][px] = elevation;
-        grid.ramps[py][px] = true;
-        // Clear any features (water, void, etc.) when painting ramp
-        grid.features[py][px] = 'none';
-      }
+  // Goes through the cells rather than along the ramp, which would miss some of them
+  for (let y = Math.floor(centerY - reach); y <= centerY + reach; y++) {
+    for (let x = Math.floor(centerX - reach); x <= centerX + reach; x++) {
+      if (y < 0 || y >= grid.height || x < 0 || x >= grid.width) continue;
+      const along = (x + 0.5 - fromX) * directionX + (y + 0.5 - fromY) * directionY;
+      const across = (y + 0.5 - fromY) * directionX - (x + 0.5 - fromX) * directionY;
+      if (along < -0.5 || along > length + 0.5 || Math.abs(across) > (width + 1) / 2) continue;
+      const progress = clamp(along / length, 0, 1);
+      grid.elevation[y][x] = Math.round(fromElev + (toElev - fromElev) * progress);
+      grid.ramps[y][x] = true;
+      // Clear any features (water, void, etc.) when painting ramp
+      grid.features[y][x] = 'none';
     }
   }
 }
@@ -202,12 +199,7 @@ const BEACH_WIDTH = 4;
  * Paint a beach zone around a circular water area
  * Creates a LOW elevation ring that provides walkable access to water
  */
-function paintBeachCircle(
-  grid: GenerationGrid,
-  cx: number,
-  cy: number,
-  waterRadius: number
-): void {
+function paintBeachCircle(grid: GenerationGrid, cx: number, cy: number, waterRadius: number): void {
   const innerR2 = waterRadius * waterRadius;
   const outerRadius = waterRadius + BEACH_WIDTH;
   const outerR2 = outerRadius * outerRadius;
@@ -222,10 +214,12 @@ function paintBeachCircle(
         // Only paint in the beach ring (outside water, inside outer radius)
         if (distSq > innerR2 && distSq <= outerR2) {
           // Don't overwrite water, ramps, or existing low ground
-          if (!grid.ramps[y][x] &&
-              grid.features[y][x] !== 'water_deep' &&
-              grid.features[y][x] !== 'water_shallow' &&
-              grid.elevation[y][x] > ELEVATION.LOW) {
+          if (
+            !grid.ramps[y][x] &&
+            grid.features[y][x] !== 'water_deep' &&
+            grid.features[y][x] !== 'water_shallow' &&
+            grid.elevation[y][x] > ELEVATION.LOW
+          ) {
             grid.elevation[y][x] = ELEVATION.LOW;
             grid.features[y][x] = 'none'; // Clear any features
           }
@@ -301,10 +295,12 @@ function paintBeachRect(
         const inWaterRect = px >= x && px < x + width && py >= y && py < y + height;
         if (!inWaterRect) {
           // Don't overwrite water, ramps, or existing low ground
-          if (!grid.ramps[py][px] &&
-              grid.features[py][px] !== 'water_deep' &&
-              grid.features[py][px] !== 'water_shallow' &&
-              grid.elevation[py][px] > ELEVATION.LOW) {
+          if (
+            !grid.ramps[py][px] &&
+            grid.features[py][px] !== 'water_deep' &&
+            grid.features[py][px] !== 'water_shallow' &&
+            grid.elevation[py][px] > ELEVATION.LOW
+          ) {
             grid.elevation[py][px] = ELEVATION.LOW;
             grid.features[py][px] = 'none'; // Clear any features
           }
@@ -436,7 +432,9 @@ function executePaintCommands(grid: GenerationGrid, commands: PaintCommand[]): v
           const t = i / steps;
           const cx = gFrom.x + dx * t;
           const cy = gFrom.y + dy * t;
-          const elevation = Math.round(cmd.fromElevation + (cmd.toElevation - cmd.fromElevation) * t);
+          const elevation = Math.round(
+            cmd.fromElevation + (cmd.toElevation - cmd.fromElevation) * t
+          );
 
           for (let w = -cmd.width / 2; w <= cmd.width / 2; w++) {
             const px = Math.floor(cx + perpX * w);
@@ -452,17 +450,35 @@ function executePaintCommands(grid: GenerationGrid, commands: PaintCommand[]): v
 
       case 'water':
         if (cmd.radius !== undefined) {
-          paintFeatureCircle(grid, cmd.x, cmd.y, cmd.radius, cmd.depth === 'deep' ? 'water_deep' : 'water_shallow');
+          paintFeatureCircle(
+            grid,
+            cmd.x,
+            cmd.y,
+            cmd.radius,
+            cmd.depth === 'deep' ? 'water_deep' : 'water_shallow'
+          );
         } else if (cmd.width !== undefined && cmd.height !== undefined) {
-          paintFeatureRect(grid, cmd.x, cmd.y, cmd.width, cmd.height, cmd.depth === 'deep' ? 'water_deep' : 'water_shallow');
+          paintFeatureRect(
+            grid,
+            cmd.x,
+            cmd.y,
+            cmd.width,
+            cmd.height,
+            cmd.depth === 'deep' ? 'water_deep' : 'water_shallow'
+          );
         }
         break;
 
       case 'forest': {
         const density = cmd.density;
-        const feature: TerrainFeature = density === 'dense' ? 'forest_dense' :
-          density === 'medium' ? 'forest_dense' :
-            density === 'light' ? 'forest_light' : 'forest_light';
+        const feature: TerrainFeature =
+          density === 'dense'
+            ? 'forest_dense'
+            : density === 'medium'
+              ? 'forest_dense'
+              : density === 'light'
+                ? 'forest_light'
+                : 'forest_light';
 
         if (cmd.radius !== undefined) {
           paintFeatureCircle(grid, cmd.x, cmd.y, cmd.radius, feature);
@@ -500,8 +516,12 @@ function executePaintCommands(grid: GenerationGrid, commands: PaintCommand[]): v
         // Paint unwalkable border around map edges
         for (let y = 0; y < grid.height; y++) {
           for (let x = 0; x < grid.width; x++) {
-            if (x < cmd.thickness || x >= grid.width - cmd.thickness ||
-              y < cmd.thickness || y >= grid.height - cmd.thickness) {
+            if (
+              x < cmd.thickness ||
+              x >= grid.width - cmd.thickness ||
+              y < cmd.thickness ||
+              y >= grid.height - cmd.thickness
+            ) {
               grid.features[y][x] = 'void';
             }
           }
@@ -522,11 +542,7 @@ function executePaintCommands(grid: GenerationGrid, commands: PaintCommand[]): v
 /**
  * Check if a cell should be a cliff based on elevation differences
  */
-function isCliffCell(
-  grid: GenerationGrid,
-  x: number,
-  y: number
-): boolean {
+function isCliffCell(grid: GenerationGrid, x: number, y: number): boolean {
   // Ramps are never cliffs
   if (grid.ramps[y][x]) return false;
 
@@ -534,9 +550,14 @@ function isCliffCell(
 
   // Check 8 neighbors
   const neighbors = [
-    [-1, -1], [0, -1], [1, -1],
-    [-1, 0], [1, 0],
-    [-1, 1], [0, 1], [1, 1],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+    [-1, 0],
+    [1, 0],
+    [-1, 1],
+    [0, 1],
+    [1, 1],
   ];
 
   for (const [dx, dy] of neighbors) {
@@ -605,15 +626,24 @@ function generateTerrain(grid: GenerationGrid, seed: number): MapCell[][] {
  */
 function getResourceDirection(dir: BaseLocation['mineralDirection']): number {
   switch (dir) {
-    case 'up': return DIR.UP;
-    case 'down': return DIR.DOWN;
-    case 'left': return DIR.LEFT;
-    case 'right': return DIR.RIGHT;
-    case 'up_left': return DIR.UP_LEFT;
-    case 'up_right': return DIR.UP_RIGHT;
-    case 'down_left': return DIR.DOWN_LEFT;
-    case 'down_right': return DIR.DOWN_RIGHT;
-    default: return DIR.DOWN;
+    case 'up':
+      return DIR.UP;
+    case 'down':
+      return DIR.DOWN;
+    case 'left':
+      return DIR.LEFT;
+    case 'right':
+      return DIR.RIGHT;
+    case 'up_left':
+      return DIR.UP_LEFT;
+    case 'up_right':
+      return DIR.UP_RIGHT;
+    case 'down_left':
+      return DIR.DOWN_LEFT;
+    case 'down_right':
+      return DIR.DOWN_RIGHT;
+    default:
+      return DIR.DOWN;
   }
 }
 
@@ -767,14 +797,25 @@ function extractRamps(grid: GenerationGrid): Ramp[] {
           cells.push(cell);
 
           // Check 4 neighbors (for cleaner ramp shapes)
-          const neighbors = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+          const neighbors = [
+            [-1, 0],
+            [1, 0],
+            [0, -1],
+            [0, 1],
+          ];
           for (const [dx, dy] of neighbors) {
             const nx = cell.x + dx;
             const ny = cell.y + dy;
             const key = `${nx},${ny}`;
 
-            if (nx >= 0 && nx < grid.width && ny >= 0 && ny < grid.height &&
-              grid.ramps[ny][nx] && !visited.has(key)) {
+            if (
+              nx >= 0 &&
+              nx < grid.width &&
+              ny >= 0 &&
+              ny < grid.height &&
+              grid.ramps[ny][nx] &&
+              !visited.has(key)
+            ) {
               visited.add(key);
               queue.push({ x: nx, y: ny });
             }
@@ -783,8 +824,12 @@ function extractRamps(grid: GenerationGrid): Ramp[] {
 
         if (cells.length > 0) {
           // Calculate bounding box
-          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-          let minElev = Infinity, maxElev = -Infinity;
+          let minX = Infinity,
+            maxX = -Infinity,
+            minY = Infinity,
+            maxY = -Infinity;
+          let minElev = Infinity,
+            maxElev = -Infinity;
 
           for (const cell of cells) {
             minX = Math.min(minX, cell.x);
@@ -883,16 +928,26 @@ function generateDecorations(
     return false;
   };
 
+  const trees = BIOME_TREES[blueprint.canvas.biome];
+  const pickTree = (): DecorationType => trees[Math.floor(random.next() * trees.length)];
+
   // Get decoration types for a style
   const getTypesForStyle = (style: string): MapDecoration['type'][] => {
     switch (style) {
-      case 'rocks': return ['rocks_large', 'rocks_small', 'rock_single'];
-      case 'crystals': return ['crystal_formation'];
-      case 'trees': return ['tree_pine_tall', 'tree_dead'];
-      case 'dead_trees': return ['tree_dead'];
-      case 'alien': return ['tree_alien', 'crystal_formation'];
-      case 'mixed': return ['rocks_large', 'rocks_small', 'crystal_formation', 'tree_dead'];
-      default: return ['rocks_large', 'rocks_small'];
+      case 'rocks':
+        return ['rocks_large', 'rocks_small', 'rock_single'];
+      case 'crystals':
+        return ['crystal_formation'];
+      case 'trees':
+        return [...trees];
+      case 'dead_trees':
+        return ['tree_dead'];
+      case 'alien':
+        return ['tree_alien', 'crystal_formation'];
+      case 'mixed':
+        return ['rocks_large', 'rocks_small', 'crystal_formation', 'tree_dead'];
+      default:
+        return ['rocks_large', 'rocks_small'];
     }
   };
 
@@ -1011,7 +1066,7 @@ function generateDecorations(
         if (isOnRamp(x, y)) continue;
 
         decorations.push({
-          type: 'tree_dead',
+          type: pickTree(),
           x,
           y,
           scale: 0.6 + random.next() * 0.4,
@@ -1041,9 +1096,13 @@ function generateDecorations(
 
   // Scatter decorations
   if (rules.scatter) {
-    const totalDensity = (rules.scatter.rocks ?? 0) + (rules.scatter.crystals ?? 0) +
-      (rules.scatter.trees ?? 0) + (rules.scatter.deadTrees ?? 0) +
-      (rules.scatter.alienTrees ?? 0) + (rules.scatter.debris ?? 0);
+    const totalDensity =
+      (rules.scatter.rocks ?? 0) +
+      (rules.scatter.crystals ?? 0) +
+      (rules.scatter.trees ?? 0) +
+      (rules.scatter.deadTrees ?? 0) +
+      (rules.scatter.alienTrees ?? 0) +
+      (rules.scatter.debris ?? 0);
 
     const count = Math.floor(width * height * totalDensity * 0.001);
 
@@ -1068,7 +1127,7 @@ function generateDecorations(
         } else {
           accumulated += rules.scatter.trees ?? 0;
           if (r < accumulated) {
-            type = 'tree_pine_tall';
+            type = pickTree();
           } else {
             accumulated += rules.scatter.deadTrees ?? 0;
             if (r < accumulated) {

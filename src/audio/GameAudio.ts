@@ -6,7 +6,7 @@
  * sounds in their definitions.
  */
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { VOICE_COOLDOWN_CONFIG } from '@/data/audio.config';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import type { GameCommand, GameCommandType } from '@/engine/core/GameCommand';

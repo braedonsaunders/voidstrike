@@ -6,6 +6,37 @@
  * biomes, and other editor settings specific to your game.
  */
 
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  AudioWaveform,
+  Box,
+  Brush,
+  Circle,
+  CircleCheck,
+  CircleDashed,
+  Droplet,
+  Eraser,
+  Hexagon,
+  Map as MapIcon,
+  Mountain,
+  MousePointer2,
+  Orbit,
+  PaintBucket,
+  Pentagon,
+  RectangleHorizontal,
+  Replace,
+  Route,
+  Slash,
+  SlidersHorizontal,
+  Sparkles,
+  Spline,
+  Square,
+  TreePine,
+  Trees,
+  TriangleRight,
+  Waves,
+} from 'lucide-react';
 import type { DecorationType } from '@/data/maps/MapTypes';
 import type {
   EditorConfig,
@@ -101,7 +132,7 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
     {
       id: 'none',
       name: 'None',
-      icon: '◻',
+      icon: Square,
       color: 'transparent',
       walkable: true,
       buildable: true,
@@ -109,7 +140,7 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
     {
       id: 'water_shallow',
       name: 'Shallow Water',
-      icon: '💧',
+      icon: Droplet,
       color: '#4fc3f7',
       walkable: true,
       buildable: false,
@@ -118,7 +149,7 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
     {
       id: 'water_deep',
       name: 'Deep Water',
-      icon: '🌊',
+      icon: Waves,
       color: '#1565c0',
       walkable: false,
       buildable: false,
@@ -126,7 +157,7 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
     {
       id: 'forest_light',
       name: 'Light Forest',
-      icon: '🌲',
+      icon: TreePine,
       color: '#4caf50',
       walkable: true,
       buildable: false,
@@ -135,7 +166,7 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
     {
       id: 'forest_dense',
       name: 'Dense Forest',
-      icon: '🌳',
+      icon: Trees,
       color: '#2e7d32',
       walkable: true,
       buildable: false,
@@ -145,7 +176,7 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
     {
       id: 'mud',
       name: 'Mud',
-      icon: '🟤',
+      icon: CircleDashed,
       color: '#795548',
       walkable: true,
       buildable: false,
@@ -154,7 +185,7 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
     {
       id: 'road',
       name: 'Road',
-      icon: '🛤',
+      icon: Route,
       color: '#9e9e9e',
       walkable: true,
       buildable: false,
@@ -163,7 +194,7 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
     {
       id: 'void',
       name: 'Void',
-      icon: '⬛',
+      icon: Orbit,
       color: '#0a0015',
       walkable: false,
       buildable: false,
@@ -171,7 +202,7 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
     {
       id: 'cliff',
       name: 'Cliff',
-      icon: '🪨',
+      icon: Mountain,
       color: '#8d6e63',
       walkable: false,
       buildable: false,
@@ -185,35 +216,170 @@ export const VOIDSTRIKE_TERRAIN: TerrainConfig = {
 // ============================================
 
 export const VOIDSTRIKE_TOOLS: ToolConfig[] = [
-  { id: 'select', name: 'Select', icon: '⬚', shortcut: 'V', type: 'select' },
+  { id: 'select', name: 'Select', icon: MousePointer2, shortcut: 'V', type: 'select' },
 
   // Painting
-  { id: 'brush', name: 'Brush', icon: '●', shortcut: 'B', type: 'brush', hasBrushSize: true, minBrushSize: 0, maxBrushSize: 30 },
-  { id: 'fill', name: 'Fill', icon: '◉', shortcut: 'G', type: 'fill' },
-  { id: 'eraser', name: 'Eraser', icon: '◌', shortcut: 'E', type: 'eraser', hasBrushSize: true, minBrushSize: 0, maxBrushSize: 30 },
+  {
+    id: 'brush',
+    name: 'Brush',
+    icon: Brush,
+    shortcut: 'B',
+    type: 'brush',
+    hasBrushSize: true,
+    minBrushSize: 0,
+    maxBrushSize: 30,
+  },
+  { id: 'fill', name: 'Fill', icon: PaintBucket, shortcut: 'G', type: 'fill' },
+  {
+    id: 'eraser',
+    name: 'Eraser',
+    icon: Eraser,
+    shortcut: 'E',
+    type: 'eraser',
+    hasBrushSize: true,
+    minBrushSize: 0,
+    maxBrushSize: 30,
+  },
 
   // Shapes, drawn by dragging
-  { id: 'line', name: 'Line', icon: '╱', shortcut: 'L', type: 'line', hasBrushSize: true, minBrushSize: 1, maxBrushSize: 20 },
-  { id: 'rect', name: 'Rectangle', icon: '▢', shortcut: 'U', type: 'rect' },
-  { id: 'ellipse', name: 'Ellipse', icon: '◯', shortcut: 'O', type: 'ellipse' },
-  { id: 'ramp', name: 'Ramp', icon: '◢', shortcut: 'R', type: 'ramp', hasBrushSize: true, minBrushSize: 3, maxBrushSize: 20 },
+  {
+    id: 'line',
+    name: 'Line',
+    icon: Slash,
+    shortcut: 'L',
+    type: 'line',
+    hasBrushSize: true,
+    minBrushSize: 1,
+    maxBrushSize: 20,
+  },
+  { id: 'rect', name: 'Rectangle', icon: Square, shortcut: 'U', type: 'rect' },
+  { id: 'ellipse', name: 'Ellipse', icon: Circle, shortcut: 'O', type: 'ellipse' },
+  {
+    id: 'ramp',
+    name: 'Ramp',
+    icon: TriangleRight,
+    shortcut: 'R',
+    type: 'ramp',
+    hasBrushSize: true,
+    minBrushSize: 3,
+    maxBrushSize: 20,
+  },
 
   // Surfaces painted at the height that is already there
-  { id: 'water', name: 'Water', icon: '🌊', shortcut: 'W', type: 'brush', hasBrushSize: true, minBrushSize: 0, maxBrushSize: 30, surface: { feature: 'water_deep' } },
-  { id: 'forest', name: 'Forest', icon: '🌲', shortcut: 'F', type: 'brush', hasBrushSize: true, minBrushSize: 0, maxBrushSize: 30, surface: { feature: 'forest_light' } },
-  { id: 'border', name: 'Cliff', icon: '🏔', shortcut: 'X', type: 'brush', hasBrushSize: true, minBrushSize: 0, maxBrushSize: 30, surface: { elevation: 255, feature: 'cliff' } },
+  {
+    id: 'water',
+    name: 'Water',
+    icon: Waves,
+    shortcut: 'W',
+    type: 'brush',
+    hasBrushSize: true,
+    minBrushSize: 0,
+    maxBrushSize: 30,
+    surface: { feature: 'water_deep' },
+  },
+  {
+    id: 'forest',
+    name: 'Forest',
+    icon: TreePine,
+    shortcut: 'F',
+    type: 'brush',
+    hasBrushSize: true,
+    minBrushSize: 0,
+    maxBrushSize: 30,
+    surface: { feature: 'forest_light' },
+  },
+  {
+    id: 'border',
+    name: 'Cliff',
+    icon: Mountain,
+    shortcut: 'X',
+    type: 'brush',
+    hasBrushSize: true,
+    minBrushSize: 0,
+    maxBrushSize: 30,
+    surface: { elevation: 255, feature: 'cliff' },
+  },
 
   // Platforms: level, built ground with hard edges
-  { id: 'platform_brush', name: 'Platform', icon: '⬢', shortcut: 'I', type: 'platform_brush', hasBrushSize: true, minBrushSize: 0, maxBrushSize: 30 },
-  { id: 'platform_rect', name: 'Platform Rect', icon: '▣', shortcut: 'Shift+I', type: 'platform_rect' },
-  { id: 'platform_polygon', name: 'Platform Polygon', icon: '⬡', shortcut: 'Alt+I', type: 'platform_polygon' },
-  { id: 'convert_platform', name: 'To Platform', icon: '⇄', shortcut: 'C', type: 'convert_platform', hasBrushSize: true, minBrushSize: 0, maxBrushSize: 30 },
+  {
+    id: 'platform_brush',
+    name: 'Platform',
+    icon: Hexagon,
+    shortcut: 'I',
+    type: 'platform_brush',
+    hasBrushSize: true,
+    minBrushSize: 0,
+    maxBrushSize: 30,
+  },
+  {
+    id: 'platform_rect',
+    name: 'Platform Rect',
+    icon: RectangleHorizontal,
+    shortcut: 'Shift+I',
+    type: 'platform_rect',
+  },
+  {
+    id: 'platform_polygon',
+    name: 'Platform Polygon',
+    icon: Pentagon,
+    shortcut: 'Alt+I',
+    type: 'platform_polygon',
+  },
+  {
+    id: 'convert_platform',
+    name: 'To Platform',
+    icon: Replace,
+    shortcut: 'C',
+    type: 'convert_platform',
+    hasBrushSize: true,
+    minBrushSize: 0,
+    maxBrushSize: 30,
+  },
 
   // Sculpting
-  { id: 'raise', name: 'Raise', icon: '▲', shortcut: 'T', type: 'raise', hasBrushSize: true, minBrushSize: 1, maxBrushSize: 30, amount: 8 },
-  { id: 'lower', name: 'Lower', icon: '▼', shortcut: 'Y', type: 'lower', hasBrushSize: true, minBrushSize: 1, maxBrushSize: 30, amount: 8 },
-  { id: 'smooth', name: 'Smooth', icon: '〰', shortcut: 'H', type: 'smooth', hasBrushSize: true, minBrushSize: 1, maxBrushSize: 30 },
-  { id: 'noise', name: 'Noise', icon: '░', shortcut: 'N', type: 'noise', hasBrushSize: true, minBrushSize: 1, maxBrushSize: 30, amount: 10 },
+  {
+    id: 'raise',
+    name: 'Raise',
+    icon: ArrowUpFromLine,
+    shortcut: 'T',
+    type: 'raise',
+    hasBrushSize: true,
+    minBrushSize: 1,
+    maxBrushSize: 30,
+    amount: 8,
+  },
+  {
+    id: 'lower',
+    name: 'Lower',
+    icon: ArrowDownToLine,
+    shortcut: 'Y',
+    type: 'lower',
+    hasBrushSize: true,
+    minBrushSize: 1,
+    maxBrushSize: 30,
+    amount: 8,
+  },
+  {
+    id: 'smooth',
+    name: 'Smooth',
+    icon: Spline,
+    shortcut: 'H',
+    type: 'smooth',
+    hasBrushSize: true,
+    minBrushSize: 1,
+    maxBrushSize: 30,
+  },
+  {
+    id: 'noise',
+    name: 'Noise',
+    icon: AudioWaveform,
+    shortcut: 'N',
+    type: 'noise',
+    hasBrushSize: true,
+    minBrushSize: 1,
+    maxBrushSize: 30,
+    amount: 10,
+  },
 ];
 
 /** How tools are grouped in the toolbar and the paint panel. */
@@ -233,22 +399,21 @@ export const TOOL_GROUPS: Array<{ id: string; name: string; tools: string[] }> =
 // OBJECT TYPES
 // ============================================
 
-const DECORATIONS: Array<
-  [id: DecorationType, name: string, icon: string, color: string, radius: number]
-> = [
-  ['tree_pine_tall', 'Pine Tree', '🌲', '#2e7d32', 2],
-  ['tree_dead', 'Dead Tree', '🌳', '#5d4037', 1.5],
-  ['tree_alien', 'Alien Tree', '🌴', '#9c27b0', 2],
-  ['tree_palm', 'Palm Tree', '🌴', '#4caf50', 2],
-  ['tree_mushroom', 'Giant Mushroom', '🍄', '#e91e63', 2],
-  ['shrub', 'Shrub', '🌿', '#66bb6a', 1],
-  ['rocks_large', 'Large Rocks', '🪨', '#757575', 3],
-  ['rocks_small', 'Small Rocks', '⚫', '#616161', 1],
-  ['rock_single', 'Single Rock', '🪨', '#78909c', 2],
-  ['crystal_formation', 'Crystals', '💎', '#7c4dff', 2],
-  ['alien_tower', 'Alien Tower', '🗼', '#ff5722', 3],
-  ['ruined_wall', 'Ruined Wall', '🧱', '#8d6e63', 4],
-  ['debris', 'Debris', '🔩', '#546e7a', 1.5],
+const DECORATIONS: Array<[id: DecorationType, name: string, color: string, radius: number]> = [
+  ['tree_pine_tall', 'Pine Tree', '#2e7d32', 2],
+  ['tree_broadleaf', 'Broadleaf Tree', '#558b2f', 2],
+  ['tree_dead', 'Dead Tree', '#5d4037', 1.5],
+  ['tree_alien', 'Alien Tree', '#9c27b0', 2],
+  ['tree_palm', 'Palm Tree', '#4caf50', 2],
+  ['tree_mushroom', 'Giant Mushroom', '#e91e63', 2],
+  ['shrub', 'Shrub', '#66bb6a', 1],
+  ['rocks_large', 'Large Rocks', '#757575', 3],
+  ['rocks_small', 'Small Rocks', '#616161', 1],
+  ['rock_single', 'Single Rock', '#78909c', 2],
+  ['crystal_formation', 'Crystals', '#7c4dff', 2],
+  ['alien_tower', 'Alien Tower', '#ff5722', 3],
+  ['ruined_wall', 'Ruined Wall', '#8d6e63', 4],
+  ['debris', 'Debris', '#546e7a', 1.5],
 ];
 
 const MINERAL_DIRECTION: ObjectPropertyConfig = {
@@ -273,7 +438,7 @@ export const VOIDSTRIKE_OBJECTS: ObjectTypeConfig[] = [
     id: 'main_base',
     category: 'bases',
     name: 'Main Base',
-    icon: '🏠',
+    icon: 'headquarters',
     color: '#ffeb3b',
     defaultRadius: 12,
     properties: [
@@ -285,7 +450,7 @@ export const VOIDSTRIKE_OBJECTS: ObjectTypeConfig[] = [
     id: 'natural',
     category: 'bases',
     name: 'Natural Expansion',
-    icon: '🏗',
+    icon: 'headquarters',
     color: '#8bc34a',
     defaultRadius: 12,
     properties: [MINERAL_DIRECTION],
@@ -294,7 +459,7 @@ export const VOIDSTRIKE_OBJECTS: ObjectTypeConfig[] = [
     id: 'third',
     category: 'bases',
     name: 'Third Base',
-    icon: '📍',
+    icon: 'headquarters',
     color: '#ba68c8',
     defaultRadius: 12,
     properties: [MINERAL_DIRECTION],
@@ -303,7 +468,7 @@ export const VOIDSTRIKE_OBJECTS: ObjectTypeConfig[] = [
     id: 'fourth',
     category: 'bases',
     name: 'Fourth Base',
-    icon: '📍',
+    icon: 'headquarters',
     color: '#7986cb',
     defaultRadius: 12,
     properties: [MINERAL_DIRECTION],
@@ -312,7 +477,7 @@ export const VOIDSTRIKE_OBJECTS: ObjectTypeConfig[] = [
     id: 'gold',
     category: 'bases',
     name: 'Gold Base',
-    icon: '💰',
+    icon: 'minerals',
     color: '#ffc107',
     defaultRadius: 12,
     properties: [MINERAL_DIRECTION],
@@ -323,7 +488,7 @@ export const VOIDSTRIKE_OBJECTS: ObjectTypeConfig[] = [
     id: 'watch_tower',
     category: 'objects',
     name: 'Watch Tower',
-    icon: '👁',
+    icon: 'watch_tower',
     color: '#ff9800',
     defaultRadius: 3,
     properties: [
@@ -338,20 +503,18 @@ export const VOIDSTRIKE_OBJECTS: ObjectTypeConfig[] = [
     ],
   },
 
-  ...DECORATIONS.map(
-    ([id, name, icon, color, defaultRadius]): ObjectTypeConfig => ({
-      id: `decoration_${id}`,
-      category: 'decorations',
-      name,
-      icon,
-      color,
-      defaultRadius,
-      properties: [
-        { key: 'scale', name: 'Scale', type: 'number', defaultValue: 1, min: 0.25, max: 4 },
-        { key: 'rotation', name: 'Rotation', type: 'number', defaultValue: 0 },
-      ],
-    })
-  ),
+  ...DECORATIONS.map(([id, name, color, defaultRadius]): ObjectTypeConfig => ({
+    id: `decoration_${id}`,
+    category: 'decorations',
+    name,
+    icon: id,
+    color,
+    defaultRadius,
+    properties: [
+      { key: 'scale', name: 'Scale', type: 'number', defaultValue: 1, min: 0.25, max: 4 },
+      { key: 'rotation', name: 'Rotation', type: 'number', defaultValue: 0 },
+    ],
+  })),
 ];
 
 // ============================================
@@ -373,12 +536,12 @@ export const VOIDSTRIKE_BIOMES: BiomeConfig[] = [
 // ============================================
 
 export const VOIDSTRIKE_PANELS: PanelConfig[] = [
-  { id: 'paint', name: 'Paint', icon: '🎨', type: 'paint' },
-  { id: 'objects', name: 'Place', icon: '🏠', type: 'objects' },
-  { id: 'selected', name: 'Edit', icon: '✏️', type: 'selected' },
-  { id: 'settings', name: 'Map', icon: '⚙️', type: 'settings' },
-  { id: 'ai', name: 'AI', icon: '✨', type: 'ai' },
-  { id: 'validate', name: 'Check', icon: '✅', type: 'validate' },
+  { id: 'paint', name: 'Paint', icon: Brush, type: 'paint' },
+  { id: 'objects', name: 'Place', icon: Box, type: 'objects' },
+  { id: 'selected', name: 'Edit', icon: SlidersHorizontal, type: 'selected' },
+  { id: 'settings', name: 'Map', icon: MapIcon, type: 'settings' },
+  { id: 'ai', name: 'AI', icon: Sparkles, type: 'ai' },
+  { id: 'validate', name: 'Check', icon: CircleCheck, type: 'validate' },
 ];
 
 // ============================================

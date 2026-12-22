@@ -1,5 +1,6 @@
 'use client';
 
+import { X } from 'lucide-react';
 import {
   PLAYER_COLORS,
   TEAM_COLORS,
@@ -8,6 +9,7 @@ import {
   PlayerSlot,
   TeamNumber,
 } from '@/store/gameSetupStore';
+import { SELECT_CLASS } from './styles';
 import { hexToCSS } from './utils';
 
 interface PlayerSlotRowProps {
@@ -15,7 +17,6 @@ interface PlayerSlotRowProps {
   index: number;
   usedColors: Set<string>;
   onTypeChange: (type: PlayerType) => void;
-  onFactionChange: (faction: string) => void;
   onColorChange: (colorId: string) => void;
   onDifficultyChange: (difficulty: AIDifficulty) => void;
   onTeamChange: (team: TeamNumber) => void;
@@ -31,7 +32,6 @@ export function PlayerSlotRow({
   index,
   usedColors,
   onTypeChange,
-  onFactionChange,
   onColorChange,
   onDifficultyChange,
   onTeamChange,
@@ -40,84 +40,45 @@ export function PlayerSlotRow({
   isLocalPlayer,
   isReadOnly,
 }: PlayerSlotRowProps) {
-  const selectedColor = PLAYER_COLORS.find(c => c.id === slot.colorId);
   const isActive = slot.type === 'human' || slot.type === 'ai';
-  const isGuest = slot.isGuest;
+  const { isGuest } = slot;
+  const isFixed = Boolean(isGuest) || isReadOnly;
+  const label = `Player ${index + 1}`;
 
   return (
-    <div className="flex items-center gap-2 p-1.5 bg-void-900/50 rounded-lg border border-void-800/50">
-      {/* Player number */}
-      <div className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0"
-           style={{ backgroundColor: hexToCSS(selectedColor?.hex ?? 0x808080), color: '#000' }}>
-        {index + 1}
-      </div>
-
-        {/* Player type selector */}
-        {!isGuest ? (
-          isLocalPlayer ? (
-            <span className="px-2 py-1 bg-void-600/50 border border-void-500/50 rounded text-white text-xs min-w-[70px]">
-              {slot.name || 'You'}
-            </span>
-          ) : (
-            <select
-              value={slot.type}
-              disabled={isReadOnly}
-              aria-label={`Slot ${index + 1} type`}
-              onChange={(e) => onTypeChange(e.target.value as PlayerType)}
-              className="bg-void-800 border border-void-700 rounded px-2 py-1 text-white text-xs
-                         focus:outline-none focus:border-void-500 cursor-pointer min-w-[70px]"
-            >
-              {(index === 0 || slot.type === 'human') && <option value="human">Human</option>}
-              <option value="ai">AI</option>
-              {index > 0 && <option value="open">Open</option>}
-              {index > 0 && <option value="closed">Closed</option>}
-            </select>
-          )
-        ) : (
-          <span className="px-2 py-1 bg-green-800/50 border border-green-600/50 rounded text-green-300 text-xs">
-            {slot.guestName || 'Guest'}
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <span
+          className="h-6 w-1.5 shrink-0 rounded-full"
+          style={{ backgroundColor: hexToCSS(getColor(slot.colorId)) }}
+        />
+        {isGuest || isLocalPlayer ? (
+          <span className="min-w-0 flex-1 truncate text-sm">
+            {isGuest ? slot.guestName || 'Guest' : slot.name || 'You'}
           </span>
-        )}
-
-        {/* Team selection (only for active players) */}
-        {isActive && (
+        ) : (
           <select
-            value={slot.team}
-            onChange={(e) => onTeamChange(Number(e.target.value) as TeamNumber)}
-            disabled={isGuest || isReadOnly}
-            className="bg-void-800 border border-void-700 rounded px-2 py-1 text-white text-xs
-                       focus:outline-none focus:border-void-500 cursor-pointer min-w-[65px]
-                       disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{ borderLeftColor: TEAM_COLORS[slot.team].color, borderLeftWidth: '3px' }}
+            value={slot.type}
+            disabled={isReadOnly}
+            aria-label={`${label} type`}
+            onChange={(event) => onTypeChange(event.target.value as PlayerType)}
+            className={`${SELECT_CLASS} min-w-0 flex-1`}
           >
-            {Object.entries(TEAM_COLORS).map(([key, { name }]) => (
-              <option key={key} value={key}>{name}</option>
-            ))}
+            {(index === 0 || slot.type === 'human') && (
+              <option value="human">{index === 0 && !isReadOnly ? 'You' : 'Player'}</option>
+            )}
+            <option value="ai">Computer</option>
+            {index > 0 && <option value="open">Open</option>}
+            {index > 0 && <option value="closed">Closed</option>}
           </select>
         )}
-
-        {/* Faction (only for active players) */}
-        {isActive && (
-          <select
-            value={slot.faction}
-            onChange={(e) => onFactionChange(e.target.value)}
-            disabled={isGuest || isReadOnly}
-            className="bg-void-800 border border-void-700 rounded px-2 py-1 text-white text-xs
-                       focus:outline-none focus:border-void-500 cursor-pointer min-w-[80px]
-                       disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <option value="dominion">Dominion</option>
-          </select>
-        )}
-
-        {/* AI Difficulty (only for AI) */}
-        {slot.type === 'ai' && !isGuest && (
+        {slot.type === 'ai' && (
           <select
             value={slot.aiDifficulty}
             disabled={isReadOnly}
-            onChange={(e) => onDifficultyChange(e.target.value as AIDifficulty)}
-            className="bg-void-800 border border-void-700 rounded px-2 py-1 text-white text-xs
-                       focus:outline-none focus:border-void-500 cursor-pointer min-w-[65px]"
+            aria-label={`${label} difficulty`}
+            onChange={(event) => onDifficultyChange(event.target.value as AIDifficulty)}
+            className={SELECT_CLASS}
           >
             <option value="easy">Easy</option>
             <option value="medium">Medium</option>
@@ -125,48 +86,57 @@ export function PlayerSlotRow({
             <option value="insane">Insane</option>
           </select>
         )}
-
-        {/* Open slot indicator */}
-        {slot.type === 'open' && (
-          <span className="text-void-400 text-xs italic">Waiting for player...</span>
+        {isActive && (
+          <select
+            value={slot.team}
+            onChange={(event) => onTeamChange(Number(event.target.value) as TeamNumber)}
+            disabled={isFixed}
+            aria-label={`${label} team`}
+            className={SELECT_CLASS}
+          >
+            {Object.entries(TEAM_COLORS).map(([team, { name }]) => (
+              <option key={team} value={team}>
+                {name}
+              </option>
+            ))}
+          </select>
         )}
-
-      {/* Color selector (only for active players) */}
-      {isActive && (
-        <div className="flex gap-0.5 ml-auto">
+        {canRemove && !isLocalPlayer && (
+          <button
+            onClick={onRemove}
+            aria-label={isGuest ? 'Kick player' : 'Remove player'}
+            title={isGuest ? 'Kick player' : 'Remove player'}
+            className="p-1 text-white/50 transition-colors hover:text-red-300"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      {isActive && !isFixed && (
+        <div className="flex gap-1.5 pl-3.5" role="group" aria-label={`${label} color`}>
           {PLAYER_COLORS.map((color) => {
-            const isUsed = usedColors.has(color.id) && slot.colorId !== color.id;
+            const isChosen = slot.colorId === color.id;
             return (
               <button
                 key={color.id}
-                onClick={() => !isUsed && !isGuest && !isReadOnly && onColorChange(color.id)}
+                onClick={() => onColorChange(color.id)}
                 title={color.name}
-                disabled={isUsed || isGuest || isReadOnly}
-                className={`w-4 h-4 rounded-full transition-all duration-200
-                  ${slot.colorId === color.id
-                    ? 'ring-2 ring-white scale-110'
-                    : isUsed || isGuest
-                      ? 'opacity-30 cursor-not-allowed'
-                      : 'hover:scale-110'
-                  }`}
+                aria-label={color.name}
+                aria-pressed={isChosen}
+                disabled={!isChosen && usedColors.has(color.id)}
+                className={`h-5 w-5 rounded-full transition-transform disabled:pointer-events-none disabled:opacity-20 ${
+                  isChosen ? 'ring-2 ring-white ring-offset-2 ring-offset-black' : 'hover:scale-115'
+                }`}
                 style={{ backgroundColor: hexToCSS(color.hex) }}
               />
             );
           })}
         </div>
       )}
-
-      {/* Remove button */}
-      {canRemove && !isLocalPlayer && (
-        <button
-          onClick={onRemove}
-          className="w-5 h-5 flex items-center justify-center text-void-400 hover:text-red-400
-                     hover:bg-red-900/30 rounded transition-colors text-xs flex-shrink-0"
-          title={isGuest ? 'Kick player' : 'Remove player'}
-        >
-          ✕
-        </button>
-      )}
     </div>
   );
+}
+
+function getColor(colorId: string): number {
+  return PLAYER_COLORS.find(({ id }) => id === colorId)?.hex ?? 0x808080;
 }

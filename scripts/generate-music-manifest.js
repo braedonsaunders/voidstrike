@@ -39,7 +39,7 @@ function main() {
   try {
     const configContent = fs.readFileSync(configPath, 'utf-8');
     config = JSON.parse(configContent);
-  } catch (error) {
+  } catch {
     console.log('No music.config.json found, generating empty manifest');
     const manifest = { categories: {}, generatedAt: new Date().toISOString() };
     fs.mkdirSync(path.dirname(outputPath), { recursive: true });

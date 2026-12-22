@@ -36,7 +36,7 @@ export function EditorPanels(props: EditorPanelsProps) {
   return (
     <div className="flex h-full flex-col bg-editor">
       <div role="tablist" className="flex border-b border-void-800">
-        {config.panels.map(({ id, name, icon }) => (
+        {config.panels.map(({ id, name, icon: Icon }) => (
           <button
             key={id}
             role="tab"
@@ -44,11 +44,11 @@ export function EditorPanels(props: EditorPanelsProps) {
             onClick={() => configure({ activePanel: id })}
             className={`flex flex-1 flex-col items-center border-b-2 py-1.5 text-[10px] transition-colors ${
               id === activePanel.id
-                ? 'border-void-500 text-white'
+                ? 'border-accent text-white'
                 : 'border-transparent text-void-300 hover:bg-white/5'
             }`}
           >
-            <span className="text-sm">{icon}</span>
+            <Icon className="mb-0.5 h-4 w-4" />
             {name}
           </button>
         ))}

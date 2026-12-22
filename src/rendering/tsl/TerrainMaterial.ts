@@ -1,343 +1,313 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- TSL shader nodes use polymorphic types */
 /**
- * TSL Terrain Material
+ * TerrainMaterial - The ground, made of scanned materials.
  *
- * Blends four textures by slope. Textures are projected in world
- * space: from above for level ground, and from the side for cliffs so that they do
- * not smear. Level ground is sampled at two scales and angles, mixed by the
- * `aBlend` vertex attribute, which hides the repetition.
+ * How steep the ground is decides what it is made of, and the height map of each
+ * material decides where exactly one ends and the next begins, so that sand
+ * collects between stones instead of fading over them. Level ground is projected
+ * from above and mixed from two sizes and angles, which hides the repetition.
+ * Cliffs are projected from the sides.
  *
- * Vertex attributes: `aPlatform` (1 on metal platforms), `aBlend` (0-1) and
- * `color` (a tint).
+ * Vertex attributes: `aPlatform` (1 on metal platforms), `aBlend` (0-1, patches of
+ * bare earth, how far within a cliff or, below 0, on a ramp, and how deep in a chasm) and `color` (a tint).
  */
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import {
-  Fn,
+  abs,
+  attribute,
+  cameraViewMatrix,
+  float,
+  int,
+  max,
+  mix,
+  normalWorldGeometry,
+  normalize,
+  positionWorld,
+  smoothstep,
+  texture,
+  time,
+  transformDirection,
+  uniform,
   vec2,
   vec3,
-  float,
-  texture,
-  positionWorld,
-  normalWorldGeometry,
-  cameraViewMatrix,
-  smoothstep,
-  normalize,
-  clamp,
-  attribute,
-  fract,
-  step,
-  mix,
-  abs,
-  type ShaderNodeObject,
+  vec4,
 } from 'three/tsl';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { BiomeType } from '@/rendering/Biomes';
+import type { BiomeType } from '@/rendering/Biomes';
+import { getNoiseTexture } from '../effects/noiseTexture';
+import { getGroundTextures, GROUND_LAYER, type GroundTextures } from '../groundTextures';
 
-type Node = ShaderNodeObject<any>;
+/** Meters covered by one repetition of a texture. */
+const GROUND_SIZE = 6;
+const WIDE_GROUND_SIZE = 17;
+const SLOPE_SIZE = 7;
+const CLIFF_SIZE = 9;
+const PLATFORM_SIZE = 5;
+/** Size of the patches in which the ground is a little brighter or darker. */
+const VARIATION_SIZE = 90;
 
-/** Meters that one repetition of a texture covers. */
-const GROUND_TILE = 7;
-const GROUND_TILE_WIDE = 15;
-const CLIFF_TILE = 10;
-const PANEL_SIZE = 8;
-const NORMAL_STRENGTH = 0.9;
+/** How much steeper level parts of a cliff count. */
+const LEDGE_ROCK = 0.22;
 
-interface BlendWeights {
-  ground: Node;
-  dirt: Node;
-  rock: Node;
-  cliff: Node;
-  platform: Node;
+/** How sharply one material ends where the next begins. */
+const BLEND_DEPTH = 0.22;
+
+/** Brings a scan to the brightness and color the biome calls for. */
+type Tint = readonly [r: number, g: number, b: number];
+
+interface BiomeGround {
+  ground: Tint;
+  patches: Tint;
+  slope: Tint;
+  cliff: Tint;
+  /** Light from below, where the patches have gaps. */
+  embers?: Tint;
 }
 
-/** What the ground is made of follows from how steep it is. The weights add up to one. */
-function getBlendWeights(): BlendWeights {
-  const platform = attribute('aPlatform', 'float');
-  const natural = platform.oneMinus();
-  const steepness = normalWorldGeometry.y.oneMinus();
-  const notCliff = smoothstep(float(0.28), float(0.5), steepness).oneMinus();
-  const notRock = smoothstep(float(0.1), float(0.28), steepness).oneMinus();
-  const patches = smoothstep(float(0.8), float(1), attribute('aBlend', 'float')).mul(0.55);
-  const level = natural.mul(notCliff).mul(notRock);
+const tint = (r: number, g = r, b = r): Tint => [r, g, b];
+
+const GROUNDS: Record<BiomeType, BiomeGround> = {
+  grassland: {
+    ground: tint(1.15, 1.2, 1.1),
+    patches: tint(0.95),
+    slope: tint(0.62, 0.62, 0.55),
+    cliff: tint(2.4),
+  },
+  desert: {
+    ground: tint(0.95),
+    patches: tint(0.95),
+    slope: tint(1.6),
+    cliff: tint(2),
+  },
+  frozen: {
+    ground: tint(0.62),
+    patches: tint(0.6),
+    slope: tint(0.55),
+    cliff: tint(2),
+  },
+  volcanic: {
+    ground: tint(0.42, 0.56, 0.74),
+    patches: tint(0.7, 0.85, 1.05),
+    slope: tint(0.8, 0.7, 0.65),
+    cliff: tint(2, 1.8, 1.7),
+    embers: tint(1, 0.2, 0.03),
+  },
+  void: {
+    ground: tint(0.62, 0.56, 0.86),
+    patches: tint(1.1, 0.95, 1.55),
+    slope: tint(4, 3.4, 5.6),
+    cliff: tint(7, 4.6, 7.4),
+  },
+  jungle: {
+    ground: tint(1.25, 1.15, 1.1),
+    patches: tint(0.36, 0.52, 0.34),
+    slope: tint(1),
+    cliff: tint(0.8),
+  },
+  ocean: {
+    ground: tint(0.62),
+    patches: tint(0.95),
+    slope: tint(2),
+    cliff: tint(1.6),
+  },
+};
+const PLATFORM = tint(1.9, 2, 2.2);
+
+interface Layer {
+  textures: GroundTextures;
+  index: number;
+  tint: Tint;
+}
+
+type Vec2Node = THREE.Node<'vec2'>;
+type Vec3Node = THREE.Node<'vec3'>;
+type Vec4Node = THREE.Node<'vec4'>;
+
+/** What a material looks like at a point: color with height, and world normal with roughness. */
+interface Sample {
+  color: Vec4Node;
+  surface: Vec4Node;
+}
+
+const read = (source: THREE.Texture, coordinate: Vec2Node, { index }: Layer): Vec4Node =>
+  texture(source, coordinate).depth(int(index)) as unknown as Vec4Node;
+
+const unpack = (surface: Vec4Node): Vec3Node => surface.xyz.mul(2).sub(1);
+
+const tinted = (color: Vec4Node, [r, g, b]: Tint): Vec4Node =>
+  vec4(color.rgb.mul(vec3(r, g, b)), color.a);
+
+/** Bends the shape of the ground by a normal map that lies on top of it. */
+const bendFromAbove = (bump: Vec3Node): Vec3Node => {
+  const n = normalWorldGeometry;
+  return vec3(n.x.add(bump.x), n.y.mul(bump.z), n.z.sub(bump.y));
+};
+
+function sampleFromAbove(layer: Layer, size: number): Sample {
+  const coordinate = positionWorld.xz.div(size).mul(vec2(1, -1));
+  const surface = read(layer.textures.surface, coordinate, layer);
   return {
-    ground: level.mul(patches.oneMinus()),
-    dirt: level.mul(patches),
-    rock: natural.mul(notCliff).mul(notRock.oneMinus()),
-    cliff: natural.mul(notCliff.oneMinus()),
-    platform,
+    color: tinted(read(layer.textures.color, coordinate, layer), layer.tint),
+    surface: vec4(bendFromAbove(unpack(surface)), surface.a),
   };
 }
 
-/**
- * Get texture prefixes for a biome
- */
-function getBiomeTextures(biome: BiomeType): {
-  grass: string;
-  dirt: string;
-  rock: string;
-  cliff: string;
-} {
-  switch (biome) {
-    case 'desert':
-      return {
-        grass: 'sand',
-        dirt: 'desert_dirt',
-        rock: 'rock',
-        cliff: 'desert_cliff',
-      };
-    case 'frozen':
-      return {
-        grass: 'snow',
-        dirt: 'ice_rock',
-        rock: 'ice_rock',
-        cliff: 'ice_cliff',
-      };
-    case 'volcanic':
-      return {
-        grass: 'ash',
-        dirt: 'basalt',
-        rock: 'basalt',
-        cliff: 'volcanic_cliff',
-      };
-    case 'void':
-      return {
-        grass: 'void_ground',
-        dirt: 'void_rock',
-        rock: 'void_rock',
-        cliff: 'void_cliff',
-      };
-    case 'jungle':
-      return {
-        grass: 'jungle_floor',
-        dirt: 'dirt',
-        rock: 'mossy_rock',
-        cliff: 'jungle_cliff',
-      };
-    case 'ocean':
-      return {
-        grass: 'sand', // Sandy beach
-        dirt: 'desert_dirt', // Wet sand
-        rock: 'rock', // Coastal rock
-        cliff: 'cliff', // Cliff face
-      };
-    case 'grassland':
-    default:
-      return {
-        grass: 'grass',
-        dirt: 'dirt',
-        rock: 'rock',
-        cliff: 'cliff',
-      };
-  }
-}
-
-/** Average brightness of each color texture, 0-1. */
-const TEXTURE_LUMINANCE: Record<string, number> = {
-  ash: 0.101,
-  basalt: 0.091,
-  cliff: 0.198,
-  desert_cliff: 0.148,
-  desert_dirt: 0.286,
-  dirt: 0.21,
-  grass: 0.138,
-  ice_cliff: 0.287,
-  ice_rock: 0.243,
-  jungle_cliff: 0.078,
-  jungle_floor: 0.055,
-  mossy_rock: 0.107,
-  rock: 0.2,
-  sand: 0.323,
-  snow: 0.47,
-  void_cliff: 0.073,
-  void_ground: 0.044,
-  void_rock: 0.081,
-  volcanic_cliff: 0.044,
-};
-
-/** How bright the ground should be, so that units stand out from it. */
-const TARGET_LUMINANCE: Record<BiomeType, number> = {
-  grassland: 0.13,
-  desert: 0.24,
-  frozen: 0.38,
-  volcanic: 0.085,
-  void: 0.07,
-  jungle: 0.09,
-  ocean: 0.24,
-};
-
-/** Color that evens out ground that is too busy or too colorful to see units on. */
-const GROUND_WASH: Partial<Record<BiomeType, { color: THREE.Color; amount: number }>> = {
-  frozen: { color: new THREE.Color(0xd3dde8), amount: 0.6 },
-  void: { color: new THREE.Color(0x2e2450), amount: 0.55 },
-};
-
-interface TerrainLayer {
-  /** Factor that brings the texture to the brightness the biome calls for. */
-  gain: number;
-  diffuse: THREE.Texture;
-  normal: THREE.Texture;
-  roughness: THREE.Texture;
-}
-
-function loadTexture(name: string, isColor = false): THREE.Texture {
-  const loaded = new THREE.TextureLoader().load(`/textures/terrain/${name}.webp`);
-  loaded.wrapS = THREE.RepeatWrapping;
-  loaded.wrapT = THREE.RepeatWrapping;
-  loaded.anisotropy = 8;
-  if (isColor) loaded.colorSpace = THREE.SRGBColorSpace;
-  return loaded;
-}
-
-function loadLayer(name: string, luminance: number): TerrainLayer {
-  return {
-    gain: Math.min(4, luminance / TEXTURE_LUMINANCE[name]),
-    diffuse: loadTexture(`${name}_diffuse`, true),
-    normal: loadTexture(`${name}_normal`),
-    roughness: loadTexture(`${name}_roughness`),
-  };
-}
-
-const groundUV = (): Node => positionWorld.xz.div(GROUND_TILE);
-/** The same ground turned by about 37 degrees and enlarged. */
-const wideGroundUV = (): Node => {
+/** The same material twice, the second one larger and turned by about 37 degrees. */
+function sampleGround(layer: Layer, blend: THREE.Node<'float'>): Sample {
   const { x, z } = positionWorld;
-  return vec2(x.mul(0.8).sub(z.mul(0.6)), x.mul(0.6).add(z.mul(0.8))).div(GROUND_TILE_WIDE);
-};
-
-/** How much a surface faces along the x axis rather than the z axis. */
-const sideWeight = (): Node => {
-  const facing = abs(normalWorldGeometry);
-  return smoothstep(float(0.35), float(0.65), facing.x.div(facing.x.add(facing.z).add(0.001)));
-};
-const sideUVx = (): Node => vec2(positionWorld.z, positionWorld.y).div(CLIFF_TILE);
-const sideUVz = (): Node => vec2(positionWorld.x, positionWorld.y).div(CLIFF_TILE);
-
-const sampleSides = (map: THREE.Texture): Node =>
-  mix(texture(map, sideUVz()), texture(map, sideUVx()), sideWeight()).rgb;
-
-const unpackNormal = (sample: Node): Node =>
-  sample.rgb
-    .mul(2)
-    .sub(1)
-    .mul(vec3(NORMAL_STRENGTH, NORMAL_STRENGTH, 1));
-
-/** Bend the surface normal by a normal map that was projected from above. */
-const bendFromAbove = (bump: Node): Node => {
-  const n = normalWorldGeometry;
-  return vec3(n.x.add(bump.x), n.y.mul(bump.z), n.z.add(bump.y));
-};
-
-const bendFromSides = (map: THREE.Texture): Node => {
-  const n = normalWorldGeometry;
-  const alongX = unpackNormal(texture(map, sideUVx()));
-  const alongZ = unpackNormal(texture(map, sideUVz()));
-  return mix(
-    vec3(n.x.add(alongZ.x), n.y.add(alongZ.y), n.z.mul(alongZ.z)),
-    vec3(n.x.mul(alongX.z), n.y.add(alongX.y), n.z.add(alongX.x)),
-    sideWeight()
+  const near = vec2(x, z.negate()).div(GROUND_SIZE);
+  const wide = vec2(x.mul(0.8).sub(z.mul(0.6)), x.mul(0.6).add(z.mul(0.8)).negate()).div(
+    WIDE_GROUND_SIZE
   );
-};
-
-/** Distance from the middle of a metal panel to its edge, 0-1. */
-const panelEdge = (): Node => {
-  const fromCenter = abs(fract(positionWorld.xz.div(PANEL_SIZE)).sub(0.5)).mul(2);
-  return clamp(fromCenter.x.max(fromCenter.y), 0, 1);
-};
-
-/** Metal panels with a dark seam and a bright bevel. */
-const platformColor = (): Node => {
-  const edge = panelEdge();
-  const seam = step(float(0.96), edge);
-  const bevel = smoothstep(float(0.92), float(0.96), edge).mul(seam.oneMinus());
-  const inner = abs(fract(positionWorld.xz.div(PANEL_SIZE / 4)).sub(0.5));
-  const lines = clamp(
-    smoothstep(float(0.48), float(0.5), inner.x).add(smoothstep(float(0.48), float(0.5), inner.y)),
-    0,
-    1
+  const surface = mix(
+    read(layer.textures.surface, near, layer),
+    read(layer.textures.surface, wide, layer),
+    blend
   );
-  const metal = vec3(0.38, 0.4, 0.45).add(lines.mul(0.03));
-  return mix(mix(metal, vec3(0.58, 0.6, 0.65), bevel.mul(0.6)), vec3(0.18, 0.19, 0.22), seam);
-};
+  return {
+    color: tinted(
+      mix(read(layer.textures.color, near, layer), read(layer.textures.color, wide, layer), blend),
+      layer.tint
+    ),
+    surface: vec4(bendFromAbove(unpack(surface)), surface.a),
+  };
+}
 
-const platformRoughness = (): Node => {
-  const edge = panelEdge();
-  const seam = step(float(0.96), edge);
-  const bevel = smoothstep(float(0.92), float(0.96), edge).mul(seam.oneMinus());
-  return mix(mix(float(0.55), float(0.35), bevel), float(0.75), seam);
-};
+function sampleFromSides(layer: Layer, size: number): Sample {
+  const n = normalWorldGeometry;
+  const facing = abs(n);
+  const weight = smoothstep(0.35, 0.65, facing.x.div(facing.x.add(facing.z).add(0.001))).toVar();
+  const alongX: Vec2Node = positionWorld.zy.div(size);
+  const alongZ: Vec2Node = positionWorld.xy.div(size);
+  const surfaceX = read(layer.textures.surface, alongX, layer);
+  const surfaceZ = read(layer.textures.surface, alongZ, layer);
+  const bumpX = unpack(surfaceX);
+  const bumpZ = unpack(surfaceZ);
+  const normal = mix(
+    vec3(n.x.add(bumpZ.x), n.y.add(bumpZ.y), n.z.mul(bumpZ.z)),
+    vec3(n.x.mul(bumpX.z), n.y.add(bumpX.y), n.z.add(bumpX.x)),
+    weight
+  );
+  return {
+    color: tinted(
+      mix(
+        read(layer.textures.color, alongZ, layer),
+        read(layer.textures.color, alongX, layer),
+        weight
+      ),
+      layer.tint
+    ),
+    surface: vec4(normal, mix(surfaceZ.a, surfaceX.a, weight)),
+  };
+}
 
 export class TSLTerrainMaterial {
-  public readonly material = new MeshStandardNodeMaterial();
-  private readonly layers: TerrainLayer[];
+  public readonly material = new THREE.MeshStandardNodeMaterial();
+  private readonly overlayTexture = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  private readonly overlay = texture(this.overlayTexture);
+  private readonly uOverlayStrength = uniform(0);
 
-  constructor(biome: BiomeType) {
-    // Twelve textures. WebGPU allows sixteen, and lighting needs some of those
-    const names = getBiomeTextures(biome);
-    const luminance = TARGET_LUMINANCE[biome];
-    const wash = GROUND_WASH[biome];
-    const grass = loadLayer(names.grass, luminance);
-    const dirt = loadLayer(names.dirt, luminance);
-    const rock = names.rock === names.dirt ? dirt : loadLayer(names.rock, luminance);
-    const cliff = loadLayer(names.cliff, luminance);
-    this.layers = [...new Set([grass, dirt, rock, cliff])];
+  constructor(
+    biome: BiomeType,
+    mapWidth: number,
+    mapHeight: number,
+    chasm: { color: number; brightness: number }
+  ) {
+    const textures = getGroundTextures(biome);
+    const tints = GROUNDS[biome];
+    const layer = (name: 'ground' | 'patches' | 'slope' | 'cliff'): Layer => ({
+      textures,
+      index: GROUND_LAYER[name],
+      tint: tints[name],
+    });
+    const platform: Layer = { textures, index: GROUND_LAYER.platform, tint: PLATFORM };
 
-    this.material.colorNode = Fn(() => {
-      const weights = getBlendWeights();
-      const ground = mix(
-        texture(grass.diffuse, groundUV()),
-        texture(grass.diffuse, wideGroundUV()),
-        attribute('aBlend', 'float')
-      ).rgb.mul(grass.gain);
-      const calmGround = wash
-        ? mix(ground, vec3(wash.color.r, wash.color.g, wash.color.b), wash.amount)
-        : ground;
-      const blended = calmGround
-        .mul(weights.ground)
-        .add(texture(dirt.diffuse, groundUV()).rgb.mul(weights.dirt.mul(dirt.gain)))
-        .add(sampleSides(rock.diffuse).mul(weights.rock.mul(rock.gain)))
-        .add(sampleSides(cliff.diffuse).mul(weights.cliff.mul(cliff.gain)))
-        .add(platformColor().mul(weights.platform));
-      return blended.mul(attribute('color', 'vec3'));
-    }, 'vec3')();
+    const blends = attribute<'vec3'>('aBlend', 'vec3');
+    const isPlatform = attribute<'float'>('aPlatform', 'float');
 
-    this.material.roughnessNode = Fn(() => {
-      const weights = getBlendWeights();
-      const roughness = texture(grass.roughness, groundUV())
-        .r.mul(weights.ground)
-        .add(texture(dirt.roughness, groundUV()).r.mul(weights.dirt))
-        .add(sampleSides(rock.roughness).r.mul(weights.rock))
-        .add(sampleSides(cliff.roughness).r.mul(weights.cliff))
-        .add(platformRoughness().mul(weights.platform));
-      return clamp(roughness, 0.1, 0.95);
-    }, 'float')();
+    // Ledges are still rock, though something may lie on them. Ramps never are: they are
+    // trodden paths, so that everyone can see where to go up
+    const steepness = normalWorldGeometry.y.oneMinus().add(blends.y.mul(LEDGE_ROCK)).toVar();
+    const trodden = blends.y.negate().saturate();
+    const variation = texture(getNoiseTexture(), positionWorld.xz.div(VARIATION_SIZE)).toVar();
+    const bare = smoothstep(
+      0.62,
+      0.95,
+      blends.x.mul(0.55).add(variation.r.mul(0.5)).add(trodden.mul(0.55))
+    );
+    const isCliff = smoothstep(0.14, 0.32, steepness);
+    const isSlope = smoothstep(0.05, 0.13, steepness);
+    const isLevel = isCliff.oneMinus().mul(isSlope.oneMinus());
 
-    this.material.normalNode = Fn(() => {
-      const weights = getBlendWeights();
-      const ground = mix(
-        texture(grass.normal, groundUV()),
-        texture(grass.normal, wideGroundUV()),
-        attribute('aBlend', 'float')
-      );
-      const bent = bendFromAbove(unpackNormal(ground))
-        .mul(weights.ground)
-        .add(bendFromAbove(unpackNormal(texture(dirt.normal, groundUV()))).mul(weights.dirt))
-        .add(bendFromSides(rock.normal).mul(weights.rock))
-        .add(bendFromSides(cliff.normal).mul(weights.cliff))
-        .add(normalWorldGeometry.mul(weights.platform));
-      // A vector multiplied from the other side would be rotated the wrong way
-      return cameraViewMatrix.transformDirection(normalize(bent));
-    }, 'vec3')();
+    const samples = [
+      sampleGround(layer('ground'), smoothstep(0.2, 0.8, variation.g)),
+      sampleFromAbove(layer('patches'), GROUND_SIZE),
+      sampleFromAbove(layer('slope'), SLOPE_SIZE),
+      sampleFromSides(layer('cliff'), CLIFF_SIZE),
+    ];
+    const weights = [
+      isLevel.mul(bare.oneMinus()),
+      isLevel.mul(bare),
+      isCliff.oneMinus().mul(isSlope),
+      isCliff,
+    ];
 
-    this.material.metalnessNode = float(0);
+    // Whatever sticks out the most wins, softened by the blend depth
+    const heights = samples.map(({ color }, index) =>
+      weights[index].add(color.a.mul(0.5).mul(smoothstep(float(0), 0.05, weights[index]))).toVar()
+    );
+    const threshold = heights
+      .reduce<THREE.Node<'float'>>((a, b) => max(a, b), float(0))
+      .sub(BLEND_DEPTH);
+    const shares = heights.map((height) => max(height.sub(threshold), 0).toVar());
+    const total = shares.reduce<THREE.Node<'float'>>((a, b) => a.add(b), float(1e-4)).toVar();
+    const combine = (parts: Vec4Node[]): Vec4Node =>
+      parts
+        .map((part, index) => part.mul(shares[index]))
+        .reduce((a, b) => a.add(b))
+        .div(total);
+
+    const metal = sampleFromAbove(platform, PLATFORM_SIZE);
+    const brightness = variation.b.sub(0.5).mul(0.35).add(1).mul(trodden.mul(0.3).oneMinus());
+    const color = combine(samples.map((sample) => sample.color)).rgb.mul(brightness);
+    const surface = mix(
+      combine(samples.map((sample) => sample.surface)),
+      metal.surface,
+      isPlatform
+    ).toVar();
+
+    this.overlay.uvNode = positionWorld.xz.div(vec2(mapWidth, mapHeight));
+    const overlayShare = this.overlay.a.mul(this.uOverlayStrength).toVar();
+    const lit = mix(color, metal.color.rgb, isPlatform).mul(attribute<'vec3'>('color', 'vec3'));
+    // Glows a little, to be read in the shade too
+    const deep = blends.z.mul(blends.z);
+    const { r, g, b } = new THREE.Color(chasm.color).multiplyScalar(chasm.brightness);
+    const drift = positionWorld.xz.div(38).add(vec2(time.mul(0.006), time.mul(-0.004)));
+    const billows = texture(getNoiseTexture(), drift).r;
+    const mist = vec3(r, g, b).mul(deep.mul(deep)).mul(billows.mul(billows).mul(1.7).add(0.15));
+    this.material.colorNode = mix(
+      lit.mul(deep.mul(0.96).oneMinus()),
+      this.overlay.rgb.mul(0.4),
+      overlayShare
+    );
+    const gaps = smoothstep(0.42, 0.18, samples[1].color.a);
+    const [red, green, blue] = tints.embers ?? [0, 0, 0];
+    const embers = vec3(red, green, blue)
+      .mul(gaps.mul(bare).mul(isLevel).mul(isPlatform.oneMinus()).mul(trodden.oneMinus()))
+      .mul(billows.mul(5));
+    this.material.emissiveNode = this.overlay.rgb.mul(overlayShare).mul(0.25).add(mist).add(embers);
+    this.material.roughnessNode = surface.a;
+    this.material.metalnessNode = isPlatform.mul(0.7);
+    this.material.normalNode = transformDirection(cameraViewMatrix, normalize(surface.xyz));
+  }
+
+  /** Paints a picture of the whole map onto the ground. */
+  public setOverlay(picture: THREE.Texture | null, strength = 1): void {
+    this.overlay.value = picture ?? this.overlayTexture;
+    this.uOverlayStrength.value = picture ? strength : 0;
   }
 
   public dispose(): void {
-    for (const { diffuse, normal, roughness } of this.layers) {
-      diffuse.dispose();
-      normal.dispose();
-      roughness.dispose();
-    }
+    this.overlayTexture.dispose();
     this.material.dispose();
   }
 }

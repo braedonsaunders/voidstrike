@@ -30,7 +30,7 @@ function CommandButtonInner({
   hasCost = false,
   isBackButton = false,
   width = 72,
-  height = 58,
+  height = 60,
   className = '',
 }: CommandButtonProps) {
   const handleClick = (e: MouseEvent) => {
@@ -46,15 +46,9 @@ function CommandButtonInner({
     <button
       className={`
         relative flex flex-col items-center justify-center
-        bg-gradient-to-b from-void-800/80 to-void-900/80
-        border rounded
-        transition-all duration-100
-        ${
-          isDisabled
-            ? 'opacity-40 cursor-not-allowed border-void-700/30'
-            : 'border-void-600/50 hover:from-void-700 hover:to-void-800 hover:border-blue-400/60 active:scale-95'
-        }
-        ${isBackButton ? 'bg-gradient-to-b from-void-700/80 to-void-800/80' : ''}
+        rounded-md bg-white/5 transition-colors
+        ${isDisabled ? 'opacity-35 cursor-not-allowed' : 'hover:bg-white/15 active:bg-white/10'}
+        ${isBackButton ? 'bg-white/10' : ''}
         ${className}
       `}
       style={{ width: `${width}px`, height: `${height}px` }}
@@ -62,21 +56,21 @@ function CommandButtonInner({
       disabled={isDisabled && !onDisabledClick}
     >
       {/* Icon */}
-      <span className="text-lg leading-none mb-0.5">{icon}</span>
+      <span className="mb-0.5 text-void-100">{icon}</span>
 
       {/* Label */}
-      <span className="text-[8px] text-void-300 w-full text-center leading-tight px-0.5 line-clamp-2">
+      <span className="text-[11px] text-void-300 w-full text-center truncate px-1 leading-none">
         {label}
       </span>
 
       {/* Hotkey badge */}
-      <span className="absolute bottom-0 right-0.5 text-[7px] text-void-400 font-mono">
+      <span className="absolute right-1 top-0.5 font-mono text-[10px] text-void-400">
         {shortcut}
       </span>
 
       {/* Can't afford indicator */}
       {hasCost && isDisabled && (
-        <div className="absolute inset-0 border border-red-500/40 rounded pointer-events-none" />
+        <div className="absolute inset-0 border border-red-500/40 rounded-sm pointer-events-none" />
       )}
     </button>
   );

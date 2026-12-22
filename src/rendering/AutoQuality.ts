@@ -1,4 +1,4 @@
-import type { GraphicsPresetName } from '@/store/uiStore';
+import type { GraphicsPresetName } from '@/data/graphicsSettings';
 
 const TOO_SLOW_FPS = 35;
 const SECONDS_TOO_SLOW = 4;
@@ -24,7 +24,7 @@ export class AutoQuality {
    * Call once per second. Returns the preset to switch to, or null to leave
    * things as they are.
    */
-  public measure(fps: number, currentPreset: GraphicsPresetName): GraphicsPresetName | null {
+  public measure(fps: number, currentPreset: GraphicsPresetName | null): GraphicsPresetName | null {
     // Somebody changed the settings, so they know what they want
     if (currentPreset !== this.preset) return null;
 

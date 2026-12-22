@@ -71,9 +71,9 @@ export function integerSqrt(n: number): number {
 }
 
 // Pi/2 split in two so that range reduction does not lose precision
-const HALF_PI_HIGH = 1.57079632673412561417;
-const HALF_PI_LOW = 6.07710050650619224932e-11;
-const TWO_OVER_PI = 0.63661977236758134308;
+const HALF_PI_HIGH = 6746518852 / 2 ** 32;
+const HALF_PI_LOW = 6.077100506506192e-11;
+const TWO_OVER_PI = 0.6366197723675814;
 
 function sinKernel(x: number): number {
   const z = x * x;

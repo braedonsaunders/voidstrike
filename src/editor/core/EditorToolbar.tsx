@@ -1,25 +1,47 @@
 'use client';
 
+import {
+  Asterisk,
+  CircleSlash2,
+  Clover,
+  Compass,
+  FlipHorizontal2,
+  FlipVertical2,
+  Grid2x2,
+  type LucideIcon,
+  Plus,
+  RotateCw,
+  X,
+} from 'lucide-react';
 import type { EditorConfig, SnapMode, SymmetryMode } from '../config/EditorConfig';
 import { TOOL_GROUPS } from '../configs/voidstrike';
 import type { EditorStore } from '../hooks/useEditorState';
 import { Dropdown, MenuItem } from './Dropdown';
 
-const SYMMETRY_MODES: Array<{ id: SymmetryMode; name: string; icon: string }> = [
-  { id: 'none', name: 'No symmetry', icon: '○' },
-  { id: 'rotate', name: 'Half turn', icon: '↻' },
-  { id: 'x', name: 'Left and right', icon: '↔' },
-  { id: 'y', name: 'Top and bottom', icon: '↕' },
-  { id: 'both', name: 'Both sides', icon: '⊕' },
-  { id: 'radial4', name: 'Quarter turns', icon: '✦' },
-  { id: 'radial8', name: 'Eightfold', icon: '✸' },
+const SYMMETRY_MODES: Array<{ id: SymmetryMode; name: string; icon: LucideIcon }> = [
+  { id: 'none', name: 'No symmetry', icon: CircleSlash2 },
+  { id: 'rotate', name: 'Half turn', icon: RotateCw },
+  { id: 'x', name: 'Left and right', icon: FlipHorizontal2 },
+  { id: 'y', name: 'Top and bottom', icon: FlipVertical2 },
+  { id: 'both', name: 'Both sides', icon: Grid2x2 },
+  { id: 'radial4', name: 'Quarter turns', icon: Clover },
+  { id: 'radial8', name: 'Eightfold', icon: Asterisk },
 ];
 
-const SNAP_MODES: Array<{ id: SnapMode; name: string; icon: string }> = [
-  { id: 'none', name: 'Any angle', icon: '○' },
-  { id: '45deg', name: '45° steps', icon: '╳' },
-  { id: 'orthogonal', name: '90° steps', icon: '┼' },
+const SNAP_MODES: Array<{ id: SnapMode; name: string; icon: LucideIcon }> = [
+  { id: 'none', name: 'Any angle', icon: Compass },
+  { id: '45deg', name: '45° steps', icon: X },
+  { id: 'orthogonal', name: '90° steps', icon: Plus },
 ];
+
+function ToolLabel({ icon: Icon, name }: { icon: LucideIcon; name: string }) {
+  return (
+    <>
+      <Icon className="h-3.5 w-3.5" />
+      {name}
+    </>
+  );
+}
 
 const Divider = () => <div className="mx-1 h-6 w-px bg-void-800" />;
 
@@ -41,13 +63,13 @@ export function EditorToolbar({ config, store }: { config: EditorConfig; store: 
         onClick={() => chooseTool(select.id)}
         title={`${select.name} (${select.shortcut})`}
         aria-pressed={activeTool === select && !isPlacing}
-        className={`h-8 rounded-md border px-2 text-xs ${
+        className={`flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs ${
           activeTool === select && !isPlacing
-            ? 'border-void-500 bg-void-500/25 text-white'
+            ? 'border-accent bg-accent/25 text-white'
             : 'border-transparent text-void-300 hover:bg-white/5'
         }`}
       >
-        {select.icon} {select.name}
+        <select.icon className="h-3.5 w-3.5" /> {select.name}
       </button>
       <Divider />
       {TOOL_GROUPS.map((group) => {
@@ -57,13 +79,13 @@ export function EditorToolbar({ config, store }: { config: EditorConfig; store: 
           <Dropdown
             key={group.id}
             isHighlighted={active !== undefined}
-            label={active ? `${active.icon} ${active.name}` : `${tools[0].icon} ${group.name}`}
+            label={<ToolLabel icon={(active ?? tools[0]).icon} name={(active ?? group).name} />}
           >
             {(close) =>
               tools.map((tool) => (
                 <MenuItem
                   key={tool.id}
-                  icon={tool.icon}
+                  icon={<tool.icon />}
                   label={tool.name}
                   shortcut={tool.shortcut}
                   isActive={tool === active}
@@ -107,7 +129,7 @@ export function EditorToolbar({ config, store }: { config: EditorConfig; store: 
               max={activeTool.maxBrushSize}
               value={state.brushSize}
               onChange={(event) => configure({ brushSize: Number(event.target.value) })}
-              className="w-20 accent-void-500"
+              className="w-20 accent-accent"
             />
             <span className="w-5 font-mono">{state.brushSize}</span>
           </label>
@@ -118,13 +140,13 @@ export function EditorToolbar({ config, store }: { config: EditorConfig; store: 
         align="right"
         title="Repeat every edit across the map"
         isHighlighted={state.symmetryMode !== 'none'}
-        label={`${symmetry.icon} ${symmetry.name}`}
+        label={<ToolLabel icon={symmetry.icon} name={symmetry.name} />}
       >
         {(close) =>
-          SYMMETRY_MODES.map(({ id, name, icon }) => (
+          SYMMETRY_MODES.map(({ id, name, icon: Icon }) => (
             <MenuItem
               key={id}
-              icon={icon}
+              icon={<Icon />}
               label={name}
               isActive={id === state.symmetryMode}
               onClick={() => {
@@ -139,13 +161,13 @@ export function EditorToolbar({ config, store }: { config: EditorConfig; store: 
         align="right"
         title="Directions for lines and ramps"
         isHighlighted={state.snapMode !== 'none'}
-        label={`${snap.icon} ${snap.name}`}
+        label={<ToolLabel icon={snap.icon} name={snap.name} />}
       >
         {(close) =>
-          SNAP_MODES.map(({ id, name, icon }) => (
+          SNAP_MODES.map(({ id, name, icon: Icon }) => (
             <MenuItem
               key={id}
-              icon={icon}
+              icon={<Icon />}
               label={name}
               isActive={id === state.snapMode}
               onClick={() => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** A button with a menu that closes on a choice, an outside click or Escape. */
@@ -44,12 +45,12 @@ export function Dropdown({
         aria-expanded={isOpen}
         className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-xs transition-colors ${
           isHighlighted
-            ? 'border-void-500 bg-void-500/25 text-white'
+            ? 'border-accent bg-accent/25 text-white'
             : 'border-transparent text-void-300 hover:bg-white/5'
         }`}
       >
         {label}
-        <span className="text-[9px] opacity-60">▼</span>
+        <ChevronDown className="h-3 w-3 opacity-60" />
       </button>
       {isOpen && (
         <div
@@ -87,10 +88,10 @@ export function MenuItem({
         isActive ? 'text-white' : 'text-void-300'
       }`}
     >
-      {icon !== undefined && <span className="w-4 text-center">{icon}</span>}
+      {icon !== undefined && <span className="w-4 *:h-4 *:w-4">{icon}</span>}
       <span className="flex-1 truncate">{label}</span>
       {shortcut && <kbd className="font-mono text-[10px] opacity-60">{shortcut}</kbd>}
-      {isActive && <span>✓</span>}
+      {isActive && <Check className="h-3.5 w-3.5" />}
     </button>
   );
 }

@@ -1,8 +1,8 @@
 # Working on VOIDSTRIKE
 
-A browser RTS: Next.js 16, React 19, Three.js r182 (WebGPU and TSL, WebGL 2 as
-fallback), Phaser 4 for the 2D overlay, TypeScript. No server: multiplayer is peer
-to peer. Vercel deploys `main`.
+A browser RTS: Next.js 16, React 19, Three.js r188 (WebGPU and TSL, WebGL 2 as
+fallback), Tailwind 4, TypeScript 7. No server: multiplayer is peer to peer. Vercel
+deploys `main`.
 
 ## Read first
 
@@ -11,6 +11,7 @@ to peer. Vercel deploys `main`.
 | Anything new to you       | `docs/architecture/OVERVIEW.md`   |
 | Multiplayer               | `docs/architecture/networking.md` |
 | Graphics                  | `docs/architecture/rendering.md`  |
+| Models and textures       | `docs/reference/art.md`           |
 | Units, buildings, balance | `docs/design/GAME_DESIGN.md`      |
 | Tests                     | `docs/TESTING.md`                 |
 
@@ -34,7 +35,7 @@ draws from `RenderStateWorldAdapter`.
 them at the top of a file.
 
 **Numbers live in data.** Units, buildings, abilities and research are in
-`public/data/factions/`, models and sizes in `public/config/assets.json`.
+`public/data/factions/`, models in `src/data/models.ts`.
 
 **Cached files.** `public/sw.js` keeps models, textures and sounds forever. Raise
 `CACHE_VERSION` when you change one without renaming it.

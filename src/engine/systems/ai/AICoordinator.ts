@@ -59,12 +59,7 @@ import { RetreatCoordination } from '../../ai/RetreatCoordination';
 import { FormationControl } from '../../ai/FormationControl';
 
 export type AIState =
-  | 'building'
-  | 'expanding'
-  | 'attacking'
-  | 'defending'
-  | 'scouting'
-  | 'harassing';
+  'building' | 'expanding' | 'attacking' | 'defending' | 'scouting' | 'harassing';
 export type { AIDifficulty };
 
 /**
@@ -299,7 +294,6 @@ export class AICoordinator extends System {
 
   private aiPlayers: Map<string, AIPlayer> = new Map();
   private ticksBetweenActions = 20;
-  private defaultDifficulty: AIDifficulty;
   /** Base seed for per-AI random generation - each AI gets baseSeed + playerIndex */
   private baseSeed: number = 12345;
   /** Counter for assigning unique indices to AI players */
@@ -331,9 +325,8 @@ export class AICoordinator extends System {
   private positionalAnalysis: PositionalAnalysis;
   private positionalAnalysisInitialized: boolean = false;
 
-  constructor(game: IGameInstance, difficulty: AIDifficulty = 'medium') {
+  constructor(game: IGameInstance) {
     super(game);
-    this.defaultDifficulty = difficulty;
 
     // Initialize subsystems
     this.economyManager = new AIEconomyManager(game, this);

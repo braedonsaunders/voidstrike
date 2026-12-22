@@ -11,8 +11,6 @@
 import { Transform } from '../../components/Transform';
 import { Unit } from '../../components/Unit';
 import { World } from '../../ecs/World';
-import { EventBus } from '../../core/EventBus';
-import type { IGameInstance } from '../../core/IGameInstance';
 import {
   generateFormationPositions,
   sortUnitsForFormation,
@@ -59,22 +57,13 @@ export type PathRequestCallback = (
  */
 export class FormationMovement {
   private world: World;
-  private eventBus: EventBus;
   private requestPathWithCooldown: PathRequestCallback;
   private recast: RecastNavigation;
-  private game: IGameInstance;
 
-  constructor(
-    world: World,
-    eventBus: EventBus,
-    requestPathWithCooldown: PathRequestCallback,
-    game: IGameInstance
-  ) {
+  constructor(world: World, requestPathWithCooldown: PathRequestCallback) {
     this.world = world;
-    this.eventBus = eventBus;
     this.requestPathWithCooldown = requestPathWithCooldown;
     this.recast = getRecastNavigation();
-    this.game = game;
   }
 
   /**

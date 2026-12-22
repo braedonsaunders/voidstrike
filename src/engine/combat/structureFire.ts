@@ -9,7 +9,7 @@ import { Building } from '../components/Building';
 import { Health } from '../components/Health';
 import { Transform } from '../components/Transform';
 import { Unit } from '../components/Unit';
-import AssetManager from '@/assets/AssetManager';
+import { getAltitude } from '@/data/models';
 import { getDamageMultiplier } from '@/data/combat/combat';
 import { DEFAULT_PROJECTILE, getProjectileType, isInstantProjectile } from '@/data/projectiles';
 import { deterministicDamage } from '@/utils/DeterministicMath';
@@ -48,8 +48,7 @@ export function fireFromStructure(
     armor
   );
   const targetIsFlying = targetUnit?.isFlying ?? false;
-  const targetHeight =
-    targetIsFlying && targetUnit ? AssetManager.getAirborneHeight(targetUnit.unitId) : 0.5;
+  const targetHeight = targetIsFlying && targetUnit ? getAltitude(targetUnit.unitId) : 0.5;
   const isInstant = isInstantProjectile(weapon.projectileType);
 
   if (isInstant) {

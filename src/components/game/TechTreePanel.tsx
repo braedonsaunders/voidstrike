@@ -1,11 +1,12 @@
 'use client';
 
+import { Check, ChevronRight } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
-import { buildTechCategories, TechCategory, UpgradeChain, formatEffect, getEffectIcon } from '@/data/tech-tree';
+import { buildTechCategories, TechCategory, UpgradeChain, formatEffect } from '@/data/tech-tree';
 import { RESEARCH_DEFINITIONS, type ResearchDefinition } from '@/data/research/dominion';
 import { BaseModal } from './BaseModal';
-import { getBuildingIcon, getResearchIcon } from './icons';
+import { GameIcon } from '@/components/ui/GameIcon';
 
 type UpgradeStatus = 'researched' | 'available' | 'locked' | 'in_progress';
 
@@ -81,9 +82,7 @@ const UpgradeTier = memo(function UpgradeTier({
   return (
     <div className="flex items-center">
       {/* Connector line (left) */}
-      {!isFirst && (
-        <div className="w-4 h-0.5 bg-void-600" />
-      )}
+      {!isFirst && <div className="w-4 h-0.5 bg-void-600" />}
 
       {/* Upgrade box */}
       <div
@@ -96,26 +95,26 @@ const UpgradeTier = memo(function UpgradeTier({
       >
         {/* Level badge */}
         {levelLabel && (
-          <div className="absolute -top-2 -right-2 px-1.5 py-0.5 text-[10px] font-bold bg-void-800 border border-void-600 rounded">
+          <div className="absolute -top-2 -right-2 px-1.5 py-0.5 text-[11px] font-bold bg-void-800 border border-void-600 rounded-sm">
             {levelLabel}
           </div>
         )}
 
         {/* Status indicator */}
         {status === 'researched' && (
-          <div className="absolute -top-1 -left-1 w-4 h-4 bg-green-500 rounded-full flex items-center justify-center text-[10px]">
-            ✓
+          <div className="absolute -top-1 -left-1 w-4 h-4 bg-green-500 rounded-full flex items-center justify-center text-[11px]">
+            <Check className="h-3 w-3" strokeWidth={3} />
           </div>
         )}
 
         {/* Icon */}
         <div className="text-lg mb-0.5">
-          {getResearchIcon(upgrade.id)}
+          <GameIcon id={upgrade.id} className="h-6 w-6" />
         </div>
 
         {/* Cost (only if not researched) */}
         {status !== 'researched' && (
-          <div className="flex justify-center gap-1 text-[9px]">
+          <div className="flex justify-center gap-1 text-[11px]">
             <span className={minerals >= upgrade.mineralCost ? 'text-blue-300' : 'text-red-400'}>
               {upgrade.mineralCost}
             </span>
@@ -128,9 +127,7 @@ const UpgradeTier = memo(function UpgradeTier({
       </div>
 
       {/* Connector line (right) */}
-      {!isLast && (
-        <div className="w-4 h-0.5 bg-void-600" />
-      )}
+      {!isLast && <div className="w-4 h-0.5 bg-void-600" />}
     </div>
   );
 });
@@ -138,17 +135,13 @@ const UpgradeTier = memo(function UpgradeTier({
 /**
  * A chain of tiered upgrades (e.g., Infantry Weapons 1 -> 2 -> 3)
  */
-const UpgradeChainRow = memo(function UpgradeChainRow({
-  chain,
-}: {
-  chain: UpgradeChain;
-}) {
+const UpgradeChainRow = memo(function UpgradeChainRow({ chain }: { chain: UpgradeChain }) {
   return (
     <div className="flex items-center gap-0 py-2">
       {/* Chain name and icon */}
-      <div className="w-28 flex-shrink-0 pr-2">
+      <div className="w-28 shrink-0 pr-2">
         <div className="flex items-center gap-1.5">
-          <span className="text-sm">{getEffectIcon(chain.effectType)}</span>
+          <GameIcon id={chain.effectType} className="h-4 w-4 shrink-0" />
           <span className="text-xs font-medium text-void-300 truncate" title={chain.name}>
             {chain.name}
           </span>
@@ -201,13 +194,13 @@ const StandaloneUpgrade = memo(function StandaloneUpgrade({
       {/* Status indicator */}
       {status === 'researched' && (
         <div className="absolute top-2 right-2 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center text-xs">
-          ✓
+          <Check className="h-3 w-3" strokeWidth={3} />
         </div>
       )}
 
       {/* Header */}
       <div className="flex items-center gap-2 mb-1">
-        <span className="text-lg">{getResearchIcon(upgrade.id)}</span>
+        <GameIcon id={upgrade.id} className="h-6 w-6" />
         <span className="font-medium text-sm text-white">{upgrade.name}</span>
       </div>
 
@@ -219,9 +212,9 @@ const StandaloneUpgrade = memo(function StandaloneUpgrade({
         {upgrade.effects.map((effect, idx) => (
           <span
             key={idx}
-            className="px-1.5 py-0.5 text-[10px] bg-void-800 rounded text-void-300"
+            className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] bg-void-800 rounded-sm text-void-300"
           >
-            {getEffectIcon(effect.type)} {formatEffect(effect)}
+            <GameIcon id={effect.type} className="h-3 w-3" /> {formatEffect(effect)}
           </span>
         ))}
       </div>
@@ -230,20 +223,18 @@ const StandaloneUpgrade = memo(function StandaloneUpgrade({
       {status !== 'researched' && (
         <div className="flex items-center gap-3 text-xs">
           <span className={minerals >= upgrade.mineralCost ? 'text-blue-300' : 'text-red-400'}>
-            ◆ {upgrade.mineralCost}
+            {upgrade.mineralCost} minerals
           </span>
           <span className={plasma >= upgrade.plasmaCost ? 'text-green-400' : 'text-red-400'}>
-            ● {upgrade.plasmaCost}
+            {upgrade.plasmaCost} plasma
           </span>
-          <span className="text-void-400">
-            {upgrade.researchTime}s
-          </span>
+          <span className="text-void-400">{upgrade.researchTime}s</span>
         </div>
       )}
 
       {/* Requirements warning */}
       {status === 'locked' && missingRequirements.length > 0 && (
-        <div className="mt-2 text-[10px] text-yellow-500">
+        <div className="mt-2 text-[11px] text-yellow-500">
           Requires: {missingRequirements.join(', ')}
         </div>
       )}
@@ -264,10 +255,10 @@ const CategorySection = memo(function CategorySection({
   onToggle: () => void;
 }) {
   // Separate tiered chains from standalone upgrades
-  const tieredChains = category.upgradeChains.filter(c => c.levels.length > 1);
+  const tieredChains = category.upgradeChains.filter((c) => c.levels.length > 1);
   const standaloneUpgrades = category.upgradeChains
-    .filter(c => c.levels.length === 1)
-    .map(c => c.levels[0]);
+    .filter((c) => c.levels.length === 1)
+    .map((c) => c.levels[0]);
 
   return (
     <div className="border border-void-700 rounded-lg overflow-hidden">
@@ -277,15 +268,15 @@ const CategorySection = memo(function CategorySection({
         className="w-full flex items-center justify-between p-3 bg-void-800/50 hover:bg-void-800 transition-colors"
       >
         <div className="flex items-center gap-2">
-          <span className="text-lg">{getBuildingIcon(category.buildingId.replace('_research_module', ''))}</span>
+          <GameIcon id={category.buildingId.replace('_research_module', '')} className="h-7 w-7" />
           <div className="text-left">
             <div className="font-medium text-white">{category.name}</div>
             <div className="text-xs text-void-400">{category.buildingName}</div>
           </div>
         </div>
-        <span className="text-void-400 text-lg">
-          {isExpanded ? '▼' : '▶'}
-        </span>
+        <ChevronRight
+          className={`h-5 w-5 text-void-400 transition-transform ${isExpanded ? 'rotate-90' : ''}`}
+        />
       </button>
 
       {/* Category content */}
@@ -294,7 +285,7 @@ const CategorySection = memo(function CategorySection({
           {/* Tiered upgrade chains */}
           {tieredChains.length > 0 && (
             <div className="mb-4">
-              {tieredChains.map(chain => (
+              {tieredChains.map((chain) => (
                 <UpgradeChainRow key={chain.id} chain={chain} />
               ))}
             </div>
@@ -303,7 +294,7 @@ const CategorySection = memo(function CategorySection({
           {/* Standalone upgrades */}
           {standaloneUpgrades.length > 0 && (
             <div className="grid grid-cols-2 gap-2">
-              {standaloneUpgrades.map(upgrade => (
+              {standaloneUpgrades.map((upgrade) => (
                 <StandaloneUpgrade key={upgrade.id} upgrade={upgrade} />
               ))}
             </div>
@@ -321,19 +312,19 @@ function Legend() {
   return (
     <div className="flex items-center gap-4 text-xs text-void-400 px-2">
       <div className="flex items-center gap-1.5">
-        <div className="w-3 h-3 rounded border-2 border-green-500 bg-green-900/30" />
+        <div className="w-3 h-3 rounded-sm border-2 border-green-500 bg-green-900/30" />
         <span>Researched</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <div className="w-3 h-3 rounded border-2 border-blue-500 bg-blue-900/20" />
+        <div className="w-3 h-3 rounded-sm border-2 border-blue-500 bg-blue-900/20" />
         <span>Available</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <div className="w-3 h-3 rounded border-2 border-yellow-600 bg-yellow-900/10" />
+        <div className="w-3 h-3 rounded-sm border-2 border-yellow-600 bg-yellow-900/10" />
         <span>Can&apos;t Afford</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <div className="w-3 h-3 rounded border-2 border-void-700 bg-void-900/50 opacity-60" />
+        <div className="w-3 h-3 rounded-sm border-2 border-void-700 bg-void-900/50 opacity-60" />
         <span>Locked</span>
       </div>
     </div>
@@ -349,7 +340,7 @@ export function TechTreePanel() {
   const [collapsedCategories, setCollapsedCategories] = useState<ReadonlySet<string>>(new Set());
 
   const toggleCategory = (categoryId: string) => {
-    setCollapsedCategories(prev => {
+    setCollapsedCategories((prev) => {
       const next = new Set(prev);
       if (next.has(categoryId)) {
         next.delete(categoryId);
@@ -389,7 +380,7 @@ export function TechTreePanel() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Left column */}
           <div className="space-y-3">
-            {leftCategories.map(category => (
+            {leftCategories.map((category) => (
               <CategorySection
                 key={category.id}
                 category={category}
@@ -401,7 +392,7 @@ export function TechTreePanel() {
 
           {/* Right column */}
           <div className="space-y-3">
-            {rightCategories.map(category => (
+            {rightCategories.map((category) => (
               <CategorySection
                 key={category.id}
                 category={category}

@@ -1,0 +1,81 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "nextjs", "jsx-a11y", "import"],
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": ["dist-tests/", "public/", "wasm/", ".next/", "out/"],
+  "rules": {
+    "typescript/no-explicit-any": "warn",
+    "eslint/no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "eslint/no-console": [
+      "warn",
+      {
+        "allow": ["warn", "error"]
+      }
+    ],
+    "eslint/prefer-const": "error",
+    "eslint/eqeqeq": ["error", "always"],
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "eslint/no-unused-private-class-members": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/no-static-element-interactions": "off",
+    "jsx-a11y/no-noninteractive-element-interactions": "off",
+    "unicorn/no-useless-spread": "off",
+    "react/refs": "off",
+    "react/immutability": "off"
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/engine/ai/**/*.ts",
+        "src/engine/combat/**/*.ts",
+        "src/engine/pathfinding/**/*.ts",
+        "src/engine/systems/**/*.ts",
+        "src/engine/components/Transform.ts",
+        "src/engine/components/Velocity.ts"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/utils/math",
+                "importNames": ["angle", "distance", "distanceSquared", "normalize"],
+                "message": "Use DeterministicMath utilities in simulation code."
+              }
+            ]
+          }
+        ],
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "Use SeededRandom in simulation code."
+          },
+          {
+            "object": "Math",
+            "property": "sqrt",
+            "message": "Use DeterministicMath utilities in simulation code."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["scripts/**"],
+      "rules": {
+        "eslint/no-console": "off"
+      }
+    }
+  ]
+}

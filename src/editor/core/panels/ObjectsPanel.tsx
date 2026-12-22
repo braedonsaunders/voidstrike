@@ -1,5 +1,7 @@
 'use client';
 
+import { X } from 'lucide-react';
+import { GameIcon } from '@/components/ui/GameIcon';
 import { getObjectType, removeObjects } from '../../objects';
 import type { PanelProps } from './EditorPanels';
 import { OptionButton, Section } from './shared';
@@ -37,7 +39,7 @@ export function ObjectsPanel({ config, store, onFocus }: PanelProps) {
                       title={`Place ${type.name}`}
                       className="flex items-center gap-1.5 text-left"
                     >
-                      <span>{type.icon}</span>
+                      <GameIcon id={type.icon} className="h-6 w-6 shrink-0" />
                       <span className="truncate">{type.name}</span>
                     </OptionButton>
                   );
@@ -75,7 +77,7 @@ export function ObjectsPanel({ config, store, onFocus }: PanelProps) {
                         aria-label={`Delete ${type.name}`}
                         className="px-1.5 text-xs text-red-400 hover:opacity-70"
                       >
-                        ✕
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     </li>
                   );

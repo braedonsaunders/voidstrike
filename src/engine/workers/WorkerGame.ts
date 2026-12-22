@@ -245,7 +245,6 @@ export class WorkerGame extends GameCore {
   private performanceCollectionEnabled = false;
   private perfMetricsInterval: ReturnType<typeof setInterval> | null = null;
   private lastTickDuration = 0;
-  private lastSystemTimings: Array<[string, number]> = [];
 
   constructor(
     config: GameConfig,
@@ -364,7 +363,7 @@ export class WorkerGame extends GameCore {
             {
               name: 'EnhancedAISystem',
               dependencies: ['CombatSystem', 'ResourceSystem'],
-              factory: () => new EnhancedAISystem(this as IGameInstance, this.config.aiDifficulty),
+              factory: () => new EnhancedAISystem(this as IGameInstance),
             },
             {
               name: 'AIEconomySystem',
@@ -764,11 +763,7 @@ export class WorkerGame extends GameCore {
         resources: this.collectResourceRenderState(),
         projectiles: this.collectProjectileRenderState(),
         watchTowers: this.visionSystem.getWatchTowers(),
-        fog: !this.config.fogOfWar
-          ? null
-          : hasNewFog
-            ? this.visionSystem.copyGrid()
-            : undefined,
+        fog: !this.config.fogOfWar ? null : hasNewFog ? this.visionSystem.copyGrid() : undefined,
         playerResources: this.playerResources,
       },
     });
@@ -1032,7 +1027,6 @@ export class WorkerGame extends GameCore {
       }
       // Clear cached data
       this.lastTickDuration = 0;
-      this.lastSystemTimings = [];
     }
   }
 
@@ -1046,9 +1040,6 @@ export class WorkerGame extends GameCore {
     // Get system timings from PerformanceMonitor
     const systemTimings = PerformanceMonitor.getSystemTimings();
     const timingTuples: Array<[string, number]> = systemTimings.map((t) => [t.name, t.duration]);
-
-    // Cache for next call (in case update hasn't run)
-    this.lastSystemTimings = timingTuples;
 
     // Get entity counts (O(1) - just reading lengths)
     const units = this.world.getEntitiesWith('Unit').length;

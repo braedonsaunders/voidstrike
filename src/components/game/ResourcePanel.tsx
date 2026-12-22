@@ -52,12 +52,15 @@ export const ResourcePanel = memo(function ResourcePanel() {
     return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   }, [gameTime]);
 
-  const { isSupplyBlocked } = useMemo(() => ({
-    isSupplyBlocked: supply >= maxSupply && maxSupply > 0,
-  }), [supply, maxSupply]);
+  const { isSupplyBlocked } = useMemo(
+    () => ({
+      isSupplyBlocked: supply >= maxSupply && maxSupply > 0,
+    }),
+    [supply, maxSupply]
+  );
 
   return (
-    <div className="flex items-center gap-3 bg-black/40 backdrop-blur-sm px-3 py-1 rounded text-sm">
+    <div className="game-panel flex items-center gap-3 px-3 py-1.5 text-sm">
       {/* Game Time */}
       <span className="font-mono text-void-300">{formattedTime}</span>
 
@@ -76,7 +79,7 @@ export const ResourcePanel = memo(function ResourcePanel() {
 
           {/* Minerals */}
           <div className="flex items-center gap-1.5">
-            <div className="w-3 h-3 bg-blue-400 rounded-sm transform rotate-45" />
+            <div className="w-3 h-3 bg-blue-400 rounded-xs transform rotate-45" />
             <span className="font-mono text-blue-300 font-semibold">{minerals}</span>
           </div>
 
@@ -98,12 +101,12 @@ export const ResourcePanel = memo(function ResourcePanel() {
               <circle cx="9" cy="7" r="4" />
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
             </svg>
-            <span className={`font-mono font-semibold ${isSupplyBlocked ? 'text-red-400' : 'text-yellow-300'}`}>
+            <span
+              className={`font-mono font-semibold ${isSupplyBlocked ? 'text-red-400' : 'text-yellow-300'}`}
+            >
               {supply}/{maxSupply}
             </span>
-            {isSupplyBlocked && (
-              <span className="text-red-400 text-xs animate-pulse">!</span>
-            )}
+            {isSupplyBlocked && <span className="text-red-400 text-xs animate-pulse">!</span>}
           </div>
         </>
       )}

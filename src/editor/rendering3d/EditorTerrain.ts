@@ -6,7 +6,20 @@
  * about to change are drawn by the shader on top.
  */
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import {
+  Fn,
+  fract,
+  fwidth,
+  max,
+  min,
+  mix,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+  vec4,
+} from 'three/tsl';
 import { ELEVATION_TO_HEIGHT_FACTOR } from '@/data/pathfinding.config';
 import { getTerrainPalette, writeCellColor } from '@/rendering/terrainColors';
 import type { EditorMapData } from '../config/EditorConfig';
@@ -17,7 +30,7 @@ const HIGHLIGHT_OPACITY = 0.55;
 const GRID_OPACITY = 0.1;
 
 export class EditorTerrain {
-  public readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  public readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertNodeMaterial>;
 
   private map: EditorMapData | null = null;
   private heights = new Float32Array(0);
@@ -25,42 +38,28 @@ export class EditorTerrain {
   private highlight: THREE.DataTexture | null = null;
   private highlighted: number[] = [];
 
-  private readonly uniforms = {
-    uHighlight: { value: null as THREE.Texture | null },
-    uHighlightColor: { value: new THREE.Color(0x9f75ff) },
-    uGridOpacity: { value: GRID_OPACITY },
-    uMapSize: { value: new THREE.Vector2(1, 1) },
-  };
+  private readonly colorMap = texture(new THREE.DataTexture(new Uint8Array(4), 1, 1));
+  private readonly highlightMap = texture(new THREE.DataTexture(new Uint8Array(4), 1, 1));
+  private readonly uHighlightColor = uniform(new THREE.Color(0x9f75ff));
+  private readonly uGridOpacity = uniform(GRID_OPACITY);
+  private readonly uMapSize = uniform(new THREE.Vector2(1, 1));
 
   constructor() {
-    const material = new THREE.MeshLambertMaterial();
-    material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms);
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform sampler2D uHighlight;
-          uniform vec3 uHighlightColor;
-          uniform float uGridOpacity;
-          uniform vec2 uMapSize;`
-        )
-        .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
-          vec2 cell = vMapUv * uMapSize;
-          vec2 edge = min(fract(cell), 1.0 - fract(cell)) / fwidth(cell);
-          // Fades out before the lines would run together
-          float spacing = 1.0 / max(fwidth(cell).x, fwidth(cell).y);
-          float line = (1.0 - min(min(edge.x, edge.y), 1.0)) * smoothstep(3.0, 10.0, spacing);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), line * uGridOpacity);
-          diffuseColor.rgb = mix(
-            diffuseColor.rgb,
-            uHighlightColor,
-            texture2D(uHighlight, vMapUv).r * ${HIGHLIGHT_OPACITY}
-          );`
-        );
-    };
+    const material = new THREE.MeshLambertNodeMaterial();
+    material.colorNode = Fn(() => {
+      const cell = uv().mul(this.uMapSize).toVar();
+      const width = fwidth(cell).toVar();
+      const edge = min(fract(cell), fract(cell).oneMinus()).div(width);
+      // Fades out before the lines would run together
+      const spacing = max(width.x, width.y).reciprocal();
+      const line = min(edge.x, edge.y)
+        .saturate()
+        .oneMinus()
+        .mul(smoothstep(3, 10, spacing));
+      const color = mix(this.colorMap.rgb, vec4(1).rgb, line.mul(this.uGridOpacity));
+      const marked = this.highlightMap.r.mul(HIGHLIGHT_OPACITY);
+      return vec4(mix(color, this.uHighlightColor, marked), 1);
+    }, 'vec4')();
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     this.mesh.frustumCulled = false;
   }
@@ -86,7 +85,7 @@ export class EditorTerrain {
   }
 
   public setGridVisible(isVisible: boolean): void {
-    this.uniforms.uGridOpacity.value = isVisible ? GRID_OPACITY : 0;
+    this.uGridOpacity.value = isVisible ? GRID_OPACITY : 0;
   }
 
   /** Mark the cells a tool is about to change. */
@@ -102,7 +101,7 @@ export class EditorTerrain {
       pixels[index] = 255;
       this.highlighted.push(index);
     }
-    this.uniforms.uHighlightColor.value.set(color);
+    this.uHighlightColor.value.set(color);
     this.highlight.needsUpdate = true;
   }
 
@@ -183,7 +182,10 @@ export class EditorTerrain {
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
+    geometry.setAttribute(
+      'normal',
+      new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3)
+    );
     geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geometry.setIndex(new THREE.BufferAttribute(indices, 1));
     this.mesh.geometry.dispose();
@@ -194,8 +196,7 @@ export class EditorTerrain {
     this.colors.colorSpace = THREE.SRGBColorSpace;
     this.colors.magFilter = THREE.NearestFilter;
     this.colors.minFilter = THREE.LinearFilter;
-    this.mesh.material.map = this.colors;
-    this.mesh.material.needsUpdate = true;
+    this.colorMap.value = this.colors;
 
     this.highlight?.dispose();
     this.highlight = new THREE.DataTexture(
@@ -206,8 +207,8 @@ export class EditorTerrain {
     );
     this.highlight.unpackAlignment = 1;
     this.highlighted = [];
-    this.uniforms.uHighlight.value = this.highlight;
-    this.uniforms.uMapSize.value.set(width, height);
+    this.highlightMap.value = this.highlight;
+    this.uMapSize.value.set(width, height);
   }
 
   private updateRows(first: number, last: number): void {
@@ -231,7 +232,10 @@ export class EditorTerrain {
         const left = Math.max(0, x - 1);
         const right = Math.min(width - 1, x);
         const sum =
-          above[left].elevation + above[right].elevation + below[left].elevation + below[right].elevation;
+          above[left].elevation +
+          above[right].elevation +
+          below[left].elevation +
+          below[right].elevation;
         const index = y * columns + x;
         this.heights[index] = (sum / 4) * ELEVATION_TO_HEIGHT_FACTOR;
         positions.setY(index, this.heights[index]);

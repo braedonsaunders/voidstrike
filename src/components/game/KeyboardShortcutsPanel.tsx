@@ -36,7 +36,10 @@ const SHORTCUTS: ShortcutCategory[] = [
   {
     name: 'Orders',
     shortcuts: [
-      { key: 'Right click', description: 'Move, attack, gather, repair, board or set a rally point' },
+      {
+        key: 'Right click',
+        description: 'Move, attack, gather, repair, board or set a rally point',
+      },
       { key: 'A', description: 'Attack everything on the way to a point' },
       { key: 'M', description: 'Move without stopping to fight' },
       { key: 'P', description: 'Patrol' },
@@ -96,7 +99,7 @@ export function KeyboardShortcutsPanel() {
               <div className="space-y-2">
                 {category.shortcuts.map((shortcut, index) => (
                   <div key={index} className="flex items-start gap-3">
-                    <kbd className="bg-void-800 text-void-200 px-2 py-1 rounded text-xs font-mono min-w-[80px] text-center shrink-0">
+                    <kbd className="bg-void-800 text-void-200 px-2 py-1 rounded-sm text-xs font-mono min-w-[80px] text-center shrink-0">
                       {shortcut.key}
                     </kbd>
                     <span className="text-void-200 text-sm">{shortcut.description}</span>

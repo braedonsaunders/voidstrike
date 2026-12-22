@@ -65,23 +65,25 @@ export function Tooltip({ children, content, delay = 200, className = '' }: Tool
       >
         {children}
       </div>
-      {mounted && isVisible && createPortal(
-        <div
-          className="fixed z-[100] pointer-events-none"
-          style={{
-            left: `${position.x}px`,
-            top: `${position.y}px`,
-            transform: 'translate(-50%, -100%)',
-          }}
-        >
-          <div className="bg-void-950 border border-void-600 rounded-lg shadow-xl p-3 max-w-xs">
-            {content}
-          </div>
-          {/* Arrow */}
-          <div className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-2 h-2 bg-void-950 border-r border-b border-void-600 rotate-45" />
-        </div>,
-        document.body
-      )}
+      {mounted &&
+        isVisible &&
+        createPortal(
+          <div
+            className="fixed z-100 pointer-events-none"
+            style={{
+              left: `${position.x}px`,
+              top: `${position.y}px`,
+              transform: 'translate(-50%, -100%)',
+            }}
+          >
+            <div className="bg-void-950 border border-void-600 rounded-lg shadow-xl p-3 max-w-xs">
+              {content}
+            </div>
+            {/* Arrow */}
+            <div className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-2 h-2 bg-void-950 border-r border-b border-void-600 rotate-45" />
+          </div>,
+          document.body
+        )}
     </>
   );
 }

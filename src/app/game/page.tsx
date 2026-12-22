@@ -8,15 +8,24 @@ import { MatchResultDialog } from '@/components/game/MatchResultDialog';
 import { MultiplayerOverlay } from '@/components/game/MultiplayerOverlay';
 import { useGameSetupStore } from '@/store/gameSetupStore';
 import { lobbySession } from '@/engine/network/lobby/LobbySession';
-import { GameLoadingFallback } from './GameLoadingFallback';
+import { LoadingScreen } from '@/components/game/LoadingScreen';
+import { DEFAULT_MAP, findMap } from '@/data/maps';
 import { registerGamePageUnmount } from './gamePageLifecycle';
 
-// Dynamic import for WebGPU game canvas (Three.js + Phaser overlay)
+/** The loading screen, until there is something to load with. */
+function Preparing() {
+  const customMap = useGameSetupStore((state) => state.customMapData);
+  const mapId = useGameSetupStore((state) => state.selectedMapId);
+  const map = customMap ?? findMap(mapId) ?? DEFAULT_MAP;
+  return <LoadingScreen mapName={map.name} biome={map.biome} progress={0} status="Initializing" />;
+}
+
+// Dynamic import for WebGPU game canvas (Three.js)
 // Uses WebGPU with automatic WebGL fallback
-// No SSR - both Three.js and Phaser require browser
+// No SSR - Three.js needs the browser
 const WebGPUGameCanvas = dynamic(
   () => import('@/components/game/WebGPUGameCanvas').then((mod) => mod.WebGPUGameCanvas),
-  { ssr: false, loading: () => <GameLoadingFallback /> }
+  { ssr: false, loading: () => <Preparing /> }
 );
 
 // Simple black screen fallback - no content to prevent flash
@@ -28,7 +37,7 @@ export default function GamePage() {
   const router = useRouter();
   const { gameStarted, endGame } = useGameSetupStore();
   const [mounted, setMounted] = useState(false);
-  const routeFallback = gameStarted ? <GameLoadingFallback /> : <BlackScreen />;
+  const routeFallback = gameStarted ? <Preparing /> : <BlackScreen />;
 
   // Hydration mount pattern: intentionally triggers re-render after client hydration
   // to avoid SSR/client mismatch when rendering browser-only content

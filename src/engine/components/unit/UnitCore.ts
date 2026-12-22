@@ -8,7 +8,7 @@ import type { NavPoint } from '../../pathfinding/NavMeshSurface';
  */
 
 import { Component } from '../../ecs/Component';
-import { AssetManager } from '@/assets/AssetManager';
+import { getCollisionRadius } from '@/data/unitDimensions';
 import { collisionConfig } from '@/data/collisionConfig';
 import type { UnitDefinition, UnitState, MovementDomain } from './types';
 
@@ -125,8 +125,8 @@ export class UnitCore extends Component {
       this.movementDomain = 'ground';
     }
 
-    // Collision radius from assets.json, fallback to config defaults
-    const assetCollisionRadius = AssetManager.getCollisionRadius(definition.id);
+    // Collision radius from unitDimensions, fallback to config defaults
+    const assetCollisionRadius = getCollisionRadius(definition.id);
     if (assetCollisionRadius !== null) {
       this.collisionRadius = assetCollisionRadius;
     } else {

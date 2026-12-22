@@ -18,7 +18,7 @@ import { Selectable } from '../components/Selectable';
 import { Unit } from '../components/Unit';
 import { Building } from '../components/Building';
 import { getDefaultTargetPriority } from '@/data/units/categories';
-import AssetManager from '@/assets/AssetManager';
+import { getCombatRadius } from '@/data/unitDimensions';
 import { deterministicDistance, deterministicMagnitude } from '@/utils/DeterministicMath';
 
 /**
@@ -171,9 +171,7 @@ export function findBestTarget(world: World, options: TargetQueryOptions): Targe
 
     // Calculate edge-to-edge distance
     const centerDistance = deterministicDistance(transform.x, transform.y, options.x, options.y);
-    const targetRadius = unit
-      ? AssetManager.getCachedVisualRadius(unit.unitId, unit.collisionRadius)
-      : 0.5;
+    const targetRadius = unit ? getCombatRadius(unit.collisionRadius) : 0.5;
     const distance = Math.max(0, centerDistance - attackerRadius - targetRadius);
 
     if (distance > options.range) continue;
@@ -304,9 +302,7 @@ export function findAllTargets(
     if (!targetIsFlying && !targetIsNaval && !canAttackGround) continue;
 
     const centerDistance = deterministicDistance(transform.x, transform.y, options.x, options.y);
-    const targetRadius = unit
-      ? AssetManager.getCachedVisualRadius(unit.unitId, unit.collisionRadius)
-      : 0.5;
+    const targetRadius = unit ? getCombatRadius(unit.collisionRadius) : 0.5;
     const distance = Math.max(0, centerDistance - attackerRadius - targetRadius);
 
     if (distance > options.range) continue;
