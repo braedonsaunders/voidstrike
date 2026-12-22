@@ -8,6 +8,12 @@ export interface MusicTrack {
   url: string;
 }
 
+/** On a button that turns music on and off. */
+export const MUSIC_BUTTON_ATTRIBUTE = 'data-music-button';
+
+/** What browsers count as the player doing something. Moving the mouse does not. */
+const GESTURES = ['pointerdown', 'pointerup', 'keydown', 'click'] as const;
+
 /**
  * MusicPlayer - Fully data-driven music playback system
  *
@@ -45,8 +51,9 @@ class MusicPlayerClass {
   private crossfadeDuration = 1500;
   private crossfadeUpdateInterval = 100;
   private maxConsecutiveFailures = 3;
-  private pendingCategory: string | null = null;
-  private userInteractionListenerAdded = false;
+  /** Ready to play, but the browser waits for the player to do something first. */
+  private blockedAudio: HTMLAudioElement | null = null;
+  private readonly listeners = new Set<() => void>();
 
   /**
    * Initialize the music player
@@ -68,30 +75,48 @@ class MusicPlayerClass {
     debugAudio.log('MusicPlayer initialized from config');
   }
 
-  /**
-   * Set up a one-time listener for user interaction to resume blocked audio
-   */
-  private setupUserInteractionListener(): void {
-    if (this.userInteractionListenerAdded || typeof window === 'undefined') return;
+  /** Whether the browser keeps music from starting until the player does something. */
+  public isBlocked = (): boolean => this.blockedAudio !== null;
 
-    const handleUserInteraction = () => {
-      if (this.pendingCategory) {
-        debugAudio.log(`User interaction detected, starting ${this.pendingCategory} music`);
-        const category = this.pendingCategory;
-        this.pendingCategory = null;
-        this.play(category);
-      }
-      window.removeEventListener('click', handleUserInteraction);
-      window.removeEventListener('keydown', handleUserInteraction);
-      window.removeEventListener('touchstart', handleUserInteraction);
-      this.userInteractionListenerAdded = false;
-    };
+  /** Calls back whenever `isBlocked` changes. Returns a function that ends it. */
+  public subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
 
-    window.addEventListener('click', handleUserInteraction, { once: true });
-    window.addEventListener('keydown', handleUserInteraction, { once: true });
-    window.addEventListener('touchstart', handleUserInteraction, { once: true });
-    this.userInteractionListenerAdded = true;
-    debugAudio.log('Waiting for user interaction to start music (browser autoplay policy)');
+  private setBlockedAudio(audio: HTMLAudioElement | null): void {
+    if (audio === this.blockedAudio) return;
+    this.blockedAudio = audio;
+    for (const gesture of GESTURES) {
+      if (audio) window.addEventListener(gesture, this.handleGesture);
+      else window.removeEventListener(gesture, this.handleGesture);
+    }
+    for (const listener of this.listeners) listener();
+  }
+
+  private readonly handleGesture = ({ target }: Event): void => {
+    // The button for music decides for itself what a click on it means
+    if (target instanceof Element && target.closest(`[${MUSIC_BUTTON_ATTRIBUTE}]`)) return;
+    this.unblock();
+  };
+
+  /** Try again. Browsers allow it from within a click or key press, but not every kind counts. */
+  public unblock(): void {
+    const audio = this.blockedAudio;
+    if (!audio) return;
+    audio.volume = this.muted ? 0 : this.volume;
+    audio.play().then(
+      () => {
+        if (this.blockedAudio !== audio) {
+          if (this.currentAudio !== audio) audio.pause();
+          return;
+        }
+        this.setBlockedAudio(null);
+        this.currentAudio = audio;
+        this.isPlaying = true;
+      },
+      (error) => debugAudio.log('Music is still blocked:', error)
+    );
   }
 
   /**
@@ -146,7 +171,9 @@ class MusicPlayerClass {
   private getNextTrack(): MusicTrack | null {
     if (this.shuffledQueue.length === 0) return null;
 
-    const categoryConfig = this.currentCategory ? audioConfig.getMusicCategory(this.currentCategory) : null;
+    const categoryConfig = this.currentCategory
+      ? audioConfig.getMusicCategory(this.currentCategory)
+      : null;
 
     // If we've played all tracks
     if (this.currentTrackIndex >= this.shuffledQueue.length) {
@@ -223,6 +250,7 @@ class MusicPlayerClass {
       return;
     }
 
+    this.setBlockedAudio(null);
     this.isLoading = true;
     debugAudio.log(`Playing track: ${track.name}`);
     this.currentTrackName = track.name;
@@ -266,8 +294,7 @@ class MusicPlayerClass {
       } catch (error) {
         if (error instanceof Error && error.name === 'NotAllowedError') {
           debugAudio.log('Autoplay blocked by browser policy');
-          this.pendingCategory = this.currentCategory;
-          this.setupUserInteractionListener();
+          this.setBlockedAudio(audio);
         } else {
           debugAudio.warn('Failed to play track:', error);
           this.consecutiveFailures++;
@@ -288,7 +315,9 @@ class MusicPlayerClass {
       return;
     }
 
-    const categoryConfig = this.currentCategory ? audioConfig.getMusicCategory(this.currentCategory) : null;
+    const categoryConfig = this.currentCategory
+      ? audioConfig.getMusicCategory(this.currentCategory)
+      : null;
     const fadeDuration = categoryConfig?.crossfadeDuration ?? this.crossfadeDuration;
 
     const startTime = Date.now();
@@ -298,29 +327,31 @@ class MusicPlayerClass {
     to.volume = 0;
     this.fadingOutAudio = from;
 
-    to.play().then(() => {
-      this.crossfadeInterval = setInterval(() => {
-        const elapsed = Date.now() - startTime;
-        const progress = Math.min(elapsed / fadeDuration, 1);
+    to.play()
+      .then(() => {
+        this.crossfadeInterval = setInterval(() => {
+          const elapsed = Date.now() - startTime;
+          const progress = Math.min(elapsed / fadeDuration, 1);
 
-        if (this.fadingOutAudio) {
-          this.fadingOutAudio.volume = startVolume * (1 - progress);
-        }
-        to.volume = targetVolume * progress;
+          if (this.fadingOutAudio) {
+            this.fadingOutAudio.volume = startVolume * (1 - progress);
+          }
+          to.volume = targetVolume * progress;
 
-        if (progress >= 1) {
-          this.cleanupCrossfade();
-          this.currentAudio = to;
-          this.isLoading = false;
-          this.consecutiveFailures = 0;
-        }
-      }, this.crossfadeUpdateInterval);
-    }).catch((error) => {
-      debugAudio.warn('Failed to start crossfade:', error);
-      this.cleanupCrossfade();
-      this.isLoading = false;
-      this.consecutiveFailures++;
-    });
+          if (progress >= 1) {
+            this.cleanupCrossfade();
+            this.currentAudio = to;
+            this.isLoading = false;
+            this.consecutiveFailures = 0;
+          }
+        }, this.crossfadeUpdateInterval);
+      })
+      .catch((error) => {
+        debugAudio.warn('Failed to start crossfade:', error);
+        this.cleanupCrossfade();
+        this.isLoading = false;
+        this.consecutiveFailures++;
+      });
   }
 
   /**
@@ -375,7 +406,7 @@ class MusicPlayerClass {
     this.isLoading = false;
     this.consecutiveFailures = 0;
     this.currentTrackName = null;
-    this.pendingCategory = null;
+    this.setBlockedAudio(null);
     debugAudio.log('Music stopped (queue preserved)');
   }
 
@@ -394,6 +425,7 @@ class MusicPlayerClass {
    * Pause music playback
    */
   public pause(): void {
+    this.setBlockedAudio(null);
     if (this.currentAudio && this.isPlaying) {
       this.currentAudio.pause();
       this.isPlaying = false;
@@ -466,11 +498,17 @@ class MusicPlayerClass {
   /**
    * Play a one-shot music track
    */
-  public async playOneShot(url: string, volumeOverride?: number, loop?: boolean, onComplete?: () => void): Promise<void> {
+  public async playOneShot(
+    url: string,
+    volumeOverride?: number,
+    loop?: boolean,
+    onComplete?: () => void
+  ): Promise<void> {
     if (!this.initialized) {
       await this.initialize();
     }
 
+    this.setBlockedAudio(null);
     this.cleanupCrossfade();
 
     const audio = new Audio(url);
@@ -577,6 +615,7 @@ class MusicPlayerClass {
    * Switch to a new category without starting playback
    */
   public switchToCategory(category: string): void {
+    this.setBlockedAudio(null);
     this.cleanupCrossfade();
     if (this.currentAudio) {
       this.audioElementsToIgnore.add(this.currentAudio);
@@ -596,7 +635,9 @@ class MusicPlayerClass {
    * Start playing or resume
    */
   public startOrResume(): void {
-    if (this.currentAudio && !this.isPlaying) {
+    if (this.blockedAudio) {
+      this.unblock();
+    } else if (this.currentAudio && !this.isPlaying) {
       this.currentAudio.play().catch((error) => {
         debugAudio.warn('Failed to resume music:', error);
       });
@@ -628,7 +669,6 @@ class MusicPlayerClass {
     this.stop();
     this.initialized = false;
     this.tracksDiscovered = false;
-    this.userInteractionListenerAdded = false;
     this.tracksByCategory = {};
     debugAudio.log('MusicPlayer disposed');
   }

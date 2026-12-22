@@ -3,8 +3,8 @@
 import { Maximize, Minimize, Volume2, VolumeX } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { MusicPlayer } from '@/audio/MusicPlayer';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { MUSIC_BUTTON_ATTRIBUTE, MusicPlayer } from '@/audio/MusicPlayer';
 import { InstallAppButton } from '@/components/pwa/InstallPrompt';
 import { KeyArt } from '@/components/ui/KeyArt';
 import { useHomeMusic } from '@/hooks/useHomeMusic';
@@ -37,7 +37,13 @@ export default function Home() {
   const isFullscreen = useUIStore((state) => state.isFullscreen);
   const toggleFullscreen = useUIStore((state) => state.toggleFullscreen);
   const setFullscreen = useUIStore((state) => state.setFullscreen);
-  const isMusicOn = !hasMounted || isMusicWanted;
+  const isMusicBlocked = useSyncExternalStore(
+    MusicPlayer.subscribe,
+    MusicPlayer.isBlocked,
+    () => false
+  );
+  // Shows what can be heard: until the first click, browsers keep pages silent
+  const isMusicOn = !hasMounted || (isMusicWanted && !isMusicBlocked);
 
   useHomeMusic(isMusicWanted, musicVolume);
 
@@ -50,10 +56,14 @@ export default function Home() {
   }, [setFullscreen]);
 
   const handleMusicToggle = () => {
+    if (isMusicBlocked) {
+      MusicPlayer.unblock();
+      return;
+    }
     toggleMusic();
     MusicPlayer.setMuted(isMusicWanted);
     if (isMusicWanted) MusicPlayer.pause();
-    else MusicPlayer.resume();
+    else MusicPlayer.startOrResume();
   };
 
   return (
@@ -64,6 +74,7 @@ export default function Home() {
         <nav className="absolute right-6 top-6 flex gap-2">
           <button
             onClick={handleMusicToggle}
+            {...{ [MUSIC_BUTTON_ATTRIBUTE]: true }}
             className={ICON_BUTTON}
             aria-label={isMusicOn ? 'Mute music' : 'Play music'}
             title={isMusicOn ? 'Mute music' : 'Play music'}
