@@ -556,7 +556,7 @@ describe('dominion scouting-reactive macro rules', () => {
     expect(rule!.priority).toBeGreaterThan(85);
     expect(rule!.conditions.some((c) => c.type === 'enemyStrategy')).toBe(true);
     expect(rule!.action.type).toBe('build');
-    expect(rule!.action.targetId).toBe('bunker');
+    expect(rule!.action.targetId).toBe('garrison');
   });
 
   it('has counter_tech_aggression rule', () => {

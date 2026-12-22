@@ -1,5 +1,5 @@
 import { Component } from '../ecs/Component';
-import { deterministicDistance } from '@/utils/DeterministicMath';
+import { deterministicDistance, deterministicAtan2 } from '@/utils/DeterministicMath';
 
 export class Transform extends Component {
   public readonly type = 'Transform';
@@ -59,7 +59,7 @@ export class Transform extends Component {
 
   public lookAt(x: number, y: number): void {
     this.prevRotation = this.rotation;
-    this.rotation = Math.atan2(y - this.y, x - this.x);
+    this.rotation = deterministicAtan2(y - this.y, x - this.x);
   }
 
   /**

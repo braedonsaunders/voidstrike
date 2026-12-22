@@ -7,6 +7,9 @@
 
 import type { Constructor, BuffData, UnitDefinition } from './types';
 
+/** Slows never stop a unit completely. */
+const MIN_SPEED_MULTIPLIER = 0.1;
+
 /**
  * Interface for buff-related properties
  */
@@ -93,8 +96,21 @@ export function BuffMixin<TBase extends Constructor<BuffBase>>(Base: TBase) {
      * Get effective speed including buff modifiers
      */
     public getEffectiveSpeed(): number {
-      const speedBonus = this.getBuffEffect('moveSpeedBonus');
-      return this.speed * (1 + speedBonus);
+      return this.speed * this.getMoveSpeedMultiplier();
+    }
+
+    /**
+     * Movement speed multiplier from buffs and slows
+     */
+    public getMoveSpeedMultiplier(): number {
+      return Math.max(MIN_SPEED_MULTIPLIER, 1 + this.getBuffEffect('moveSpeedBonus'));
+    }
+
+    /**
+     * Whether an effect such as Interference Matrix has shut the unit down
+     */
+    public isDisabled(): boolean {
+      return this.getBuffEffect('disabled') > 0;
     }
 
     /**

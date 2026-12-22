@@ -96,6 +96,7 @@ export class InputManager {
   // Drag state
   private isDragging = false;
   private dragStart: { x: number; y: number } | null = null;
+  private pressContext: InputContext = 'gameplay';
 
   // Bound event handlers (stored for cleanup)
   private boundKeyDown: (e: KeyboardEvent) => void;
@@ -312,6 +313,7 @@ export class InputManager {
 
     // Deactivate previous handler
     previousHandler?.onDeactivate?.();
+    if (this.selectionState.isSelecting) this.cancelSelection();
 
     const previousContext = this.currentContext;
     this.currentContext = context;
@@ -526,6 +528,7 @@ export class InputManager {
     // Start drag tracking
     this.isDragging = true;
     this.dragStart = { ...containerPos };
+    this.pressContext = this.currentContext;
 
     const event = this.createMouseEvent('mousedown', e);
     const handler = this.handlers.get(this.currentContext);
@@ -563,6 +566,13 @@ export class InputManager {
 
     this.isDragging = false;
     this.dragStart = null;
+
+    // A press that ended its own mode (picking a target, placing a building)
+    // must not have its release taken for a click on whatever is underneath
+    if (this.pressContext !== this.currentContext) {
+      this.lastClick = null;
+      return;
+    }
 
     const event = this.createMouseEvent('mouseup', e);
     const handler = this.handlers.get(this.currentContext);

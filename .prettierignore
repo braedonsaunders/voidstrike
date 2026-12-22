@@ -19,3 +19,4 @@ pnpm-lock.yaml
 # Generated files
 *.min.js
 *.min.css
+src/data/maps/json

@@ -282,6 +282,7 @@ export function LoadingScreen({ progress, status, onComplete }: LoadingScreenPro
   const [flickerValue, setFlickerValue] = useState(0);
   const [phase, setPhase] = useState<LoadingPhase>('loading');
   const [fadeOpacity, setFadeOpacity] = useState(0);
+  const hasFailed = status.startsWith('Error');
   const [dots, setDots] = useState('');
   const [isVisible, setIsVisible] = useState(false);
 
@@ -1108,7 +1109,7 @@ export function LoadingScreen({ progress, status, onComplete }: LoadingScreenPro
                         ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
                         : isActive
                         ? 'bg-purple-500/20 text-purple-300 border-purple-500/50'
-                        : 'bg-void-900/30 text-void-600 border-void-700/30'
+                        : 'bg-void-900/30 text-void-400 border-void-700/30'
                     }`}
                     style={{
                       boxShadow: isComplete
@@ -1175,7 +1176,8 @@ export function LoadingScreen({ progress, status, onComplete }: LoadingScreenPro
                     textShadow: '0 0 10px rgba(100, 150, 255, 0.3)',
                   }}
                 >
-                  {status}{dots}
+                  {status}
+                  {!hasFailed && dots}
                 </span>
                 <span
                   className="text-lg font-mono font-bold tracking-wider"
@@ -1189,6 +1191,22 @@ export function LoadingScreen({ progress, status, onComplete }: LoadingScreenPro
                   {Math.round(progress)}%
                 </span>
               </div>
+              {hasFailed && (
+                <div className="mt-4 flex justify-center gap-3">
+                  <button
+                    onClick={() => window.location.reload()}
+                    className="px-4 py-2 rounded bg-void-600 hover:bg-void-500 text-white text-sm"
+                  >
+                    Try Again
+                  </button>
+                  <a
+                    href="/game/setup"
+                    className="px-4 py-2 rounded bg-void-900 hover:bg-void-800 text-void-200 text-sm"
+                  >
+                    Back to Setup
+                  </a>
+                </div>
+              )}
             </div>
           </div>
         </div>

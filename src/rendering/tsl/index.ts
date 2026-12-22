@@ -74,7 +74,6 @@ export {
 // Terrain Material
 export {
   TSLTerrainMaterial,
-  type TSLTerrainConfig,
 } from './TerrainMaterial';
 
 // Resolution Upscaling (EASU/RCAS - FSR-inspired)

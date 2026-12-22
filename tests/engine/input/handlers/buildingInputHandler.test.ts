@@ -36,13 +36,7 @@ describe('BuildingInputHandler', () => {
       containerToWorld: () => ({ x: 14, z: 22 }),
     } as unknown as InputManager);
 
-    handler.onActivate?.({
-      game: null,
-      world: null,
-      eventBus: null,
-      camera: null,
-      getLocalPlayerId: () => 'player1',
-    });
+    handler.onActivate?.();
 
     expect(preview.updatePosition).toHaveBeenCalledWith(14, 22);
   });

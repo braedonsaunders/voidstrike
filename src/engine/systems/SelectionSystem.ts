@@ -1,3 +1,5 @@
+import { pickEntity } from '../input/picking';
+import type { Selectable } from '../components/Selectable';
 import { System } from '../ecs/System';
 import type { IGameInstance } from '../core/IGameInstance';
 import { clamp } from '@/utils/math';
@@ -173,7 +175,6 @@ export class SelectionSystem extends System {
       const selectable = entity.get<{
         playerId: string;
         selectionRadius: number;
-        selectionPriority: number;
         visualHeight?: number;
         visualScale?: number;
       }>('Selectable');
@@ -297,102 +298,46 @@ export class SelectionSystem extends System {
       return;
     }
 
-    const entities = world.getEntitiesWith('Transform', 'Selectable');
-    let closestEntity: {
-      id: number;
-      distance: number;
-      priority: number;
-      unitId?: string;
-      buildingId?: string;
-    } | null = null;
-
-    // Find closest entity to click point in screen space
-    for (const entity of entities) {
-      const transform = entity.get<{ x: number; y: number }>('Transform');
-      const selectable = entity.get<{
-        playerId: string;
-        selectionRadius: number;
-        selectionPriority: number;
-        visualHeight?: number;
-        visualScale?: number;
-      }>('Selectable');
-      const health = entity.get<{ isDead: () => boolean }>('Health');
-      const unit = entity.get<{ unitId: string }>('Unit');
-      const building = entity.get<{ buildingId: string }>('Building');
-
-      if (!transform || !selectable) continue;
-
-      // Allow selecting own units/buildings OR neutral entities (resources)
-      if (selectable.playerId !== playerId && selectable.playerId !== 'neutral') continue;
-
-      // Skip dead units
-      if (health?.isDead()) continue;
-
-      // PERF: Early reject entities outside viewport bounds
-      if (!this.isInViewport(transform.x, transform.y)) continue;
-
-      // Convert entity to screen space
-      const terrainHeight = this.getTerrainHeightFn
-        ? this.getTerrainHeightFn(transform.x, transform.y)
-        : 0;
-      const visualHeight = selectable.visualHeight ?? 0;
-      const worldY = terrainHeight + visualHeight;
-      const screenPos = this.worldToScreenFn(transform.x, transform.y, worldY);
-      if (!screenPos) continue;
-
-      // Calculate screen-space distance
-      const screenDistance = Math.hypot(screenPos.x - screenX, screenPos.y - screenY);
-
-      // Calculate screen-space selection radius
-      const visualScale = selectable.visualScale ?? 1;
-      const baseScreenRadius = selectable.selectionRadius * 30;
-      const screenRadius = baseScreenRadius * visualScale;
-
-      if (screenDistance <= screenRadius) {
-        if (
-          !closestEntity ||
-          selectable.selectionPriority > closestEntity.priority ||
-          (selectable.selectionPriority === closestEntity.priority &&
-            screenDistance < closestEntity.distance)
-        ) {
-          closestEntity = {
-            id: entity.id,
-            distance: screenDistance,
-            priority: selectable.selectionPriority,
-            unitId: unit?.unitId,
-            buildingId: building?.buildingId,
-          };
-        }
+    const clicked = pickEntity(
+      world,
+      screenX,
+      screenY,
+      { toScreen: this.worldToScreenFn, heightAt: (x, y) => this.getTerrainHeightFn?.(x, y) ?? 0 },
+      (entity) => {
+        const owner = entity.get<Selectable>('Selectable')?.playerId;
+        return owner === playerId || owner === 'neutral';
       }
-    }
+    );
 
     // Handle Ctrl+click or double-click - select all of same type
-    if (selectAllOfType && closestEntity) {
-      if (closestEntity.unitId) {
-        this.selectAllOfUnitType(closestEntity.unitId, playerId, additive);
+    if (selectAllOfType && clicked) {
+      const unitId = clicked.get<{ unitId: string }>('Unit')?.unitId;
+      if (unitId) {
+        this.selectAllOfUnitType(unitId, playerId, additive);
         return;
       }
-      if (closestEntity.buildingId) {
-        this.selectAllOfBuildingType(closestEntity.buildingId, playerId, additive);
+      const buildingId = clicked.get<{ buildingId: string }>('Building')?.buildingId;
+      if (buildingId) {
+        this.selectAllOfBuildingType(buildingId, playerId, additive);
         return;
       }
     }
 
     // Build selected IDs
     let selectedIds: number[] = [];
-    if (closestEntity) {
+    if (clicked) {
       if (additive) {
         const current = this.game.statePort.getSelectedUnits();
-        const isAlreadySelected = current.includes(closestEntity.id);
+        const isAlreadySelected = current.includes(clicked.id);
         if (isAlreadySelected) {
           // Deselect if already selected
-          selectedIds = current.filter((id) => id !== closestEntity!.id);
+          selectedIds = current.filter((id) => id !== clicked.id);
         } else {
           // Add to selection
-          selectedIds = [...current, closestEntity.id];
+          selectedIds = [...current, clicked.id];
         }
       } else {
-        selectedIds = [closestEntity.id];
+        selectedIds = [clicked.id];
       }
     } else if (!additive) {
       // Clicked empty space - clear selection

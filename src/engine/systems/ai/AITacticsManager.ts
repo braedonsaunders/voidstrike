@@ -31,13 +31,22 @@ import type { AICoordinator, AIPlayer, EnemyRelation } from './AICoordinator';
 import { isEnemy } from '../../combat/TargetAcquisition';
 import type { ThreatAnalysis } from '../../ai/InfluenceMap';
 import type { FormationType } from '../../ai/FormationControl';
-import { deterministicMagnitude } from '@/utils/DeterministicMath';
+import { deterministicMagnitude, deterministicPow } from '@/utils/DeterministicMath';
 
 // Threat assessment constants
 const THREAT_WINDOW_TICKS = 100; // ~5 seconds at 20 ticks/sec (reduced from 200 to prevent defense lock)
 
 // RTS-style engagement tracking constants
 const ENGAGEMENT_CHECK_INTERVAL = 10; // Check engagement every 10 ticks (~500ms)
+/** Most units kept home during an attack. */
+const MAX_GARRISON = 8;
+
+/** Units this close to their target count as having arrived. */
+const ARRIVED_RADIUS = 25;
+const ARRIVED_DISENGAGE_TICKS = 300;
+/** Longest an army may march without contact, enough to cross the largest map. */
+const MARCH_TIMEOUT_TICKS = 3000;
+
 const RE_COMMAND_IDLE_INTERVAL = 20; // Re-command idle units every 20 ticks (~1 sec)
 const DEFENSE_COMMAND_INTERVAL = 20; // Re-command defending units every 20 ticks (~1 sec)
 const HUNT_MODE_BUILDING_THRESHOLD = 3; // Enter hunt mode when enemy has <= 3 buildings
@@ -208,7 +217,7 @@ export class AITacticsManager {
       }
 
       // Decay grudge damage over time
-      const decayFactor = Math.pow(
+      const decayFactor = deterministicPow(
         0.5,
         (currentTick - relation.lastAttackedUsTick) / AITacticsManager.GRUDGE_HALF_LIFE_TICKS
       );
@@ -1080,7 +1089,10 @@ export class AITacticsManager {
     if (defenseRatio > 0 && armyUnits.length > 3) {
       const basePos = this.coordinator.findAIBase(ai);
       if (basePos) {
-        const defenseCount = Math.max(1, Math.floor(armyUnits.length * defenseRatio));
+        const defenseCount = Math.min(
+          MAX_GARRISON,
+          Math.max(1, Math.floor(armyUnits.length * defenseRatio))
+        );
         const unitsWithDist: Array<{ id: number; dist: number }> = [];
         for (const entityId of armyUnits) {
           const entity = this.world.getEntity(entityId);
@@ -1392,7 +1404,7 @@ export class AITacticsManager {
             `[AITactics] ${ai.playerId}: Hunt mode stuck for ${disengagedDuration} ticks with no combat, returning to build`
           );
         }
-      } else if (disengagedDuration > 100) {
+      } else if (disengagedDuration > this.getDisengageTimeout(ai, mainArmyUnits, attackTarget)) {
         this.returnUnitsToBase(ai, armyUnits, currentTick);
         ai.state = 'building';
         ai.activeAttackOperation = null;
@@ -1402,6 +1414,30 @@ export class AITacticsManager {
         );
       }
     }
+  }
+
+  /**
+   * How long an attack may go without combat before the army gives up.
+   *
+   * While the army is still marching there is nothing to fight yet, so it only
+   * gives up early once it has arrived.
+   */
+  private getDisengageTimeout(
+    ai: AIPlayer,
+    armyUnits: number[],
+    target: { x: number; y: number }
+  ): number {
+    let arrived = 0;
+    for (const entityId of armyUnits) {
+      const transform = this.world.getEntity(entityId)?.get<Transform>('Transform');
+      if (
+        transform &&
+        deterministicMagnitude(transform.x - target.x, transform.y - target.y) < ARRIVED_RADIUS
+      ) {
+        arrived++;
+      }
+    }
+    return arrived >= armyUnits.length / 2 ? ARRIVED_DISENGAGE_TICKS : MARCH_TIMEOUT_TICKS;
   }
 
   /**

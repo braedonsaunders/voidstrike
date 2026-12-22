@@ -8,7 +8,21 @@ import { Selectable } from '../components/Selectable';
 import { Ability } from '../components/Ability';
 import { Building } from '../components/Building';
 import { clamp } from '@/utils/math';
-import { deterministicDistance as distance } from '@/utils/DeterministicMath';
+import AssetManager from '@/assets/AssetManager';
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import type { GameCommand } from '../core/GameCommand';
+import { fireFromStructure } from '../combat/structureFire';
+import { findBuildingTarget } from '../combat/TargetAcquisition';
+import { RecastNavigation } from '../pathfinding/RecastNavigation';
+import { EnhancedAISystem } from './EnhancedAISystem';
+import { BUILDING_INTERACTION_RANGE } from '@/data/pathfinding.config';
+import {
+  deterministicCos,
+  deterministicDistance as distance,
+  deterministicSin,
+  distanceToFootprint,
+} from '@/utils/DeterministicMath';
 import { validateEntityAlive } from '@/utils/EntityValidator';
 
 interface TransformCommand {
@@ -52,18 +66,35 @@ interface UnloadFromBunkerCommand {
   unitId?: number;
 }
 
-// Extended Building component for bunker mechanics
-interface BunkerData {
-  loadedUnits: number[];
-  maxCapacity: number;
+interface DetectorSource {
+  playerId: string;
+  x: number;
+  y: number;
+  radius: number;
 }
+
+/** How close a worker must be to repair a unit. */
+const UNIT_REPAIR_RANGE = 2;
+/** A full repair costs this share of what the target cost to make. */
+const REPAIR_COST_RATIO = 0.25;
+/** How close a unit must be to climb into a transport. */
+const TRANSPORT_BOARDING_RANGE = 3;
+/** Extra attack range for troops firing from inside a garrison. */
+const GARRISON_RANGE_BONUS = 1;
+/** Share of a garrison's cost returned when it is salvaged. */
+const SALVAGE_REFUND_RATIO = 0.75;
+const DETECTION_INTERVAL_TICKS = 4;
+/** Passengers may be set down at most this far from where they were asked to go. */
+const MAX_UNLOAD_OFFSET = 3;
 
 export class UnitMechanicsSystem extends System {
   public readonly name = 'UnitMechanicsSystem';
   // Priority is set by SystemRegistry based on dependencies (runs after SelectionSystem)
 
-  // Track bunker data separately since Building component doesn't have it
-  private bunkerData: Map<number, BunkerData> = new Map();
+  private aiSystem: EnhancedAISystem | null = null;
+  private temporaryDetectors: Array<DetectorSource & { expiresAt: number }> = [];
+  /** Fractions of a resource owed for repairs, per player. */
+  private readonly repairDebt = new Map<string, { minerals: number; plasma: number }>();
 
   constructor(game: IGameInstance) {
     super(game);
@@ -96,8 +127,24 @@ export class UnitMechanicsSystem extends System {
     // Generic autocast setter for multiplayer sync
     this.game.eventBus.on('ability:setAutocast', this.handleSetAutocast.bind(this));
 
-    // Buff application
     this.game.eventBus.on('buff:apply', this.handleBuffApply.bind(this));
+    this.game.eventBus.on('vision:reveal', this.handleScan.bind(this));
+    this.game.eventBus.on('command:received', this.handleNewOrders.bind(this));
+    this.game.eventBus.on('building:destroyed', (event: { entityId: number }) =>
+      this.evacuateGarrison(event.entityId)
+    );
+  }
+
+  /** A new order replaces whatever the units were on their way to do. */
+  private handleNewOrders(command: GameCommand): void {
+    if (command.queue || command.type === 'SET_AUTOCAST') return;
+    for (const entityId of command.entityIds) {
+      const unit = this.world.getEntity(entityId)?.get<Unit>('Unit');
+      if (!unit) continue;
+      unit.boardingTargetId = null;
+      unit.clearRepairTarget();
+      unit.clearHealTarget();
+    }
   }
 
   private handleSetAutocast(data: {
@@ -200,263 +247,368 @@ export class UnitMechanicsSystem extends System {
     }
   }
 
-  // ==================== TRANSPORT HANDLING ====================
+  // ==================== TRANSPORTS AND GARRISONS ====================
 
   private handleLoadCommand(command: LoadCommand): void {
     const transport = this.world.getEntity(command.transportId);
-    if (
-      !validateEntityAlive(
-        transport,
-        command.transportId,
-        'UnitMechanicsSystem:handleLoadCommand:transport'
-      )
-    )
-      return;
+    if (!transport?.get<Unit>('Unit')?.isTransport) return;
+    this.sendToContainer(transport, command.unitIds);
+  }
 
-    const transportUnit = transport.get<Unit>('Unit');
-    const transportTransform = transport.get<Transform>('Transform');
-    const transportSelectable = transport.get<Selectable>('Selectable');
+  private handleLoadBunkerCommand(command: LoadIntoBunkerCommand): void {
+    const bunker = this.world.getEntity(command.bunkerId);
+    if (!bunker?.get<Building>('Building')?.isBunker) return;
+    this.sendToContainer(bunker, command.unitIds);
+  }
 
-    if (!transportUnit || !transportUnit.isTransport || !transportTransform || !transportSelectable)
-      return;
-
-    for (const unitId of command.unitIds) {
+  /** Order units to walk to a container and climb in. */
+  private sendToContainer(container: Entity, unitIds: number[]): void {
+    for (const unitId of unitIds) {
       const entity = this.world.getEntity(unitId);
-      if (!validateEntityAlive(entity, unitId, 'UnitMechanicsSystem:handleLoadCommand:unit'))
-        continue;
-
-      const unit = entity.get<Unit>('Unit');
-      const transform = entity.get<Transform>('Transform');
-      const selectable = entity.get<Selectable>('Selectable');
-
-      if (!unit || !transform || !selectable) continue;
-
-      // Can only load own units
-      if (selectable.playerId !== transportSelectable.playerId) continue;
-
-      // Can't load flying units or other transports
-      if (unit.isFlying || unit.isTransport) continue;
-
-      // Check if in range (4 units)
-      const dist = distance(transform.x, transform.y, transportTransform.x, transportTransform.y);
-
-      if (dist > 4) continue;
-
-      // Try to load
-      if (transportUnit.loadUnit(unitId)) {
-        unit.state = 'loaded';
-        unit.clearTarget();
-
-        this.game.eventBus.emit('unit:loaded', {
-          transportId: command.transportId,
-          unitId,
-        });
-      }
+      const unit = entity?.get<Unit>('Unit');
+      if (!entity || !unit || !this.canBoard(entity, unit, container)) continue;
+      unit.clearTarget();
+      unit.isHoldingPosition = false;
+      unit.gatherTargetId = null;
+      unit.boardingTargetId = container.id;
     }
+  }
+
+  private canBoard(entity: Entity, unit: Unit, container: Entity): boolean {
+    const owner = entity.get<Selectable>('Selectable')?.playerId;
+    if (entity.id === container.id || container.isDestroyed()) return false;
+    if (owner !== container.get<Selectable>('Selectable')?.playerId) return false;
+    if (unit.isFlying || unit.isTransport || unit.isNaval) return false;
+    if (unit.containerId !== null || unit.state === 'dead') return false;
+    if (container.get<Health>('Health')?.isDead()) return false;
+
+    const building = container.get<Building>('Building');
+    if (building) return building.isComplete() && !unit.isWorker && !unit.isMechanical;
+    return true;
+  }
+
+  private getFreeCapacity(container: Entity): number {
+    const building = container.get<Building>('Building');
+    const transport = container.get<Unit>('Unit');
+    const passengers = building?.garrisonedUnits ?? transport?.loadedUnits ?? [];
+    const capacity = building?.bunkerCapacity ?? transport?.transportCapacity ?? 0;
+    return passengers.reduce((free, id) => free - this.getCargoSize(id), capacity);
+  }
+
+  private getCargoSize(unitId: number): number {
+    const unit = this.world.getEntity(unitId)?.get<Unit>('Unit');
+    return unit ? Math.max(1, UNIT_DEFINITIONS[unit.unitId]?.supplyCost ?? 1) : 0;
+  }
+
+  private processBoarding(entity: Entity, unit: Unit): void {
+    if (unit.boardingTargetId === null) return;
+
+    const container = this.world.getEntity(unit.boardingTargetId);
+    const transform = entity.get<Transform>('Transform');
+    const target = container?.get<Transform>('Transform');
+    if (!container || !transform || !target || !this.canBoard(entity, unit, container)) {
+      unit.boardingTargetId = null;
+      return;
+    }
+
+    if (this.getFreeCapacity(container) < this.getCargoSize(entity.id)) {
+      unit.boardingTargetId = null;
+      if (unit.state === 'moving') unit.clearTarget();
+      return;
+    }
+
+    const building = container.get<Building>('Building');
+    const { x, y } = transform;
+    const isInRange = building
+      ? distanceToFootprint(x, y, target.x, target.y, building.width, building.height) <=
+        BUILDING_INTERACTION_RANGE
+      : distance(x, y, target.x, target.y) <= TRANSPORT_BOARDING_RANGE;
+
+    if (!isInRange) {
+      unit.moveToPosition(target.x, target.y);
+      unit.state = 'moving';
+      return;
+    }
+
+    unit.boardingTargetId = null;
+    unit.clearTarget();
+    unit.state = 'loaded';
+    unit.containerId = container.id;
+    this.world.unitGrid.remove(entity.id);
+    if (building) building.garrisonedUnits.push(entity.id);
+    else container.get<Unit>('Unit')!.loadedUnits.push(entity.id);
+
+    this.game.eventBus.emit(building ? 'unit:loadedBunker' : 'unit:loaded', {
+      transportId: container.id,
+      bunkerId: container.id,
+      unitId: entity.id,
+    });
+  }
+
+  /** Passengers ride along so that vision and rally points stay correct. */
+  private followContainer(entity: Entity, unit: Unit): void {
+    const container =
+      unit.containerId === null ? undefined : this.world.getEntity(unit.containerId);
+    const position = container?.get<Transform>('Transform');
+    const transform = entity.get<Transform>('Transform');
+    if (!position || !transform) {
+      // Shot down with everyone aboard
+      const health = entity.get<Health>('Health');
+      if (health) health.current = 0;
+      return;
+    }
+    transform.setPosition(position.x, position.y);
+    transform.syncPrevious();
   }
 
   private handleUnloadCommand(command: UnloadCommand): void {
     const transport = this.world.getEntity(command.transportId);
-    if (
-      !validateEntityAlive(
-        transport,
-        command.transportId,
-        'UnitMechanicsSystem:handleUnloadCommand:transport'
-      )
-    )
-      return;
+    const unit = transport?.get<Unit>('Unit');
+    const transform = transport?.get<Transform>('Transform');
+    if (!transport || !unit?.isTransport || !transform) return;
 
-    const transportUnit = transport.get<Unit>('Unit');
-    const transportTransform = transport.get<Transform>('Transform');
-
-    if (!transportUnit || !transportUnit.isTransport || !transportTransform) return;
-
-    // Calculate unload positions in a circle around the transport
-    const unloadUnits = command.unitId ? [command.unitId] : [...transportUnit.loadedUnits];
-
-    let angle = 0;
-    const angleStep = (2 * Math.PI) / Math.max(unloadUnits.length, 1);
-
-    for (const unitId of unloadUnits) {
-      if (!transportUnit.unloadUnit(unitId)) continue;
-
-      const entity = this.world.getEntity(unitId);
-      if (!validateEntityAlive(entity, unitId, 'UnitMechanicsSystem:handleUnloadCommand:unit'))
-        continue;
-
-      const unit = entity.get<Unit>('Unit');
-      const transform = entity.get<Transform>('Transform');
-
-      if (!unit || !transform) continue;
-
-      // Position unit around unload point
-      const unloadX = command.position.x + Math.cos(angle) * 2;
-      const unloadY = command.position.y + Math.sin(angle) * 2;
-      angle += angleStep;
-
-      transform.x = unloadX;
-      transform.y = unloadY;
-      unit.state = 'idle';
-
-      this.game.eventBus.emit('unit:unloaded', {
-        transportId: command.transportId,
-        unitId,
-        position: { x: unloadX, y: unloadY },
-      });
-    }
-  }
-
-  // ==================== BUNKER HANDLING ====================
-
-  private handleLoadBunkerCommand(command: LoadIntoBunkerCommand): void {
-    const bunker = this.world.getEntity(command.bunkerId);
-    if (
-      !validateEntityAlive(
-        bunker,
-        command.bunkerId,
-        'UnitMechanicsSystem:handleLoadBunkerCommand:bunker'
-      )
-    )
-      return;
-
-    const building = bunker.get<Building>('Building');
-    const bunkerTransform = bunker.get<Transform>('Transform');
-    const bunkerSelectable = bunker.get<Selectable>('Selectable');
-
-    if (!building || building.buildingId !== 'bunker' || !bunkerTransform || !bunkerSelectable)
-      return;
-
-    // Initialize bunker data if needed
-    if (!this.bunkerData.has(command.bunkerId)) {
-      this.bunkerData.set(command.bunkerId, { loadedUnits: [], maxCapacity: 4 });
-    }
-
-    const data = this.bunkerData.get(command.bunkerId)!;
-
-    for (const unitId of command.unitIds) {
-      if (data.loadedUnits.length >= data.maxCapacity) break;
-
-      const entity = this.world.getEntity(unitId);
-      if (!validateEntityAlive(entity, unitId, 'UnitMechanicsSystem:handleLoadBunkerCommand:unit'))
-        continue;
-
-      const unit = entity.get<Unit>('Unit');
-      const transform = entity.get<Transform>('Transform');
-      const selectable = entity.get<Selectable>('Selectable');
-
-      if (!unit || !transform || !selectable) continue;
-
-      // Can only load own infantry units
-      if (selectable.playerId !== bunkerSelectable.playerId) continue;
-      if (unit.isFlying || unit.isWorker || unit.isMechanical) continue;
-
-      // Check if in range
-      const dist = distance(transform.x, transform.y, bunkerTransform.x, bunkerTransform.y);
-
-      if (dist > 5) continue;
-
-      data.loadedUnits.push(unitId);
-      unit.state = 'loaded';
-      unit.clearTarget();
-
-      this.game.eventBus.emit('unit:loadedBunker', {
-        bunkerId: command.bunkerId,
-        unitId,
-      });
-    }
+    const position = command.position ?? transform;
+    this.unloadUnits(
+      transport,
+      unit.loadedUnits,
+      command.unitId ? [command.unitId] : [...unit.loadedUnits],
+      position.x,
+      position.y
+    );
   }
 
   private handleUnloadBunkerCommand(command: UnloadFromBunkerCommand): void {
     const bunker = this.world.getEntity(command.bunkerId);
-    if (
-      !validateEntityAlive(
-        bunker,
-        command.bunkerId,
-        'UnitMechanicsSystem:handleUnloadBunkerCommand:bunker'
-      )
-    )
-      return;
+    const building = bunker?.get<Building>('Building');
+    const transform = bunker?.get<Transform>('Transform');
+    if (!bunker || !building?.isBunker || !transform) return;
 
-    const bunkerTransform = bunker.get<Transform>('Transform');
-    if (!bunkerTransform) return;
+    const passengers = command.unitId ? [command.unitId] : [...building.garrisonedUnits];
+    this.unloadUnits(bunker, building.garrisonedUnits, passengers, transform.x, transform.y);
+  }
 
-    const data = this.bunkerData.get(command.bunkerId);
-    if (!data) return;
+  /** Put passengers on the ground around a point, keeping any that do not fit. */
+  private unloadUnits(
+    container: Entity,
+    manifest: number[],
+    unitIds: number[],
+    x: number,
+    y: number
+  ): void {
+    const navigation = RecastNavigation.getInstance();
+    const building = container.get<Building>('Building');
+    const spacing = building ? building.width / 2 + 1.5 : 1.5;
 
-    const unloadUnits = command.unitId ? [command.unitId] : [...data.loadedUnits];
-
-    let angle = 0;
-    const angleStep = (2 * Math.PI) / Math.max(unloadUnits.length, 1);
-
-    for (const unitId of unloadUnits) {
-      const index = data.loadedUnits.indexOf(unitId);
-      if (index === -1) continue;
-
-      data.loadedUnits.splice(index, 1);
-
+    unitIds.forEach((unitId, index) => {
+      const slot = manifest.indexOf(unitId);
       const entity = this.world.getEntity(unitId);
-      if (
-        !validateEntityAlive(entity, unitId, 'UnitMechanicsSystem:handleUnloadBunkerCommand:unit')
-      )
-        continue;
+      const unit = entity?.get<Unit>('Unit');
+      const transform = entity?.get<Transform>('Transform');
+      if (slot === -1) return;
+      if (!unit || !transform) {
+        manifest.splice(slot, 1);
+        return;
+      }
 
-      const unit = entity.get<Unit>('Unit');
-      const transform = entity.get<Transform>('Transform');
+      const angle = (index / unitIds.length) * 2 * Math.PI;
+      const spot = navigation.findNearestPoint(
+        x + deterministicCos(angle) * spacing,
+        y + deterministicSin(angle) * spacing,
+        'ground'
+      );
+      if (!spot || distance(spot.x, spot.y, x, y) > spacing + MAX_UNLOAD_OFFSET) {
+        if (index === 0) {
+          this.game.eventBus.emit('ui:error', {
+            message: 'Cannot unload here',
+            playerId: container.get<Selectable>('Selectable')?.playerId,
+          });
+        }
+        return;
+      }
 
-      if (!unit || !transform) continue;
-
-      // Position unit around bunker
-      const unloadX = bunkerTransform.x + Math.cos(angle) * 3;
-      const unloadY = bunkerTransform.y + Math.sin(angle) * 3;
-      angle += angleStep;
-
-      transform.x = unloadX;
-      transform.y = unloadY;
-      unit.state = 'idle';
-
-      this.game.eventBus.emit('unit:unloadedBunker', {
-        bunkerId: command.bunkerId,
+      manifest.splice(slot, 1);
+      unit.containerId = null;
+      unit.clearTarget();
+      transform.setPosition(spot.x, spot.y, this.game.getTerrainHeightAt(spot.x, spot.y));
+      transform.syncPrevious();
+      this.game.eventBus.emit(building ? 'unit:unloadedBunker' : 'unit:unloaded', {
+        transportId: container.id,
+        bunkerId: container.id,
         unitId,
-        position: { x: unloadX, y: unloadY },
+        position: { x: spot.x, y: spot.y },
       });
+    });
+  }
+
+  private evacuateGarrison(entityId: number): void {
+    const building = this.world.getEntity(entityId)?.get<Building>('Building');
+    if (building?.garrisonedUnits.length) {
+      this.handleUnloadBunkerCommand({ bunkerId: entityId });
     }
   }
 
   private handleSalvageBunkerCommand(data: { bunkerId: number; playerId: string }): void {
     const bunker = this.world.getEntity(data.bunkerId);
-    if (
-      !validateEntityAlive(bunker, data.bunkerId, 'UnitMechanicsSystem:handleSalvageBunkerCommand')
-    )
-      return;
+    const building = bunker?.get<Building>('Building');
+    const health = bunker?.get<Health>('Health');
+    if (!building?.isBunker || !health) return;
+    if (bunker?.get<Selectable>('Selectable')?.playerId !== data.playerId) return;
 
-    const building = bunker.get<Building>('Building');
-    const selectable = bunker.get<Selectable>('Selectable');
-
-    if (!building || building.buildingId !== 'bunker' || !selectable) return;
-    if (selectable.playerId !== data.playerId) return;
-
-    // Unload all units first
     this.handleUnloadBunkerCommand({ bunkerId: data.bunkerId });
+    const refund = Math.floor(
+      (BUILDING_DEFINITIONS[building.buildingId]?.mineralCost ?? 0) * SALVAGE_REFUND_RATIO
+    );
+    this.credit(data.playerId, refund, 0);
+    health.current = 0;
 
-    // Return 75% of bunker cost (100 minerals * 0.75 = 75)
-    this.game.eventBus.emit('resources:add', {
-      playerId: data.playerId,
-      minerals: 75,
-      plasma: 0,
+    this.game.eventBus.emit('building:salvaged', { bunkerId: data.bunkerId, refund });
+  }
+
+  private processGarrisonFire(gameTime: number): void {
+    for (const bunker of this.world.getEntitiesWith('Building', 'Transform', 'Selectable')) {
+      const building = bunker.get<Building>('Building')!;
+      if (building.garrisonedUnits.length === 0) continue;
+
+      const transform = bunker.get<Transform>('Transform')!;
+      const selectable = bunker.get<Selectable>('Selectable')!;
+
+      for (const unitId of building.garrisonedUnits) {
+        const unit = this.world.getEntity(unitId)?.get<Unit>('Unit');
+        if (!unit || unit.attackDamage <= 0 || !unit.canAttack(gameTime)) continue;
+
+        const target = findBuildingTarget(this.world, {
+          transform,
+          playerId: selectable.playerId,
+          teamId: selectable.teamId,
+          attackRange:
+            unit.attackRange + building.attackRange + GARRISON_RANGE_BONUS + building.width / 2,
+          canAttackAir: unit.canAttackAir,
+          canAttackGround: unit.canAttackGround,
+          includeBuildings: true,
+        });
+        if (!target) continue;
+
+        unit.lastAttackTime = gameTime;
+        fireFromStructure(
+          this.game,
+          {
+            structureId: bunker.id,
+            weaponOwnerType: unit.unitId,
+            playerId: selectable.playerId,
+            faction: unit.faction,
+            damage: unit.getEffectiveDamage(),
+            damageType: unit.damageType,
+            projectileType: unit.projectileType,
+            splashRadius: unit.splashRadius,
+          },
+          transform,
+          target
+        );
+      }
+    }
+  }
+
+  // ==================== CLOAK DETECTION ====================
+
+  private handleScan(event: {
+    playerId: string;
+    position: { x: number; y: number };
+    radius: number;
+    duration: number;
+  }): void {
+    this.temporaryDetectors.push({
+      playerId: event.playerId,
+      x: event.position.x,
+      y: event.position.y,
+      radius: event.radius,
+      expiresAt: this.game.getGameTime() + event.duration,
     });
+  }
 
-    // Destroy the bunker
-    const health = bunker.get<Health>('Health');
-    if (health) {
-      health.current = 0;
+  /** Work out which cloaked units each player's detectors currently reveal. */
+  private updateDetection(gameTime: number): void {
+    this.temporaryDetectors = this.temporaryDetectors.filter((scan) => scan.expiresAt > gameTime);
+    if (this.game.getCurrentTick() % DETECTION_INTERVAL_TICKS !== 0) return;
+
+    const cloaked: Array<{ unit: Unit; x: number; y: number; owner: string }> = [];
+    for (const entity of this.world.getEntitiesWith('Unit', 'Transform', 'Selectable')) {
+      const unit = entity.get<Unit>('Unit')!;
+      if (unit.detectedBy.size > 0) unit.detectedBy.clear();
+      if (!unit.isCloaked || unit.state === 'dead') continue;
+      const { x, y } = entity.get<Transform>('Transform')!;
+      cloaked.push({ unit, x, y, owner: entity.get<Selectable>('Selectable')!.playerId });
+    }
+    if (cloaked.length === 0) return;
+
+    const playerIds = this.game.getPlayerIds();
+    for (const source of this.collectDetectors()) {
+      const team = this.game.getPlayerTeam(source.playerId);
+      const viewers =
+        team === 0
+          ? [source.playerId]
+          : playerIds.filter((id) => this.game.getPlayerTeam(id) === team);
+
+      for (const target of cloaked) {
+        if (viewers.includes(target.owner)) continue;
+        if (distance(source.x, source.y, target.x, target.y) > source.radius) continue;
+        for (const viewer of viewers) target.unit.detectedBy.add(viewer);
+      }
+    }
+  }
+
+  private collectDetectors(): DetectorSource[] {
+    const detectors: DetectorSource[] = [...this.temporaryDetectors];
+    for (const entity of this.world.getEntitiesWith('Transform', 'Selectable')) {
+      const unit = entity.get<Unit>('Unit');
+      const building = entity.get<Building>('Building');
+      const isActive = unit
+        ? unit.isDetector && unit.state !== 'dead' && !unit.isDisabled()
+        : building?.isDetector && building.isComplete();
+      if (!isActive) continue;
+      const { x, y } = entity.get<Transform>('Transform')!;
+      detectors.push({
+        playerId: entity.get<Selectable>('Selectable')!.playerId,
+        x,
+        y,
+        radius: (unit ?? building)!.detectionRange,
+      });
+    }
+    return detectors;
+  }
+
+  // ==================== RESOURCES ====================
+
+  private getAISystem(): EnhancedAISystem | null {
+    this.aiSystem ??= this.world.getSystem(EnhancedAISystem) ?? null;
+    return this.aiSystem;
+  }
+
+  private credit(playerId: string, minerals: number, plasma: number): void {
+    const ai = this.getAISystem();
+    if (ai?.isAIPlayer(playerId)) ai.creditResources(playerId, minerals, plasma);
+    else this.game.statePort.addResources(minerals, plasma, playerId);
+  }
+
+  /** Charge for a slice of repair work. Returns false when the player cannot pay. */
+  private payForRepair(playerId: string, minerals: number, plasma: number): boolean {
+    let debt = this.repairDebt.get(playerId);
+    if (!debt) {
+      debt = { minerals: 0, plasma: 0 };
+      this.repairDebt.set(playerId, debt);
     }
 
-    this.bunkerData.delete(data.bunkerId);
+    const dueMinerals = Math.floor(debt.minerals + minerals);
+    const duePlasma = Math.floor(debt.plasma + plasma);
+    const wallet = this.getAISystem()?.getAIPlayer(playerId) ?? {
+      minerals: this.game.statePort.getMinerals(playerId),
+      plasma: this.game.statePort.getPlasma(playerId),
+    };
+    if (wallet.minerals < dueMinerals || wallet.plasma < duePlasma) return false;
 
-    this.game.eventBus.emit('building:salvaged', {
-      bunkerId: data.bunkerId,
-      refund: 75,
-    });
+    debt.minerals += minerals - dueMinerals;
+    debt.plasma += plasma - duePlasma;
+    if (dueMinerals > 0 || duePlasma > 0) this.credit(playerId, -dueMinerals, -duePlasma);
+    return true;
   }
 
   // ==================== HEALING/REPAIR HANDLING ====================
@@ -528,26 +680,31 @@ export class UnitMechanicsSystem extends System {
 
       if (health?.isDead()) continue;
 
-      // Update transforms
-      if (unit.state === 'transforming') {
-        const completed = unit.updateTransform(dt);
-        if (completed) {
-          // Update visualHeight for selection when flying status changes
-          // Flying units are rendered at AIR_UNIT_HEIGHT (8 units) above ground
-          const selectable = entity.get<Selectable>('Selectable');
-          if (selectable) {
-            selectable.visualHeight = unit.isFlying ? 8 : 0;
-          }
-
-          this.game.eventBus.emit('unit:transformComplete', {
-            entityId: entity.id,
-            mode: unit.currentMode,
-          });
-        }
+      if (unit.expiresAt !== null && gameTime >= unit.expiresAt) {
+        this.expireUnit(entity);
+        continue;
       }
 
+      if (unit.state === 'loaded') {
+        this.followContainer(entity, unit);
+        continue;
+      }
+
+      if (unit.state === 'transforming' && unit.updateTransform(dt)) {
+        const selectable = entity.get<Selectable>('Selectable');
+        if (selectable) {
+          selectable.visualHeight = unit.isFlying ? AssetManager.getAirborneHeight(unit.unitId) : 0;
+        }
+        this.game.eventBus.emit('unit:transformComplete', {
+          entityId: entity.id,
+          mode: unit.currentMode,
+        });
+      }
+
+      this.processBoarding(entity, unit);
+
       // Update cloak energy drain
-      if (unit.isCloaked) {
+      if (unit.isCloaked && !unit.isSubmerged) {
         const ability = entity.get<Ability>('Ability');
         if (ability) {
           ability.energy -= unit.cloakEnergyCost * dt;
@@ -568,6 +725,8 @@ export class UnitMechanicsSystem extends System {
         });
       }
 
+      if (health) health.armorModifier = unit.getBuffEffect('armorBonus');
+
       // Process healing
       this.processHealing(entity, unit, dt, gameTime);
 
@@ -578,8 +737,18 @@ export class UnitMechanicsSystem extends System {
       this.processAutocastRepair(entity, unit);
     }
 
-    // Process bunker attacks
-    this.processBunkerAttacks(gameTime);
+    this.updateDetection(gameTime);
+    this.processGarrisonFire(gameTime);
+  }
+
+  /** Remove a summoned unit whose time is up. */
+  private expireUnit(entity: Entity): void {
+    const transform = entity.get<Transform>('Transform');
+    this.game.eventBus.emit('unit:expired', {
+      entityId: entity.id,
+      position: transform ? { x: transform.x, y: transform.y } : undefined,
+    });
+    this.world.destroyEntity(entity.id);
   }
 
   private processAutocastRepair(entity: { id: number }, unit: Unit): void {
@@ -612,8 +781,7 @@ export class UnitMechanicsSystem extends System {
     );
 
     for (const buildingId of nearbyBuildingIds) {
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const buildingEntity = this.world.getEntityByIndex(buildingId);
+      const buildingEntity = this.world.getEntity(buildingId);
       if (!buildingEntity) continue;
 
       const buildingSelectable = buildingEntity.get<Selectable>('Selectable');
@@ -667,8 +835,7 @@ export class UnitMechanicsSystem extends System {
     for (const unitId of nearbyUnitIds) {
       if (unitId === entity.id) continue; // Skip self
 
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const unitEntity = this.world.getEntityByIndex(unitId);
+      const unitEntity = this.world.getEntity(unitId);
       if (!unitEntity) continue;
 
       const targetUnit = unitEntity.get<Unit>('Unit');
@@ -756,12 +923,13 @@ export class UnitMechanicsSystem extends System {
     );
 
     if (dist > unit.healRange) {
-      // Move toward target
-      unit.setMoveTarget(targetTransform.x, targetTransform.y, true);
+      unit.moveToPosition(targetTransform.x, targetTransform.y);
+      unit.state = 'moving';
       return;
     }
 
-    // Check energy
+    if (unit.state === 'moving') unit.clearPath();
+
     const energyCost = unit.healEnergyCost * dt;
     if (healerAbility.energy < energyCost) return;
 
@@ -819,73 +987,48 @@ export class UnitMechanicsSystem extends System {
       return;
     }
 
-    // Calculate effective distance - for buildings, measure to edge not center
-    const repairRange = 2.0; // Repair range
-    let effectiveDistance: number;
-    let moveTargetX = targetTransform.x;
-    let moveTargetY = targetTransform.y;
-
-    if (targetBuilding) {
-      // Calculate closest point on building edge
-      const halfW = targetBuilding.width / 2;
-      const halfH = targetBuilding.height / 2;
-      const clampedX = clamp(
-        repairerTransform.x,
-        targetTransform.x - halfW,
-        targetTransform.x + halfW
-      );
-      const clampedY = clamp(
-        repairerTransform.y,
-        targetTransform.y - halfH,
-        targetTransform.y + halfH
-      );
-      effectiveDistance = distance(repairerTransform.x, repairerTransform.y, clampedX, clampedY);
-
-      // Calculate move target at building edge with buffer
-      if (effectiveDistance > repairRange) {
-        // Direction from building center to repairer
-        const dx = repairerTransform.x - targetTransform.x;
-        const dy = repairerTransform.y - targetTransform.y;
-        const dist = distance(
-          repairerTransform.x,
-          repairerTransform.y,
+    const { x, y } = repairerTransform;
+    const isInRange = targetBuilding
+      ? distanceToFootprint(
+          x,
+          y,
           targetTransform.x,
-          targetTransform.y
-        );
-        if (dist > 0.01) {
-          const dirX = dx / dist;
-          const dirY = dy / dist;
-          // Position at building edge + small buffer
-          moveTargetX = targetTransform.x + dirX * (Math.max(halfW, halfH) + 0.5);
-          moveTargetY = targetTransform.y + dirY * (Math.max(halfW, halfH) + 0.5);
-        }
-      }
-    } else {
-      // For units, use center-to-center distance
-      effectiveDistance = distance(
-        targetTransform.x,
-        targetTransform.y,
-        repairerTransform.x,
-        repairerTransform.y
-      );
-    }
+          targetTransform.y,
+          targetBuilding.width,
+          targetBuilding.height
+        ) <= BUILDING_INTERACTION_RANGE
+      : distance(x, y, targetTransform.x, targetTransform.y) <= UNIT_REPAIR_RANGE;
 
-    if (effectiveDistance > repairRange) {
-      // Move toward target (at edge for buildings)
-      // Don't preserve state - need to be in 'moving' state for MovementSystem to work
-      unit.targetX = moveTargetX;
-      unit.targetY = moveTargetY;
+    if (!isInRange) {
+      // Moving is what makes MovementSystem drive the unit
+      unit.moveToPosition(targetTransform.x, targetTransform.y);
       unit.state = 'moving';
       return;
     }
+    if (unit.state === 'moving') unit.clearTarget();
 
-    // Repair costs resources (simplified: 0.27 minerals per HP for most units)
-    const repairRate = 5; // HP per second
-    const repairAmount = repairRate * dt;
-    const _resourceCost = repairAmount * 0.27;
+    const definition = targetBuilding
+      ? BUILDING_DEFINITIONS[targetBuilding.buildingId]
+      : targetUnit && UNIT_DEFINITIONS[targetUnit.unitId];
+    if (!definition) return;
 
-    // For now, skip resource check and just repair
-    // In full implementation, would deduct from player resources
+    // One worker repairs a target from zero in the time it takes to build it
+    const missing = targetHealth.max - targetHealth.current;
+    const rate = targetHealth.max / Math.max(1, definition.buildTime);
+    const repairAmount = Math.min(rate * dt, missing);
+    const costShare = (repairAmount / targetHealth.max) * REPAIR_COST_RATIO;
+    const { playerId } = repairerSelectable;
+    if (
+      !this.payForRepair(
+        playerId,
+        definition.mineralCost * costShare,
+        definition.plasmaCost * costShare
+      )
+    ) {
+      this.game.eventBus.emit('alert:notEnoughMinerals', { playerId });
+      unit.clearRepairTarget();
+      return;
+    }
     targetHealth.heal(repairAmount);
 
     this.game.eventBus.emit('unit:repaired', {
@@ -893,128 +1036,5 @@ export class UnitMechanicsSystem extends System {
       targetId: unit.repairTargetId,
       amount: repairAmount,
     });
-  }
-
-  private processBunkerAttacks(gameTime: number): void {
-    for (const [bunkerId, data] of this.bunkerData) {
-      if (data.loadedUnits.length === 0) continue;
-
-      const bunker = this.world.getEntity(bunkerId);
-      if (!bunker) continue;
-
-      const bunkerTransform = bunker.get<Transform>('Transform');
-      const bunkerSelectable = bunker.get<Selectable>('Selectable');
-      const bunkerHealth = bunker.get<Health>('Health');
-
-      if (!bunkerTransform || !bunkerSelectable || bunkerHealth?.isDead()) continue;
-
-      // Find enemies in range and have garrisoned units attack
-      const enemies = this.findEnemiesInRange(
-        bunkerTransform.x,
-        bunkerTransform.y,
-        7, // Bunker attack range
-        bunkerSelectable.playerId
-      );
-
-      if (enemies.length === 0) continue;
-
-      // Each loaded unit attacks
-      for (const unitId of data.loadedUnits) {
-        const unitEntity = this.world.getEntity(unitId);
-        if (!unitEntity) continue;
-
-        const unit = unitEntity.get<Unit>('Unit');
-        if (!unit || !unit.canAttack(gameTime)) continue;
-
-        // Pick closest enemy
-        let closestEnemy = enemies[0];
-        let closestDist = Infinity;
-
-        for (const enemy of enemies) {
-          const enemyTransform = enemy.get<Transform>('Transform')!;
-          const dist = distance(
-            enemyTransform.x,
-            enemyTransform.y,
-            bunkerTransform.x,
-            bunkerTransform.y
-          );
-          if (dist < closestDist) {
-            closestDist = dist;
-            closestEnemy = enemy;
-          }
-        }
-
-        const enemyHealth = closestEnemy.get<Health>('Health')!;
-        const damage = unit.getEffectiveDamage();
-        enemyHealth.takeDamage(damage, gameTime);
-        unit.lastAttackTime = gameTime;
-
-        const enemyTransform = closestEnemy.get<Transform>('Transform')!;
-        this.game.eventBus.emit('combat:attack', {
-          attackerId: unitId,
-          attackerPos: { x: bunkerTransform.x, y: bunkerTransform.y },
-          targetPos: { x: enemyTransform.x, y: enemyTransform.y },
-          damage,
-          fromBunker: true,
-        });
-      }
-    }
-  }
-
-  private findEnemiesInRange(x: number, y: number, range: number, playerId: string): Entity[] {
-    const enemies: Entity[] = [];
-
-    // Use spatial grid for O(1) lookups - check both unit and building grids
-    const nearbyUnitIds = this.world.unitGrid.queryRadius(x, y, range);
-    const nearbyBuildingIds = this.world.buildingGrid.queryRadius(x, y, range);
-
-    // Check units
-    for (const unitId of nearbyUnitIds) {
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const entity = this.world.getEntityByIndex(unitId);
-      if (!entity) continue;
-
-      const selectable = entity.get<Selectable>('Selectable');
-      const health = entity.get<Health>('Health');
-      const transform = entity.get<Transform>('Transform');
-
-      if (!selectable || !health || !transform) continue;
-      if (selectable.playerId === playerId) continue;
-      if (health.isDead()) continue;
-
-      const dist = distance(transform.x, transform.y, x, y);
-
-      if (dist <= range) {
-        enemies.push(entity);
-      }
-    }
-
-    // Check buildings
-    for (const buildingId of nearbyBuildingIds) {
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const entity = this.world.getEntityByIndex(buildingId);
-      if (!entity) continue;
-
-      const selectable = entity.get<Selectable>('Selectable');
-      const health = entity.get<Health>('Health');
-      const transform = entity.get<Transform>('Transform');
-
-      if (!selectable || !health || !transform) continue;
-      if (selectable.playerId === playerId) continue;
-      if (health.isDead()) continue;
-
-      const dist = distance(transform.x, transform.y, x, y);
-
-      if (dist <= range) {
-        enemies.push(entity);
-      }
-    }
-
-    return enemies;
-  }
-
-  // Get bunker data for UI
-  public getBunkerData(bunkerId: number): BunkerData | undefined {
-    return this.bunkerData.get(bunkerId);
   }
 }

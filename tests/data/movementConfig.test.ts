@@ -14,7 +14,6 @@ import {
   ARRIVAL_SPREAD_RADIUS,
   ARRIVAL_SPREAD_STRENGTH,
   PATH_REQUEST_COOLDOWN_TICKS,
-  USE_RECAST_CROWD,
   VELOCITY_SMOOTHING_FACTOR,
   VELOCITY_HISTORY_FRAMES,
   DIRECTION_COMMIT_THRESHOLD,
@@ -110,10 +109,6 @@ describe('Movement Configuration', () => {
   describe('path request constants', () => {
     it('has positive cooldown', () => {
       expect(PATH_REQUEST_COOLDOWN_TICKS).toBeGreaterThan(0);
-    });
-
-    it('USE_RECAST_CROWD is boolean', () => {
-      expect(typeof USE_RECAST_CROWD).toBe('boolean');
     });
   });
 

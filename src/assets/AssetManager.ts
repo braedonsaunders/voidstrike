@@ -21,7 +21,17 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { debugAssets } from '@/utils/debugLogger';
-import { gltfWorkerManager } from './GLTFWorkerManager';
+import { createProceduralModel } from './proceduralModels';
+
+/** Download a model. Null if there is none, in which case a generated one takes its place. */
+async function fetchModel(url: string): Promise<ArrayBuffer | null> {
+  try {
+    const response = await fetch(url);
+    return response.ok ? await response.arrayBuffer() : null;
+  } catch {
+    return null;
+  }
+}
 
 // Reference Frame Contract Constants
 // Per threejs-builder skill: document these upfront to avoid reference-frame bugs
@@ -59,6 +69,9 @@ export const REFERENCE_FRAME = {
 // ============================================================================
 // LOD (Level of Detail) Constants
 // ============================================================================
+
+const MODEL_METALNESS = 0.15;
+const MODEL_ROUGHNESS = 0.7;
 
 /** Available LOD levels */
 export type LODLevel = 0 | 1 | 2;
@@ -430,6 +443,37 @@ function cleanupModelAttributes(model: THREE.Object3D, assetId: string): void {
     debugAssets.log(
       `[AssetManager] ${assetId}: Cleaned ${meshCount} mesh(es), removed ${totalRemoved} total excess vertex attributes for WebGPU compatibility`
     );
+  }
+}
+
+/**
+ * Make a loaded model suitable for the game.
+ *
+ * The models come with a color map only. Their secondary maps, where present,
+ * are noisy enough to show as triangular artifacts. Their metalness is a
+ * leftover default: without a metalness map it turns whole models into dark
+ * metal, so everything is treated as painted.
+ */
+export function prepareLoadedMesh(mesh: THREE.Mesh): void {
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  for (const material of materials) {
+    if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+    material.vertexColors = false;
+    material.flatShading = false;
+    material.aoMap = null;
+    material.lightMap = null;
+    material.normalMap = null;
+    material.bumpMap = null;
+    material.displacementMap = null;
+    material.metalnessMap = null;
+    material.roughnessMap = null;
+    material.alphaMap = null;
+    material.metalness = MODEL_METALNESS;
+    material.roughness = MODEL_ROUGHNESS;
+    material.needsUpdate = true;
   }
 }
 
@@ -843,7 +887,36 @@ export function colorMaterial(
 /**
  * Asset Manager - Central system for all 3D assets
  */
+/** How strongly models take on their owner's color. */
+const TEAM_TINT = 0.45;
+const teamMaterials = new Map<string, THREE.Material>();
+
 export class AssetManager {
+  /**
+   * A copy of a model's material tinted with its owner's color, so it is clear at
+   * a glance who a unit or building belongs to. Shared by everything that uses
+   * the same material and color.
+   */
+  static getTeamMaterial<T extends THREE.Material | THREE.Material[]>(
+    material: T,
+    playerColor: number
+  ): T {
+    if (Array.isArray(material)) {
+      return material.map((entry) => AssetManager.getTeamMaterial(entry, playerColor)) as T;
+    }
+    const key = `${material.uuid}/${playerColor}`;
+    let tinted = teamMaterials.get(key);
+    if (!tinted) {
+      tinted = material.clone();
+      if (tinted instanceof THREE.MeshStandardMaterial) {
+        // Brightened by as much as tinting darkens it
+        tinted.color.lerp(new THREE.Color(playerColor), TEAM_TINT).multiplyScalar(1 + TEAM_TINT);
+      }
+      teamMaterials.set(key, tinted);
+    }
+    return tinted as T;
+  }
+
   /**
    * Get or generate a unit mesh
    * Uses SkeletonUtils.clone() for custom animated models per threejs-builder skill
@@ -872,6 +945,9 @@ export class AssetManager {
           child.frustumCulled = false;
           child.castShadow = true;
           child.receiveShadow = true;
+          if (playerColor !== undefined) {
+            child.material = AssetManager.getTeamMaterial(child.material, playerColor);
+          }
         }
       });
 
@@ -905,10 +981,8 @@ export class AssetManager {
     // Apply player color if provided
     if (playerColor !== undefined) {
       result.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.userData.isAccent) {
-          const mat = (child.material as THREE.MeshStandardMaterial).clone();
-          mat.color.setHex(playerColor);
-          child.material = mat;
+        if (child instanceof THREE.Mesh) {
+          child.material = AssetManager.getTeamMaterial(child.material, playerColor);
         }
       });
     }
@@ -943,6 +1017,9 @@ export class AssetManager {
           child.frustumCulled = false;
           child.castShadow = true;
           child.receiveShadow = true;
+          if (playerColor !== undefined) {
+            child.material = AssetManager.getTeamMaterial(child.material, playerColor);
+          }
         }
       });
 
@@ -975,10 +1052,8 @@ export class AssetManager {
 
     if (playerColor !== undefined) {
       result.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.userData.isAccent) {
-          const mat = (child.material as THREE.MeshStandardMaterial).clone();
-          mat.color.setHex(playerColor);
-          child.material = mat;
+        if (child instanceof THREE.Mesh) {
+          child.material = AssetManager.getTeamMaterial(child.material, playerColor);
         }
       });
     }
@@ -1103,8 +1178,7 @@ export class AssetManager {
     assetId: string,
     options: { targetHeight?: number; scale?: number; isAnimated?: boolean } = {}
   ): Promise<THREE.Object3D> {
-    // Fetch GLB data via worker (off main thread)
-    const arrayBuffer = await gltfWorkerManager.fetch(url);
+    const arrayBuffer = await fetchModel(url);
     if (!arrayBuffer) {
       throw new Error(`Failed to fetch GLB: ${url}`);
     }
@@ -1123,37 +1197,7 @@ export class AssetManager {
 
           // Configure shadows and fix AI model artifacts
           model.traverse((child) => {
-            if (child instanceof THREE.Mesh) {
-              child.castShadow = true;
-              child.receiveShadow = true;
-
-              // Fix materials - AI-generated models often have issues
-              const materials = Array.isArray(child.material) ? child.material : [child.material];
-              for (const mat of materials) {
-                if (mat && (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
-                  const stdMat = mat as THREE.MeshStandardMaterial;
-                  // Disable vertex colors and ensure smooth shading
-                  stdMat.vertexColors = false;
-                  stdMat.flatShading = false;
-                  // Clear secondary texture maps that could cause artifacts
-                  // Keep base map (diffuse texture) - confirmed not the cause
-                  stdMat.aoMap = null;
-                  stdMat.aoMapIntensity = 0;
-                  stdMat.lightMap = null;
-                  stdMat.lightMapIntensity = 0;
-                  stdMat.normalMap = null;
-                  stdMat.normalScale.set(1, 1);
-                  stdMat.bumpMap = null;
-                  stdMat.displacementMap = null;
-                  stdMat.metalnessMap = null;
-                  stdMat.roughnessMap = null;
-                  stdMat.alphaMap = null;
-                  stdMat.needsUpdate = true;
-                }
-              }
-              // NOTE: Don't force computeVertexNormals() - GLTF normals are usually correct
-              // and recomputing can break smooth shading on indexed geometry with hard edges
-            }
+            if (child instanceof THREE.Mesh) prepareLoadedMesh(child);
           });
 
           // Track if animated (has animations or skinned meshes)
@@ -1220,8 +1264,7 @@ export class AssetManager {
     lodLevel: 1 | 2,
     options: { targetHeight?: number; scale?: number } = {}
   ): Promise<THREE.Object3D> {
-    // Fetch GLB data via worker (off main thread)
-    const arrayBuffer = await gltfWorkerManager.fetch(url);
+    const arrayBuffer = await fetchModel(url);
     if (!arrayBuffer) {
       throw new Error(`Failed to fetch LOD${lodLevel} GLB: ${url}`);
     }
@@ -1238,37 +1281,7 @@ export class AssetManager {
 
           // Configure shadows and fix AI model artifacts (same as LOD0)
           model.traverse((child) => {
-            if (child instanceof THREE.Mesh) {
-              child.castShadow = true;
-              child.receiveShadow = true;
-
-              // Fix materials - AI-generated models often have issues
-              const materials = Array.isArray(child.material) ? child.material : [child.material];
-              for (const mat of materials) {
-                if (mat && (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
-                  const stdMat = mat as THREE.MeshStandardMaterial;
-                  // Disable vertex colors and ensure smooth shading
-                  stdMat.vertexColors = false;
-                  stdMat.flatShading = false;
-                  // Clear secondary texture maps that could cause artifacts
-                  // Keep base map (diffuse texture) - confirmed not the cause
-                  stdMat.aoMap = null;
-                  stdMat.aoMapIntensity = 0;
-                  stdMat.lightMap = null;
-                  stdMat.lightMapIntensity = 0;
-                  stdMat.normalMap = null;
-                  stdMat.normalScale.set(1, 1);
-                  stdMat.bumpMap = null;
-                  stdMat.displacementMap = null;
-                  stdMat.metalnessMap = null;
-                  stdMat.roughnessMap = null;
-                  stdMat.alphaMap = null;
-                  stdMat.needsUpdate = true;
-                }
-              }
-              // NOTE: Don't force computeVertexNormals() - GLTF normals are usually correct
-              // and recomputing can break smooth shading on indexed geometry with hard edges
-            }
+            if (child instanceof THREE.Mesh) prepareLoadedMesh(child);
           });
 
           // Apply scale (normalize model to target size) - same as LOD0
@@ -2151,7 +2164,7 @@ export class ProceduralGenerator {
       case 'dreadnought':
         return this.generateDreadnought();
       default:
-        return this.generateGenericUnit();
+        return createProceduralModel(unitId) ?? this.generateGenericUnit();
     }
   }
 
@@ -2181,7 +2194,7 @@ export class ProceduralGenerator {
       case 'defense_turret':
         return this.generateDefenseTurret();
       default:
-        return this.generateGenericBuilding();
+        return createProceduralModel(buildingId) ?? this.generateGenericBuilding();
     }
   }
 

@@ -156,6 +156,16 @@
         "maxDistance": 180,
         "clusterRadius": 10
       },
+      "attack_torpedo": {
+        "url": "/audio/combat/missile.mp3",
+        "volume": 0.6,
+        "spatial": true,
+        "maxInstances": 8,
+        "cooldown": 150,
+        "priority": "HIGH",
+        "maxDistance": 180,
+        "clusterRadius": 10
+      },
       "attack_flamethrower": {
         "url": "/audio/combat/flamethrower.mp3",
         "volume": 0.5,

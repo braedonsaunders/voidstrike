@@ -163,7 +163,7 @@ declare module 'three/tsl' {
   // Uniforms and attributes
   export function uniform<T>(value: T): { value: T } & ShaderNodeObject<any>;
   export function attribute(name: string, type?: string): ShaderNodeObject<any>;
-  export function varying(type: string, name: string): ShaderNodeObject<any>;
+  export function varying(node: any, name?: string): ShaderNodeObject<any>;
   export function varyingProperty(type: string, name: string): ShaderNodeObject<any>;
 
   // Storage and instancing
@@ -182,6 +182,7 @@ declare module 'three/tsl' {
 
   // Texture operations
   export function texture(tex: any, uv?: any): ShaderNodeObject<any>;
+  export function convertToTexture(node: any): ShaderNodeObject<any>;
   export function textureStore(texture: any, coord: any, value: any): void;
 
   // Built-in nodes - geometry
@@ -196,6 +197,7 @@ declare module 'three/tsl' {
   export const cameraPosition: ShaderNodeObject<any>;
   export const cameraProjectionMatrix: ShaderNodeObject<any>;
   export const cameraViewMatrix: ShaderNodeObject<any>;
+  export const normalWorldGeometry: ShaderNodeObject<any>;
   export const cameraNear: ShaderNodeObject<any>;
   export const cameraFar: ShaderNodeObject<any>;
 
@@ -269,7 +271,10 @@ declare module 'three/tsl' {
   export function determinant(mat: any): ShaderNodeObject<any>;
 
   // Function definition
-  export function Fn<T extends (...args: any[]) => any>(fn: T): (...args: any[]) => ShaderNodeObject<any>;
+  export function Fn<T extends (...args: any[]) => any>(
+    fn: T,
+    returnType?: string
+  ): (...args: any[]) => ShaderNodeObject<any>;
 
   // Control flow
   export function If(condition: any, thenFn: () => void): { Else: (elseFn: () => void) => void };
@@ -552,6 +557,7 @@ declare module 'three/webgpu' {
     map?: Texture | null;
     normalMap?: Texture | null;
     emissiveMap?: Texture | null;
+    fog?: boolean;
 
     // Node properties
     colorNode: any;
@@ -576,7 +582,14 @@ declare module 'three/webgpu' {
   }
 
   export class MeshStandardNodeMaterial extends NodeMaterial {
+    constructor(parameters?: { metalness?: number; roughness?: number });
     isMeshStandardNodeMaterial: boolean;
+    color: Color;
+    metalness: number;
+    roughness: number;
+    emissive: Color;
+    emissiveIntensity: number;
+    envMapIntensity: number;
   }
 
   export class MeshPhysicalNodeMaterial extends NodeMaterial {

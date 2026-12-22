@@ -12,6 +12,7 @@ import * as Phaser from 'phaser';
 import type { WorkerBridge } from '@/engine/workers';
 import type { EnvironmentManager } from '@/rendering/EnvironmentManager';
 import { OverlayScene } from '@/phaser/scenes/OverlayScene';
+import { isBattleSimulatorMode } from '@/store/gameSetupStore';
 import { debugInitialization } from '@/utils/debugLogger';
 
 export interface UsePhaserOverlayProps {
@@ -45,8 +46,6 @@ export function usePhaserOverlay({
   // Refs
   const phaserGameRef = useRef<Phaser.Game | null>(null);
   const overlaySceneRef = useRef<OverlayScene | null>(null);
-  const phaserLoopWorkerRef = useRef<Worker | null>(null);
-  const lastPhaserUpdateTimeRef = useRef<number>(0);
 
   // State
   const [isInitialized, setIsInitialized] = useState(false);
@@ -117,41 +116,9 @@ export function usePhaserOverlay({
 
       // Start game logic after countdown completes (runs in worker)
       eventBus.once('game:countdownComplete', () => {
-        workerBridgeRef.current?.start();
+        // The simulator waits for the player to set up both sides
+        if (!isBattleSimulatorMode()) workerBridgeRef.current?.start();
       });
-
-      // Initialize Phaser loop worker for background tab immunity (ES module for Next.js 16+ Turbopack)
-      try {
-        const worker = new Worker(new URL('../../../workers/phaserLoopWorker.ts', import.meta.url), { type: 'module' });
-
-        worker.onmessage = (e: MessageEvent) => {
-          if (e.data.type === 'tick') {
-            const { time, delta } = e.data;
-
-            if (document.hidden && phaserGameRef.current) {
-              const pGame = phaserGameRef.current;
-              if (pGame.loop && pGame.isRunning) {
-                pGame.loop.now = time;
-                pGame.loop.delta = delta;
-                pGame.loop.rawDelta = delta;
-
-                pGame.scene.scenes.forEach((s: Phaser.Scene) => {
-                  if (s.sys.isActive() && s.sys.settings.status === Phaser.Scenes.RUNNING) {
-                    s.sys.step(time, delta);
-                  }
-                });
-
-                lastPhaserUpdateTimeRef.current = time;
-              }
-            }
-          }
-        };
-
-        worker.postMessage({ type: 'start', intervalMs: 16 });
-        phaserLoopWorkerRef.current = worker;
-      } catch (err) {
-        debugInitialization.warn('[usePhaserOverlay] Phaser loop worker failed to initialize:', err);
-      }
 
       setIsInitialized(true);
     });
@@ -178,13 +145,6 @@ export function usePhaserOverlay({
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      // Stop Phaser loop worker
-      if (phaserLoopWorkerRef.current) {
-        phaserLoopWorkerRef.current.postMessage({ type: 'stop' });
-        phaserLoopWorkerRef.current.terminate();
-        phaserLoopWorkerRef.current = null;
-      }
-
       phaserGameRef.current?.destroy(true);
       phaserGameRef.current = null;
       overlaySceneRef.current = null;

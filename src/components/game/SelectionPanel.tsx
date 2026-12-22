@@ -7,6 +7,7 @@ import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
 import { useEffect, useState } from 'react';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { getUnitIcon, getBuildingIcon } from './icons';
 
@@ -19,6 +20,16 @@ interface ProductionQueueItem {
   supplyAllocated: boolean;
   produceCount: number; // Number of units being produced (2 for reactor bonus)
 }
+
+const BUILDING_STATE_LABELS: Record<string, string> = {
+  waiting_for_worker: 'Waiting for a worker',
+  constructing: 'Under construction',
+  paused: 'Construction paused',
+  complete: '',
+  lifting: 'Taking off',
+  flying: 'Flying',
+  landing: 'Landing',
+};
 
 interface SelectedEntityInfo {
   id: number;
@@ -48,6 +59,11 @@ interface SelectedEntityInfo {
   // Building production stats
   productionQueue?: ProductionQueueItem[];
   isComplete?: boolean;
+  energy?: number;
+  maxEnergy?: number;
+  /** Types of the units on board, and how much room there is. */
+  passengers?: string[];
+  capacity?: number;
 }
 
 // PERF: Wrap main component with memo to prevent re-renders when parent changes but props don't
@@ -98,10 +114,24 @@ export const SelectionPanel = memo(function SelectionPanel() {
           getCurrentGatherers?: () => number;
         }>('Resource');
 
+        const ability = entity.get<{ energy: number; maxEnergy: number }>('Ability');
+        const carrier = entity.get<{
+          passengers: string[];
+          transportCapacity?: number;
+          bunkerCapacity?: number;
+        }>(unit ? 'Unit' : 'Building');
+        const common = {
+          energy: ability?.energy,
+          maxEnergy: ability?.maxEnergy,
+          passengers: carrier?.passengers,
+          capacity: carrier?.transportCapacity ?? carrier?.bunkerCapacity,
+        };
+
         if (unit && health) {
           // Get name from unit definitions as fallback
           const unitDef = UNIT_DEFINITIONS[unit.unitId];
           info.push({
+            ...common,
             id: entityId,
             name: unit.name || unitDef?.name || unit.unitId,
             type: 'unit',
@@ -122,10 +152,13 @@ export const SelectionPanel = memo(function SelectionPanel() {
         } else if (building && health) {
           // Get production queue info
           const queue: ProductionQueueItem[] = (building.productionQueue ?? []).map((item, idx) => {
-            const unitDef = UNIT_DEFINITIONS[item.id];
             return {
               id: item.id,
-              name: unitDef?.name ?? item.id,
+              name:
+                UNIT_DEFINITIONS[item.id]?.name ??
+                RESEARCH_DEFINITIONS[item.id]?.name ??
+                BUILDING_DEFINITIONS[item.id]?.name ??
+                item.id,
               progress: item.progress,
               buildTime: item.buildTime,
               index: idx,
@@ -138,6 +171,7 @@ export const SelectionPanel = memo(function SelectionPanel() {
           const buildingDef = BUILDING_DEFINITIONS[building.buildingId];
           const isComplete = building.isComplete?.() ?? building.state === 'complete';
           info.push({
+            ...common,
             id: entityId,
             name: building.name || buildingDef?.name || building.buildingId,
             type: 'building',
@@ -180,7 +214,7 @@ export const SelectionPanel = memo(function SelectionPanel() {
   if (selectedInfo.length === 0) {
     return (
       <div className="game-panel p-4 h-52 flex items-center justify-center">
-        <span className="text-void-500 text-sm">Select units or buildings</span>
+        <span className="text-void-400 text-sm">Select units or buildings</span>
       </div>
     );
   }
@@ -232,7 +266,11 @@ export const SelectionPanel = memo(function SelectionPanel() {
               <div className="flex-1 min-w-0">
                 <h3 className="font-medium text-base text-white truncate">{entity.name}</h3>
                 {!isResource && !isBuilding && <p className="text-xs text-void-400 capitalize">{entity.state}</p>}
-                {isBuilding && <p className="text-xs text-void-400 capitalize">{entity.isComplete ? entity.state : 'Constructing...'}</p>}
+                {isBuilding && (
+                  <p className="text-xs text-void-400">
+                    {BUILDING_STATE_LABELS[entity.state ?? ''] ?? ''}
+                  </p>
+                )}
                 {isResource && (
                   <p className="text-xs text-void-400">
                     Gatherers: {entity.currentGatherers}/{entity.maxGatherers}
@@ -259,7 +297,7 @@ export const SelectionPanel = memo(function SelectionPanel() {
               </div>
 
               {/* Shield bar */}
-              {entity.maxShield && entity.maxShield > 0 && (
+              {(entity.maxShield ?? 0) > 0 && (
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] text-void-400 w-6 uppercase tracking-wide">SH</span>
                   <div className="flex-1 h-1.5 bg-void-900 rounded-full overflow-hidden border border-void-700/50">
@@ -274,6 +312,36 @@ export const SelectionPanel = memo(function SelectionPanel() {
                 </div>
               )}
             </div>
+
+            {entity.maxEnergy !== undefined && entity.maxEnergy > 0 && (
+              <div className="mt-1 flex items-center gap-2">
+                <span className="text-[10px] text-void-400 w-6 uppercase tracking-wide">EN</span>
+                <div className="flex-1 h-1.5 bg-void-900 rounded-full overflow-hidden border border-void-700/50">
+                  <div
+                    className="h-full bg-gradient-to-r from-purple-600 to-purple-400"
+                    style={{ width: `${((entity.energy ?? 0) / entity.maxEnergy) * 100}%` }}
+                  />
+                </div>
+                <span className="text-[10px] text-void-300 w-16 text-right font-mono">
+                  {Math.floor(entity.energy ?? 0)}/{entity.maxEnergy}
+                </span>
+              </div>
+            )}
+
+            {entity.capacity !== undefined && entity.capacity > 0 && (
+              <div className="mt-2 flex items-center gap-1 text-[10px] text-void-400">
+                <span>On board:</span>
+                {entity.passengers?.length ? (
+                  entity.passengers.map((type, index) => (
+                    <span key={index} className="text-base" title={UNIT_DEFINITIONS[type]?.name}>
+                      {getUnitIcon(type)}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-void-400">nobody</span>
+                )}
+              </div>
+            )}
 
             {/* Combat Stats for units - compact */}
             {entity.type === 'unit' && entity.attackDamage !== undefined && (
@@ -374,6 +442,7 @@ const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({ entity }: { 
       delay={300}
     >
       <div
+        onClick={() => useGameStore.getState().selectUnits([entity.id])}
         className="w-10 h-10 bg-gradient-to-b from-void-800 to-void-900 border border-void-600/50 rounded flex items-center justify-center relative hover:border-blue-500/50 transition-colors cursor-pointer"
       >
         <span className="text-base">{icon}</span>
@@ -393,7 +462,7 @@ const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({ entity }: { 
 const StatItem = memo(function StatItem({ label, value, color }: { label: string; value: number | string | undefined; color: string }) {
   return (
     <div className="flex items-center gap-1">
-      <span className="text-void-500">{label}:</span>
+      <span className="text-void-400">{label}:</span>
       <span className={color}>{value ?? '-'}</span>
     </div>
   );
@@ -439,7 +508,7 @@ const MultiSelectProductionQueues = memo(function MultiSelectProductionQueues({
               <div className="flex items-center gap-1 mb-1">
                 <span className="text-[9px]">{getBuildingIcon(building.buildingId || '')}</span>
                 <span className="text-[9px] text-void-300 truncate flex-1">{building.name}</span>
-                <span className="text-[8px] text-void-500">{queue.length}</span>
+                <span className="text-[8px] text-void-400">{queue.length}</span>
               </div>
 
               {/* Active production item */}
@@ -460,7 +529,7 @@ const MultiSelectProductionQueues = memo(function MultiSelectProductionQueues({
                         style={{ width: `${activeItem.progress * 100}%` }}
                       />
                     </div>
-                    <div className="text-[8px] text-void-500">
+                    <div className="text-[8px] text-void-400">
                       {Math.floor(activeItem.progress * 100)}%{activeItem.produceCount > 1 ? ` (x${activeItem.produceCount})` : ''}
                     </div>
                   </div>
@@ -486,7 +555,7 @@ const MultiSelectProductionQueues = memo(function MultiSelectProductionQueues({
                     </div>
                   ))}
                   {queuedCount > 4 && (
-                    <span className="text-[8px] text-void-500">+{queuedCount - 4}</span>
+                    <span className="text-[8px] text-void-400">+{queuedCount - 4}</span>
                   )}
                 </div>
               )}
@@ -565,7 +634,7 @@ const ProductionQueueDisplay = memo(function ProductionQueueDisplay({
     <div className="w-36 flex-shrink-0 border-l border-void-700/50 pl-3 overflow-y-auto max-h-full">
       <div className="text-[10px] text-void-400 mb-1 flex justify-between">
         <span>Production</span>
-        <span className="text-void-500">{(activeItem ? 1 : 0) + queuedItems.length}</span>
+        <span className="text-void-400">{(activeItem ? 1 : 0) + queuedItems.length}</span>
       </div>
 
       {/* Active item */}
@@ -589,7 +658,7 @@ const ProductionQueueDisplay = memo(function ProductionQueueDisplay({
                 style={{ width: `${activeItem.progress * 100}%` }}
               />
             </div>
-            <div className="text-[9px] text-void-500 mt-0.5">
+            <div className="text-[9px] text-void-400 mt-0.5">
               {Math.floor(activeItem.progress * 100)}%
             </div>
           </div>
@@ -636,7 +705,7 @@ const ProductionQueueDisplay = memo(function ProductionQueueDisplay({
                     disabled={isFirst}
                     className={`w-4 h-4 rounded flex items-center justify-center text-[8px] transition-colors ${
                       isFirst
-                        ? 'bg-void-800/30 text-void-600 cursor-not-allowed'
+                        ? 'bg-void-800/30 text-void-400 cursor-not-allowed'
                         : 'bg-void-700/50 hover:bg-void-600/70 text-void-300 hover:text-void-100'
                     }`}
                     title="Move up"
@@ -648,7 +717,7 @@ const ProductionQueueDisplay = memo(function ProductionQueueDisplay({
                     disabled={isLast}
                     className={`w-4 h-4 rounded flex items-center justify-center text-[8px] transition-colors ${
                       isLast
-                        ? 'bg-void-800/30 text-void-600 cursor-not-allowed'
+                        ? 'bg-void-800/30 text-void-400 cursor-not-allowed'
                         : 'bg-void-700/50 hover:bg-void-600/70 text-void-300 hover:text-void-100'
                     }`}
                     title="Move down"
@@ -696,7 +765,7 @@ const EntityTooltipContent = memo(function EntityTooltipContent({ entity }: { en
       </div>
 
       {/* Shield if applicable */}
-      {entity.maxShield && entity.maxShield > 0 && (
+      {(entity.maxShield ?? 0) > 0 && (
         <div className="flex items-center justify-between text-xs mb-1">
           <span className="text-void-400">Shield:</span>
           <span className="text-blue-400">

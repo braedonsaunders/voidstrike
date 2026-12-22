@@ -1,491 +1,170 @@
 'use client';
 
-import { useRef, useEffect, useState, useCallback } from 'react';
-import { useGameStore, CommandTargetMode } from '@/store/gameStore';
-import { useGameSetupStore, getPlayerColor, getLocalPlayerId, isSpectatorMode } from '@/store/gameSetupStore';
-import { Game } from '@/engine/core/Game';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useGameStore, type CommandTargetMode } from '@/store/gameStore';
+import {
+  getLocalPlayerId,
+  getPlayerColor,
+  isSpectatorMode,
+  useGameSetupStore,
+} from '@/store/gameSetupStore';
+import { getCameraRef } from '@/store/cameraStore';
+import { DEFAULT_MAP, findMap, type MapData } from '@/data/maps';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
 import { clamp } from '@/utils/math';
-import { debugInitialization } from '@/utils/debugLogger';
+import { drawTerrain } from '@/rendering/terrainColors';
+import { MinimapFog } from './MinimapFog';
 
 const MINIMAP_SIZE = 208;
+const FRAME_INTERVAL_MS = 1000 / 15;
+const PING_DURATION_MS = 1000;
+const ALERT_DURATION_MS = 3000;
+const MIN_BUILDING_SIZE = 4;
+const UNIT_RADIUS = 2;
 
-// Convert hex color (0xRRGGBB) to CSS hex string
-function hexToCSS(hex: number, darken: number = 0): string {
-  const r = Math.max(0, ((hex >> 16) & 0xff) - darken);
-  const g = Math.max(0, ((hex >> 8) & 0xff) - darken);
-  const b = Math.max(0, (hex & 0xff) - darken);
-  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-}
-
-// Ping animation data
-interface Ping {
+interface Point {
   x: number;
   y: number;
+}
+
+interface Ping extends Point {
   startTime: number;
   duration: number;
+  color: string;
 }
+
+/** Fits the map into the square minimap without distorting it. */
+interface Projection {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+function getProjection(map: MapData): Projection {
+  const scale = MINIMAP_SIZE / Math.max(map.width, map.height);
+  return {
+    scale,
+    offsetX: (MINIMAP_SIZE - map.width * scale) / 2,
+    offsetY: (MINIMAP_SIZE - map.height * scale) / 2,
+  };
+}
+
+function toCSS(hex: number, brightness: number = 1): string {
+  const channel = (shift: number): number => Math.round(((hex >> shift) & 0xff) * brightness);
+  return `rgb(${channel(16)}, ${channel(8)}, ${channel(0)})`;
+}
+
+const TARGET_MODE_BORDERS: Record<NonNullable<CommandTargetMode>, string> = {
+  attack: 'border-red-500',
+  move: 'border-blue-500',
+  patrol: 'border-yellow-500',
+};
 
 export function Minimap() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const selectedUnits = useGameStore((state) => state.selectedUnits);
+  const pingsRef = useRef<Ping[]>([]);
   const commandTargetMode = useGameStore((state) => state.commandTargetMode);
+  const selectedMapId = useGameSetupStore((state) => state.selectedMapId);
+  const customMapData = useGameSetupStore((state) => state.customMapData);
   const [isDragging, setIsDragging] = useState(false);
-  const [pings, setPings] = useState<Ping[]>([]);
-
-  // Convert screen position to map coordinates
-  const screenToMap = useCallback((clientX: number, clientY: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return null;
-
-    const game = Game.getInstance();
-    if (!game) return null;
-
-    const mapWidth = game.config.mapWidth;
-    const mapHeight = game.config.mapHeight;
-
-    const rect = canvas.getBoundingClientRect();
-    const x = clamp((clientX - rect.left) / MINIMAP_SIZE * mapWidth, 0, mapWidth);
-    const y = clamp((clientY - rect.top) / MINIMAP_SIZE * mapHeight, 0, mapHeight);
-    return { x, y };
-  }, []);
+  const map = customMapData ?? findMap(selectedMapId) ?? DEFAULT_MAP;
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const context = canvasRef.current?.getContext('2d');
+    if (!context) return;
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    // PERF FIX: Use a flag to prevent animation loop accumulation
-    // Without this, multiple animation loops can stack when the effect re-runs
-    let isActive = true;
-
-    // PERFORMANCE: Pre-create gradient once instead of every frame
-    const terrainGradient = ctx.createLinearGradient(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
-    terrainGradient.addColorStop(0, '#2d4a3a');
-    terrainGradient.addColorStop(0.5, '#3d5a4a');
-    terrainGradient.addColorStop(1, '#2d4a3a');
-
-    // PERFORMANCE: Throttle minimap to 15 FPS instead of 60+ FPS
-    const MINIMAP_FPS = 15;
-    const FRAME_TIME = 1000 / MINIMAP_FPS;
+    const projection = getProjection(map);
+    const terrain = drawTerrain(map);
+    const fog = new MinimapFog();
+    let frameId = 0;
     let lastDrawTime = 0;
 
-    // Draw minimap
-    const draw = (timestamp: number) => {
-      // PERF FIX: Stop if this animation loop should no longer be active
-      if (!isActive) return;
-
-      // Get game instance - may not be available immediately on mount
-      const game = Game.getInstance();
-      if (!game) {
-        // Game not ready yet, draw placeholder and keep trying
-        ctx.fillStyle = '#1a1a2e';
-        ctx.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-        ctx.font = '12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Loading...', MINIMAP_SIZE / 2, MINIMAP_SIZE / 2);
-        if (isActive) requestAnimationFrame(draw);
-        return;
-      }
-
-      // Get map dimensions from game config
-      const mapWidth = game.config.mapWidth;
-      const mapHeight = game.config.mapHeight;
-      const mapSize = Math.max(mapWidth, mapHeight); // Use largest dimension for scale
-      // PERFORMANCE: Skip frame if not enough time has passed
-      if (timestamp - lastDrawTime < FRAME_TIME) {
-        if (isActive) requestAnimationFrame(draw);
-        return;
-      }
+    const loop = (timestamp: number): void => {
+      frameId = requestAnimationFrame(loop);
+      if (timestamp - lastDrawTime < FRAME_INTERVAL_MS) return;
       lastDrawTime = timestamp;
-
-      const scale = MINIMAP_SIZE / mapSize;
-      const currentTime = Date.now();
-
-      // Clear
-      ctx.fillStyle = '#1a1a2e';
-      ctx.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
-
-      // Draw terrain gradient (using pre-created gradient)
-      ctx.fillStyle = terrainGradient;
-      ctx.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
-
-      // Draw grid lines
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= mapSize; i += 16) {
-        const pos = i * scale;
-        ctx.beginPath();
-        ctx.moveTo(pos, 0);
-        ctx.lineTo(pos, MINIMAP_SIZE);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, pos);
-        ctx.lineTo(MINIMAP_SIZE, pos);
-        ctx.stroke();
-      }
-
-      // Draw fog of war (simplified) - skip in spectator mode or when FOW disabled
-      // PERFORMANCE FIX: Use much coarser grid to avoid 4096+ fillRect calls per frame
-      const isSpectating = isSpectatorMode();
-      const localPlayer = getLocalPlayerId();
-      const fogOfWarEnabled = useGameSetupStore.getState().fogOfWar;
-      if (game.visionSystem && !isSpectating && localPlayer && fogOfWarEnabled) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        // CRITICAL: Changed from 4 to 16 - reduces checks from 4096 to 256 per frame
-        const visionScale = 16;
-        for (let mapX = 0; mapX < mapWidth; mapX += visionScale) {
-          for (let mapY = 0; mapY < mapHeight; mapY += visionScale) {
-            // Sample center of the cell for fog check
-            const sampleX = mapX + visionScale / 2;
-            const sampleY = mapY + visionScale / 2;
-            if (!game.visionSystem.isExplored(localPlayer, sampleX, sampleY)) {
-              ctx.fillRect(
-                mapX * scale,
-                mapY * scale,
-                visionScale * scale,
-                visionScale * scale
-              );
-            }
-          }
-        }
-      }
-
-      // Get entities from render state adapter (worker mode)
-      // Note: WorkerBridge directly updates the singleton, ensuring consistency
-      const worldAdapter = getRenderStateAdapter();
-
-      // Debug: log adapter state periodically
-      const adapterCheckKey = '_minimapAdapterCheckCount';
-      (window as any)[adapterCheckKey] = ((window as any)[adapterCheckKey] ?? 0) + 1;
-      const checkCount = (window as any)[adapterCheckKey];
-      if (checkCount % 60 === 1) {
-        const counts = worldAdapter.getEntityCounts();
-        debugInitialization.log('[Minimap] Adapter state:', {
-          isReady: worldAdapter.isReady(),
-          updateCount: worldAdapter.getUpdateCount(),
-          ...counts,
-        });
-      }
-
-      // Draw resources
-      const resources = worldAdapter.getEntitiesWith('Transform', 'Resource');
-      for (const entity of resources) {
-        const transform = entity.get('Transform') as { x: number; y: number } | undefined;
-        const resource = entity.get('Resource') as { resourceType: string } | undefined;
-
-        if (!transform || !resource) continue;
-
-        const x = transform.x * scale;
-        const y = transform.y * scale;
-
-        ctx.fillStyle = resource.resourceType === 'minerals' ? '#00aaff' : '#00ff66';
-        ctx.beginPath();
-        ctx.arc(x, y, 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Draw buildings
-      const buildings = worldAdapter.getEntitiesWith('Transform', 'Building', 'Selectable', 'Health');
-      for (const entity of buildings) {
-        const transform = entity.get('Transform') as { x: number; y: number } | undefined;
-        const building = entity.get('Building') as { width: number; height: number; state: string; isComplete?: () => boolean } | undefined;
-        const selectable = entity.get('Selectable') as { playerId: string } | undefined;
-        const health = entity.get('Health') as { current: number; max: number } | undefined;
-
-        if (!transform || !building || !selectable || !health) continue;
-        if (health.current <= 0) continue;
-
-        // Skip enemy buildings that are not visible due to fog of war (unless spectator)
-        const fogOfWarEnabled = useGameSetupStore.getState().fogOfWar;
-        if (localPlayer && selectable.playerId !== localPlayer && fogOfWarEnabled && game.visionSystem && !isSpectating) {
-          if (!game.visionSystem.isVisible(localPlayer, transform.x, transform.y)) {
-            continue;
-          }
-        }
-
-        const x = transform.x * scale;
-        const y = transform.y * scale;
-        const w = Math.max(building.width * scale, 4);
-        const h = Math.max(building.height * scale, 4);
-
-        // Building color based on player's assigned color
-        const playerHex = getPlayerColor(selectable.playerId);
-        const isComplete = building.isComplete?.() ?? building.state === 'complete';
-        ctx.fillStyle = isComplete ? hexToCSS(playerHex) : hexToCSS(playerHex, 60);
-        ctx.fillRect(x - w / 2, y - h / 2, w, h);
-
-        // Border for selected buildings
-        if (selectedUnits.includes(entity.id)) {
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(x - w / 2 - 1, y - h / 2 - 1, w + 2, h + 2);
-        }
-      }
-
-      // Draw units
-      const units = worldAdapter.getEntitiesWith('Transform', 'Unit', 'Selectable', 'Health');
-      for (const entity of units) {
-        const transform = entity.get('Transform') as { x: number; y: number } | undefined;
-        const selectable = entity.get('Selectable') as { playerId: string } | undefined;
-        const health = entity.get('Health') as { current: number; max: number } | undefined;
-
-        if (!transform || !selectable || !health) continue;
-        if (health.current <= 0) continue;
-
-        // Skip enemy units that are not visible due to fog of war (unless spectator)
-        const fogEnabled = useGameSetupStore.getState().fogOfWar;
-        if (localPlayer && selectable.playerId !== localPlayer && fogEnabled && game.visionSystem && !isSpectating) {
-          if (!game.visionSystem.isVisible(localPlayer, transform.x, transform.y)) {
-            continue;
-          }
-        }
-
-        const x = transform.x * scale;
-        const y = transform.y * scale;
-
-        // Unit color based on player's assigned color
-        const unitPlayerHex = getPlayerColor(selectable.playerId);
-        ctx.fillStyle = hexToCSS(unitPlayerHex);
-        ctx.beginPath();
-        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Highlight for selected units
-        if (selectedUnits.includes(entity.id)) {
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.arc(x, y, 4, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      }
-
-      // Draw camera viewport - read fresh values from store for zoom tracking
-      const storeState = useGameStore.getState();
-      const currentZoom = storeState.cameraZoom;
-      const currentCameraX = storeState.cameraX;
-      const currentCameraY = storeState.cameraY;
-      const viewWidth = (currentZoom * 2) * scale;
-      const viewHeight = (currentZoom * 1.5) * scale;
-      const viewX = currentCameraX * scale - viewWidth / 2;
-      const viewY = currentCameraY * scale - viewHeight / 2;
-
-      // Clamp viewport rectangle to stay within minimap bounds
-      const clampedX = clamp(viewX, 0, MINIMAP_SIZE - viewWidth);
-      const clampedY = clamp(viewY, 0, MINIMAP_SIZE - viewHeight);
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(clampedX, clampedY, viewWidth, viewHeight);
-
-      // Draw corner markers for visibility (using clamped coordinates)
-      const cornerSize = 4;
-      ctx.fillStyle = '#ffffff';
-      // Top-left
-      ctx.fillRect(clampedX - 1, clampedY - 1, cornerSize, 2);
-      ctx.fillRect(clampedX - 1, clampedY - 1, 2, cornerSize);
-      // Top-right
-      ctx.fillRect(clampedX + viewWidth - cornerSize + 1, clampedY - 1, cornerSize, 2);
-      ctx.fillRect(clampedX + viewWidth - 1, clampedY - 1, 2, cornerSize);
-      // Bottom-left
-      ctx.fillRect(clampedX - 1, clampedY + viewHeight - 1, cornerSize, 2);
-      ctx.fillRect(clampedX - 1, clampedY + viewHeight - cornerSize + 1, 2, cornerSize);
-      // Bottom-right
-      ctx.fillRect(clampedX + viewWidth - cornerSize + 1, clampedY + viewHeight - 1, cornerSize, 2);
-      ctx.fillRect(clampedX + viewWidth - 1, clampedY + viewHeight - cornerSize + 1, 2, cornerSize);
-
-      // Draw pings with animation
-      const activePings: Ping[] = [];
-      for (const ping of pings) {
-        const elapsed = currentTime - ping.startTime;
-        if (elapsed < ping.duration) {
-          activePings.push(ping);
-          const progress = elapsed / ping.duration;
-          const radius = 5 + progress * 20;
-          const alpha = 1 - progress;
-
-          ctx.strokeStyle = `rgba(255, 255, 0, ${alpha})`;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(ping.x * scale, ping.y * scale, radius, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      }
-
-      // Update pings state if changed
-      if (activePings.length !== pings.length) {
-        setPings(activePings);
-      }
-
-      // PERF FIX: Only schedule next frame if still active
-      if (isActive) {
-        requestAnimationFrame(draw);
-      }
+      drawMinimap(context, map, projection, terrain, fog, pingsRef.current);
+      const now = performance.now();
+      pingsRef.current = pingsRef.current.filter((p) => now - p.startTime < p.duration);
     };
+    frameId = requestAnimationFrame(loop);
 
-    const frameId = requestAnimationFrame(draw);
+    const stopAlerts = getWorkerBridge()?.eventBus.on<{ position?: Point }>(
+      'alert:underAttack',
+      ({ position }) => {
+        if (!position) return;
+        addPing(pingsRef.current, position, '255, 60, 60', ALERT_DURATION_MS);
+        useGameStore.setState({ lastAlert: { ...position } });
+      }
+    );
 
-    // PERF FIX: Set isActive to false to stop the animation loop before canceling the frame
-    // This prevents race conditions where draw() schedules another frame before cleanup runs
     return () => {
-      isActive = false;
       cancelAnimationFrame(frameId);
+      stopAlerts?.();
     };
-  }, [selectedUnits, pings]); // Camera position read directly from store in draw loop
+  }, [map]);
 
-  // Issue command to minimap position based on current target mode
-  const issueCommandAtPosition = useCallback((pos: { x: number; y: number }, mode: CommandTargetMode, shiftKey: boolean) => {
-    const bridge = getWorkerBridge();
-    if (!bridge) return;
+  const toMapPosition = useCallback(
+    (event: React.MouseEvent): Point => {
+      const rect = canvasRef.current!.getBoundingClientRect();
+      const { scale, offsetX, offsetY } = getProjection(map);
+      return {
+        x: clamp((event.clientX - rect.left - offsetX) / scale, 0, map.width),
+        y: clamp((event.clientY - rect.top - offsetY) / scale, 0, map.height),
+      };
+    },
+    [map]
+  );
 
-    const selectedIds = useGameStore.getState().selectedUnits;
-    if (selectedIds.length === 0) return;
+  const orderSelectedUnits = useCallback(
+    (mode: CommandTargetMode, event: React.MouseEvent) => {
+      const bridge = getWorkerBridge();
+      const playerId = getLocalPlayerId();
+      const world = getRenderStateAdapter();
+      const unitIds = useGameStore
+        .getState()
+        .selectedUnits.filter((id) => world.getEntity(id)?.has('Unit'));
+      if (!bridge || !playerId || unitIds.length === 0) return;
 
-    // Check if any selected are units (not buildings) using render state adapter
-    const worldAdapter = getRenderStateAdapter();
-    const hasUnits = selectedIds.some((id) => {
-      const entity = worldAdapter.getEntity(id);
-      return entity?.get('Unit') !== undefined;
-    });
-
-    if (!hasUnits) return;
-
-    const localPlayer = getLocalPlayerId();
-    if (!localPlayer) return;
-
-    // Map mode to command type
-    const commandType = mode === 'attack' ? 'ATTACK' : mode === 'patrol' ? 'PATROL' : 'MOVE';
-
-    bridge.issueCommand({
-      tick: bridge.currentTick,
-      playerId: localPlayer,
-      type: commandType,
-      entityIds: selectedIds,
-      targetPosition: { x: pos.x, y: pos.y },
-    });
-
-    // Add ping animation
-    setPings((prev) => [...prev, {
-      x: pos.x,
-      y: pos.y,
-      startTime: Date.now(),
-      duration: 1000,
-    }]);
-
-    // Clear targeting mode unless shift is held (for queuing)
-    if (!shiftKey) {
-      useGameStore.getState().setCommandTargetMode(null);
-    }
-  }, []);
-
-  // Handle mouse down - start drag, move camera, or issue targeted command
-  const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (e.button === 0) {
-      const pos = screenToMap(e.clientX, e.clientY);
-      if (!pos) return;
-
-      // If in targeting mode, issue the command
-      if (commandTargetMode) {
-        issueCommandAtPosition(pos, commandTargetMode, e.shiftKey);
-        return;
-      }
-
-      // Otherwise, start dragging to pan camera
-      setIsDragging(true);
-      useGameStore.getState().moveCameraTo(pos.x, pos.y);
-    }
-  }, [screenToMap, commandTargetMode, issueCommandAtPosition]);
-
-  // Handle mouse move while dragging
-  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (isDragging) {
-      const pos = screenToMap(e.clientX, e.clientY);
-      if (pos) {
-        useGameStore.getState().moveCameraTo(pos.x, pos.y);
-      }
-    }
-  }, [isDragging, screenToMap]);
-
-  // Handle mouse up - stop dragging
-  const handleMouseUp = useCallback(() => {
-    setIsDragging(false);
-  }, []);
-
-  // Handle mouse leave - stop dragging
-  const handleMouseLeave = useCallback(() => {
-    setIsDragging(false);
-  }, []);
-
-  // Handle right-click - issue move command
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-
-    const pos = screenToMap(e.clientX, e.clientY);
-    if (!pos) return;
-
-    const bridge = getWorkerBridge();
-    if (!bridge) return;
-
-    const selectedIds = useGameStore.getState().selectedUnits;
-    if (selectedIds.length > 0) {
-      // Check if any selected are units (not buildings) using render state adapter
-      const worldAdapter = getRenderStateAdapter();
-      const hasUnits = selectedIds.some((id) => {
-        const entity = worldAdapter.getEntity(id);
-        return entity?.get('Unit') !== undefined;
+      const targetPosition = toMapPosition(event);
+      bridge.issueCommand({
+        tick: bridge.currentTick,
+        playerId,
+        type: mode === 'attack' ? 'ATTACK' : mode === 'patrol' ? 'PATROL' : 'MOVE',
+        entityIds: unitIds,
+        targetPosition,
+        queue: event.shiftKey,
       });
+      addPing(pingsRef.current, targetPosition, '255, 255, 0', PING_DURATION_MS);
+    },
+    [toMapPosition]
+  );
 
-      if (hasUnits) {
-        // Issue move command
-        const localPlayerForMove = getLocalPlayerId();
-        if (localPlayerForMove) {
-          bridge.issueCommand({
-            tick: bridge.currentTick,
-            playerId: localPlayerForMove,
-            type: 'MOVE',
-            entityIds: selectedIds,
-            targetPosition: { x: pos.x, y: pos.y },
-          });
-        }
-
-        // Add ping animation
-        setPings((prev) => [...prev, {
-          x: pos.x,
-          y: pos.y,
-          startTime: Date.now(),
-          duration: 1000,
-        }]);
-      }
+  const handleMouseDown = (event: React.MouseEvent): void => {
+    if (event.button !== 0) return;
+    if (commandTargetMode) {
+      orderSelectedUnits(commandTargetMode, event);
+      // Holding shift keeps the mode, to queue several orders
+      if (!event.shiftKey) useGameStore.getState().setCommandTargetMode(null);
+      return;
     }
-  }, [screenToMap]);
-
-  // Handle double-click - center and zoom
-  const handleDoubleClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    const pos = screenToMap(e.clientX, e.clientY);
-    if (pos) {
-      useGameStore.getState().moveCameraTo(pos.x, pos.y);
-    }
-  }, [screenToMap]);
-
-  // Determine cursor and border color based on targeting mode
-  const getCursorClass = () => {
-    if (isDragging) return 'cursor-grabbing';
-    if (commandTargetMode === 'attack') return 'cursor-crosshair';
-    if (commandTargetMode === 'move') return 'cursor-pointer';
-    if (commandTargetMode === 'patrol') return 'cursor-crosshair';
-    return 'cursor-pointer';
+    setIsDragging(true);
+    const { x, y } = toMapPosition(event);
+    useGameStore.getState().moveCameraTo(x, y);
   };
 
-  const getBorderClass = () => {
-    if (commandTargetMode === 'attack') return 'border-red-500';
-    if (commandTargetMode === 'move') return 'border-blue-500';
-    if (commandTargetMode === 'patrol') return 'border-yellow-500';
-    return 'border-void-600';
+  const handleMouseMove = (event: React.MouseEvent): void => {
+    if (!isDragging) return;
+    const { x, y } = toMapPosition(event);
+    useGameStore.getState().moveCameraTo(x, y);
   };
+
+  const cursor = isDragging
+    ? 'cursor-grabbing'
+    : commandTargetMode && commandTargetMode !== 'move'
+      ? 'cursor-crosshair'
+      : 'cursor-pointer';
+  const border = commandTargetMode ? TARGET_MODE_BORDERS[commandTargetMode] : 'border-void-600';
 
   return (
     <div className="minimap-container relative">
@@ -493,20 +172,113 @@ export function Minimap() {
         ref={canvasRef}
         width={MINIMAP_SIZE}
         height={MINIMAP_SIZE}
-        className={getCursorClass()}
+        aria-label="Minimap"
+        className={cursor}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseLeave}
-        onContextMenu={handleContextMenu}
-        onDoubleClick={handleDoubleClick}
+        onMouseUp={() => setIsDragging(false)}
+        onMouseLeave={() => setIsDragging(false)}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          orderSelectedUnits('move', event);
+        }}
       />
-      {/* Minimap border decoration - changes color when in targeting mode */}
-      <div className={`absolute inset-0 pointer-events-none border-2 ${getBorderClass()} rounded transition-colors duration-150`} />
-      <div className="absolute -top-1 -left-1 w-3 h-3 border-t-2 border-l-2 border-void-400 pointer-events-none" />
-      <div className="absolute -top-1 -right-1 w-3 h-3 border-t-2 border-r-2 border-void-400 pointer-events-none" />
-      <div className="absolute -bottom-1 -left-1 w-3 h-3 border-b-2 border-l-2 border-void-400 pointer-events-none" />
-      <div className="absolute -bottom-1 -right-1 w-3 h-3 border-b-2 border-r-2 border-void-400 pointer-events-none" />
+      <div
+        className={`absolute inset-0 pointer-events-none border-2 ${border} rounded transition-colors duration-150`}
+      />
     </div>
   );
+}
+
+function addPing(pings: Ping[], { x, y }: Point, color: string, duration: number): void {
+  pings.push({ x, y, color, duration, startTime: performance.now() });
+}
+
+function drawMinimap(
+  context: CanvasRenderingContext2D,
+  map: MapData,
+  { scale, offsetX, offsetY }: Projection,
+  terrain: HTMLCanvasElement,
+  fog: MinimapFog,
+  pings: Ping[]
+): void {
+  const world = getRenderStateAdapter();
+  const selected = new Set(useGameStore.getState().selectedUnits);
+
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.fillStyle = '#05050a';
+  context.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
+  context.setTransform(1, 0, 0, 1, offsetX, offsetY);
+  context.imageSmoothingEnabled = true;
+  context.drawImage(terrain, 0, 0, map.width * scale, map.height * scale);
+
+  for (const entity of world.getEntitiesWith('Transform', 'Resource')) {
+    const { x, y } = entity.get<Point>('Transform')!;
+    const { resourceType } = entity.get<{ resourceType: string }>('Resource')!;
+    context.fillStyle = resourceType === 'minerals' ? '#5bc8ff' : '#4dff8f';
+    context.fillRect(x * scale - 1, y * scale - 1, 2, 2);
+  }
+
+  const fogImage = isSpectatorMode() ? null : fog.getImage(world);
+  if (fogImage) context.drawImage(fogImage, 0, 0, map.width * scale, map.height * scale);
+
+  // Drawn over the fog: the simulation already leaves out what the player cannot see
+  for (const entity of world.getEntitiesWith('Transform', 'Building')) {
+    const { x, y } = entity.get<Point>('Transform')!;
+    const building = entity.get<{ width: number; height: number; playerId: string; state: string }>(
+      'Building'
+    )!;
+    const width = Math.max(building.width * scale, MIN_BUILDING_SIZE);
+    const height = Math.max(building.height * scale, MIN_BUILDING_SIZE);
+    context.fillStyle = toCSS(
+      getPlayerColor(building.playerId),
+      building.state === 'complete' ? 1 : 0.6
+    );
+    context.fillRect(x * scale - width / 2, y * scale - height / 2, width, height);
+    if (selected.has(entity.id)) {
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 1;
+      context.strokeRect(
+        x * scale - width / 2 - 1,
+        y * scale - height / 2 - 1,
+        width + 2,
+        height + 2
+      );
+    }
+  }
+
+  for (const entity of world.getEntitiesWith('Transform', 'Unit')) {
+    const { x, y } = entity.get<Point>('Transform')!;
+    context.fillStyle = selected.has(entity.id)
+      ? '#ffffff'
+      : toCSS(getPlayerColor(entity.get<{ playerId: string }>('Unit')!.playerId));
+    context.beginPath();
+    context.arc(x * scale, y * scale, UNIT_RADIUS, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  drawCameraOutline(context, scale);
+
+  const now = performance.now();
+  for (const { x, y, color, startTime, duration } of pings) {
+    const progress = (now - startTime) / duration;
+    if (progress >= 1) continue;
+    context.strokeStyle = `rgba(${color}, ${1 - progress})`;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(x * scale, y * scale, 5 + ((progress * 3) % 1) * 15, 0, Math.PI * 2);
+    context.stroke();
+  }
+}
+
+/** The ground the camera sees, which perspective makes wider at the top. */
+function drawCameraOutline(context: CanvasRenderingContext2D, scale: number): void {
+  const corners = getCameraRef()?.getViewCorners();
+  if (!corners) return;
+  context.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  context.lineWidth = 1.5;
+  context.beginPath();
+  for (const { x, z } of corners) context.lineTo(x * scale, z * scale);
+  context.closePath();
+  context.stroke();
 }

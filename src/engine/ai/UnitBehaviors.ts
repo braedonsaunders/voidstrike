@@ -82,8 +82,7 @@ function getNearestEnemy(
   for (const id of nearbyIds) {
     if (id === ctx.entityId) continue;
 
-    // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-    const enemy = ctx.world.getEntityByIndex(id);
+    const enemy = ctx.world.getEntity(id);
     if (!enemy) continue;
 
     const enemySelectable = enemy.get<Selectable>('Selectable');
@@ -128,8 +127,7 @@ function calculateThreatScore(ctx: BehaviorContext): number {
   for (const id of nearbyIds) {
     if (id === ctx.entityId) continue;
 
-    // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-    const enemy = ctx.world.getEntityByIndex(id);
+    const enemy = ctx.world.getEntity(id);
     if (!enemy) continue;
 
     const enemySelectable = enemy.get<Selectable>('Selectable');
@@ -265,8 +263,7 @@ export function hasMeleeThreatClose(ctx: BehaviorContext): boolean {
   for (const id of nearbyIds) {
     if (id === ctx.entityId) continue;
 
-    // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-    const enemy = ctx.world.getEntityByIndex(id);
+    const enemy = ctx.world.getEntity(id);
     if (!enemy) continue;
 
     const enemySelectable = enemy.get<Selectable>('Selectable');
@@ -386,8 +383,7 @@ export const kiteFromMelee = action('KiteFromMelee', (ctx) => {
   for (const id of nearbyIds) {
     if (id === ctx.entityId) continue;
 
-    // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-    const enemy = ctx.world.getEntityByIndex(id);
+    const enemy = ctx.world.getEntity(id);
     if (!enemy) continue;
 
     const enemySelectable = enemy.get<Selectable>('Selectable');

@@ -11,7 +11,6 @@ import type {
   Expansion,
   WatchTower,
   Ramp,
-  DestructibleRock,
   MapDecoration,
   ResourceNode,
 } from '../MapTypes';
@@ -181,12 +180,6 @@ export function jsonToMapData(json: MapJson): MapData {
       // Backward compatibility: convert legacy 0|1|2 format to 256-scale
       fromElevation: r.fromElevation <= 2 ? [60, 140, 220][r.fromElevation] : r.fromElevation,
       toElevation: r.toElevation <= 2 ? [60, 140, 220][r.toElevation] : r.toElevation,
-    })),
-
-    destructibles: json.destructibles.map((d): DestructibleRock => ({
-      x: d.x,
-      y: d.y,
-      health: d.health,
     })),
 
     decorations: json.decorations?.map((d): MapDecoration => ({

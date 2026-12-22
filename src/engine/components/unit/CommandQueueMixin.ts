@@ -4,6 +4,7 @@
  * Provides command queuing, patrol, and assault mode functionality.
  */
 
+import type { NavPoint } from '../../pathfinding/NavMeshSurface';
 import type { Constructor, QueuedCommand, UnitDefinition, UnitState } from './types';
 
 /**
@@ -28,7 +29,7 @@ export interface CommandQueueBase {
   targetX: number | null;
   targetY: number | null;
   targetEntityId?: number | null;
-  path: Array<{ x: number; y: number }>;
+  path: NavPoint[];
   pathIndex: number;
   gatherTargetId?: number | null;
   carryingMinerals?: number;

@@ -5,6 +5,7 @@ import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
 import { Ability, DOMINION_ABILITIES } from '../components/Ability';
 import type { IGameInstance } from '../core/IGameInstance';
+import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import {
   BUILDING_DEFINITIONS,
@@ -188,13 +189,13 @@ export class ProductionSystem extends System {
     // Only check/deduct from game store for human players (local player)
     if (!isOwnerAI) {
       if (this.game.statePort.getMinerals(ownerPlayerId) < unitDef.mineralCost) {
-        this.game.eventBus.emit('alert:notEnoughMinerals', {});
-        this.game.eventBus.emit('warning:lowMinerals', {});
+        this.game.eventBus.emit('alert:notEnoughMinerals', { playerId: ownerPlayerId });
+        this.game.eventBus.emit('warning:lowMinerals', { playerId: ownerPlayerId });
         return;
       }
       if (this.game.statePort.getPlasma(ownerPlayerId) < unitDef.plasmaCost) {
-        this.game.eventBus.emit('alert:notEnoughPlasma', {});
-        this.game.eventBus.emit('warning:lowPlasma', {});
+        this.game.eventBus.emit('alert:notEnoughPlasma', { playerId: ownerPlayerId });
+        this.game.eventBus.emit('warning:lowPlasma', { playerId: ownerPlayerId });
         return;
       }
     }
@@ -247,6 +248,7 @@ export class ProductionSystem extends System {
       buildingId: bestBuilding.entityId,
       unitType,
       hasReactorBonus,
+      playerId: ownerPlayerId,
     });
   }
 
@@ -259,7 +261,7 @@ export class ProductionSystem extends System {
     // Building placement is handled by the UI/placement system
     // This just signals the intent
     this.game.eventBus.emit('building:place', {
-      workerId: command.entityIds[0],
+      workerIds: command.entityIds,
       buildingType: command.buildingType,
       position: command.targetPosition,
       playerId: command.playerId,
@@ -308,13 +310,13 @@ export class ProductionSystem extends System {
         aiPlayer.plasma -= upgradeDef.plasmaCost;
       } else {
         if (this.game.statePort.getMinerals(ownerPlayerId) < upgradeDef.mineralCost) {
-          this.game.eventBus.emit('alert:notEnoughMinerals', {});
-          this.game.eventBus.emit('warning:lowMinerals', {});
+          this.game.eventBus.emit('alert:notEnoughMinerals', { playerId: ownerPlayerId });
+          this.game.eventBus.emit('warning:lowMinerals', { playerId: ownerPlayerId });
           return;
         }
         if (this.game.statePort.getPlasma(ownerPlayerId) < upgradeDef.plasmaCost) {
-          this.game.eventBus.emit('alert:notEnoughPlasma', {});
-          this.game.eventBus.emit('warning:lowPlasma', {});
+          this.game.eventBus.emit('alert:notEnoughPlasma', { playerId: ownerPlayerId });
+          this.game.eventBus.emit('warning:lowPlasma', { playerId: ownerPlayerId });
           return;
         }
 
@@ -464,16 +466,13 @@ export class ProductionSystem extends System {
       const nextCount = (spawnCount + item.produceCount) % 10;
       this.buildingSpawnCounter.set(buildingId, nextCount);
 
-      // Emit production complete for Phaser overlay (local player's units only)
-      if (ownerPlayerId === this.game.config.playerId) {
-        const unitDef = UNIT_DEFINITIONS[item.id];
-        this.game.eventBus.emit('production:complete', {
-          buildingId,
-          unitType: item.id,
-          unitName: unitDef?.name ?? item.id,
-          produceCount: item.produceCount,
-        });
-      }
+      this.game.eventBus.emit('production:complete', {
+        buildingId,
+        unitType: item.id,
+        unitName: UNIT_DEFINITIONS[item.id]?.name ?? item.id,
+        produceCount: item.produceCount,
+        playerId: ownerPlayerId,
+      });
     } else if (item.type === 'upgrade') {
       // Check if this is a building upgrade or research upgrade
       const upgradeBuildingDef = BUILDING_DEFINITIONS[item.id];
@@ -481,16 +480,14 @@ export class ProductionSystem extends System {
         // This is a building upgrade (e.g., CC -> Orbital Command)
         this.handleBuildingUpgradeComplete(buildingId, building, item.id, upgradeBuildingDef);
       } else {
-        // This is a research upgrade - emit for Phaser overlay
-        const buildingEntity = this.world.getEntity(buildingId);
-        const buildingSelectable = buildingEntity?.isDestroyed()
-          ? undefined
-          : buildingEntity?.get<Selectable>('Selectable');
-        if (buildingSelectable?.playerId === this.game.config.playerId) {
+        // ResearchSystem applies the upgrade when it receives this event, so it
+        // must fire for every player, not only the local one
+        const playerId = this.world.getEntity(buildingId)?.get<Selectable>('Selectable')?.playerId;
+        if (playerId) {
           this.game.eventBus.emit('research:complete', {
-            buildingId,
             upgradeId: item.id,
-            researchName: item.id.replace(/_/g, ' '),
+            researchName: RESEARCH_DEFINITIONS[item.id]?.name ?? item.id,
+            playerId,
           });
         }
       }
@@ -515,6 +512,10 @@ export class ProductionSystem extends System {
     building.attackSpeed = newDef.attackSpeed ?? 0;
     building.isDetector = newDef.isDetector ?? false;
     building.detectionRange = newDef.detectionRange ?? 0;
+    building.projectileType = newDef.projectileType ?? 'turret_light';
+    building.splashRadius = newDef.splashRadius ?? 0;
+    building.sightRange = newDef.sightRange;
+    building.supplyProvided = newDef.supplyProvided ?? 0;
 
     // Update entity for mesh refresh
     const entity = this.world.getEntity(buildingId);
@@ -527,18 +528,15 @@ export class ProductionSystem extends System {
         health.current = Math.round(newDef.maxHealth * healthPercent);
       }
 
-      // Add abilities for Orbital Station
-      if (newBuildingType === 'orbital_station') {
-        const orbitalAbilities = [
-          DOMINION_ABILITIES.mule,
-          DOMINION_ABILITIES.scanner_sweep,
-          DOMINION_ABILITIES.supply_drop,
-        ];
-        // Orbital Station starts with 50 energy, max 200, regen 0.5625/sec
-        const abilityComponent = new Ability(200, 0.5625, orbitalAbilities);
-        abilityComponent.energy = 50; // Start with 50 energy
-        entity.add(abilityComponent);
-        debugProduction.log(`[ProductionSystem] Added abilities to Orbital Station ${buildingId}`);
+      if (newDef.abilities) {
+        const maxEnergy = newDef.maxEnergy ?? 0;
+        const ability = new Ability(
+          maxEnergy,
+          newDef.energyRegen ?? 0,
+          newDef.abilities.flatMap((id) => DOMINION_ABILITIES[id] ?? [])
+        );
+        ability.energy = newDef.startingEnergy ?? maxEnergy;
+        entity.add(ability);
       }
     }
 

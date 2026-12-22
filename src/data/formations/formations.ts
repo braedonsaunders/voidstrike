@@ -1,3 +1,4 @@
+import { deterministicCos, deterministicSin } from '@/utils/DeterministicMath';
 /**
  * Formation Types - Data-Driven Formation System
  *
@@ -281,8 +282,8 @@ export function generateFormationPositions(
   if (!formation) return [];
 
   const positions: Array<{ x: number; y: number; slot: number }> = [];
-  const cos = Math.cos(facingAngle);
-  const sin = Math.sin(facingAngle);
+  const cos = deterministicCos(facingAngle);
+  const sin = deterministicSin(facingAngle);
 
   // Use predefined slots if available
   if (formation.slots && formation.slots.length > 0) {
@@ -334,8 +335,8 @@ function generateBoxPositions(
   const _totalWidth = (cols - 1) * formation.unitSpacing;
   const totalHeight = (rows - 1) * formation.rowSpacing;
 
-  const cos = Math.cos(facingAngle);
-  const sin = Math.sin(facingAngle);
+  const cos = deterministicCos(facingAngle);
+  const sin = deterministicSin(facingAngle);
 
   let slot = 0;
   for (let row = 0; row < rows && slot < unitCount; row++) {
@@ -370,8 +371,8 @@ function generateLinePositions(
   const positions: Array<{ x: number; y: number; slot: number }> = [];
   const totalWidth = (unitCount - 1) * formation.unitSpacing;
 
-  const cos = Math.cos(facingAngle + Math.PI / 2); // Perpendicular to facing
-  const sin = Math.sin(facingAngle + Math.PI / 2);
+  const cos = deterministicCos(facingAngle + Math.PI / 2); // Perpendicular to facing
+  const sin = deterministicSin(facingAngle + Math.PI / 2);
 
   for (let i = 0; i < unitCount; i++) {
     const localX = i * formation.unitSpacing - totalWidth / 2;
@@ -395,8 +396,8 @@ function generateColumnPositions(
   const positions: Array<{ x: number; y: number; slot: number }> = [];
   const totalLength = (unitCount - 1) * formation.rowSpacing;
 
-  const cos = Math.cos(facingAngle);
-  const sin = Math.sin(facingAngle);
+  const cos = deterministicCos(facingAngle);
+  const sin = deterministicSin(facingAngle);
 
   for (let i = 0; i < unitCount; i++) {
     const localY = i * formation.rowSpacing - totalLength / 2;
@@ -418,8 +419,8 @@ function generateWedgePositions(
   facingAngle: number
 ): Array<{ x: number; y: number; slot: number }> {
   const positions: Array<{ x: number; y: number; slot: number }> = [];
-  const cos = Math.cos(facingAngle);
-  const sin = Math.sin(facingAngle);
+  const cos = deterministicCos(facingAngle);
+  const sin = deterministicSin(facingAngle);
 
   // Leader at front
   positions.push({ x: centerX, y: centerY, slot: 0 });
@@ -470,8 +471,8 @@ function generateScatterPositions(
     const angle = (i * 2.399) % (Math.PI * 2); // Golden angle
     const r = Math.sqrt(i / unitCount) * radius;
     positions.push({
-      x: centerX + Math.cos(angle) * r,
-      y: centerY + Math.sin(angle) * r,
+      x: centerX + deterministicCos(angle) * r,
+      y: centerY + deterministicSin(angle) * r,
       slot: i,
     });
   }
@@ -492,8 +493,8 @@ function generateCirclePositions(
   for (let i = 0; i < unitCount; i++) {
     const angle = (i / unitCount) * Math.PI * 2;
     positions.push({
-      x: centerX + Math.cos(angle) * radius,
-      y: centerY + Math.sin(angle) * radius,
+      x: centerX + deterministicCos(angle) * radius,
+      y: centerY + deterministicSin(angle) * radius,
       slot: i,
     });
   }
@@ -506,8 +507,20 @@ function generateCirclePositions(
  */
 export function sortUnitsForFormation(
   formationId: string,
-  units: Array<{ id: number; category: string; isRanged: boolean; isMelee: boolean; isSupport: boolean }>
-): Array<{ id: number; category: string; isRanged: boolean; isMelee: boolean; isSupport: boolean }> {
+  units: Array<{
+    id: number;
+    category: string;
+    isRanged: boolean;
+    isMelee: boolean;
+    isSupport: boolean;
+  }>
+): Array<{
+  id: number;
+  category: string;
+  isRanged: boolean;
+  isMelee: boolean;
+  isSupport: boolean;
+}> {
   const formation = getFormation(formationId);
   if (!formation) return units;
 

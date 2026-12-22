@@ -4,7 +4,6 @@ import {
   WALL_UPGRADE_DEFINITIONS,
   calculateWallLine,
   calculateWallLineCost,
-  getWallConnectionType,
 } from '@/data/buildings/walls';
 
 describe('Wall Definitions', () => {
@@ -13,7 +12,6 @@ describe('Wall Definitions', () => {
       expect(WALL_DEFINITIONS.wall_segment).toBeDefined();
       expect(WALL_DEFINITIONS.wall_segment.name).toBe('Wall Segment');
       expect(WALL_DEFINITIONS.wall_segment.isWall).toBe(true);
-      expect(WALL_DEFINITIONS.wall_segment.canMountTurret).toBe(true);
     });
 
     it('defines wall_gate', () => {
@@ -21,13 +19,6 @@ describe('Wall Definitions', () => {
       expect(WALL_DEFINITIONS.wall_gate.name).toBe('Wall Gate');
       expect(WALL_DEFINITIONS.wall_gate.isWall).toBe(true);
       expect(WALL_DEFINITIONS.wall_gate.isGate).toBe(true);
-      expect(WALL_DEFINITIONS.wall_gate.canMountTurret).toBe(false);
-    });
-
-    it('defines upgraded wall variants', () => {
-      expect(WALL_DEFINITIONS.wall_reinforced).toBeDefined();
-      expect(WALL_DEFINITIONS.wall_shielded).toBeDefined();
-      expect(WALL_DEFINITIONS.wall_weapon).toBeDefined();
     });
 
     it('all walls have required properties', () => {
@@ -46,9 +37,9 @@ describe('Wall Definitions', () => {
       expect(wall.height).toBe(1);
     });
 
-    it('wall_gate is wider than segment', () => {
+    it('wall_gate fits into a line of segments', () => {
       const gate = WALL_DEFINITIONS.wall_gate;
-      expect(gate.width).toBe(2);
+      expect(gate.width).toBe(1);
       expect(gate.height).toBe(1);
     });
 
@@ -58,20 +49,6 @@ describe('Wall Definitions', () => {
       expect(wall.wallUpgrades).toContain('shielded');
       expect(wall.wallUpgrades).toContain('weapon');
       expect(wall.wallUpgrades).toContain('repair_drone');
-    });
-
-    it('wall_weapon has attack properties', () => {
-      const weapon = WALL_DEFINITIONS.wall_weapon;
-      expect(weapon.attackRange).toBeDefined();
-      expect(weapon.attackDamage).toBeDefined();
-      expect(weapon.attackSpeed).toBeDefined();
-      expect(weapon.canMountTurret).toBe(false);
-    });
-
-    it('wall_reinforced has higher health', () => {
-      const base = WALL_DEFINITIONS.wall_segment;
-      const reinforced = WALL_DEFINITIONS.wall_reinforced;
-      expect(reinforced.maxHealth).toBeGreaterThan(base.maxHealth);
     });
   });
 
@@ -243,84 +220,6 @@ describe('calculateWallLineCost', () => {
 
     expect(cost.minerals).toBe(0);
     expect(cost.plasma).toBe(0);
-  });
-});
-
-describe('getWallConnectionType', () => {
-  describe('no connections', () => {
-    it('returns none for isolated wall', () => {
-      expect(getWallConnectionType(false, false, false, false)).toBe('none');
-    });
-  });
-
-  describe('cross connection', () => {
-    it('returns cross for all four neighbors', () => {
-      expect(getWallConnectionType(true, true, true, true)).toBe('cross');
-    });
-  });
-
-  describe('T-junctions', () => {
-    it('returns t_south when missing north', () => {
-      expect(getWallConnectionType(false, true, true, true)).toBe('t_south');
-    });
-
-    it('returns t_north when missing south', () => {
-      expect(getWallConnectionType(true, false, true, true)).toBe('t_north');
-    });
-
-    it('returns t_west when missing east', () => {
-      expect(getWallConnectionType(true, true, false, true)).toBe('t_west');
-    });
-
-    it('returns t_east when missing west', () => {
-      expect(getWallConnectionType(true, true, true, false)).toBe('t_east');
-    });
-  });
-
-  describe('straight connections', () => {
-    it('returns vertical for north-south', () => {
-      expect(getWallConnectionType(true, true, false, false)).toBe('vertical');
-    });
-
-    it('returns horizontal for east-west', () => {
-      expect(getWallConnectionType(false, false, true, true)).toBe('horizontal');
-    });
-  });
-
-  describe('corners', () => {
-    it('returns corner_ne for north-east', () => {
-      expect(getWallConnectionType(true, false, true, false)).toBe('corner_ne');
-    });
-
-    it('returns corner_nw for north-west', () => {
-      expect(getWallConnectionType(true, false, false, true)).toBe('corner_nw');
-    });
-
-    it('returns corner_se for south-east', () => {
-      expect(getWallConnectionType(false, true, true, false)).toBe('corner_se');
-    });
-
-    it('returns corner_sw for south-west', () => {
-      expect(getWallConnectionType(false, true, false, true)).toBe('corner_sw');
-    });
-  });
-
-  describe('single connections', () => {
-    it('returns vertical for north only', () => {
-      expect(getWallConnectionType(true, false, false, false)).toBe('vertical');
-    });
-
-    it('returns vertical for south only', () => {
-      expect(getWallConnectionType(false, true, false, false)).toBe('vertical');
-    });
-
-    it('returns horizontal for east only', () => {
-      expect(getWallConnectionType(false, false, true, false)).toBe('horizontal');
-    });
-
-    it('returns horizontal for west only', () => {
-      expect(getWallConnectionType(false, false, false, true)).toBe('horizontal');
-    });
   });
 });
 

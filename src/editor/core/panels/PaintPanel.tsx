@@ -1,120 +1,104 @@
 'use client';
 
-import type { EditorConfig, EditorState, ToolConfig } from '../../config/EditorConfig';
-import {
-  Section,
-  Slider,
-  ToolGrid,
-  ElevationPalette,
-  FeatureGrid,
-  MaterialSelector,
-  TOOL_CATEGORIES,
-} from './shared';
+import { TOOL_GROUPS } from '../../configs/voidstrike';
+import type { PanelProps } from './EditorPanels';
+import { OptionButton, Section, Slider } from './shared';
 
-export interface PaintPanelProps {
-  config: EditorConfig;
-  state: EditorState;
-  onToolSelect: (toolId: string) => void;
-  onElevationSelect: (elevation: number) => void;
-  onFeatureSelect: (feature: string) => void;
-  onMaterialSelect: (materialId: number) => void;
-  onBrushSizeChange: (size: number) => void;
-}
-
-export function PaintPanel({
-  config,
-  state,
-  onToolSelect,
-  onElevationSelect,
-  onFeatureSelect,
-  onMaterialSelect,
-  onBrushSizeChange,
-}: PaintPanelProps) {
-  const theme = config.theme;
-  const activeTool = config.tools.find((t) => t.id === state.activeTool);
-
-  // Group tools by category
-  const getToolsForCategory = (category: string): ToolConfig[] => {
-    const toolIds = TOOL_CATEGORIES[category as keyof typeof TOOL_CATEGORIES]?.tools || [];
-    return toolIds
-      .map((id) => config.tools.find((t) => t.id === id))
-      .filter((t): t is ToolConfig => t !== undefined);
-  };
+export function PaintPanel({ config, store: { state, configure } }: PanelProps) {
+  const activeTool = config.tools.find(({ id }) => id === state.activeTool);
+  const { elevations, features } = config.terrain;
 
   return (
     <div className="space-y-3">
-      {/* All tools in categories */}
-      <Section title="Tools" icon="🔧" theme={theme}>
-        <div className="space-y-3">
-          {Object.entries(TOOL_CATEGORIES).map(([catId, cat]) => {
-            const tools = getToolsForCategory(catId);
-            if (tools.length === 0) return null;
-            return (
-              <div key={catId}>
-                <div
-                  className="text-[10px] uppercase tracking-wider mb-1.5"
-                  style={{ color: theme.text.muted }}
-                >
-                  {cat.name}
-                </div>
-                <ToolGrid
-                  tools={tools}
-                  activeTool={state.activeTool}
-                  onSelect={onToolSelect}
-                  theme={theme}
-                  columns={tools.length <= 3 ? 3 : 4}
-                />
+      <Section title="Tools">
+        <div className="space-y-2">
+          {TOOL_GROUPS.map((group) => (
+            <div key={group.id}>
+              <h4 className="mb-1 text-[10px] uppercase tracking-wider text-void-400">
+                {group.name}
+              </h4>
+              <div className="grid grid-cols-2 gap-1">
+                {config.tools
+                  .filter(({ id }) => group.tools.includes(id))
+                  .map((tool) => (
+                    <OptionButton
+                      key={tool.id}
+                      isActive={tool.id === state.activeTool && !state.placingType}
+                      onClick={() => configure({ activeTool: tool.id, placingType: null })}
+                      title={`${tool.name} (${tool.shortcut})`}
+                      className="flex items-center gap-1.5 text-left"
+                    >
+                      <span className="w-4 text-center">{tool.icon}</span>
+                      <span className="truncate">{tool.name}</span>
+                    </OptionButton>
+                  ))}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </Section>
 
-      {/* Brush size (contextual) */}
       {activeTool?.hasBrushSize && (
-        <Section title="Brush" icon="●" theme={theme}>
+        <Section title="Brush">
           <Slider
             label="Size"
             value={state.brushSize}
-            min={activeTool.minBrushSize || 1}
-            max={activeTool.maxBrushSize || 20}
-            onChange={onBrushSizeChange}
-            theme={theme}
+            min={activeTool.minBrushSize ?? 1}
+            max={activeTool.maxBrushSize ?? 30}
+            onChange={(brushSize) => configure({ brushSize })}
           />
         </Section>
       )}
 
-      {/* Elevation */}
-      <Section title="Elevation" icon="▲" theme={theme}>
-        <ElevationPalette
-          elevations={config.terrain.elevations}
-          selected={state.selectedElevation}
-          onSelect={onElevationSelect}
-          theme={theme}
+      <Section title="Height">
+        <div className="mb-2 grid grid-cols-3 gap-1">
+          {elevations.map((level) => (
+            <OptionButton
+              key={level.id}
+              isActive={level.id === state.selectedElevation}
+              onClick={() => configure({ selectedElevation: level.id })}
+              title={level.description}
+              className="flex items-center gap-1.5"
+            >
+              <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: level.color }} />
+              {level.name}
+            </OptionButton>
+          ))}
+        </div>
+        <Slider
+          label="Exact height"
+          value={state.selectedElevation}
+          min={0}
+          max={255}
+          onChange={(selectedElevation) => configure({ selectedElevation })}
         />
       </Section>
 
-      {/* Features */}
-      <Section title="Features" icon="🌊" theme={theme} defaultOpen={false}>
-        <FeatureGrid
-          features={config.terrain.features}
-          selected={state.selectedFeature}
-          onSelect={onFeatureSelect}
-          theme={theme}
-        />
+      <Section title="Surface">
+        <div className="grid grid-cols-2 gap-1">
+          {features.map((feature) => (
+            <OptionButton
+              key={feature.id}
+              isActive={feature.id === state.selectedFeature}
+              onClick={() => configure({ selectedFeature: feature.id })}
+              title={describeFeature(feature)}
+              className="flex items-center gap-1.5 text-left"
+            >
+              <span>{feature.icon}</span>
+              <span className="truncate">{feature.name}</span>
+            </OptionButton>
+          ))}
+        </div>
       </Section>
-
-      {/* Materials */}
-      {config.terrain.materials && config.terrain.materials.length > 0 && (
-        <Section title="Material" icon="🎨" theme={theme} defaultOpen={false}>
-          <MaterialSelector
-            materials={config.terrain.materials}
-            selected={state.selectedMaterial}
-            onSelect={onMaterialSelect}
-            theme={theme}
-          />
-        </Section>
-      )}
     </div>
   );
+}
+
+function describeFeature(feature: PanelProps['config']['terrain']['features'][number]): string {
+  if (!feature.walkable) return `${feature.name}: blocks ground units`;
+  const effects: string[] = [];
+  if (feature.speedModifier) effects.push(`${Math.round(feature.speedModifier * 100)}% speed`);
+  if (feature.blocksVision) effects.push('blocks vision');
+  if (!feature.buildable) effects.push('no building');
+  return effects.length > 0 ? `${feature.name}: ${effects.join(', ')}` : 'Plain ground';
 }

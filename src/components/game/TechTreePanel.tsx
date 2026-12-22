@@ -2,8 +2,8 @@
 
 import { memo, useMemo, useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
-import { TECH_CATEGORIES, TechCategory, UpgradeChain, formatEffect, getEffectIcon } from '@/data/tech-tree';
-import { ResearchDefinition } from '@/data/research/dominion';
+import { buildTechCategories, TechCategory, UpgradeChain, formatEffect, getEffectIcon } from '@/data/tech-tree';
+import { RESEARCH_DEFINITIONS, type ResearchDefinition } from '@/data/research/dominion';
 import { BaseModal } from './BaseModal';
 import { getBuildingIcon, getResearchIcon } from './icons';
 
@@ -22,9 +22,7 @@ function useUpgradeStatus(upgradeId: string): UpgradeStatusInfo {
   const hasResearch = useGameStore((state) => state.hasResearch);
 
   return useMemo(() => {
-    const upgrade = TECH_CATEGORIES
-      .flatMap(c => c.upgrades)
-      .find(u => u.id === upgradeId);
+    const upgrade = RESEARCH_DEFINITIONS[upgradeId];
 
     if (!upgrade) return { status: 'locked' as const, missingRequirements: [] };
 
@@ -38,9 +36,7 @@ function useUpgradeStatus(upgradeId: string): UpgradeStatusInfo {
     if (upgrade.requirements) {
       for (const req of upgrade.requirements) {
         // Check research requirements (not building requirements)
-        const reqUpgrade = TECH_CATEGORIES
-          .flatMap(c => c.upgrades)
-          .find(u => u.id === req);
+        const reqUpgrade = RESEARCH_DEFINITIONS[req];
         if (reqUpgrade && !hasResearch(playerId, req)) {
           missingReqs.push(reqUpgrade.name);
         }
@@ -123,7 +119,7 @@ const UpgradeTier = memo(function UpgradeTier({
             <span className={minerals >= upgrade.mineralCost ? 'text-blue-300' : 'text-red-400'}>
               {upgrade.mineralCost}
             </span>
-            <span className="text-void-500">/</span>
+            <span className="text-void-400">/</span>
             <span className={plasma >= upgrade.plasmaCost ? 'text-green-400' : 'text-red-400'}>
               {upgrade.plasmaCost}
             </span>
@@ -239,7 +235,7 @@ const StandaloneUpgrade = memo(function StandaloneUpgrade({
           <span className={plasma >= upgrade.plasmaCost ? 'text-green-400' : 'text-red-400'}>
             ● {upgrade.plasmaCost}
           </span>
-          <span className="text-void-500">
+          <span className="text-void-400">
             {upgrade.researchTime}s
           </span>
         </div>
@@ -284,7 +280,7 @@ const CategorySection = memo(function CategorySection({
           <span className="text-lg">{getBuildingIcon(category.buildingId.replace('_research_module', ''))}</span>
           <div className="text-left">
             <div className="font-medium text-white">{category.name}</div>
-            <div className="text-xs text-void-500">{category.buildingName}</div>
+            <div className="text-xs text-void-400">{category.buildingName}</div>
           </div>
         </div>
         <span className="text-void-400 text-lg">
@@ -350,12 +346,10 @@ function Legend() {
  */
 export function TechTreePanel() {
   const { showTechTree, setShowTechTree } = useGameStore();
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
-    () => new Set(TECH_CATEGORIES.map(c => c.id)) // All expanded by default
-  );
+  const [collapsedCategories, setCollapsedCategories] = useState<ReadonlySet<string>>(new Set());
 
   const toggleCategory = (categoryId: string) => {
-    setExpandedCategories(prev => {
+    setCollapsedCategories(prev => {
       const next = new Set(prev);
       if (next.has(categoryId)) {
         next.delete(categoryId);
@@ -368,9 +362,10 @@ export function TechTreePanel() {
 
   const handleClose = () => setShowTechTree(false);
 
-  // Group categories for layout
-  const leftCategories = TECH_CATEGORIES.slice(0, 4);
-  const rightCategories = TECH_CATEGORIES.slice(4);
+  // Research is loaded with the match, so this has to wait until the panel opens
+  const categories = useMemo(() => (showTechTree ? buildTechCategories() : []), [showTechTree]);
+  const leftCategories = categories.slice(0, 4);
+  const rightCategories = categories.slice(4);
 
   return (
     <BaseModal
@@ -380,7 +375,8 @@ export function TechTreePanel() {
       width="1100px"
       maxWidth="95vw"
       height="85vh"
-      closeHint="Press ESC to close"
+      closeKeys={['t']}
+      closeHint="Press T or Esc to close"
       testId="tech-tree-panel"
     >
       {/* Legend */}
@@ -397,7 +393,7 @@ export function TechTreePanel() {
               <CategorySection
                 key={category.id}
                 category={category}
-                isExpanded={expandedCategories.has(category.id)}
+                isExpanded={!collapsedCategories.has(category.id)}
                 onToggle={() => toggleCategory(category.id)}
               />
             ))}
@@ -409,7 +405,7 @@ export function TechTreePanel() {
               <CategorySection
                 key={category.id}
                 category={category}
-                isExpanded={expandedCategories.has(category.id)}
+                isExpanded={!collapsedCategories.has(category.id)}
                 onToggle={() => toggleCategory(category.id)}
               />
             ))}

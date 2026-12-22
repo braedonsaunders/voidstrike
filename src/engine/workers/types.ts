@@ -7,93 +7,89 @@
  */
 
 import type { UnitState, DamageType } from '../components/Unit';
-import type { BuildingState, AddonType } from '../components/Building';
+import type { AddonType, BuildingState, ProductionQueueItem } from '../components/Building';
+import type { GateState, WallUpgradeType } from '@/data/buildings/walls';
+import type { WatchTowerState } from '../systems/VisionSystem';
 import type { ResourceType } from '../components/Resource';
-import type { GameState, TerrainCell, GameConfig } from '../core/Game';
+import type { GameConfig, GameState } from '../core/GameCore';
 import type { GameCommand } from '../core/GameCommand';
+import type { StateChecksum } from '../network/stateChecksum';
+import type { TurnPacket } from '../network/LockstepSession';
+import type { SimulationLayout, SimulationTerrain } from '@/data/maps/simulationMap';
 import type { DebugSettings } from '@/store/uiStore';
-import type { PathTelemetryEvent } from '@/engine/debug/pathTelemetry';
 
 // ============================================================================
 // RENDER STATE - Data transferred from worker to main thread for rendering
 // ============================================================================
 
 /**
- * Snapshot of a unit's render-relevant state.
- * Optimized for transfer - only includes data needed for rendering.
+ * Snapshot of a unit for drawing. Anything fixed by the unit's type is left out:
+ * the main thread has the same definitions.
  */
 export interface UnitRenderState {
   id: number;
-  // Transform
   x: number;
   y: number;
   z: number;
   rotation: number;
-  scaleX: number;
-  scaleY: number;
-  scaleZ: number;
-  // Previous transform for interpolation
+  // Where the unit was one tick earlier, for interpolation
   prevX: number;
   prevY: number;
   prevZ: number;
   prevRotation: number;
-  // Unit info
   unitId: string;
-  faction: string;
+  playerId: string;
   state: UnitState;
+  currentMode: string;
   isFlying: boolean;
   isSubmerged: boolean;
   isCloaked: boolean;
-  // Health
+  isDisabled: boolean;
+  isStimmed: boolean;
   health: number;
   maxHealth: number;
   shield: number;
   maxShield: number;
-  isDead: boolean;
-  // Selection
-  playerId: string;
-  isSelected: boolean;
-  controlGroup: number | null;
-  // Combat visual info
-  targetEntityId: number | null;
-  lastAttackTime: number;
-  // Worker visual info
-  isWorker: boolean;
+  isMining: boolean;
+  isRepairing: boolean;
   carryingMinerals: number;
   carryingPlasma: number;
-  isMining: boolean;
   gatherTargetId: number | null;
-  // Transform mode
-  currentMode: string;
-  transformProgress: number;
-  // Repair visual
-  isRepairing: boolean;
-  repairTargetId: number | null;
-  // Buff indicators
-  hasSpeedBuff: boolean;
-  hasDamageBuff: boolean;
-  // Movement/targeting for waypoint visualization
-  targetX: number | null;
-  targetY: number | null;
-  speed: number;
-  // Command queue for shift-click visualization (serialized)
-  commandQueue: SerializedQueuedCommand[];
-  // Combat stats for range overlays
   attackRange: number;
-  sightRange: number;
-  // Targeting capabilities
-  isNaval: boolean;
-  canAttackGround: boolean;
-  canAttackAir: boolean;
-  // Selection properties for hit detection
   selectionRadius: number;
-  selectionPriority: number;
+  /** Only for selected units. */
+  details?: UnitDetails;
 }
 
-/**
- * Serialized form of QueuedCommand for transfer to main thread.
- * Simplified to only include render-relevant data.
- */
+/** What the selection panel, command card and order markers show. */
+export interface UnitDetails {
+  armor: number;
+  attackDamage: number;
+  attackSpeed: number;
+  speed: number;
+  targetX: number | null;
+  targetY: number | null;
+  commandQueue: SerializedQueuedCommand[];
+  transformProgress: number;
+  autocastRepair: boolean;
+  /** Types of the units carried on board. */
+  passengers: string[];
+  energy: EnergyRenderState | null;
+}
+
+export interface EnergyRenderState {
+  current: number;
+  max: number;
+  abilities: AbilityRenderState[];
+}
+
+export interface AbilityRenderState {
+  id: string;
+  /** Seconds until it can be used again. */
+  cooldown: number;
+  isUnlocked: boolean;
+}
+
 export interface SerializedQueuedCommand {
   type: string;
   targetX?: number;
@@ -102,72 +98,66 @@ export interface SerializedQueuedCommand {
 }
 
 /**
- * Snapshot of a building's render-relevant state.
+ * Snapshot of a building for drawing.
  */
 export interface BuildingRenderState {
   id: number;
-  // Transform
   x: number;
   y: number;
   z: number;
   rotation: number;
-  // Building info
   buildingId: string;
-  faction: string;
+  playerId: string;
   state: BuildingState;
   buildProgress: number;
-  width: number;
-  height: number;
-  // Health
   health: number;
   maxHealth: number;
-  isDead: boolean;
-  // Selection
-  playerId: string;
-  isSelected: boolean;
-  // Flying state
+  shield: number;
+  maxShield: number;
   isFlying: boolean;
   liftProgress: number;
-  // Addon
   currentAddon: AddonType;
-  // Supply depot
   isLowered: boolean;
-  // Production visual
-  productionProgress: number;
-  hasProductionQueue: boolean;
-  // Rally point
-  rallyX: number | null;
-  rallyY: number | null;
-  // Combat stats for range overlays
+  isProducing: boolean;
   attackRange: number;
-  sightRange: number;
-  // Selection properties for hit detection
   selectionRadius: number;
-  selectionPriority: number;
+  wall?: WallRenderState;
+  /** Only for selected buildings. */
+  details?: BuildingDetails;
 }
 
-/**
- * Snapshot of a resource's render-relevant state.
- */
+export interface WallRenderState {
+  isGate: boolean;
+  gateState: GateState;
+  gateOpenProgress: number;
+  appliedUpgrade: WallUpgradeType | null;
+  upgradeInProgress: WallUpgradeType | null;
+}
+
+export interface BuildingDetails {
+  armor: number;
+  attackDamage: number;
+  attackSpeed: number;
+  rallyX: number | null;
+  rallyY: number | null;
+  productionQueue: ProductionQueueItem[];
+  supplyProvided: number;
+  passengers: string[];
+  energy: EnergyRenderState | null;
+}
+
 export interface ResourceRenderState {
   id: number;
-  // Transform
   x: number;
   y: number;
   z: number;
-  // Resource info
   resourceType: ResourceType;
   amount: number;
   maxAmount: number;
-  percentRemaining: number;
-  // Gatherer count for saturation visual
   gathererCount: number;
   hasExtractor: boolean;
 }
 
-/**
- * Snapshot of a projectile's render-relevant state.
- */
 export interface ProjectileRenderState {
   id: number;
   x: number;
@@ -178,12 +168,8 @@ export interface ProjectileRenderState {
   prevZ: number;
   projectileType: string;
   faction: string;
-  isActive: boolean;
 }
 
-/**
- * Player resource state for UI display
- */
 export interface PlayerResourceState {
   minerals: number;
   plasma: number;
@@ -192,78 +178,22 @@ export interface PlayerResourceState {
 }
 
 /**
- * Serializable render state for worker-to-main-thread transfer.
- * Note: Maps cannot be serialized through postMessage, so we use arrays of tuples.
- */
-export interface SerializedRenderState {
-  tick: number;
-  gameTime: number;
-  gameState: GameState;
-  interpolation: number;
-
-  // Entity snapshots
-  units: UnitRenderState[];
-  buildings: BuildingRenderState[];
-  resources: ResourceRenderState[];
-  projectiles: ProjectileRenderState[];
-
-  // Vision data (per-player fog of war) - serialized as array of [playerId, grid] tuples
-  visionGrids: Array<[string, Uint8Array]>;
-
-  // Player resources (for UI) - serialized as array of [playerId, resources] tuples
-  playerResources: Array<[string, PlayerResourceState]>;
-
-  // Selection state
-  selectedEntityIds: number[];
-  // Control groups - serialized as array of [groupNumber, entityIds] tuples
-  controlGroups: Array<[number, number[]]>;
-}
-
-/**
- * Complete render state for a single frame (main thread representation).
- * Converted from SerializedRenderState after receiving from worker.
+ * Everything the main thread needs to draw one tick.
  */
 export interface RenderState {
   tick: number;
   gameTime: number;
   gameState: GameState;
-  interpolation: number;
-
-  // Entity snapshots
   units: UnitRenderState[];
   buildings: BuildingRenderState[];
   resources: ResourceRenderState[];
   projectiles: ProjectileRenderState[];
-
-  // Vision data (per-player fog of war)
-  visionGrids: Map<string, Uint8Array>;
-
-  // Player resources (for UI)
+  watchTowers: WatchTowerState[];
+  /**
+   * Fog of war of the local player. Left out while unchanged, null without fog.
+   */
+  fog?: Uint8Array | null;
   playerResources: Map<string, PlayerResourceState>;
-
-  // Selection state
-  selectedEntityIds: number[];
-  controlGroups: Map<number, number[]>;
-}
-
-/**
- * Convert serialized render state (from worker) to RenderState (with Maps)
- */
-export function deserializeRenderState(serialized: SerializedRenderState): RenderState {
-  return {
-    tick: serialized.tick,
-    gameTime: serialized.gameTime,
-    gameState: serialized.gameState,
-    interpolation: serialized.interpolation,
-    units: serialized.units,
-    buildings: serialized.buildings,
-    resources: serialized.resources,
-    projectiles: serialized.projectiles,
-    visionGrids: new Map(serialized.visionGrids),
-    playerResources: new Map(serialized.playerResources),
-    selectedEntityIds: serialized.selectedEntityIds,
-    controlGroups: new Map(serialized.controlGroups),
-  };
 }
 
 // ============================================================================
@@ -387,6 +317,47 @@ export interface DamageDealtEvent {
   targetPlayerId?: string;
 }
 
+/**
+ * Simulation events passed to the main thread unchanged. UI, audio and overlay
+ * code listens for these names on the bridge's event bus.
+ */
+export const FORWARDED_EVENTS = [
+  'ability:effect',
+  'ability:major',
+  'ability:nuke_impact',
+  'ability:nuke_incoming',
+  'alert:notEnoughMinerals',
+  'alert:notEnoughPlasma',
+  'alert:underAttack',
+  'building:landingComplete',
+  'building:landingStart',
+  'building:liftOffComplete',
+  'building:liftOffStart',
+  'building:placed',
+  'combat:miss',
+  'combat:splash',
+  'game:draw',
+  'game:playerEliminated',
+  'game:victory',
+  'production:complete',
+  'production:started',
+  'rally:set',
+  'research:complete',
+  'research:started',
+  'ui:error',
+  'ui:notification',
+  'unit:spawned',
+  'warning:lowMinerals',
+  'warning:lowPlasma',
+  'warning:supplyBlocked',
+] as const;
+
+export interface ForwardedEvent {
+  type: 'forwarded';
+  name: (typeof FORWARDED_EVENTS)[number];
+  data: unknown;
+}
+
 export type GameEvent =
   | CombatAttackEvent
   | ProjectileSpawnEvent
@@ -399,7 +370,8 @@ export type GameEvent =
   | AbilityUsedEvent
   | SelectionChangedEvent
   | AlertEvent
-  | DamageDealtEvent;
+  | DamageDealtEvent
+  | ForwardedEvent;
 
 // ============================================================================
 // WORKER MESSAGES - Communication protocol between main thread and worker
@@ -409,32 +381,52 @@ export type GameEvent =
  * Messages sent FROM main thread TO game worker
  */
 export type MainToWorkerMessage =
-  | { type: 'init'; config: GameConfig; playerId: string }
+  | { type: 'init'; config: GameConfig; lockstep?: LockstepConfig }
+  | { type: 'loadTerrain'; map: SimulationTerrain }
+  | { type: 'spawnEntities'; mapData: SpawnMapData }
   | { type: 'start' }
-  | { type: 'stop' }
   | { type: 'pause' }
   | { type: 'resume' }
-  | { type: 'setDebugSettings'; settings: DebugSettings }
+  | { type: 'setGameSpeed'; multiplier: number }
   | { type: 'command'; command: GameCommand }
-  | { type: 'setTerrain'; terrain: TerrainCell[][] }
-  | { type: 'setNavMesh'; positions: Float32Array; indices: Uint32Array }
-  | { type: 'setWaterNavMesh'; positions: Float32Array; indices: Uint32Array }
-  | { type: 'setDecorations'; collisions: Array<{ x: number; z: number; radius: number }> }
-  | { type: 'multiplayerCommand'; command: GameCommand; fromPeerId: string }
-  | { type: 'networkPause'; paused: boolean }
-  | { type: 'requestChecksum' }
-  | { type: 'setSelection'; entityIds: number[]; playerId: string }
-  | { type: 'setControlGroup'; groupNumber: number; entityIds: number[] }
-  | { type: 'spawnEntities'; mapData: SpawnMapData }
+  | { type: 'setSelection'; entityIds: number[] }
+  | { type: 'setDebugSettings'; settings: DebugSettings }
   | { type: 'setPerformanceCollection'; enabled: boolean }
+  // Multiplayer
+  | { type: 'turn'; packet: TurnPacket }
+  | { type: 'resendTurns'; fromTick: number }
+  | { type: 'setInputDelay'; ticks: number }
+  /** Without a tick the host decides when the player leaves and announces it. */
+  | { type: 'playerLeft'; playerId: string; atTick?: number }
+  // Sandbox and console, single player only
   | { type: 'spawnUnit'; unitType: string; x: number; y: number; playerId: string }
   | { type: 'destroyEntity'; entityId: number }
-  | {
-      type: 'registerAI';
-      playerId: string;
-      faction: string;
-      difficulty?: 'easy' | 'medium' | 'hard' | 'insane';
-    };
+  | { type: 'debugAction'; action: DebugAction };
+
+export type AIDifficultyLevel = 'easy' | 'medium' | 'hard' | 'insane';
+
+export interface LockstepConfig {
+  /** Every human player in the match. */
+  playerIds: string[];
+  inputDelay: number;
+}
+
+/** State changes requested from the developer console. */
+export type DebugAction =
+  | { kind: 'addResources'; playerId: string; minerals: number; plasma: number }
+  | { kind: 'setResources'; playerId: string; minerals: number; plasma: number }
+  | { kind: 'spawnBuilding'; playerId: string; buildingType: string; x: number; y: number }
+  | { kind: 'kill'; entityIds: number[] }
+  | { kind: 'damage'; entityId: number; amount: number }
+  | { kind: 'heal'; entityId: number; amount?: number }
+  | { kind: 'teleport'; entityId: number; x: number; y: number }
+  | { kind: 'completeResearch'; playerId: string }
+  | { kind: 'setGodMode'; playerId: string; enabled: boolean }
+  | { kind: 'setFastBuild'; playerId: string; enabled: boolean }
+  | { kind: 'setFreeBuild'; playerId: string; enabled: boolean }
+  | { kind: 'setAIEnabled'; enabled: boolean }
+  | { kind: 'setFogOfWar'; enabled: boolean }
+  | { kind: 'defeatPlayer'; playerId: string };
 
 /**
  * Player slot info for spawning
@@ -443,40 +435,17 @@ export interface PlayerSlotInfo {
   id: string;
   type: 'human' | 'ai' | 'empty';
   faction: string;
-  aiDifficulty?: 'easy' | 'medium' | 'hard' | 'insane';
+  aiDifficulty?: AIDifficultyLevel;
   /** Team number: 0 = FFA (no alliance), 1-4 = team alliance */
   team?: number;
 }
 
 /**
- * Map data needed for spawning entities in worker
+ * Starting layout for a match.
  */
-export interface SpawnMapData {
-  width: number;
-  height: number;
-  name: string;
-  startingResources?: {
-    minerals: number;
-    plasma: number;
-  };
-  spawns?: Array<{
-    playerSlot: number;
-    x: number;
-    y: number;
-  }>;
-  resources?: Array<{
-    type: 'mineral' | 'plasma';
-    x: number;
-    y: number;
-    amount?: number;
-  }>;
-  watchTowers?: Array<{
-    x: number;
-    y: number;
-    radius: number;
-  }>;
-  // Player slots with type and AI difficulty
-  playerSlots?: PlayerSlotInfo[];
+export interface SpawnMapData extends SimulationLayout {
+  startingResources: { minerals: number; plasma: number };
+  playerSlots: PlayerSlotInfo[];
 }
 
 /**
@@ -496,95 +465,25 @@ export interface WorkerPerformanceMetrics {
  * Messages sent FROM game worker TO main thread
  */
 export type WorkerToMainMessage =
-  | { type: 'initialized'; success: boolean; error?: string }
-  | { type: 'renderState'; state: SerializedRenderState }
+  /** The worker listens from now on. */
+  | { type: 'loaded' }
+  /** Sent once per setup step, so the main thread can await it. */
+  | { type: 'ready'; step: 'init' | 'loadTerrain' | 'spawnEntities' }
+  | { type: 'renderState'; state: RenderState }
   | { type: 'events'; events: GameEvent[] }
-  | { type: 'checksum'; tick: number; checksum: string }
-  | { type: 'gameOver'; winnerId: string | null; reason: string }
   | { type: 'error'; message: string; stack?: string }
-  | { type: 'multiplayerCommand'; command: GameCommand }
-  | { type: 'desync'; tick: number; localChecksum: string; remoteChecksum: string }
   | { type: 'performanceMetrics'; metrics: WorkerPerformanceMetrics }
-  | { type: 'pathTelemetry'; event: PathTelemetryEvent };
+  // Multiplayer
+  | { type: 'turn'; packet: TurnPacket }
+  | { type: 'requestTurns'; fromTick: number }
+  /** Players holding up the simulation, empty once it moves again. */
+  | { type: 'waitingFor'; playerIds: string[] }
+  | { type: 'playerLeft'; playerId: string; atTick: number }
+  | { type: 'desync'; tick: number; playerId: string }
+  | { type: 'checksum'; tick: number; checksum: StateChecksum };
 
 // ============================================================================
 // GAME COMMAND - Re-export from shared module for consistency
 // ============================================================================
 
 export type { GameCommand } from '../core/GameCommand';
-
-// ============================================================================
-// TYPED ARRAY HELPERS - For efficient serialization
-// ============================================================================
-
-/**
- * Pack transform data into a Float32Array for efficient transfer.
- * Layout: [x, y, z, rotation, scaleX, scaleY, scaleZ, prevX, prevY, prevZ, prevRotation]
- * 11 floats = 44 bytes per entity
- */
-export const TRANSFORM_FLOATS_PER_ENTITY = 11;
-
-export function packTransforms(
-  entities: Array<{
-    x: number;
-    y: number;
-    z: number;
-    rotation: number;
-    scaleX: number;
-    scaleY: number;
-    scaleZ: number;
-    prevX: number;
-    prevY: number;
-    prevZ: number;
-    prevRotation: number;
-  }>
-): Float32Array {
-  const buffer = new Float32Array(entities.length * TRANSFORM_FLOATS_PER_ENTITY);
-  let offset = 0;
-  for (const e of entities) {
-    buffer[offset++] = e.x;
-    buffer[offset++] = e.y;
-    buffer[offset++] = e.z;
-    buffer[offset++] = e.rotation;
-    buffer[offset++] = e.scaleX;
-    buffer[offset++] = e.scaleY;
-    buffer[offset++] = e.scaleZ;
-    buffer[offset++] = e.prevX;
-    buffer[offset++] = e.prevY;
-    buffer[offset++] = e.prevZ;
-    buffer[offset++] = e.prevRotation;
-  }
-  return buffer;
-}
-
-export function unpackTransform(
-  buffer: Float32Array,
-  index: number
-): {
-  x: number;
-  y: number;
-  z: number;
-  rotation: number;
-  scaleX: number;
-  scaleY: number;
-  scaleZ: number;
-  prevX: number;
-  prevY: number;
-  prevZ: number;
-  prevRotation: number;
-} {
-  const offset = index * TRANSFORM_FLOATS_PER_ENTITY;
-  return {
-    x: buffer[offset],
-    y: buffer[offset + 1],
-    z: buffer[offset + 2],
-    rotation: buffer[offset + 3],
-    scaleX: buffer[offset + 4],
-    scaleY: buffer[offset + 5],
-    scaleZ: buffer[offset + 6],
-    prevX: buffer[offset + 7],
-    prevY: buffer[offset + 8],
-    prevZ: buffer[offset + 9],
-    prevRotation: buffer[offset + 10],
-  };
-}

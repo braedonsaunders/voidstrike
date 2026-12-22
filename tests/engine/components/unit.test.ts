@@ -526,7 +526,6 @@ describe('Unit Component', () => {
         worker.buildTargetX = 100;
         worker.buildTargetY = 200;
         worker.buildingType = 'barracks';
-        worker.wallLineId = 5;
         worker.wallLineSegments = [1, 2, 3];
         worker.state = 'building';
         worker.isHelperWorker = true;
@@ -537,7 +536,6 @@ describe('Unit Component', () => {
         expect(worker.buildTargetX).toBe(null);
         expect(worker.buildTargetY).toBe(null);
         expect(worker.buildingType).toBe(null);
-        expect(worker.wallLineId).toBe(null);
         expect(worker.wallLineSegments).toEqual([]);
         expect(worker.state).toBe('idle');
         expect(worker.isHelperWorker).toBe(false);

@@ -1,17 +1,17 @@
 import { System } from '../ecs/System';
+import { setDefaultRally } from '../economy/defaultRally';
 import type { IGameInstance } from '../core/IGameInstance';
 import { Entity } from '../ecs/Entity';
 import { Transform } from '../components/Transform';
 import { Building } from '../components/Building';
 import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
-import { Unit } from '../components/Unit';
+import { Unit, type UnitState } from '../components/Unit';
 import { Resource } from '../components/Resource';
 import { Wall } from '../components/Wall';
 import { EnhancedAISystem } from './EnhancedAISystem';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { WALL_DEFINITIONS } from '@/data/buildings/walls';
-import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { debugBuildingPlacement } from '@/utils/debugLogger';
 import { SeededRandom, clamp } from '@/utils/math';
 import { deterministicDistance as distance } from '@/utils/DeterministicMath';
@@ -27,24 +27,22 @@ import { deterministicDistance as distance } from '@/utils/DeterministicMath';
  * 5. Construction only progresses while a worker is actively constructing
  * 6. When complete, worker is released and returns to idle
  */
+const SITE_APPROACH_DISTANCE = 1;
+
+/** How far from the middle of a site a worker can stand and still build it. */
+function getConstructionRange(building: Building, isWall: boolean): number {
+  return isWall ? 3 : 2.5 + Math.max(building.width / 2, 3);
+}
+
 export class BuildingPlacementSystem extends System {
   public readonly name = 'BuildingPlacementSystem';
   // Priority is set by SystemRegistry based on dependencies (runs after SelectionSystem)
-
-  // Distance threshold for worker to be "at" the building site
-  private readonly CONSTRUCTION_RANGE = 2.5;
-
-  // AoE construction range for walls - workers contribute to all walls within this range
-  private readonly WALL_AOE_CONSTRUCTION_RANGE = 3.0;
 
   // Track pending addon attachments (addon ID -> parent building info)
   private pendingAddonAttachments: Map<
     number,
     { parentBuildingId: number; addonType: 'research_module' | 'production_module' | null }
   > = new Map();
-
-  // Wall line ID counter for tracking wall segments placed together
-  private nextWallLineId = 1;
 
   // Deterministic RNG for worker wandering (multiplayer sync)
   private readonly wanderRng = new SeededRandom(1);
@@ -85,27 +83,26 @@ export class BuildingPlacementSystem extends System {
     return this.aiSystem;
   }
 
-  /**
-   * Handle wall line placement - places multiple wall segments at once
-   * Uses smart worker assignment for efficient construction of long walls
-   */
+  /** Place a row of wall segments and send the workers along it. */
   private handleWallLinePlacement(data: {
-    positions: Array<{ x: number; y: number; valid: boolean }>;
+    positions: Array<{ x: number; y: number }>;
     buildingType: string;
-    playerId?: string;
+    workerIds: number[];
+    playerId: string;
   }): void {
-    const { positions, buildingType, playerId = getLocalPlayerId() ?? 'player1' } = data;
-    const definition = WALL_DEFINITIONS[buildingType] || BUILDING_DEFINITIONS[buildingType];
+    const { positions, buildingType, workerIds, playerId } = data;
+    const definition = WALL_DEFINITIONS[buildingType];
 
     if (!definition) {
       debugBuildingPlacement.warn(`BuildingPlacementSystem: Unknown wall type: ${buildingType}`);
       return;
     }
 
-    // Filter to valid positions only
-    const validPositions = positions.filter((p) => p.valid);
+    const validPositions = positions
+      .map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) }))
+      .filter(({ x, y }) => this.isValidPlacement(x, y, definition.width, definition.height));
     if (validPositions.length === 0) {
-      this.game.eventBus.emit('ui:error', { message: 'No valid wall positions', playerId });
+      this.game.eventBus.emit('ui:error', { message: 'Cannot build there', playerId });
       return;
     }
 
@@ -127,34 +124,25 @@ export class BuildingPlacementSystem extends System {
       }
     } else {
       if (this.game.statePort.getMinerals(playerId) < totalCost.minerals) {
-        this.game.eventBus.emit('alert:notEnoughMinerals', {});
-        this.game.eventBus.emit('warning:lowMinerals', {});
+        this.game.eventBus.emit('alert:notEnoughMinerals', { playerId });
+        this.game.eventBus.emit('warning:lowMinerals', { playerId });
         return;
       }
       if (this.game.statePort.getPlasma(playerId) < totalCost.plasma) {
-        this.game.eventBus.emit('alert:notEnoughPlasma', {});
-        this.game.eventBus.emit('warning:lowPlasma', {});
+        this.game.eventBus.emit('alert:notEnoughPlasma', { playerId });
+        this.game.eventBus.emit('warning:lowPlasma', { playerId });
         return;
       }
     }
 
-    // Find workers for construction
-    const availableWorkers: Array<{ entity: Entity; x: number; y: number }> = [];
-    const workers = this.world.getEntitiesWith('Unit', 'Selectable', 'Transform', 'Health');
-    for (const entity of workers) {
-      const unit = entity.get<Unit>('Unit')!;
-      const selectable = entity.get<Selectable>('Selectable')!;
-      const health = entity.get<Health>('Health')!;
-      const transform = entity.get<Transform>('Transform')!;
-
-      if (unit.isWorker && selectable.playerId === playerId && !health.isDead()) {
-        if (unit.state === 'idle' || unit.state === 'gathering' || unit.state === 'moving') {
-          availableWorkers.push({ entity, x: transform.x, y: transform.y });
-        }
-      }
-    }
-
-    if (availableWorkers.length === 0) {
+    const builders = workerIds.flatMap((id) => {
+      const worker = this.world.getEntity(id);
+      const unit = worker?.get<Unit>('Unit');
+      const isOwn = worker?.get<Selectable>('Selectable')?.playerId === playerId;
+      const isAlive = worker?.get<Health>('Health')?.isDead() === false;
+      return unit?.isWorker && isOwn && isAlive ? [unit] : [];
+    });
+    if (builders.length === 0) {
       this.game.eventBus.emit('ui:error', { message: 'No workers available', playerId });
       return;
     }
@@ -167,10 +155,6 @@ export class BuildingPlacementSystem extends System {
       this.game.statePort.addResources(-totalCost.minerals, -totalCost.plasma, playerId);
     }
 
-    // Generate unique wall line ID for this placement
-    const wallLineId = this.nextWallLineId++;
-
-    // Create all wall entities first
     const placedWalls: Array<{ entityId: number; x: number; y: number }> = [];
 
     for (const pos of validPositions) {
@@ -179,17 +163,15 @@ export class BuildingPlacementSystem extends System {
       health.current = definition.maxHealth * 0.1; // Start at 10% health
 
       const building = new Building(definition);
-      const isGate = 'isGate' in definition && definition.isGate;
-      const canMount = 'canMountTurret' in definition ? definition.canMountTurret : true;
-      const wall = new Wall(isGate as boolean, canMount as boolean);
+      const wall = new Wall(definition.isGate ?? false);
 
       const teamId = this.game.getPlayerTeam(playerId);
       wallEntity
-        .add(new Transform(pos.x, pos.y, 0))
+        .add(new Transform(pos.x, pos.y, this.game.getTerrainHeightAt(pos.x, pos.y)))
         .add(building)
         .add(health)
         .add(wall)
-        .add(new Selectable(0.8, 10, playerId, 1, 0, teamId));
+        .add(new Selectable(0.8, playerId, 1, 0, teamId));
 
       placedWalls.push({ entityId: wallEntity.id, x: pos.x, y: pos.y });
 
@@ -204,75 +186,18 @@ export class BuildingPlacementSystem extends System {
       });
     }
 
-    // Get all entity IDs for wall line tracking
-    const allWallEntityIds = placedWalls.map((w) => w.entityId);
-
-    // Smart worker assignment: assign each worker to the nearest unassigned segment
-    // Then workers can contribute to ALL nearby walls with AoE construction
-    const assignedSegments = new Set<number>();
-    const workerAssignments: Array<{ worker: Entity; segmentIdx: number }> = [];
-
-    // Sort workers by their distance to the wall line center for balanced distribution
-    const lineCenterX = placedWalls.reduce((sum, w) => sum + w.x, 0) / placedWalls.length;
-    const lineCenterY = placedWalls.reduce((sum, w) => sum + w.y, 0) / placedWalls.length;
-    availableWorkers.sort((a, b) => {
-      const distA = Math.abs(a.x - lineCenterX) + Math.abs(a.y - lineCenterY);
-      const distB = Math.abs(b.x - lineCenterX) + Math.abs(b.y - lineCenterY);
-      return distA - distB;
+    // Spread the builders along the line. Each continues with whatever is left nearby
+    const segmentIds = placedWalls.map(({ entityId }) => entityId);
+    const crew = builders.slice(0, placedWalls.length);
+    crew.forEach((unit, index) => {
+      const start = placedWalls[Math.floor((index * placedWalls.length) / crew.length)];
+      unit.startBuilding(buildingType, start.x, start.y);
+      unit.constructingBuildingId = start.entityId;
+      unit.wallLineSegments = [...segmentIds];
     });
 
-    // Assign workers to segments - each worker gets assigned to nearest unassigned segment
-    // Workers will use AoE construction to build ALL nearby walls
-    for (const workerData of availableWorkers) {
-      if (assignedSegments.size >= placedWalls.length) break;
-
-      // Find nearest unassigned segment to this worker
-      let nearestIdx = -1;
-      let nearestDist = Infinity;
-
-      for (let i = 0; i < placedWalls.length; i++) {
-        if (assignedSegments.has(i)) continue;
-
-        const wall = placedWalls[i];
-        const dist = Math.abs(workerData.x - wall.x) + Math.abs(workerData.y - wall.y);
-        if (dist < nearestDist) {
-          nearestDist = dist;
-          nearestIdx = i;
-        }
-      }
-
-      if (nearestIdx >= 0) {
-        assignedSegments.add(nearestIdx);
-        workerAssignments.push({ worker: workerData.entity, segmentIdx: nearestIdx });
-      }
-    }
-
-    // If we have more segments than workers, distribute remaining segments round-robin
-    // Each worker will handle multiple segments via auto-continue
-    if (assignedSegments.size < placedWalls.length) {
-      let workerIdx = 0;
-      for (let i = 0; i < placedWalls.length; i++) {
-        if (!assignedSegments.has(i)) {
-          // This segment will be built via auto-continue by the nearest worker
-          assignedSegments.add(i);
-          workerIdx = (workerIdx + 1) % workerAssignments.length;
-        }
-      }
-    }
-
-    // Apply worker assignments
-    for (const assignment of workerAssignments) {
-      const segment = placedWalls[assignment.segmentIdx];
-      const workerUnit = assignment.worker.get<Unit>('Unit')!;
-
-      workerUnit.startBuilding(buildingType, segment.x, segment.y);
-      workerUnit.constructingBuildingId = segment.entityId;
-      workerUnit.wallLineId = wallLineId;
-      workerUnit.wallLineSegments = [...allWallEntityIds]; // All segments for auto-continue
-    }
-
     debugBuildingPlacement.log(
-      `BuildingPlacementSystem: Placed ${placedWalls.length} wall segments (line #${wallLineId}), assigned ${workerAssignments.length} workers with smart distribution`
+      `BuildingPlacementSystem: Placed ${placedWalls.length} wall segments for ${crew.length} workers`
     );
   }
 
@@ -357,13 +282,14 @@ export class BuildingPlacementSystem extends System {
   private handleBuildingPlace(data: {
     buildingType: string;
     position: { x: number; y: number };
-    workerId?: number;
-    playerId?: string;
+    /** Preferred builders, in order of preference. */
+    workerIds?: number[];
+    playerId: string;
     isAddon?: boolean;
     attachTo?: number; // Parent building ID for addons
     parentBuildingId?: number; // Alternative name for parent (used by AI)
   }): void {
-    const { buildingType, playerId = getLocalPlayerId() ?? 'player1' } = data;
+    const { buildingType, playerId } = data;
     const definition = BUILDING_DEFINITIONS[buildingType];
     const isAddon = data.isAddon === true;
     const parentBuildingId = data.attachTo ?? data.parentBuildingId;
@@ -417,13 +343,13 @@ export class BuildingPlacementSystem extends System {
       }
     } else {
       if (this.game.statePort.getMinerals(playerId) < definition.mineralCost) {
-        this.game.eventBus.emit('alert:notEnoughMinerals', {});
-        this.game.eventBus.emit('warning:lowMinerals', {});
+        this.game.eventBus.emit('alert:notEnoughMinerals', { playerId });
+        this.game.eventBus.emit('warning:lowMinerals', { playerId });
         return;
       }
       if (this.game.statePort.getPlasma(playerId) < definition.plasmaCost) {
-        this.game.eventBus.emit('alert:notEnoughPlasma', {});
-        this.game.eventBus.emit('warning:lowPlasma', {});
+        this.game.eventBus.emit('alert:notEnoughPlasma', { playerId });
+        this.game.eventBus.emit('warning:lowPlasma', { playerId });
         return;
       }
     }
@@ -462,7 +388,12 @@ export class BuildingPlacementSystem extends System {
 
     // Find a worker to assign to this construction FIRST (before placement check)
     // so we can exclude them from collision detection
-    const worker = this.findWorkerForConstruction(data.workerId, playerId);
+    const worker = this.findWorkerForConstruction(
+      data.workerIds ?? [],
+      playerId,
+      snappedX,
+      snappedY
+    );
     if (!worker) {
       this.game.eventBus.emit('ui:error', { message: 'No worker available', playerId });
       return;
@@ -501,13 +432,12 @@ export class BuildingPlacementSystem extends System {
     health.current = definition.maxHealth * 0.1; // Start at 10% health (under construction)
     const teamId = this.game.getPlayerTeam(playerId);
     buildingEntity
-      .add(new Transform(snappedX, snappedY, 0))
+      .add(new Transform(snappedX, snappedY, this.game.getTerrainHeightAt(snappedX, snappedY)))
       .add(new Building(definition))
       .add(health)
       .add(
         new Selectable(
           Math.max(definition.width, definition.height) * 0.6,
-          10,
           playerId,
           1,
           0,
@@ -592,92 +522,50 @@ export class BuildingPlacementSystem extends System {
   }
 
   /**
-   * Find a worker to assign to construction
-   * Priority: provided workerId (if not already building) > selected workers > any idle worker
+   * Find a worker to assign to construction.
    *
-   * IMPORTANT: Workers already assigned to construction are NEVER reassigned.
-   * This ensures queued buildings are built in order - first building completes before
-   * worker moves to second building.
+   * The requested workers are preferred, then the closest worker the player has.
+   * Workers that are already building are never reassigned, so queued buildings
+   * finish in order.
    */
   private findWorkerForConstruction(
-    workerId: number | undefined,
-    playerId: string
+    preferredIds: readonly number[],
+    playerId: string,
+    x: number,
+    y: number
   ): { entity: Entity } | null {
-    const selectedUnits = this.game.statePort.getSelectedUnits();
-
-    // If specific worker ID provided, use that ONLY if they're not already building
-    if (workerId !== undefined) {
-      const entity = this.world.getEntity(workerId);
-      if (entity) {
+    const findClosest = (
+      candidates: Iterable<Entity>,
+      states: readonly UnitState[]
+    ): Entity | null => {
+      let closest: Entity | null = null;
+      let closestDistance = Infinity;
+      for (const entity of candidates) {
         const unit = entity.get<Unit>('Unit');
-        const selectable = entity.get<Selectable>('Selectable');
-        // Only use this worker if they're not already constructing something
-        if (unit?.isWorker && selectable?.playerId === playerId) {
-          if (unit.state !== 'building' && unit.constructingBuildingId === null) {
-            return { entity };
-          }
-          // Worker is busy building - fall through to find another worker
+        const transform = entity.get<Transform>('Transform');
+        if (!unit?.isWorker || !transform || !states.includes(unit.state)) continue;
+        if (unit.constructingBuildingId !== null) continue;
+        if (entity.get<Selectable>('Selectable')?.playerId !== playerId) continue;
+
+        const workerDistance = distance(transform.x, transform.y, x, y);
+        if (workerDistance < closestDistance) {
+          closest = entity;
+          closestDistance = workerDistance;
         }
       }
-    }
+      return closest;
+    };
 
-    // Check selected units for workers
-    for (const entityId of selectedUnits) {
-      const entity = this.world.getEntity(entityId);
-      if (!entity) continue;
-
-      const unit = entity.get<Unit>('Unit');
-      const selectable = entity.get<Selectable>('Selectable');
-
-      if (unit?.isWorker && selectable?.playerId === playerId) {
-        // Prefer idle or gathering workers
-        if (unit.state === 'idle' || unit.state === 'gathering' || unit.state === 'moving') {
-          return { entity };
-        }
-      }
-    }
-
-    // Fall back to any available worker - broader search
+    const preferred = preferredIds
+      .map((id) => this.world.getEntity(id))
+      .filter((entity): entity is Entity => entity !== undefined);
     const workers = this.world.getEntitiesWith('Unit', 'Selectable', 'Transform');
 
-    // First pass: idle or gathering workers
-    for (const entity of workers) {
-      const unit = entity.get<Unit>('Unit');
-      const selectable = entity.get<Selectable>('Selectable');
-
-      if (unit?.isWorker && selectable?.playerId === playerId) {
-        if (unit.state === 'idle' || unit.state === 'gathering') {
-          return { entity };
-        }
-      }
-    }
-
-    // Second pass: moving workers (can be redirected)
-    for (const entity of workers) {
-      const unit = entity.get<Unit>('Unit');
-      const selectable = entity.get<Selectable>('Selectable');
-
-      if (unit?.isWorker && selectable?.playerId === playerId) {
-        if (unit.state === 'moving') {
-          return { entity };
-        }
-      }
-    }
-
-    // Third pass: any non-building worker
-    for (const entity of workers) {
-      const unit = entity.get<Unit>('Unit');
-      const selectable = entity.get<Selectable>('Selectable');
-      const health = entity.get<Health>('Health');
-
-      if (unit?.isWorker && selectable?.playerId === playerId && !health?.isDead()) {
-        if (unit.state !== 'building') {
-          return { entity };
-        }
-      }
-    }
-
-    return null;
+    const entity =
+      findClosest(preferred, ['idle', 'gathering', 'moving']) ??
+      findClosest(workers, ['idle', 'gathering']) ??
+      findClosest(workers, ['moving']);
+    return entity ? { entity } : null;
   }
 
   private handleInstantComplete(data: { entityId: number }): void {
@@ -716,9 +604,9 @@ export class BuildingPlacementSystem extends System {
   private handleBuildAddon(data: {
     buildingId: number;
     addonType: string;
-    playerId?: string;
+    playerId: string;
   }): void {
-    const { buildingId, addonType, playerId = getLocalPlayerId() ?? 'player1' } = data;
+    const { buildingId, addonType, playerId } = data;
 
     // Get the parent building entity
     const parentEntity = this.world.getEntity(buildingId);
@@ -780,13 +668,13 @@ export class BuildingPlacementSystem extends System {
       }
     } else {
       if (this.game.statePort.getMinerals(playerId) < addonDef.mineralCost) {
-        this.game.eventBus.emit('alert:notEnoughMinerals', {});
-        this.game.eventBus.emit('warning:lowMinerals', {});
+        this.game.eventBus.emit('alert:notEnoughMinerals', { playerId });
+        this.game.eventBus.emit('warning:lowMinerals', { playerId });
         return;
       }
       if (this.game.statePort.getPlasma(playerId) < addonDef.plasmaCost) {
-        this.game.eventBus.emit('alert:notEnoughPlasma', {});
-        this.game.eventBus.emit('warning:lowPlasma', {});
+        this.game.eventBus.emit('alert:notEnoughPlasma', { playerId });
+        this.game.eventBus.emit('warning:lowPlasma', { playerId });
         return;
       }
     }
@@ -831,13 +719,12 @@ export class BuildingPlacementSystem extends System {
     const addonTeamId2 = this.game.getPlayerTeam(playerId);
 
     addonEntity
-      .add(new Transform(addonX, addonY, 0))
+      .add(new Transform(addonX, addonY, this.game.getTerrainHeightAt(addonX, addonY)))
       .add(addonBuilding)
       .add(addonHealth)
       .add(
         new Selectable(
           Math.max(addonDef.width, addonDef.height) * 0.6,
-          10,
           playerId,
           1,
           0,
@@ -962,7 +849,6 @@ export class BuildingPlacementSystem extends System {
             continue;
           } else {
             // All segments complete, clear wall line data
-            unit.wallLineId = null;
             unit.wallLineSegments = [];
             debugBuildingPlacement.log(
               `Worker ${entity.id} finished wall line, all segments complete`
@@ -1341,6 +1227,7 @@ export class BuildingPlacementSystem extends System {
   }
 
   // Track worker wander state for RTS-style construction movement
+  private readonly siteApproaches = new Map<number, { siteId: number; x: number; y: number }>();
   private workerWanderState: Map<number, { targetX: number; targetY: number; timer: number }> =
     new Map();
 
@@ -1357,8 +1244,8 @@ export class BuildingPlacementSystem extends System {
       if (!unit || !transform) continue;
 
       if (unit.state !== 'building' || unit.constructingBuildingId === null) {
-        // Clean up wander state for workers no longer constructing
         this.workerWanderState.delete(entity.id);
+        this.siteApproaches.delete(entity.id);
         continue;
       }
 
@@ -1411,9 +1298,7 @@ export class BuildingPlacementSystem extends System {
       const dist = distance(buildingTransform.x, buildingTransform.y, transform.x, transform.y);
 
       // RTS-style: Move inside building footprint when actively constructing
-      // Use same threshold formula as isWorkerConstructing for consistency
-      const constructThreshold = Math.max(building.width / 2, 3);
-      const isCloseEnough = dist <= this.CONSTRUCTION_RANGE + constructThreshold;
+      const isCloseEnough = dist <= getConstructionRange(building, buildingEntity.has('Wall'));
 
       if (isCloseEnough && building.state === 'constructing') {
         // Worker is actively constructing - move around inside the building
@@ -1463,12 +1348,40 @@ export class BuildingPlacementSystem extends System {
         unit.currentSpeed = 0;
         this.workerWanderState.delete(entity.id);
       } else {
-        // Keep moving towards building
-        unit.targetX = buildingTransform.x;
-        unit.targetY = buildingTransform.y;
         this.workerWanderState.delete(entity.id);
+        this.approachSite(entity.id, unit, transform, buildingEntity.id, buildingTransform, building);
       }
     }
+  }
+
+  /** Walk to the edge of the site. Its middle is blocked, and may be closest to the far side. */
+  private approachSite(
+    workerId: number,
+    unit: Unit,
+    position: Transform,
+    siteId: number,
+    site: Transform,
+    building: Building
+  ): void {
+    let approach = this.siteApproaches.get(workerId);
+    // Having no target left means the worker got there and was still too far away
+    if (approach?.siteId !== siteId || unit.targetX === null) {
+      const point = this.game.pathfindingSystem.calculateInteractionPoint(
+        site.x,
+        site.y,
+        building.width,
+        building.height,
+        position.x,
+        position.y,
+        SITE_APPROACH_DISTANCE
+      );
+      approach = { siteId, x: point?.x ?? site.x, y: point?.y ?? site.y };
+      this.siteApproaches.set(workerId, approach);
+      unit.path = [];
+      unit.pathIndex = 0;
+    }
+    unit.targetX = approach.x;
+    unit.targetY = approach.y;
   }
 
   /**
@@ -1560,10 +1473,7 @@ export class BuildingPlacementSystem extends System {
 
             // Set default rally point for production buildings
             if (building.canProduce.length > 0 && building.rallyX === null) {
-              building.setRallyPoint(
-                buildingTransform.x + building.width / 2 + 3,
-                buildingTransform.y
-              );
+              setDefaultRally(this.world, building, buildingTransform);
             }
 
             // Release workers and push them out of the building footprint
@@ -1710,17 +1620,7 @@ export class BuildingPlacementSystem extends System {
         workerTransform.y
       );
 
-      // Worker is close enough to construct
-      // For walls: Use larger AoE construction range so workers can build multiple nearby walls
-      // For regular buildings: Use standard construction range
-      const constructThreshold = isWall
-        ? this.WALL_AOE_CONSTRUCTION_RANGE
-        : Math.max(building.width / 2, 3);
-      const effectiveRange = isWall
-        ? this.WALL_AOE_CONSTRUCTION_RANGE
-        : this.CONSTRUCTION_RANGE + constructThreshold;
-
-      if (dist <= effectiveRange) {
+      if (dist <= getConstructionRange(building, isWall)) {
         return true;
       }
     }
@@ -1741,7 +1641,10 @@ export class BuildingPlacementSystem extends System {
 
       // Check if worker is assigned to this building, regardless of state
       // (worker could be walking to site, or actively building)
-      if (unit.constructingBuildingId === buildingEntityId) {
+      if (
+        unit.constructingBuildingId === buildingEntityId ||
+        unit.wallLineSegments.includes(buildingEntityId)
+      ) {
         return true;
       }
     }

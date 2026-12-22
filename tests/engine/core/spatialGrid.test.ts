@@ -643,10 +643,9 @@ describe('SpatialGrid stress tests', () => {
       const info = grid.getGridInfo();
       expect(info.width).toBe(150);
       expect(info.height).toBe(100);
-      expect(info.fineCellSize).toBe(10);
-      expect(info.coarseCellSize).toBe(40);
-      expect(info.fineCols).toBe(15);
-      expect(info.fineRows).toBe(10);
+      expect(info.cellSize).toBe(10);
+      expect(info.cols).toBe(15);
+      expect(info.rows).toBe(10);
     });
   });
 });

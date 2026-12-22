@@ -54,9 +54,6 @@ export interface PerformanceMetrics {
   displayWidth: number; // display/canvas width in pixels
   displayHeight: number; // display/canvas height in pixels
   // GPU indirect rendering status
-  gpuCullingActive: boolean; // true if GPU culling is being used
-  gpuIndirectActive: boolean; // true if GPU indirect draw is enabled
-  gpuManagedUnits: number; // units tracked in GPU buffer
 }
 
 // Renderer API type (WebGPU or WebGL)
@@ -176,16 +173,6 @@ export interface GraphicsSettings {
   volumetricFogDensity: number;
   volumetricFogScattering: number;
 
-  // Fog of War (classic RTS-style post-processing)
-  fogOfWarQuality: 'low' | 'medium' | 'high' | 'ultra';
-  fogOfWarEdgeBlur: number; // 0-4 cells
-  fogOfWarDesaturation: number; // 0-1
-  fogOfWarExploredDarkness: number; // 0.3-0.7
-  fogOfWarUnexploredDarkness: number; // 0.05-0.2
-  fogOfWarCloudSpeed: number;
-  fogOfWarRimIntensity: number; // 0-0.3
-  fogOfWarHeightInfluence: number; // 0-1
-
   // Lighting
   shadowFill: number; // 0-1, controls ground bounce light intensity
   dynamicLightsEnabled: boolean;
@@ -256,6 +243,11 @@ function saveGraphicsSettings(settings: GraphicsSettings, preset: GraphicsPreset
   } catch (e) {
     debugInitialization.warn('Failed to save graphics settings:', e);
   }
+}
+
+/** Whether this player ever settled on graphics settings. */
+export function hasSavedGraphicsSettings(): boolean {
+  return loadGraphicsSettings() !== null;
 }
 
 function loadGraphicsSettings(): {
@@ -568,6 +560,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   preferWebGPU: true, // Default to WebGPU for best visual quality
   showSoundOptions: false,
   isFullscreen: false,
+  // The same as the "high" preset
   graphicsSettings: {
     // Master
     postProcessingEnabled: true,
@@ -578,14 +571,13 @@ export const useUIStore = create<UIState>((set, get) => ({
     contrast: 1.05,
 
     // Shadows
-    // PERFORMANCE: Default to medium quality (1024x1024) to reduce shadow rendering overhead
     shadowsEnabled: true,
-    shadowQuality: 'medium',
+    shadowQuality: 'high',
     shadowDistance: 80,
 
     // Ambient Occlusion
     ssaoEnabled: true,
-    ssaoRadius: 4,
+    ssaoRadius: 3.5,
     ssaoIntensity: 1.0,
 
     // Bloom
@@ -635,20 +627,10 @@ export const useUIStore = create<UIState>((set, get) => ({
     volumetricFogDensity: 1.0,
     volumetricFogScattering: 1.0,
 
-    // Fog of War (classic RTS-style) - High quality defaults for polished look
-    fogOfWarQuality: 'high' as const,
-    fogOfWarEdgeBlur: 2.5, // Soft edges for polished look
-    fogOfWarDesaturation: 0.7, // Strong desaturation for explored
-    fogOfWarExploredDarkness: 0.5, // Half brightness for explored
-    fogOfWarUnexploredDarkness: 0.12, // Very dark unexplored
-    fogOfWarCloudSpeed: 0.015, // Slow, subtle cloud animation
-    fogOfWarRimIntensity: 0.12, // Subtle edge glow
-    fogOfWarHeightInfluence: 0.25, // Moderate height influence
-
     // Lighting
     shadowFill: 0.3, // 30% ground bounce fill light
     dynamicLightsEnabled: true,
-    maxDynamicLights: 8,
+    maxDynamicLights: 16,
     emissiveDecorationsEnabled: true,
     emissiveIntensityMultiplier: 1.0,
 
@@ -702,9 +684,6 @@ export const useUIStore = create<UIState>((set, get) => ({
     renderHeight: 0,
     displayWidth: 0,
     displayHeight: 0,
-    gpuCullingActive: false,
-    gpuIndirectActive: false,
-    gpuManagedUnits: 0,
   },
   debugSettings: savedDebugSettings ?? {
     debugEnabled: false,

@@ -1,321 +1,378 @@
 /**
  * Render State Adapter
  *
- * Provides a World-like interface for renderers to consume RenderState data
- * from the GameWorker. This allows renderers to work in both worker mode
- * (consuming RenderState) and non-worker mode (consuming ECS World directly).
+ * Presents the render states sent by the worker as a World of entities with
+ * components, so renderers and UI can read them the way the simulation reads its
+ * own. Views are kept per entity and read straight from the latest snapshot;
+ * whatever the snapshot leaves out comes from the unit and building definitions.
  *
- * The adapter creates lightweight entity-like wrappers around RenderState data,
- * allowing existing renderer code to work with minimal changes.
+ * The simulation publishes 20 states a second. Positions are interpolated between
+ * the last two so that movement is smooth at any frame rate.
  */
 
 import type {
-  RenderState,
-  UnitRenderState,
+  AbilityRenderState,
   BuildingRenderState,
+  EnergyRenderState,
+  PlayerResourceState,
+  RenderState,
   ResourceRenderState,
+  UnitRenderState,
 } from './types';
 import type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
-import { debugInitialization } from '@/utils/debugLogger';
+import type { BuildingDefinition, ProductionQueueItem } from '../components/Building';
+import type { TransformMode, UnitDefinition } from '../components/unit/types';
+import { DOMINION_ABILITIES, type AbilityState } from '../components/Ability';
+import {
+  VISION_CELL_SIZE,
+  VISION_UNEXPLORED,
+  VISION_VISIBLE,
+  type WatchTowerState,
+} from '../systems/VisionSystem';
+import AssetManager from '@/assets/AssetManager';
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { WALL_DEFINITIONS } from '@/data/buildings/walls';
+import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 
-// ============================================================================
-// ENTITY ADAPTERS
-// ============================================================================
+/** An entity that moved further than this in one state was teleported, not walking. */
+const TELEPORT_DISTANCE = 5;
 
-/**
- * A lightweight wrapper that makes RenderState unit data look like an Entity
- */
-class UnitEntityAdapter implements IEntity {
-  public readonly id: number;
-  private data: UnitRenderState;
+/** Bounds on the measured time between states, so a hiccup does not freeze motion. */
+const MIN_STATE_INTERVAL_MS = 20;
+const MAX_STATE_INTERVAL_MS = 120;
+const STATE_INTERVAL_SMOOTHING = 0.1;
 
-  // Component cache for get() calls
-  private transformComponent: TransformAdapter;
-  private unitComponent: UnitAdapter;
-  private healthComponent: HealthAdapter;
-  private selectableComponent: SelectableAdapter;
-  private velocityComponent: VelocityAdapter;
+const MAX_MINERAL_GATHERERS = 2;
+const MAX_PLASMA_GATHERERS = 3;
+const FLYING_BUILDING_HEIGHT = 8;
 
-  constructor(data: UnitRenderState) {
-    this.id = data.id;
+/** Progress from the previous state to the latest one, shared by every view. */
+const frame = { blend: 1 };
+
+class TransformView {
+  private fromX: number;
+  private fromY: number;
+  private fromZ: number;
+
+  constructor(private data: { x: number; y: number; z: number; rotation?: number }) {
+    this.fromX = data.x;
+    this.fromY = data.y;
+    this.fromZ = data.z;
+  }
+
+  public update(data: { x: number; y: number; z: number; rotation?: number }): void {
+    const isTeleport =
+      Math.abs(data.x - this.data.x) > TELEPORT_DISTANCE ||
+      Math.abs(data.y - this.data.y) > TELEPORT_DISTANCE;
+    // Continue from where the entity is drawn right now, so motion never jumps
+    this.fromX = isTeleport ? data.x : this.x;
+    this.fromY = isTeleport ? data.y : this.y;
+    this.fromZ = isTeleport ? data.z : this.z;
     this.data = data;
-
-    this.transformComponent = new TransformAdapter(data);
-    this.unitComponent = new UnitAdapter(data);
-    this.healthComponent = new HealthAdapter(data);
-    this.selectableComponent = new SelectableAdapter(data);
-    this.velocityComponent = new VelocityAdapter(data);
   }
 
-  public get<T>(componentType: string): T | undefined {
-    switch (componentType) {
-      case 'Transform':
-        return this.transformComponent as unknown as T;
-      case 'Unit':
-        return this.unitComponent as unknown as T;
-      case 'Health':
-        return this.healthComponent as unknown as T;
-      case 'Selectable':
-        return this.selectableComponent as unknown as T;
-      case 'Velocity':
-        return this.velocityComponent as unknown as T;
-      default:
-        return undefined;
-    }
+  public get x(): number {
+    return this.fromX + (this.data.x - this.fromX) * frame.blend;
   }
-
-  public has(componentType: string): boolean {
-    return this.get(componentType) !== undefined;
+  public get y(): number {
+    return this.fromY + (this.data.y - this.fromY) * frame.blend;
   }
-
-  public isDestroyed(): boolean {
-    return this.data.isDead;
+  public get z(): number {
+    return this.fromZ + (this.data.z - this.fromZ) * frame.blend;
   }
-
-  public update(data: UnitRenderState): void {
-    this.data = data;
-    this.transformComponent.update(data);
-    this.unitComponent.update(data);
-    this.healthComponent.update(data);
-    this.selectableComponent.update(data);
-    this.velocityComponent.update(data);
+  public get rotation(): number {
+    return this.data.rotation ?? 0;
   }
 }
 
-/**
- * Transform-like adapter
- */
-class TransformAdapter {
-  public x: number;
-  public y: number;
-  public z: number;
-  public rotation: number;
+class HealthView {
+  constructor(public data: UnitRenderState | BuildingRenderState) {}
 
-  constructor(data: UnitRenderState | BuildingRenderState) {
-    this.x = data.x;
-    this.y = data.y;
-    this.z = data.z;
-    this.rotation = data.rotation;
+  public get current(): number {
+    return this.data.health;
   }
-
-  public update(data: UnitRenderState | BuildingRenderState): void {
-    this.x = data.x;
-    this.y = data.y;
-    this.z = data.z;
-    this.rotation = data.rotation;
+  public get max(): number {
+    return this.data.maxHealth;
   }
-}
-
-/**
- * Unit-like adapter
- */
-class UnitAdapter {
-  public unitId: string;
-  public playerId: string;
-  public faction: string;
-  public state: string;
-  public isFlying: boolean;
-  public isSubmerged: boolean;
-  public isCloaked: boolean;
-  public isWorker: boolean;
-  public isMining: boolean;
-  public isRepairing: boolean;
-  public carryingMinerals: number;
-  public carryingPlasma: number;
-  public gatherTargetId: number | null;
-  // Movement/targeting for waypoint visualization
-  public targetX: number | null;
-  public targetY: number | null;
-  public speed: number;
-  // Command queue for shift-click visualization
-  public commandQueue: Array<{
-    type: string;
-    targetX?: number;
-    targetY?: number;
-    targetEntityId?: number;
-  }>;
-  // Combat stats for range overlays
-  public attackRange: number;
-  public sightRange: number;
-  // Targeting capabilities
-  public isNaval: boolean;
-  public canAttackGround: boolean;
-  public canAttackAir: boolean;
-
-  constructor(data: UnitRenderState) {
-    this.unitId = data.unitId;
-    this.playerId = data.playerId;
-    this.faction = data.faction;
-    this.state = data.state;
-    this.isFlying = data.isFlying;
-    this.isSubmerged = data.isSubmerged;
-    this.isCloaked = data.isCloaked;
-    this.isWorker = data.isWorker;
-    this.isMining = data.isMining;
-    this.isRepairing = data.isRepairing;
-    this.carryingMinerals = data.carryingMinerals;
-    this.carryingPlasma = data.carryingPlasma;
-    this.gatherTargetId = data.gatherTargetId;
-    this.targetX = data.targetX;
-    this.targetY = data.targetY;
-    this.speed = data.speed;
-    this.commandQueue = data.commandQueue;
-    this.attackRange = data.attackRange;
-    this.sightRange = data.sightRange;
-    this.isNaval = data.isNaval;
-    this.canAttackGround = data.canAttackGround;
-    this.canAttackAir = data.canAttackAir;
+  public get shield(): number {
+    return this.data.shield;
   }
-
-  public update(data: UnitRenderState): void {
-    this.unitId = data.unitId;
-    this.playerId = data.playerId;
-    this.faction = data.faction;
-    this.state = data.state;
-    this.isFlying = data.isFlying;
-    this.isSubmerged = data.isSubmerged;
-    this.isCloaked = data.isCloaked;
-    this.isWorker = data.isWorker;
-    this.isMining = data.isMining;
-    this.isRepairing = data.isRepairing;
-    this.carryingMinerals = data.carryingMinerals;
-    this.carryingPlasma = data.carryingPlasma;
-    this.gatherTargetId = data.gatherTargetId;
-    this.targetX = data.targetX;
-    this.targetY = data.targetY;
-    this.speed = data.speed;
-    this.commandQueue = data.commandQueue;
-    this.attackRange = data.attackRange;
-    this.sightRange = data.sightRange;
-    this.isNaval = data.isNaval;
-    this.canAttackGround = data.canAttackGround;
-    this.canAttackAir = data.canAttackAir;
+  public get maxShield(): number {
+    return this.data.maxShield;
   }
-
-  public isSelected(): boolean {
-    return false; // Selection handled separately
+  public get armor(): number | undefined {
+    return this.data.details?.armor;
   }
-}
-
-/**
- * Health-like adapter
- */
-class HealthAdapter {
-  public current: number;
-  public max: number;
-  public shield: number;
-  public maxShield: number;
-
-  constructor(data: UnitRenderState) {
-    this.current = data.health;
-    this.max = data.maxHealth;
-    this.shield = data.shield;
-    this.maxShield = data.maxShield;
-  }
-
-  public update(data: UnitRenderState): void {
-    this.current = data.health;
-    this.max = data.maxHealth;
-    this.shield = data.shield;
-    this.maxShield = data.maxShield;
-  }
-
   public getHealthPercent(): number {
     return this.max > 0 ? this.current / this.max : 0;
   }
-
   public isDead(): boolean {
     return this.current <= 0;
   }
 }
 
-/**
- * Selectable-like adapter
- */
-class SelectableAdapter {
-  public isSelected: boolean;
-  public playerId: string;
-  public controlGroup: number;
-  // Selection properties for hit detection
-  public selectionRadius: number;
-  public selectionPriority: number;
-  // Default visual properties (not in render state, so use sensible defaults)
-  public visualScale: number = 1;
-  public visualHeight: number = 0;
+class AbilityView {
+  constructor(private readonly getEnergy: () => EnergyRenderState | null | undefined) {}
 
-  constructor(data: UnitRenderState) {
-    this.isSelected = data.isSelected;
-    this.playerId = data.playerId;
-    this.controlGroup = data.controlGroup ?? 0;
-    this.selectionRadius = data.selectionRadius;
-    this.selectionPriority = data.selectionPriority;
+  public get energy(): number {
+    return this.getEnergy()?.current ?? 0;
+  }
+  public get maxEnergy(): number {
+    return this.getEnergy()?.max ?? 0;
   }
 
-  public update(data: UnitRenderState): void {
-    this.isSelected = data.isSelected;
-    this.playerId = data.playerId;
-    this.controlGroup = data.controlGroup ?? 0;
-    this.selectionRadius = data.selectionRadius;
-    this.selectionPriority = data.selectionPriority;
-  }
-}
-
-/**
- * Velocity-like adapter - derives velocity from position delta (current - previous)
- * This allows animation systems to detect movement for walk/idle transitions.
- */
-class VelocityAdapter {
-  public x: number;
-  public y: number;
-  public z: number;
-
-  constructor(data: UnitRenderState) {
-    // Velocity is approximated from position change between frames
-    this.x = data.x - data.prevX;
-    this.y = data.y - data.prevY;
-    this.z = data.z - data.prevZ;
+  public getAbilityList(): AbilityState[] {
+    return (this.getEnergy()?.abilities ?? []).flatMap((state) => this.toAbilityState(state));
   }
 
-  public update(data: UnitRenderState): void {
-    this.x = data.x - data.prevX;
-    this.y = data.y - data.prevY;
-    this.z = data.z - data.prevZ;
+  public getAbility(id: string): AbilityState | undefined {
+    return this.getAbilityList().find(({ definition }) => definition.id === id);
+  }
+
+  public isUnlocked(id: string): boolean {
+    return this.getEnergy()?.abilities.find((ability) => ability.id === id)?.isUnlocked ?? false;
+  }
+
+  public canUseAbility(id: string): boolean {
+    const ability = this.getAbility(id);
+    return (
+      ability !== undefined &&
+      this.isUnlocked(id) &&
+      ability.currentCooldown <= 0 &&
+      this.energy >= ability.definition.energyCost
+    );
+  }
+
+  private toAbilityState({ id, cooldown }: AbilityRenderState): AbilityState[] {
+    const definition = DOMINION_ABILITIES[id];
+    return definition ? [{ definition, currentCooldown: cooldown, isActive: false }] : [];
   }
 }
 
-// ============================================================================
-// BUILDING ENTITY ADAPTER
-// ============================================================================
+// ==================== UNITS ====================
 
-class BuildingEntityAdapter implements IEntity {
-  public readonly id: number;
-  private data: BuildingRenderState;
+class UnitView {
+  private definition: UnitDefinition;
 
-  private transformComponent: BuildingTransformAdapter;
-  private buildingComponent: BuildingComponentAdapter;
-  private healthComponent: BuildingHealthAdapter;
-  private selectableComponent: BuildingSelectableAdapter;
+  constructor(private data: UnitRenderState) {
+    this.definition = UNIT_DEFINITIONS[data.unitId];
+  }
 
-  constructor(data: BuildingRenderState) {
-    this.id = data.id;
+  public update(data: UnitRenderState): void {
     this.data = data;
+  }
 
-    this.transformComponent = new BuildingTransformAdapter(data);
-    this.buildingComponent = new BuildingComponentAdapter(data);
-    this.healthComponent = new BuildingHealthAdapter(data);
-    this.selectableComponent = new BuildingSelectableAdapter(data);
+  public get unitId(): string {
+    return this.data.unitId;
+  }
+  public get name(): string {
+    return this.definition.name;
+  }
+  public get faction(): string {
+    return this.definition.faction;
+  }
+  public get playerId(): string {
+    return this.data.playerId;
+  }
+  public get state(): string {
+    return this.data.state;
+  }
+  public get isFlying(): boolean {
+    return this.data.isFlying;
+  }
+  public get isSubmerged(): boolean {
+    return this.data.isSubmerged;
+  }
+  public get isCloaked(): boolean {
+    return this.data.isCloaked;
+  }
+  public get isDisabled(): boolean {
+    return this.data.isDisabled;
+  }
+  public get isStimmed(): boolean {
+    return this.data.isStimmed;
+  }
+  public get isMining(): boolean {
+    return this.data.isMining;
+  }
+  public get isRepairing(): boolean {
+    return this.data.isRepairing;
+  }
+  public get carryingMinerals(): number {
+    return this.data.carryingMinerals;
+  }
+  public get carryingPlasma(): number {
+    return this.data.carryingPlasma;
+  }
+  public get gatherTargetId(): number | null {
+    return this.data.gatherTargetId;
+  }
+  public get isWorker(): boolean {
+    return this.definition.isWorker ?? false;
+  }
+  public get isNaval(): boolean {
+    return this.definition.isNaval ?? false;
+  }
+  public get isBiological(): boolean {
+    return this.definition.isBiological ?? !this.definition.isMechanical;
+  }
+  public get isMechanical(): boolean {
+    return this.definition.isMechanical ?? false;
+  }
+  public get canRepair(): boolean {
+    return this.definition.canRepair ?? false;
+  }
+  public get canHeal(): boolean {
+    return this.definition.canHeal ?? false;
+  }
+  public get isTransport(): boolean {
+    return this.definition.isTransport ?? false;
+  }
+  public get transportCapacity(): number {
+    return this.definition.transportCapacity ?? 0;
+  }
+  public get supplyCost(): number {
+    return this.definition.supplyCost;
+  }
+  public get damageType(): string {
+    return this.definition.damageType;
+  }
+
+  private get mode(): TransformMode | undefined {
+    return this.definition.transformModes?.find(({ id }) => id === this.data.currentMode);
+  }
+  public get currentMode(): string {
+    return this.data.currentMode;
+  }
+  public get canTransform(): boolean {
+    return this.definition.canTransform ?? false;
+  }
+  public get transformModes(): TransformMode[] {
+    return this.definition.transformModes ?? [];
+  }
+  public get transformProgress(): number {
+    return this.data.details?.transformProgress ?? 0;
+  }
+  public get canAttackGround(): boolean {
+    const source = this.mode ?? this.definition;
+    return source.canAttackGround ?? source.attackDamage > 0;
+  }
+  public get canAttackAir(): boolean {
+    return (this.mode ?? this.definition).canAttackAir ?? false;
+  }
+  public get attackRange(): number {
+    return this.data.attackRange;
+  }
+  public get sightRange(): number {
+    return (this.mode ?? this.definition).sightRange;
+  }
+  public get attackDamage(): number {
+    return this.data.details?.attackDamage ?? (this.mode ?? this.definition).attackDamage;
+  }
+  public get attackSpeed(): number {
+    return this.data.details?.attackSpeed ?? (this.mode ?? this.definition).attackSpeed;
+  }
+  public get speed(): number {
+    return this.data.details?.speed ?? (this.mode ?? this.definition).speed;
+  }
+
+  // Published for selected units only
+  public get targetX(): number | null {
+    return this.data.details?.targetX ?? null;
+  }
+  public get targetY(): number | null {
+    return this.data.details?.targetY ?? null;
+  }
+  public get commandQueue(): NonNullable<UnitRenderState['details']>['commandQueue'] {
+    return this.data.details?.commandQueue ?? [];
+  }
+  public get passengers(): string[] {
+    return this.data.details?.passengers ?? [];
+  }
+  public get autocastRepair(): boolean {
+    return this.data.details?.autocastRepair ?? false;
+  }
+}
+
+class UnitSelectableView {
+  constructor(public data: UnitRenderState) {}
+
+  public get playerId(): string {
+    return this.data.playerId;
+  }
+  public get isSelected(): boolean {
+    return this.data.details !== undefined;
+  }
+  public get selectionRadius(): number {
+    return this.data.selectionRadius;
+  }
+  /** Bigger units get a bigger hitbox on screen. */
+  public get visualScale(): number {
+    const { maxHealth } = UNIT_DEFINITIONS[this.data.unitId];
+    return maxHealth > 300 ? 1.5 : maxHealth > 150 ? 1.2 : 1;
+  }
+  public get visualHeight(): number {
+    return this.data.isFlying ? AssetManager.getAirborneHeight(this.data.unitId) : 0;
+  }
+}
+
+/** Movement since the previous state, which animations use to tell walking from standing. */
+class VelocityView {
+  constructor(public data: UnitRenderState) {}
+
+  public get x(): number {
+    return this.data.x - this.data.prevX;
+  }
+  public get y(): number {
+    return this.data.y - this.data.prevY;
+  }
+  public get z(): number {
+    return this.data.z - this.data.prevZ;
+  }
+}
+
+class UnitEntity implements IEntity {
+  public readonly id: number;
+  private readonly transform: TransformView;
+  private readonly unit: UnitView;
+  private readonly health: HealthView;
+  private readonly selectable: UnitSelectableView;
+  private readonly velocity: VelocityView;
+  private readonly ability: AbilityView;
+
+  constructor(private data: UnitRenderState) {
+    this.id = data.id;
+    this.transform = new TransformView(data);
+    this.unit = new UnitView(data);
+    this.health = new HealthView(data);
+    this.selectable = new UnitSelectableView(data);
+    this.velocity = new VelocityView(data);
+    this.ability = new AbilityView(() => this.data.details?.energy);
+  }
+
+  public update(data: UnitRenderState): void {
+    this.data = data;
+    this.transform.update(data);
+    this.unit.update(data);
+    this.health.data = data;
+    this.selectable.data = data;
+    this.velocity.data = data;
   }
 
   public get<T>(componentType: string): T | undefined {
     switch (componentType) {
       case 'Transform':
-        return this.transformComponent as unknown as T;
-      case 'Building':
-        return this.buildingComponent as unknown as T;
+        return this.transform as unknown as T;
+      case 'Unit':
+        return this.unit as unknown as T;
       case 'Health':
-        return this.healthComponent as unknown as T;
+        return this.health as unknown as T;
       case 'Selectable':
-        return this.selectableComponent as unknown as T;
+        return this.selectable as unknown as T;
+      case 'Velocity':
+        return this.velocity as unknown as T;
+      case 'Ability':
+        return this.data.details?.energy ? (this.ability as unknown as T) : undefined;
       default:
         return undefined;
     }
@@ -326,184 +383,251 @@ class BuildingEntityAdapter implements IEntity {
   }
 
   public isDestroyed(): boolean {
-    return this.data.isDead;
-  }
-
-  public update(data: BuildingRenderState): void {
-    this.data = data;
-    this.transformComponent.update(data);
-    this.buildingComponent.update(data);
-    this.healthComponent.update(data);
-    this.selectableComponent.update(data);
+    return this.data.health <= 0;
   }
 }
 
-class BuildingTransformAdapter {
-  public x: number;
-  public y: number;
-  public z: number;
-  public rotation: number;
+// ==================== BUILDINGS ====================
 
-  constructor(data: BuildingRenderState) {
-    this.x = data.x;
-    this.y = data.y;
-    this.z = data.z;
-    this.rotation = data.rotation;
-  }
-
-  public update(data: BuildingRenderState): void {
-    this.x = data.x;
-    this.y = data.y;
-    this.z = data.z;
-    this.rotation = data.rotation;
-  }
+function getBuildingDefinition(id: string): BuildingDefinition {
+  return BUILDING_DEFINITIONS[id] ?? (WALL_DEFINITIONS[id] as unknown as BuildingDefinition);
 }
 
-class BuildingComponentAdapter {
-  public buildingId: string;
-  public playerId: string;
-  public faction: string;
-  public state: string;
-  public buildProgress: number;
-  public width: number;
-  public height: number;
-  public isFlying: boolean;
-  public liftProgress: number;
-  // Production queue simulation for renderer compatibility
-  public productionQueue: { progress: number }[];
-  // Combat stats for range overlays
-  public attackRange: number;
-  public sightRange: number;
+class BuildingView {
+  constructor(public data: BuildingRenderState) {}
 
-  constructor(data: BuildingRenderState) {
-    this.buildingId = data.buildingId;
-    this.playerId = data.playerId;
-    this.faction = data.faction;
-    this.state = data.state;
-    this.buildProgress = data.buildProgress;
-    this.width = data.width;
-    this.height = data.height;
-    this.isFlying = data.isFlying;
-    this.liftProgress = data.liftProgress;
-    // Simulate productionQueue for renderer compatibility
-    this.productionQueue = data.hasProductionQueue ? [{ progress: data.productionProgress }] : [];
-    this.attackRange = data.attackRange;
-    this.sightRange = data.sightRange;
+  // Looked up each time because upgrading changes what a building is
+  private get definition(): BuildingDefinition {
+    return getBuildingDefinition(this.data.buildingId);
   }
 
-  public update(data: BuildingRenderState): void {
-    this.buildingId = data.buildingId;
-    this.playerId = data.playerId;
-    this.faction = data.faction;
-    this.state = data.state;
-    this.buildProgress = data.buildProgress;
-    this.width = data.width;
-    this.height = data.height;
-    this.isFlying = data.isFlying;
-    this.liftProgress = data.liftProgress;
-    // Simulate productionQueue for renderer compatibility
-    this.productionQueue = data.hasProductionQueue ? [{ progress: data.productionProgress }] : [];
-    this.attackRange = data.attackRange;
-    this.sightRange = data.sightRange;
+  public get buildingId(): string {
+    return this.data.buildingId;
+  }
+  public get name(): string {
+    return this.definition.name;
+  }
+  public get faction(): string {
+    return this.definition.faction;
+  }
+  public get playerId(): string {
+    return this.data.playerId;
+  }
+  public get state(): string {
+    return this.data.state;
+  }
+  public get buildProgress(): number {
+    return this.data.buildProgress;
+  }
+  public get width(): number {
+    return this.definition.width;
+  }
+  public get height(): number {
+    return this.definition.height;
+  }
+  public get isFlying(): boolean {
+    return this.data.isFlying;
+  }
+  public get liftProgress(): number {
+    return this.data.liftProgress;
+  }
+  public get isLowered(): boolean {
+    return this.data.isLowered;
+  }
+  public get isProducing(): boolean {
+    return this.data.isProducing;
+  }
+  public get attackRange(): number {
+    return this.data.attackRange;
+  }
+  public get sightRange(): number {
+    return this.definition.sightRange;
+  }
+  public get attackDamage(): number {
+    return this.data.details?.attackDamage ?? this.definition.attackDamage ?? 0;
+  }
+  public get attackSpeed(): number {
+    return this.data.details?.attackSpeed ?? this.definition.attackSpeed ?? 0;
+  }
+  public get canProduce(): string[] {
+    return this.definition.canProduce ?? [];
+  }
+  public get canResearch(): string[] {
+    return this.definition.canResearch ?? [];
+  }
+  public get canUpgradeTo(): string[] {
+    return this.definition.canUpgradeTo ?? [];
+  }
+  public get canLiftOff(): boolean {
+    return this.definition.canLiftOff ?? false;
+  }
+  public get canHaveAddon(): boolean {
+    return this.definition.canHaveAddon ?? false;
+  }
+  public get canLower(): boolean {
+    return this.definition.canLower ?? false;
+  }
+  public get isBunker(): boolean {
+    return this.definition.isBunker ?? false;
+  }
+  public get bunkerCapacity(): number {
+    return this.definition.bunkerCapacity ?? 0;
+  }
+  public get supplyProvided(): number {
+    return this.data.details?.supplyProvided ?? this.definition.supplyProvided ?? 0;
   }
 
-  public isReady(): boolean {
-    return this.buildProgress >= 1 && this.state !== 'constructing';
+  // Published for selected buildings only
+  public get rallyX(): number | null {
+    return this.data.details?.rallyX ?? null;
   }
-
-  public getConstructionProgress(): number {
-    return this.buildProgress;
+  public get rallyY(): number | null {
+    return this.data.details?.rallyY ?? null;
+  }
+  public get productionQueue(): ProductionQueueItem[] {
+    return this.data.details?.productionQueue ?? [];
+  }
+  public get passengers(): string[] {
+    return this.data.details?.passengers ?? [];
   }
 
   public isComplete(): boolean {
-    return this.state === 'complete' || (this.buildProgress >= 1 && this.state !== 'constructing');
+    return this.data.state === 'complete';
   }
-
   public hasAddon(): boolean {
-    // Check if productionQueue has tech-gated items that require addon
-    return false; // Will be set properly when addon data is passed
+    return this.data.currentAddon !== null;
   }
-
   public hasTechLab(): boolean {
-    return false; // Will be set properly when addon data is passed
+    return this.data.currentAddon === 'research_module';
+  }
+  public hasReactor(): boolean {
+    return this.data.currentAddon === 'production_module';
   }
 }
 
-class BuildingHealthAdapter {
-  public current: number;
-  public max: number;
+class BuildingSelectableView {
+  public readonly visualScale = 1;
 
-  constructor(data: BuildingRenderState) {
-    this.current = data.health;
-    this.max = data.maxHealth;
+  constructor(public data: BuildingRenderState) {}
+
+  public get playerId(): string {
+    return this.data.playerId;
   }
-
-  public update(data: BuildingRenderState): void {
-    this.current = data.health;
-    this.max = data.maxHealth;
+  public get isSelected(): boolean {
+    return this.data.details !== undefined;
   }
-
-  public getHealthPercent(): number {
-    return this.max > 0 ? this.current / this.max : 0;
+  public get selectionRadius(): number {
+    return this.data.selectionRadius;
   }
-
-  public isDead(): boolean {
-    return this.current <= 0;
+  public get visualHeight(): number {
+    return this.data.isFlying ? FLYING_BUILDING_HEIGHT : 0;
   }
 }
 
-class BuildingSelectableAdapter {
-  public isSelected: boolean;
-  public playerId: string;
-  public controlGroup: number;
-  // Selection properties for hit detection
-  public selectionRadius: number;
-  public selectionPriority: number;
-  // Default visual properties (not in render state, so use sensible defaults)
-  public visualScale: number = 1;
-  public visualHeight: number = 0;
-
-  constructor(data: BuildingRenderState) {
-    this.isSelected = data.isSelected;
-    this.playerId = data.playerId;
-    this.controlGroup = 0;
-    this.selectionRadius = data.selectionRadius;
-    this.selectionPriority = data.selectionPriority;
-  }
-
-  public update(data: BuildingRenderState): void {
-    this.isSelected = data.isSelected;
-    this.playerId = data.playerId;
-    this.selectionRadius = data.selectionRadius;
-    this.selectionPriority = data.selectionPriority;
-  }
-}
-
-// ============================================================================
-// RESOURCE ENTITY ADAPTER
-// ============================================================================
-
-class ResourceEntityAdapter implements IEntity {
+class BuildingEntity implements IEntity {
   public readonly id: number;
-  private data: ResourceRenderState;
+  private readonly transform: TransformView;
+  private readonly building: BuildingView;
+  private readonly health: HealthView;
+  private readonly selectable: BuildingSelectableView;
+  private readonly ability: AbilityView;
 
-  private transformComponent: ResourceTransformAdapter;
-  private resourceComponent: ResourceComponentAdapter;
-
-  constructor(data: ResourceRenderState) {
+  constructor(private data: BuildingRenderState) {
     this.id = data.id;
-    this.data = data;
+    this.transform = new TransformView(data);
+    this.building = new BuildingView(data);
+    this.health = new HealthView(data);
+    this.selectable = new BuildingSelectableView(data);
+    this.ability = new AbilityView(() => this.data.details?.energy);
+  }
 
-    this.transformComponent = new ResourceTransformAdapter(data);
-    this.resourceComponent = new ResourceComponentAdapter(data);
+  public update(data: BuildingRenderState): void {
+    this.data = data;
+    this.transform.update(data);
+    this.building.data = data;
+    this.health.data = data;
+    this.selectable.data = data;
   }
 
   public get<T>(componentType: string): T | undefined {
     switch (componentType) {
       case 'Transform':
-        return this.transformComponent as unknown as T;
+        return this.transform as unknown as T;
+      case 'Building':
+        return this.building as unknown as T;
+      case 'Health':
+        return this.health as unknown as T;
+      case 'Selectable':
+        return this.selectable as unknown as T;
+      case 'Wall':
+        return this.data.wall as unknown as T;
+      case 'Ability':
+        return this.data.details?.energy ? (this.ability as unknown as T) : undefined;
+      default:
+        return undefined;
+    }
+  }
+
+  public has(componentType: string): boolean {
+    return this.get(componentType) !== undefined;
+  }
+
+  public isDestroyed(): boolean {
+    return this.data.health <= 0;
+  }
+}
+
+// ==================== RESOURCES ====================
+
+class ResourceView {
+  constructor(public data: ResourceRenderState) {}
+
+  public get resourceType(): string {
+    return this.data.resourceType;
+  }
+  public get amount(): number {
+    return this.data.amount;
+  }
+  public get maxAmount(): number {
+    return this.data.maxAmount;
+  }
+  public get maxGatherers(): number {
+    return this.data.resourceType === 'minerals' ? MAX_MINERAL_GATHERERS : MAX_PLASMA_GATHERERS;
+  }
+  public isDepleted(): boolean {
+    return this.data.amount <= 0;
+  }
+  public getPercentRemaining(): number {
+    return this.data.maxAmount > 0 ? this.data.amount / this.data.maxAmount : 0;
+  }
+  public hasExtractor(): boolean {
+    return this.data.hasExtractor;
+  }
+  public getCurrentGatherers(): number {
+    return this.data.gathererCount;
+  }
+}
+
+class ResourceEntity implements IEntity {
+  public readonly id: number;
+  private readonly resource: ResourceView;
+
+  constructor(private data: ResourceRenderState) {
+    this.id = data.id;
+    this.resource = new ResourceView(data);
+  }
+
+  public update(data: ResourceRenderState): void {
+    this.data = data;
+    this.resource.data = data;
+  }
+
+  public get<T>(componentType: string): T | undefined {
+    switch (componentType) {
+      case 'Transform':
+        return this.data as unknown as T;
       case 'Resource':
-        return this.resourceComponent as unknown as T;
+        return this.resource as unknown as T;
       default:
         return undefined;
     }
@@ -516,383 +640,200 @@ class ResourceEntityAdapter implements IEntity {
   public isDestroyed(): boolean {
     return this.data.amount <= 0;
   }
+}
 
-  public update(data: ResourceRenderState): void {
-    this.data = data;
-    this.transformComponent.update(data);
-    this.resourceComponent.update(data);
+// ==================== WORLD ====================
+
+/** The entities of one kind, kept in step with the snapshots of that kind. */
+class EntityCollection<TState extends { id: number }, TEntity extends IEntity> {
+  private readonly byId = new Map<number, TEntity & { update(state: TState): void }>();
+  private list: IEntity[] = [];
+
+  constructor(
+    private readonly create: (state: TState) => TEntity & { update(state: TState): void }
+  ) {}
+
+  /** Returns whether entities were added or removed. */
+  public update(states: readonly TState[]): boolean {
+    let hasChanged = states.length !== this.byId.size;
+    for (const state of states) {
+      const entity = this.byId.get(state.id);
+      if (entity) {
+        entity.update(state);
+      } else {
+        this.byId.set(state.id, this.create(state));
+        hasChanged = true;
+      }
+    }
+    if (!hasChanged) return false;
+
+    const current = new Set(states.map(({ id }) => id));
+    for (const id of this.byId.keys()) {
+      if (!current.has(id)) this.byId.delete(id);
+    }
+    // A new array each time, so holders of an old one can tell it is out of date
+    this.list = [...this.byId.values()].sort((a, b) => a.id - b.id);
+    return true;
+  }
+
+  public get(id: number): IEntity | undefined {
+    return this.byId.get(id);
+  }
+
+  /** Sorted by ID. The same array is returned until the set of entities changes. */
+  public getAll(): IEntity[] {
+    return this.list;
   }
 }
 
-class ResourceTransformAdapter {
-  public x: number;
-  public y: number;
-  public z: number;
-  public rotation: number;
-
-  constructor(data: ResourceRenderState) {
-    this.x = data.x;
-    this.y = data.y;
-    this.z = data.z ?? 0;
-    this.rotation = 0;
-  }
-
-  public update(data: ResourceRenderState): void {
-    this.x = data.x;
-    this.y = data.y;
-    this.z = data.z ?? 0;
-  }
-}
-
-class ResourceComponentAdapter {
-  public resourceType: string;
-  public amount: number;
-  public maxAmount: number;
-  public maxGatherers: number;
-  private _hasExtractor: boolean;
-  private _currentGatherers: number;
-
-  constructor(data: ResourceRenderState) {
-    this.resourceType = data.resourceType;
-    this.amount = data.amount;
-    this.maxAmount = data.maxAmount;
-    this._hasExtractor = data.hasExtractor;
-    this._currentGatherers = data.gathererCount ?? 0;
-    this.maxGatherers = data.resourceType === 'minerals' ? 2 : 3;
-  }
-
-  public update(data: ResourceRenderState): void {
-    this.resourceType = data.resourceType;
-    this.amount = data.amount;
-    this.maxAmount = data.maxAmount;
-    this._hasExtractor = data.hasExtractor;
-    this._currentGatherers = data.gathererCount ?? 0;
-    this.maxGatherers = data.resourceType === 'minerals' ? 2 : 3;
-  }
-
-  public isDepleted(): boolean {
-    return this.amount <= 0;
-  }
-
-  public getPercentRemaining(): number {
-    return this.maxAmount > 0 ? this.amount / this.maxAmount : 0;
-  }
-
-  public hasExtractor(): boolean {
-    return this._hasExtractor;
-  }
-
-  public hasRefinery(): boolean {
-    return this._hasExtractor;
-  }
-
-  public getDepletionPercent(): number {
-    return this.maxAmount > 0 ? 1 - this.amount / this.maxAmount : 0;
-  }
-
-  public getCurrentGatherers(): number {
-    return this._currentGatherers;
-  }
-}
-
-// ============================================================================
-// RENDER STATE WORLD ADAPTER
-// ============================================================================
-
-/**
- * Provides a World-like interface for consuming RenderState data.
- * This allows renderers to work with both worker mode (RenderState) and
- * non-worker mode (ECS World) with minimal changes.
- *
- * Singleton pattern for global access from UI components.
- */
-// Use a string key on globalThis to ensure singleton is shared across code-split bundles
-// Symbol.for() would work but string keys are simpler for type declarations
-const RENDER_STATE_ADAPTER_KEY = '__voidstrike_RenderStateWorldAdapter__';
+// Shared through globalThis because bundlers may give each code-split chunk its own module
+const ADAPTER_KEY = '__voidstrike_RenderStateWorldAdapter__';
+const shared = globalThis as unknown as Record<string, RenderStateWorldAdapter | undefined>;
 
 export class RenderStateWorldAdapter implements IWorldProvider {
-  // Note: We use globalThis instead of static class variable to ensure
-  // the singleton is shared across Next.js/Turbopack code-split bundles
+  private readonly units = new EntityCollection((state: UnitRenderState) => new UnitEntity(state));
+  private readonly buildings = new EntityCollection(
+    (state: BuildingRenderState) => new BuildingEntity(state)
+  );
+  private readonly resources = new EntityCollection(
+    (state: ResourceRenderState) => new ResourceEntity(state)
+  );
+  private readonly projectiles = new Map<number, TransformView>();
+  private selectable: IEntity[] = [];
 
-  private unitEntities: Map<number, UnitEntityAdapter> = new Map();
-  private buildingEntities: Map<number, BuildingEntityAdapter> = new Map();
-  private resourceEntities: Map<number, ResourceEntityAdapter> = new Map();
+  private state: RenderState | null = null;
+  private fog: Uint8Array | null = null;
+  private fogVersion = 0;
+  private fogGridWidth = 0;
 
-  private currentRenderState: RenderState | null = null;
-  private _isReady = false;
-  private _updateCount = 0;
+  private stateArrivedAt = 0;
+  private stateIntervalMs = 50;
 
-  /**
-   * Get the singleton instance (creates one if needed)
-   * Uses globalThis to ensure singleton is shared across code-split bundles
-   */
   public static getInstance(): RenderStateWorldAdapter {
-    // Access via globalThis to share across code-split bundles
-    const global = globalThis as unknown as Record<string, RenderStateWorldAdapter | undefined>;
-    let instance = global[RENDER_STATE_ADAPTER_KEY];
-    if (!instance) {
-      instance = new RenderStateWorldAdapter();
-      global[RENDER_STATE_ADAPTER_KEY] = instance;
-      debugInitialization.log(
-        '[RenderStateWorldAdapter] Created new singleton instance on globalThis'
-      );
-    }
-    return instance;
+    return (shared[ADAPTER_KEY] ??= new RenderStateWorldAdapter());
   }
 
-  /**
-   * Reset the singleton instance (for game restart)
-   */
   public static resetInstance(): void {
-    const global = globalThis as unknown as Record<string, RenderStateWorldAdapter | undefined>;
-    const instance = global[RENDER_STATE_ADAPTER_KEY];
-    if (instance) {
-      instance.clear();
-      global[RENDER_STATE_ADAPTER_KEY] = undefined;
-      debugInitialization.log('[RenderStateWorldAdapter] Reset singleton instance');
-    }
+    shared[ADAPTER_KEY] = undefined;
+    frame.blend = 1;
   }
 
-  /**
-   * Check if instance exists
-   */
-  public static hasInstance(): boolean {
-    const global = globalThis as unknown as Record<string, RenderStateWorldAdapter | undefined>;
-    return global[RENDER_STATE_ADAPTER_KEY] !== undefined;
-  }
-
-  // Debug: log first update only
-  private hasLoggedFirstUpdate = false;
-
-  /**
-   * Check if the adapter has received at least one render state with entities
-   */
-  public isReady(): boolean {
-    return this._isReady;
-  }
-
-  /**
-   * Get the number of updates received (for debugging)
-   */
-  public getUpdateCount(): number {
-    return this._updateCount;
-  }
-
-  /**
-   * Get entity counts (for debugging)
-   */
-  public getEntityCounts(): { units: number; buildings: number; resources: number } {
-    return {
-      units: this.unitEntities.size,
-      buildings: this.buildingEntities.size,
-      resources: this.resourceEntities.size,
-    };
-  }
-
-  /**
-   * Update the adapter with new render state from the worker
-   */
   public updateFromRenderState(state: RenderState): void {
-    try {
-      this._updateCount++;
-
-      // Debug: log first significant update
-      if (
-        !this.hasLoggedFirstUpdate &&
-        (state.units.length > 0 || state.buildings.length > 0 || state.resources.length > 0)
-      ) {
-        debugInitialization.log('[RenderStateWorldAdapter] First update with entities:', {
-          tick: state.tick,
-          units: state.units.length,
-          buildings: state.buildings.length,
-          resources: state.resources.length,
-        });
-        this.hasLoggedFirstUpdate = true;
-      }
-
-      this.currentRenderState = state;
-
-      // Update unit entities
-      const seenUnitIds = new Set<number>();
-      for (const unitData of state.units) {
-        seenUnitIds.add(unitData.id);
-        let adapter = this.unitEntities.get(unitData.id);
-        if (adapter) {
-          adapter.update(unitData);
-        } else {
-          adapter = new UnitEntityAdapter(unitData);
-          this.unitEntities.set(unitData.id, adapter);
-        }
-      }
-      // Remove stale units
-      for (const id of this.unitEntities.keys()) {
-        if (!seenUnitIds.has(id)) {
-          this.unitEntities.delete(id);
-        }
-      }
-
-      // Update building entities
-      const seenBuildingIds = new Set<number>();
-      for (const buildingData of state.buildings) {
-        seenBuildingIds.add(buildingData.id);
-        let adapter = this.buildingEntities.get(buildingData.id);
-        if (adapter) {
-          adapter.update(buildingData);
-        } else {
-          adapter = new BuildingEntityAdapter(buildingData);
-          this.buildingEntities.set(buildingData.id, adapter);
-        }
-      }
-      for (const id of this.buildingEntities.keys()) {
-        if (!seenBuildingIds.has(id)) {
-          this.buildingEntities.delete(id);
-        }
-      }
-
-      // Update resource entities
-      const seenResourceIds = new Set<number>();
-      for (const resourceData of state.resources) {
-        seenResourceIds.add(resourceData.id);
-        let adapter = this.resourceEntities.get(resourceData.id);
-        if (adapter) {
-          adapter.update(resourceData);
-        } else {
-          adapter = new ResourceEntityAdapter(resourceData);
-          this.resourceEntities.set(resourceData.id, adapter);
-        }
-      }
-      for (const id of this.resourceEntities.keys()) {
-        if (!seenResourceIds.has(id)) {
-          this.resourceEntities.delete(id);
-        }
-      }
-
-      // Mark as ready once we have entities
-      if (
-        !this._isReady &&
-        (this.unitEntities.size > 0 ||
-          this.buildingEntities.size > 0 ||
-          this.resourceEntities.size > 0)
-      ) {
-        this._isReady = true;
-        debugInitialization.log('[RenderStateWorldAdapter] Adapter is now ready with entities:', {
-          units: this.unitEntities.size,
-          buildings: this.buildingEntities.size,
-          resources: this.resourceEntities.size,
-        });
-      }
-    } catch (error) {
-      debugInitialization.error(
-        '[RenderStateWorldAdapter] Error updating from render state:',
-        error
+    const now = performance.now();
+    this.beginFrame(now);
+    if (this.stateArrivedAt > 0) {
+      const interval = Math.min(
+        MAX_STATE_INTERVAL_MS,
+        Math.max(MIN_STATE_INTERVAL_MS, now - this.stateArrivedAt)
       );
+      this.stateIntervalMs += (interval - this.stateIntervalMs) * STATE_INTERVAL_SMOOTHING;
+    }
+
+    this.state = state;
+    const haveUnitsChanged = this.units.update(state.units);
+    const haveBuildingsChanged = this.buildings.update(state.buildings);
+    this.resources.update(state.resources);
+    this.updateProjectiles(state);
+    if (haveUnitsChanged || haveBuildingsChanged) {
+      this.selectable = [...this.units.getAll(), ...this.buildings.getAll()];
+    }
+    if (state.fog !== undefined) {
+      this.fog = state.fog;
+      this.fogVersion++;
+    }
+
+    this.stateArrivedAt = now;
+    frame.blend = 0;
+  }
+
+  private updateProjectiles(state: RenderState): void {
+    const current = new Set<number>();
+    for (const projectile of state.projectiles) {
+      current.add(projectile.id);
+      const view = this.projectiles.get(projectile.id);
+      if (view) view.update(projectile);
+      else this.projectiles.set(projectile.id, new TransformView(projectile));
+    }
+    for (const id of this.projectiles.keys()) {
+      if (!current.has(id)) this.projectiles.delete(id);
     }
   }
 
+  /** Call once before drawing, so everything in a frame is drawn at the same moment. */
+  public beginFrame(now: number = performance.now()): void {
+    frame.blend = Math.min(1, Math.max(0, (now - this.stateArrivedAt) / this.stateIntervalMs));
+  }
+
+  // ==================== ENTITIES ====================
+
   /**
-   * Get all entities with the specified components (simplified version)
-   * Handles common query patterns:
-   * - ('Unit') or ('Unit', 'Transform', ...) → units
-   * - ('Building') or ('Building', 'Transform', ...) → buildings
-   * - ('Resource') or ('Resource', 'Transform') → resources
-   * - ('Transform', 'Selectable') → units + buildings (selection queries)
-   * - ('Transform') alone → units only (legacy)
+   * Entities having the given components. Lists are shared and sorted by ID, and
+   * only replaced when entities appear or disappear: do not modify them.
    */
   public getEntitiesWith(...componentTypes: string[]): IEntity[] {
-    const results: IEntity[] = [];
-
-    const hasUnit = componentTypes.includes('Unit');
-    const hasBuilding = componentTypes.includes('Building');
-    const hasResource = componentTypes.includes('Resource');
-    const hasSelectable = componentTypes.includes('Selectable');
-    const hasTransform = componentTypes.includes('Transform');
-
-    // Units: return when querying for Unit, Selectable (without Building/Resource filter),
-    // or Transform alone (legacy)
-    const includeUnits =
-      hasUnit ||
-      (hasSelectable && !hasBuilding && !hasResource) ||
-      (hasTransform && componentTypes.length === 1);
-
-    // Buildings: return when querying for Building, or Selectable (without Unit/Resource filter)
-    const includeBuildings = hasBuilding || (hasSelectable && !hasUnit && !hasResource);
-
-    // Resources: return when querying for Resource
-    const includeResources = hasResource;
-
-    if (includeUnits) {
-      for (const adapter of this.unitEntities.values()) {
-        results.push(adapter);
-      }
-    }
-
-    if (includeBuildings) {
-      for (const adapter of this.buildingEntities.values()) {
-        results.push(adapter);
-      }
-    }
-
-    if (includeResources) {
-      for (const adapter of this.resourceEntities.values()) {
-        results.push(adapter);
-      }
-    }
-
-    return results;
+    if (componentTypes.includes('Unit')) return this.units.getAll();
+    if (componentTypes.includes('Building')) return this.buildings.getAll();
+    if (componentTypes.includes('Resource')) return this.resources.getAll();
+    return this.selectable;
   }
 
-  /**
-   * Get entity by ID
-   */
-  public getEntity(entityId: number): IEntity | null {
-    return (
-      this.unitEntities.get(entityId) ??
-      this.buildingEntities.get(entityId) ??
-      this.resourceEntities.get(entityId) ??
-      null
-    );
+  public getEntity(id: number): IEntity | null {
+    return this.units.get(id) ?? this.buildings.get(id) ?? this.resources.get(id) ?? null;
   }
 
-  /**
-   * Get entity count
-   */
   public getEntityCount(): number {
-    return this.unitEntities.size + this.buildingEntities.size + this.resourceEntities.size;
+    return this.selectable.length + this.resources.getAll().length;
   }
 
-  /**
-   * Get current game time from render state
-   */
+  public getProjectilePosition(id: number): { x: number; y: number; z: number } | null {
+    return this.projectiles.get(id) ?? null;
+  }
+
+  // ==================== MATCH STATE ====================
+
   public getGameTime(): number {
-    return this.currentRenderState?.gameTime ?? 0;
+    return this.state?.gameTime ?? 0;
   }
 
-  /**
-   * Get current tick from render state
-   */
   public getTick(): number {
-    return this.currentRenderState?.tick ?? 0;
+    return this.state?.tick ?? 0;
   }
 
-  /**
-   * Get vision data for a player from the current render state
-   * Used by fog of war rendering in worker mode
-   */
-  public getVisionDataForPlayer(playerId: string): Uint8Array | null {
-    if (!this.currentRenderState) return null;
-    return this.currentRenderState.visionGrids.get(playerId) ?? null;
+  public getPlayerResources(playerId: string): PlayerResourceState | undefined {
+    return this.state?.playerResources.get(playerId);
   }
 
-  /**
-   * Clear all cached entities
-   */
-  public clear(): void {
-    this.unitEntities.clear();
-    this.buildingEntities.clear();
-    this.resourceEntities.clear();
-    this.currentRenderState = null;
-    this._isReady = false;
-    this._updateCount = 0;
-    this.hasLoggedFirstUpdate = false;
+  public getWatchTowers(): WatchTowerState[] {
+    return this.state?.watchTowers ?? [];
+  }
+
+  // ==================== FOG OF WAR ====================
+
+  /** Must be set before asking what is visible. */
+  public setMapWidth(mapWidth: number): void {
+    this.fogGridWidth = Math.ceil(mapWidth / VISION_CELL_SIZE);
+  }
+
+  /** One vision state per fog cell, or null when the match has no fog. */
+  public getFog(): { cells: Uint8Array; version: number; gridWidth: number } | null {
+    return this.fog && this.fogGridWidth > 0
+      ? { cells: this.fog, version: this.fogVersion, gridWidth: this.fogGridWidth }
+      : null;
+  }
+
+  private getFogState(x: number, y: number): number {
+    if (!this.fog || this.fogGridWidth === 0) return VISION_VISIBLE;
+    const column = Math.floor(x / VISION_CELL_SIZE);
+    const row = Math.floor(y / VISION_CELL_SIZE);
+    if (column < 0 || column >= this.fogGridWidth) return VISION_UNEXPLORED;
+    return this.fog[row * this.fogGridWidth + column] ?? VISION_UNEXPLORED;
+  }
+
+  public isVisible(x: number, y: number): boolean {
+    return this.getFogState(x, y) === VISION_VISIBLE;
+  }
+
+  public isExplored(x: number, y: number): boolean {
+    return this.getFogState(x, y) !== VISION_UNEXPLORED;
   }
 }

@@ -1,16 +1,15 @@
 import * as THREE from 'three';
-import type { IWorldProvider, IEntity } from '@/engine/ecs/IWorldProvider';
+import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { Transform } from '@/engine/components/Transform';
 import { Unit } from '@/engine/components/Unit';
 import { Health } from '@/engine/components/Health';
 import { Selectable } from '@/engine/components/Selectable';
 import { Velocity } from '@/engine/components/Velocity';
-import { VisionSystem } from '@/engine/systems/VisionSystem';
 import { AssetManager, LODLevel } from '@/assets/AssetManager';
 import { Terrain } from './Terrain';
 import { getPlayerColor, isSpectatorMode } from '@/store/gameSetupStore';
 import { useUIStore } from '@/store/uiStore';
-import { debugAnimation, debugAssets, debugMesh, debugPerformance } from '@/utils/debugLogger';
+import { debugAnimation, debugAssets, debugPerformance } from '@/utils/debugLogger';
 import {
   setupInstancedVelocity,
   swapInstanceMatrices,
@@ -41,11 +40,27 @@ import {
 } from './shared';
 import { cloneGeometryForGPU } from './utils/geometryUtils';
 
-// GPU-driven rendering infrastructure
-import { CullingService, EntityCategory } from './services/CullingService';
-import { LODConfig } from './compute/UnifiedCullingCompute';
-import { GPUIndirectRenderer } from './compute/GPUIndirectRenderer';
+import { FrustumCuller } from './FrustumCuller';
 import { getGPUMemoryTracker, estimateGeometryMemory } from '@/engine/core/GPUMemoryTracker';
+
+const MIN_RING_SCALE = 0.9;
+const CLOAKED_OPACITY = 0.35;
+const cloakedMaterials = new WeakMap<THREE.Material, THREE.Material>();
+
+/** See-through version of a material, for hidden units that this player can see. */
+function getCloakedMaterial(
+  material: THREE.Material | THREE.Material[]
+): THREE.Material | THREE.Material[] {
+  if (Array.isArray(material)) return material.map((m) => getCloakedMaterial(m) as THREE.Material);
+  let cloaked = cloakedMaterials.get(material);
+  if (!cloaked) {
+    cloaked = material.clone();
+    cloaked.transparent = true;
+    cloaked.opacity = CLOAKED_OPACITY;
+    cloakedMaterials.set(material, cloaked);
+  }
+  return cloaked;
+}
 
 // Instance data for a single unit type + player combo at a specific LOD level
 interface InstancedUnitGroup {
@@ -55,7 +70,6 @@ interface InstancedUnitGroup {
   lodLevel: LODLevel; // Which LOD level this group represents
   maxInstances: number;
   entityIds: number[]; // Maps instance index to entity ID
-  dummy: THREE.Object3D; // Reusable for matrix calculations
   yOffset: number; // Y offset to apply when positioning (accounts for model origin)
   baseRotation: THREE.Quaternion; // Full base rotation (X, Y, Z from model + config)
   modelScale: number; // Scale factor from model normalization (applied to instances)
@@ -67,6 +81,7 @@ interface AnimatedUnitMesh {
   mesh: THREE.Object3D;
   controller: AnimationController;
   unitType: string;
+  isCloaked: boolean;
 }
 
 // Per-unit overlay data - now tracks instance indices instead of individual meshes
@@ -98,7 +113,6 @@ const INACTIVE_MESH_CLEANUP_FRAMES = UNIT_RENDERER.INACTIVE_MESH_CLEANUP_FRAMES;
 export class UnitRenderer {
   private scene: THREE.Scene;
   private world: IWorldProvider;
-  private visionSystem: VisionSystem | null;
   private terrain: Terrain | null;
   private playerId: string | null = null;
 
@@ -155,20 +169,8 @@ export class UnitRenderer {
     UNIT_RENDERER.ROTATION_SMOOTH_FACTOR
   );
 
-  // PERF: Cached sorted entity list to avoid spread+sort every frame
-  private cachedSortedEntities: IEntity[] = [];
-  private cachedEntityCount: number = -1; // Track count to detect changes
 
-  // Unified Culling Service (handles both GPU and CPU culling paths)
-  private cullingService: CullingService | null = null;
-
-  // GPU Indirect Renderer for draw call optimization
-  private gpuIndirectRenderer: GPUIndirectRenderer | null = null;
-  private useGPUDrivenRendering = false;
-  private gpuIndirectInitialized = false;
-
-  // Track unit type geometries registered with GPU indirect renderer
-  private gpuRegisteredUnitTypes: Set<string> = new Set();
+  private readonly culler = new FrustumCuller();
 
   // LOD hysteresis: Track current LOD per entity to prevent flickering
   // Key = entityId, Value = current LOD level
@@ -177,12 +179,10 @@ export class UnitRenderer {
   constructor(
     scene: THREE.Scene,
     world: IWorldProvider,
-    visionSystem?: VisionSystem,
     terrain?: Terrain
   ) {
     this.scene = scene;
     this.world = world;
-    this.visionSystem = visionSystem ?? null;
     this.terrain = terrain ?? null;
 
     // Initialize shared health bar renderer
@@ -266,253 +266,6 @@ export class UnitRenderer {
     this.camera = camera;
   }
 
-  // WebGPU renderer reference for GPU compute
-  private webgpuRenderer: import('three/webgpu').WebGPURenderer | null = null;
-  private gpuCullingInitialized = false;
-
-  /**
-   * Set the WebGPU renderer (required for GPU-driven rendering)
-   */
-  public setRenderer(renderer: import('three/webgpu').WebGPURenderer): void {
-    this.webgpuRenderer = renderer;
-
-    // Initialize culling service with GPU support if available
-    if (this.useGPUDrivenRendering && this.cullingService && !this.gpuCullingInitialized) {
-      this.initializeGPUCulling();
-    }
-
-    // Initialize GPU indirect renderer if available
-    if (this.useGPUDrivenRendering && this.gpuIndirectRenderer && !this.gpuIndirectInitialized) {
-      this.initializeGPUIndirectRenderer();
-    }
-  }
-
-  /**
-   * Enable GPU-driven rendering mode
-   *
-   * When enabled:
-   * - Unit transforms stored in unified GPU buffer
-   * - Frustum culling done via CullingService (GPU or CPU fallback)
-   * - Proper sphere-frustum intersection for accurate culling
-   * - Indirect draw calls eliminate CPU-GPU roundtrips
-   */
-  public enableGPUDrivenRendering(): void {
-    if (this.useGPUDrivenRendering) return;
-
-    const settings = useUIStore.getState().graphicsSettings;
-    this.cullingService = new CullingService({
-      maxEntities: 8192, // Units + buildings combined
-      lodConfig: {
-        LOD0_MAX: settings.lodDistance0,
-        LOD1_MAX: settings.lodDistance1,
-      },
-    });
-
-    // Create GPU indirect renderer for drawIndexedIndirect
-    this.gpuIndirectRenderer = new GPUIndirectRenderer(this.scene);
-
-    this.useGPUDrivenRendering = true;
-    this.gpuRegisteredUnitTypes.clear();
-
-    // Initialize GPU compute if renderer is available
-    if (this.webgpuRenderer) {
-      this.initializeGPUCulling();
-      this.initializeGPUIndirectRenderer();
-    }
-
-    debugMesh.log('[UnitRenderer] GPU-driven rendering enabled');
-    debugMesh.log('[UnitRenderer] GPU-driven rendering mode: ENABLED');
-  }
-
-  /**
-   * Initialize GPU culling via CullingService
-   */
-  private initializeGPUCulling(): void {
-    if (!this.webgpuRenderer || !this.cullingService) return;
-    if (this.gpuCullingInitialized) return;
-
-    try {
-      this.cullingService.initialize(this.webgpuRenderer, true);
-      this.gpuCullingInitialized = true;
-      debugMesh.log('[UnitRenderer] GPU culling initialized via CullingService');
-    } catch (e) {
-      const errorMsg = e instanceof Error ? e.message : String(e);
-      debugMesh.warn('[UnitRenderer] Failed to initialize GPU culling:', errorMsg);
-    }
-  }
-
-  /**
-   * Initialize GPU indirect renderer
-   */
-  private initializeGPUIndirectRenderer(): void {
-    if (!this.webgpuRenderer || !this.cullingService || !this.gpuIndirectRenderer) return;
-    if (this.gpuIndirectInitialized) return;
-
-    try {
-      this.gpuIndirectRenderer.initialize(
-        this.webgpuRenderer,
-        this.cullingService.getEntityBuffer(),
-        this.cullingService.getCullingCompute()
-      );
-      this.gpuIndirectInitialized = true;
-      debugPerformance.log('[UnitRenderer] GPU indirect renderer initialized successfully');
-      debugPerformance.log('[UnitRenderer] GPU-driven rendering pipeline READY:');
-      debugPerformance.log('  - GPU Entity Buffer: INITIALIZED');
-      debugPerformance.log(
-        '  - GPU Culling Compute: ' + (this.gpuCullingInitialized ? 'READY' : 'PENDING')
-      );
-      debugPerformance.log('  - GPU Indirect Draw: ENABLED');
-      debugPerformance.log('[GPU Indirect Renderer] INITIALIZED - indirect draw calls enabled');
-    } catch (e) {
-      const errorMsg = e instanceof Error ? e.message : String(e);
-      debugMesh.warn('[UnitRenderer] Failed to initialize GPU indirect renderer:', errorMsg);
-    }
-  }
-
-  /**
-   * Register a unit type geometry with the GPU indirect renderer
-   */
-  private registerUnitTypeForGPU(
-    unitType: string,
-    lodLevel: number,
-    geometry: THREE.BufferGeometry,
-    material?: THREE.Material
-  ): void {
-    if (!this.gpuIndirectRenderer || !this.cullingService) return;
-
-    const key = `${unitType}_${lodLevel}`;
-    if (this.gpuRegisteredUnitTypes.has(key)) return;
-
-    const typeIndex = this.cullingService.getEntityBuffer().getTypeIndex(unitType);
-    this.gpuIndirectRenderer.registerUnitType(typeIndex, lodLevel, geometry, material);
-    this.gpuRegisteredUnitTypes.add(key);
-
-    debugPerformance.log(
-      `[UnitRenderer] Registered unit type ${unitType} LOD${lodLevel} for GPU indirect rendering`
-    );
-  }
-
-  /**
-   * Force CPU fallback mode for debugging
-   * Call from browser console: unitRenderer.forceCPUCulling(true)
-   */
-  public forceCPUCulling(enable: boolean): void {
-    if (!this.cullingService) {
-      debugMesh.warn('[UnitRenderer] Culling service not initialized, cannot toggle');
-      return;
-    }
-
-    this.cullingService.forceCPUFallback(enable);
-    if (enable) {
-      debugMesh.log('[UnitRenderer] GPU culling DISABLED - using CPU fallback for debugging');
-    } else {
-      debugMesh.log('[UnitRenderer] GPU culling ENABLED');
-    }
-  }
-
-  /**
-   * Check if GPU culling is currently active
-   */
-  public isGPUCullingActive(): boolean {
-    return this.cullingService?.isUsingGPU() ?? false;
-  }
-
-  /**
-   * Disable GPU-driven rendering and fall back to CPU path
-   */
-  public disableGPUDrivenRendering(): void {
-    if (!this.useGPUDrivenRendering) return;
-
-    this.cullingService?.dispose();
-    this.cullingService = null;
-
-    this.gpuIndirectRenderer?.dispose();
-    this.gpuIndirectRenderer = null;
-
-    this.useGPUDrivenRendering = false;
-    this.gpuRegisteredUnitTypes.clear();
-    this.gpuCullingInitialized = false;
-    this.gpuIndirectInitialized = false;
-
-    debugPerformance.log('[UnitRenderer] GPU-driven rendering disabled');
-  }
-
-  /**
-   * Check if GPU-driven rendering is enabled
-   */
-  public isGPUDrivenEnabled(): boolean {
-    return this.useGPUDrivenRendering;
-  }
-
-  /**
-   * Check if GPU indirect rendering is fully initialized
-   */
-  public isGPUIndirectReady(): boolean {
-    return this.gpuIndirectInitialized && this.gpuCullingInitialized;
-  }
-
-  /**
-   * Get GPU rendering statistics
-   */
-  public getGPURenderingStats(): {
-    enabled: boolean;
-    cullingReady: boolean;
-    indirectReady: boolean;
-    managedEntities: number;
-    registeredUnitTypes: number;
-    visibleCount: number;
-    totalIndirectDrawCalls: number;
-    isUsingGPUCulling: boolean;
-    gpuCullTimeMs: number;
-    quarantinedSlots: number;
-  } {
-    const cullingStats = this.cullingService?.getStats();
-    return {
-      enabled: this.useGPUDrivenRendering,
-      cullingReady: this.gpuCullingInitialized,
-      indirectReady: this.gpuIndirectInitialized,
-      managedEntities: cullingStats?.totalEntities ?? 0,
-      registeredUnitTypes: this.gpuRegisteredUnitTypes.size,
-      visibleCount: cullingStats?.visibleEntities ?? 0,
-      totalIndirectDrawCalls: this.gpuIndirectRenderer?.getTotalVisibleCount() ?? 0,
-      isUsingGPUCulling: cullingStats?.isUsingGPU ?? false,
-      gpuCullTimeMs:
-        this.cullingService?.getCullingCompute().getGPUCullingStats().lastCullTimeMs ?? 0,
-      quarantinedSlots: cullingStats?.quarantinedSlots ?? 0,
-    };
-  }
-
-  /**
-   * Update culling service with entity transform
-   */
-  private updateEntityCulling(
-    entityId: number,
-    unitType: string,
-    playerId: string,
-    x: number,
-    y: number,
-    z: number,
-    rotation: number,
-    scale: number
-  ): void {
-    if (!this.cullingService) return;
-
-    // Register entity if not already registered
-    if (!this.cullingService.isRegistered(entityId)) {
-      this.cullingService.registerEntity(entityId, unitType, playerId, EntityCategory.Unit);
-    }
-
-    // Update transform (CullingService automatically gets proper bounding radius from AssetManager)
-    this.cullingService.updateTransform(entityId, x, y, z, rotation, scale);
-  }
-
-  /**
-   * Remove entity from culling service
-   */
-  private removeEntityFromCulling(entityId: number): void {
-    this.cullingService?.unregisterEntity(entityId);
-  }
-
   /**
    * Queue geometry and materials for delayed disposal.
    * This prevents WebGPU "setIndexBuffer" crashes by ensuring the GPU
@@ -552,13 +305,6 @@ export class UnitRenderer {
       }
     }
     this.geometryQuarantine.length = writeIndex;
-  }
-
-  /**
-   * Update LOD config from graphics settings
-   */
-  public updateLODConfig(lodConfig: LODConfig): void {
-    this.cullingService?.getCullingCompute().setLODConfig(lodConfig);
   }
 
   /**
@@ -635,7 +381,7 @@ export class UnitRenderer {
           mixer,
           clips
         );
-        animUnit = { mesh, controller, unitType };
+        animUnit = { mesh, controller, unitType, isCloaked: false };
         this.animatedUnits.set(entityId, animUnit);
         return animUnit;
       }
@@ -653,6 +399,7 @@ export class UnitRenderer {
         mesh,
         controller,
         unitType,
+        isCloaked: false,
       };
 
       this.animatedUnits.set(entityId, animUnit);
@@ -661,57 +408,17 @@ export class UnitRenderer {
     return animUnit;
   }
 
-  /**
-   * Remove root motion (position/translation tracks) from an animation clip.
-   * This prevents animations from moving the model, which would conflict with
-   * programmatic position updates and cause jolting/warping effects.
-   *
-   * ONLY removes position/translation tracks from the actual root bone, not child bones.
-   */
-  private removeRootMotion(clip: THREE.AnimationClip): void {
-    // Filter out position/translation tracks that affect the root bone ONLY
-    // Keep rotation and scale tracks, and keep position tracks for non-root bones
-    const tracksToRemove: number[] = [];
-
-    // Common root bone names in character rigs (case-insensitive matching)
-    const rootBoneNames = [
-      'root',
-      'rootbone',
-      'root_bone',
-      'armature',
-      'hips',
-      'mixamorig:hips',
-      'pelvis',
-    ];
-
-    for (let i = 0; i < clip.tracks.length; i++) {
-      const track = clip.tracks[i];
-      const trackName = track.name.toLowerCase();
-
-      // Check if this is a position/translation track (GLTF uses "translation", Three.js uses "position")
-      const isPositionTrack = trackName.includes('.position') || trackName.includes('.translation');
-      if (!isPositionTrack) continue;
-
-      // Extract the bone name from the track (format: "BoneName.position" or "BoneName.translation")
-      const boneName = trackName.split('.')[0].toLowerCase();
-
-      // Only remove if it's explicitly a root bone
-      const isRootBone = rootBoneNames.some(
-        (root) => boneName === root || boneName === `mixamorig:${root}`
-      );
-
-      if (isRootBone) {
-        tracksToRemove.push(i);
-      }
-    }
-
-    // Remove tracks in reverse order to maintain correct indices
-    for (let i = tracksToRemove.length - 1; i >= 0; i--) {
-      const removedTrack = clip.tracks.splice(tracksToRemove[i], 1)[0];
-      debugAnimation.log(
-        `[UnitRenderer] Removed root motion track: ${removedTrack.name} from ${clip.name}`
-      );
-    }
+  /** Fade an animated unit out or back in. */
+  private setCloaked(animUnit: AnimatedUnitMesh, isCloaked: boolean): void {
+    animUnit.isCloaked = isCloaked;
+    animUnit.mesh.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      if (isCloaked) child.userData.uncloakedMaterial = child.material;
+      child.material = isCloaked
+        ? getCloakedMaterial(child.material)
+        : child.userData.uncloakedMaterial;
+      child.castShadow = !isCloaked;
+    });
   }
 
   /**
@@ -720,9 +427,10 @@ export class UnitRenderer {
   private getOrCreateInstancedGroup(
     unitType: string,
     playerId: string,
-    lodLevel: LODLevel = 0
+    lodLevel: LODLevel = 0,
+    isCloaked = false
   ): InstancedUnitGroup {
-    const key = `${unitType}_${playerId}_LOD${lodLevel}`;
+    const key = `${unitType}_${playerId}_LOD${lodLevel}${isCloaked ? '_cloaked' : ''}`;
     let group = this.instancedGroups.get(key);
 
     if (!group) {
@@ -732,7 +440,7 @@ export class UnitRenderer {
       // Falls back to next best LOD if requested level isn't available
       const baseMesh =
         AssetManager.getModelAtLOD(unitType, lodLevel) ??
-        AssetManager.getUnitMesh(unitType, playerColor);
+        AssetManager.getUnitMesh(unitType);
 
       // Update world matrices to get accurate world positions
       baseMesh.updateMatrixWorld(true);
@@ -752,7 +460,7 @@ export class UnitRenderer {
           // ensures required attributes (UVs) exist for WebGPU shaders.
           // Units have proper normals, so don't recompute them.
           geometry = cloneGeometryForGPU(child.geometry, { recomputeNormals: false });
-          material = child.material;
+          material = AssetManager.getTeamMaterial(child.material, playerColor);
           // Get the mesh's world position Y - this is lost when extracting geometry
           const worldPos = new THREE.Vector3();
           child.getWorldPosition(worldPos);
@@ -772,10 +480,12 @@ export class UnitRenderer {
         material = new THREE.MeshStandardMaterial({ color: playerColor });
       }
 
+      if (isCloaked) material = getCloakedMaterial(material!);
+
       // Create instanced mesh
       const instancedMesh = new THREE.InstancedMesh(geometry, material!, MAX_INSTANCES_PER_TYPE);
       instancedMesh.count = 0; // Start with no visible instances
-      instancedMesh.castShadow = true;
+      instancedMesh.castShadow = !isCloaked;
       instancedMesh.receiveShadow = true;
       instancedMesh.frustumCulled = false; // We'll handle culling ourselves
       // Units render AFTER ground effects but BEFORE damage numbers
@@ -793,7 +503,6 @@ export class UnitRenderer {
         lodLevel,
         maxInstances: MAX_INSTANCES_PER_TYPE,
         entityIds: [],
-        dummy: new THREE.Object3D(),
         yOffset: meshWorldY,
         baseRotation: meshWorldRotation.clone(), // Full base rotation (X, Y, Z from model + config)
         modelScale: meshWorldScale,
@@ -808,11 +517,6 @@ export class UnitRenderer {
 
       this.instancedGroups.set(key, group);
 
-      // Register geometry with GPU indirect renderer for GPU-driven rendering
-      if (this.gpuIndirectRenderer && this.gpuIndirectInitialized && geometry) {
-        const baseMat = Array.isArray(material) ? material[0] : material;
-        this.registerUnitTypeForGPU(unitType, lodLevel, geometry, baseMat ?? undefined);
-      }
     }
 
     return group;
@@ -911,21 +615,8 @@ export class UnitRenderer {
     // Update selection ring animation time (shared across all instances)
     this.selectionRingRenderer.updateAnimation(deltaTime);
 
-    // TAA: Sort entities by ID for stable instance ordering
-    // This ensures previous/current matrix pairs are aligned correctly for velocity
-    // PERF: Only re-sort when entity count changes (add/remove) to avoid O(n log n) every frame
-    const rawEntities = this.world.getEntitiesWith('Transform', 'Unit');
-
-    if (rawEntities.length !== this.cachedEntityCount) {
-      // Rebuild cache - entity count changed (add/remove occurred)
-      this.cachedSortedEntities.length = 0;
-      for (let i = 0; i < rawEntities.length; i++) {
-        this.cachedSortedEntities.push(rawEntities[i]);
-      }
-      this.cachedSortedEntities.sort((a, b) => a.id - b.id);
-      this.cachedEntityCount = rawEntities.length;
-    }
-    const entities = this.cachedSortedEntities;
+    // Sorted by ID, which keeps instance order stable for motion vectors
+    const entities = this.world.getEntitiesWith('Transform', 'Unit');
     // PERF: Reuse pre-allocated entity ID tracker
     this.entityIdTracker.reset();
 
@@ -937,49 +628,7 @@ export class UnitRenderer {
       }
     }
 
-    // GPU-driven rendering: swap transform buffers for velocity calculation
-    if (this.useGPUDrivenRendering && this.cullingService) {
-      this.cullingService.swapTransformBuffers();
-    }
-
-    // Perform frustum culling (uses previous frame's transforms - acceptable latency)
-    if (this.cullingService && this.camera) {
-      // Reset indirect args before culling
-      if (this.gpuIndirectRenderer && this.gpuIndirectInitialized) {
-        this.gpuIndirectRenderer.resetIndirectArgs();
-      }
-      this.cullingService.performCulling(this.camera);
-
-      // Update mesh visibility (and validate) after culling, before rendering
-      // This catches any disposed geometry before it causes WebGPU crashes
-      if (this.gpuIndirectRenderer && this.gpuIndirectInitialized) {
-        this.gpuIndirectRenderer.updateMeshVisibility();
-      }
-
-      // Log culling status periodically (every 300 frames ~5 seconds)
-      if (this.frameCount % 300 === 1) {
-        const stats = this.getGPURenderingStats();
-        const cullingMode = stats.isUsingGPUCulling ? 'GPU' : 'CPU';
-        debugPerformance.log(
-          `[Unified Culling] ${stats.isUsingGPUCulling ? 'GPU ACTIVE' : 'CPU FALLBACK'} - ` +
-            `Entities: ${stats.managedEntities}/${stats.visibleCount} total/visible, ` +
-            `UnitTypes: ${stats.registeredUnitTypes}, ` +
-            `Culling: ${cullingMode} (${stats.gpuCullTimeMs.toFixed(2)}ms), ` +
-            `Indirect: ${stats.indirectReady ? 'ON' : 'OFF'}, ` +
-            `Quarantined: ${stats.quarantinedSlots}`
-        );
-
-        // Validate mesh geometries periodically to detect any disposed buffers
-        if (this.gpuIndirectRenderer) {
-          const invalidCount = this.gpuIndirectRenderer.validateAllMeshes();
-          if (invalidCount > 0) {
-            debugPerformance.warn(
-              `[GPU Rendering] Found ${invalidCount} invalid meshes - hiding to prevent crashes`
-            );
-          }
-        }
-      }
-    }
+    if (this.camera) this.culler.update(this.camera);
 
     // Reset instance counts for all groups
     // PERF: Use .length = 0 instead of = [] to avoid GC pressure from allocating new arrays every frame
@@ -1042,22 +691,10 @@ export class UnitRenderer {
       // Calculate smooth rotation for both animated and instanced units
       const smoothRotation = this.getSmoothRotation(entity.id, transform.rotation);
 
-      // Update culling service with entity transform (registers if needed)
-      if (this.cullingService) {
-        this.updateEntityCulling(
-          entity.id,
-          unit.unitId,
-          ownerId,
-          transform.x,
-          unitHeight,
-          transform.y,
-          smoothRotation,
-          1.0 // Scale
-        );
-      }
-
-      // PERF: Skip units outside camera frustum (using proper sphere-frustum intersection)
-      if (this.cullingService && this.camera && !this.cullingService.isVisible(entity.id)) {
+      if (
+        this.camera &&
+        !this.culler.isVisible(unit.unitId, transform.x, unitHeight, transform.y)
+      ) {
         // Hide health bar if exists (selection rings and team markers are instanced)
         const existingOverlay = this.unitOverlays.get(entity.id);
         if (existingOverlay) {
@@ -1070,6 +707,7 @@ export class UnitRenderer {
         // Use individual animated mesh with AnimationController
         const animUnit = this.getOrCreateAnimatedUnit(entity.id, unit.unitId, ownerId);
         animUnit.mesh.visible = true;
+        if (animUnit.isCloaked !== unit.isCloaked) this.setCloaked(animUnit, unit.isCloaked);
 
         // Update position and rotation with smooth interpolation
         // Model rotation offset (if any) is baked in from AssetManager during loading.
@@ -1110,7 +748,12 @@ export class UnitRenderer {
           this.entityCurrentLOD.set(entity.id, lodLevel);
         }
 
-        const group = this.getOrCreateInstancedGroup(unit.unitId, ownerId, lodLevel);
+        const group = this.getOrCreateInstancedGroup(
+          unit.unitId,
+          ownerId,
+          lodLevel,
+          unit.isCloaked
+        );
 
         // Add instance if we have room
         if (group.mesh.count < group.maxInstances) {
@@ -1159,8 +802,8 @@ export class UnitRenderer {
       if (selectable?.isSelected) {
         this.selectionRingRenderer.addInstance({
           entityId: entity.id,
-          position: new THREE.Vector3(transform.x, unitHeight + 0.05, transform.y),
-          scale: 1,
+          position: new THREE.Vector3(transform.x, unitHeight + 0.12, transform.y),
+          scale: Math.max(MIN_RING_SCALE, AssetManager.getCachedVisualRadius(unit.unitId) * 1.1),
           isOwned,
         });
       }
@@ -1259,8 +902,6 @@ export class UnitRenderer {
         this.smoothRotation.remove(entityId);
         // Clean up LOD hysteresis tracking
         this.entityCurrentLOD.delete(entityId);
-        // Clean up culling service registration
-        this.removeEntityFromCulling(entityId);
       }
     }
 
@@ -1437,16 +1078,6 @@ export class UnitRenderer {
     this.smoothRotation.clear();
     this.visibleUnits.clear();
     this.entityCurrentLOD.clear();
-
-    // Dispose GPU-driven rendering resources
-    this.cullingService?.dispose();
-    this.cullingService = null;
-    this.gpuIndirectRenderer?.dispose();
-    this.gpuIndirectRenderer = null;
-    this.gpuRegisteredUnitTypes.clear();
-    this.webgpuRenderer = null;
-    this.gpuCullingInitialized = false;
-    this.gpuIndirectInitialized = false;
 
     // Clear units memory from GPU tracker
     getGPUMemoryTracker().updateUsage('units', 0, {});

@@ -11,12 +11,17 @@
     "height": 5,
     "maxHealth": 1500,
     "armor": 1,
-    "sightRange": 135,
+    "sightRange": 26,
     "supplyProvided": 11,
-    "canProduce": ["fabricator"],
+    "canProduce": [
+      "fabricator"
+    ],
     "canResearch": [],
     "canLiftOff": true,
-    "canUpgradeTo": ["orbital_station", "bastion"]
+    "canUpgradeTo": [
+      "orbital_station",
+      "bastion"
+    ]
   },
   "orbital_station": {
     "id": "orbital_station",
@@ -30,11 +35,24 @@
     "height": 5,
     "maxHealth": 1500,
     "armor": 1,
-    "sightRange": 135,
+    "sightRange": 26,
     "supplyProvided": 11,
-    "canProduce": ["fabricator"],
-    "canResearch": ["sensor_sweep", "supply_drop"],
-    "canLiftOff": true
+    "canProduce": [
+      "fabricator"
+    ],
+    "canResearch": [
+      "sensor_sweep",
+      "supply_drop"
+    ],
+    "canLiftOff": true,
+    "abilities": [
+      "mule",
+      "scanner_sweep",
+      "supply_drop"
+    ],
+    "maxEnergy": 200,
+    "energyRegen": 0.7875,
+    "startingEnergy": 50
   },
   "bastion": {
     "id": "bastion",
@@ -48,14 +66,18 @@
     "height": 5,
     "maxHealth": 1500,
     "armor": 3,
-    "sightRange": 135,
+    "sightRange": 26,
     "supplyProvided": 11,
-    "canProduce": ["fabricator"],
+    "canProduce": [
+      "fabricator"
+    ],
     "canResearch": [],
     "canLiftOff": false,
     "attackRange": 6,
     "attackDamage": 40,
-    "attackSpeed": 0.71
+    "attackSpeed": 0.71,
+    "projectileType": "shell_tank",
+    "splashRadius": 1.25
   },
   "supply_cache": {
     "id": "supply_cache",
@@ -69,7 +91,7 @@
     "height": 2,
     "maxHealth": 400,
     "armor": 1,
-    "sightRange": 27,
+    "sightRange": 16,
     "supplyProvided": 8,
     "canProduce": [],
     "canResearch": [],
@@ -87,7 +109,7 @@
     "height": 2,
     "maxHealth": 500,
     "armor": 1,
-    "sightRange": 27,
+    "sightRange": 16,
     "canProduce": [],
     "canResearch": []
   },
@@ -103,10 +125,15 @@
     "height": 3,
     "maxHealth": 1000,
     "armor": 1,
-    "sightRange": 27,
-    "canProduce": ["trooper", "vanguard"],
+    "sightRange": 16,
+    "canProduce": [
+      "trooper",
+      "vanguard"
+    ],
     "canResearch": [],
-    "requirements": ["supply_cache"],
+    "requirements": [
+      "supply_cache"
+    ],
     "canLiftOff": true,
     "canHaveAddon": true
   },
@@ -122,10 +149,25 @@
     "height": 3,
     "maxHealth": 850,
     "armor": 1,
-    "sightRange": 27,
+    "sightRange": 16,
     "canProduce": [],
-    "canResearch": ["infantry_weapons_1", "infantry_armor_1", "infantry_weapons_2", "infantry_armor_2", "infantry_weapons_3", "infantry_armor_3"],
-    "requirements": ["supply_cache"]
+    "canResearch": [
+      "infantry_weapons_1",
+      "infantry_armor_1",
+      "infantry_weapons_2",
+      "infantry_armor_2",
+      "infantry_weapons_3",
+      "infantry_armor_3",
+      "auto_tracking",
+      "building_armor",
+      "wall_reinforced",
+      "wall_shielded",
+      "wall_weapon",
+      "wall_repair_drone"
+    ],
+    "requirements": [
+      "supply_cache"
+    ]
   },
   "garrison": {
     "id": "garrison",
@@ -139,10 +181,12 @@
     "height": 3,
     "maxHealth": 400,
     "armor": 1,
-    "sightRange": 33,
+    "sightRange": 20,
     "canProduce": [],
     "canResearch": [],
-    "requirements": ["infantry_bay"],
+    "requirements": [
+      "infantry_bay"
+    ],
     "isBunker": true,
     "bunkerCapacity": 4
   },
@@ -158,10 +202,14 @@
     "height": 3,
     "maxHealth": 1250,
     "armor": 1,
-    "sightRange": 27,
-    "canProduce": ["scorcher"],
+    "sightRange": 16,
+    "canProduce": [
+      "scorcher"
+    ],
     "canResearch": [],
-    "requirements": ["infantry_bay"],
+    "requirements": [
+      "infantry_bay"
+    ],
     "canLiftOff": true,
     "canHaveAddon": true
   },
@@ -177,10 +225,25 @@
     "height": 3,
     "maxHealth": 750,
     "armor": 1,
-    "sightRange": 27,
+    "sightRange": 16,
     "canProduce": [],
-    "canResearch": ["vehicle_weapons_1", "vehicle_armor_1", "ship_weapons_1", "ship_armor_1", "vehicle_weapons_2", "vehicle_armor_2", "ship_weapons_2", "ship_armor_2", "vehicle_weapons_3", "vehicle_armor_3", "ship_weapons_3", "ship_armor_3"],
-    "requirements": ["forge"]
+    "canResearch": [
+      "vehicle_weapons_1",
+      "vehicle_armor_1",
+      "ship_weapons_1",
+      "ship_armor_1",
+      "vehicle_weapons_2",
+      "vehicle_armor_2",
+      "ship_weapons_2",
+      "ship_armor_2",
+      "vehicle_weapons_3",
+      "vehicle_armor_3",
+      "ship_weapons_3",
+      "ship_armor_3"
+    ],
+    "requirements": [
+      "forge"
+    ]
   },
   "hangar": {
     "id": "hangar",
@@ -194,10 +257,15 @@
     "height": 3,
     "maxHealth": 1300,
     "armor": 1,
-    "sightRange": 27,
-    "canProduce": ["lifter", "valkyrie"],
+    "sightRange": 16,
+    "canProduce": [
+      "lifter",
+      "valkyrie"
+    ],
     "canResearch": [],
-    "requirements": ["forge"],
+    "requirements": [
+      "forge"
+    ],
     "canLiftOff": true,
     "canHaveAddon": true
   },
@@ -213,10 +281,15 @@
     "height": 3,
     "maxHealth": 750,
     "armor": 1,
-    "sightRange": 27,
+    "sightRange": 16,
     "canProduce": [],
-    "canResearch": ["nova_cannon", "dreadnought_weapon_refit"],
-    "requirements": ["hangar"]
+    "canResearch": [
+      "nova_cannon",
+      "dreadnought_weapon_refit"
+    ],
+    "requirements": [
+      "hangar"
+    ]
   },
   "ops_center": {
     "id": "ops_center",
@@ -230,10 +303,15 @@
     "height": 3,
     "maxHealth": 1250,
     "armor": 1,
-    "sightRange": 27,
+    "sightRange": 16,
     "canProduce": [],
-    "canResearch": ["stealth_systems", "enhanced_reactor"],
-    "requirements": ["infantry_bay"]
+    "canResearch": [
+      "stealth_systems",
+      "enhanced_reactor"
+    ],
+    "requirements": [
+      "infantry_bay"
+    ]
   },
   "radar_array": {
     "id": "radar_array",
@@ -247,10 +325,12 @@
     "height": 2,
     "maxHealth": 200,
     "armor": 0,
-    "sightRange": 90,
+    "sightRange": 45,
     "canProduce": [],
     "canResearch": [],
-    "requirements": ["tech_center"],
+    "requirements": [
+      "tech_center"
+    ],
     "isDetector": true,
     "detectionRange": 30
   },
@@ -266,15 +346,18 @@
     "height": 2,
     "maxHealth": 250,
     "armor": 0,
-    "sightRange": 33,
+    "sightRange": 20,
     "canProduce": [],
     "canResearch": [],
-    "requirements": ["tech_center"],
+    "requirements": [
+      "tech_center"
+    ],
     "isDetector": true,
     "detectionRange": 11,
     "attackRange": 7,
     "attackDamage": 12,
-    "attackSpeed": 0.61
+    "attackSpeed": 0.61,
+    "projectileType": "missile_ground"
   },
   "research_module": {
     "id": "research_module",
@@ -288,11 +371,24 @@
     "height": 2,
     "maxHealth": 400,
     "armor": 1,
-    "sightRange": 27,
+    "sightRange": 16,
     "canProduce": [],
-    "canResearch": ["combat_stim", "combat_shield", "concussive_shells", "thermal_igniter", "bombardment_systems", "drilling_claws", "cloaking_field", "medical_reactor"],
+    "canResearch": [
+      "combat_stim",
+      "combat_shield",
+      "concussive_shells",
+      "thermal_igniter",
+      "bombardment_systems",
+      "drilling_claws",
+      "cloaking_field",
+      "medical_reactor"
+    ],
     "isAddon": true,
-    "addonFor": ["infantry_bay", "forge", "hangar"]
+    "addonFor": [
+      "infantry_bay",
+      "forge",
+      "hangar"
+    ]
   },
   "production_module": {
     "id": "production_module",
@@ -306,11 +402,15 @@
     "height": 2,
     "maxHealth": 400,
     "armor": 1,
-    "sightRange": 27,
+    "sightRange": 16,
     "canProduce": [],
     "canResearch": [],
     "isAddon": true,
-    "addonFor": ["infantry_bay", "forge", "hangar"]
+    "addonFor": [
+      "infantry_bay",
+      "forge",
+      "hangar"
+    ]
   },
   "drydock": {
     "id": "drydock",
@@ -324,10 +424,24 @@
     "height": 4,
     "maxHealth": 1500,
     "armor": 1,
-    "sightRange": 33,
-    "canProduce": ["mariner", "stingray"],
-    "canResearch": ["naval_weapons_1", "naval_armor_1", "naval_weapons_2", "naval_armor_2", "naval_weapons_3", "naval_armor_3", "advanced_sonar", "reinforced_hull"],
-    "requirements": ["forge"],
+    "sightRange": 20,
+    "canProduce": [
+      "mariner",
+      "stingray"
+    ],
+    "canResearch": [
+      "naval_weapons_1",
+      "naval_armor_1",
+      "naval_weapons_2",
+      "naval_armor_2",
+      "naval_weapons_3",
+      "naval_armor_3",
+      "advanced_sonar",
+      "reinforced_hull"
+    ],
+    "requirements": [
+      "forge"
+    ],
     "canHaveAddon": true,
     "requiresWaterAdjacent": true
   },
@@ -343,12 +457,16 @@
     "height": 3,
     "maxHealth": 800,
     "armor": 0,
-    "sightRange": 30,
+    "sightRange": 18,
     "supplyProvided": 6,
     "canProduce": [],
     "canResearch": [],
-    "requirements": ["drydock"],
-    "canUpgradeTo": ["offshore_platform_armed"],
+    "requirements": [
+      "drydock"
+    ],
+    "canUpgradeTo": [
+      "offshore_platform_armed"
+    ],
     "requiresDeepWater": true
   },
   "offshore_platform_armed": {
@@ -363,7 +481,7 @@
     "height": 3,
     "maxHealth": 1000,
     "armor": 1,
-    "sightRange": 36,
+    "sightRange": 22,
     "supplyProvided": 6,
     "canProduce": [],
     "canResearch": [],
@@ -372,7 +490,8 @@
     "attackSpeed": 0.7,
     "isDetector": true,
     "detectionRange": 10,
-    "requiresDeepWater": true
+    "requiresDeepWater": true,
+    "projectileType": "missile_ground"
   },
   "wall_segment": {
     "id": "wall_segment",
@@ -386,12 +505,16 @@
     "height": 1,
     "maxHealth": 400,
     "armor": 1,
-    "sightRange": 9,
+    "sightRange": 8,
     "canProduce": [],
     "canResearch": [],
     "isWall": true,
-    "canMountTurret": true,
-    "wallUpgrades": ["reinforced", "shielded", "weapon", "repair_drone"]
+    "wallUpgrades": [
+      "reinforced",
+      "shielded",
+      "weapon",
+      "repair_drone"
+    ]
   },
   "wall_gate": {
     "id": "wall_gate",
@@ -401,72 +524,14 @@
     "mineralCost": 75,
     "plasmaCost": 0,
     "buildTime": 10,
-    "width": 2,
+    "width": 1,
     "height": 1,
     "maxHealth": 500,
-    "armor": 2,
-    "sightRange": 15,
-    "canProduce": [],
-    "canResearch": [],
-    "isWall": true,
-    "isGate": true,
-    "canMountTurret": false
-  },
-  "wall_reinforced": {
-    "id": "wall_reinforced",
-    "name": "Reinforced Wall",
-    "description": "Heavily armored wall segment with increased durability.",
-    "faction": "dominion",
-    "mineralCost": 0,
-    "plasmaCost": 0,
-    "buildTime": 0,
-    "width": 1,
-    "height": 1,
-    "maxHealth": 800,
-    "armor": 3,
-    "sightRange": 9,
-    "canProduce": [],
-    "canResearch": [],
-    "isWall": true,
-    "canMountTurret": true
-  },
-  "wall_shielded": {
-    "id": "wall_shielded",
-    "name": "Shielded Wall",
-    "description": "Wall with regenerating energy shield.",
-    "faction": "dominion",
-    "mineralCost": 0,
-    "plasmaCost": 0,
-    "buildTime": 0,
-    "width": 1,
-    "height": 1,
-    "maxHealth": 400,
     "armor": 2,
     "sightRange": 9,
     "canProduce": [],
     "canResearch": [],
     "isWall": true,
-    "canMountTurret": true
-  },
-  "wall_weapon": {
-    "id": "wall_weapon",
-    "name": "Weapon Wall",
-    "description": "Wall segment with integrated auto-turret.",
-    "faction": "dominion",
-    "mineralCost": 0,
-    "plasmaCost": 0,
-    "buildTime": 0,
-    "width": 1,
-    "height": 1,
-    "maxHealth": 500,
-    "armor": 2,
-    "sightRange": 21,
-    "canProduce": [],
-    "canResearch": [],
-    "isWall": true,
-    "canMountTurret": false,
-    "attackRange": 6,
-    "attackDamage": 5,
-    "attackSpeed": 1.0
+    "isGate": true
   }
 }

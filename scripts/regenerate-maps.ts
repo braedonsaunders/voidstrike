@@ -1,48 +1,19 @@
 /**
- * Regenerate map JSON files using the built-in ElevationMapGenerator.
+ * Regenerate map JSON files using LLM-designed MapBlueprints.
+ * These blueprints were crafted by an LLM map designer and then
+ * fed into the ElevationMapGenerator for terrain/pathfinding generation.
  */
 
-import { generateMapWithResult } from '../src/data/maps/core/ElevationMapGenerator';
+import { generateMap } from '../src/data/maps/core/ElevationMapGenerator';
 import { mapDataToJson } from '../src/data/maps/serialization/serialize';
 import type { MapBlueprint } from '../src/data/maps/core/ElevationMap';
-import type { MapJson } from '../src/data/maps/schema/MapJsonSchema';
 import * as fs from 'fs';
 import * as path from 'path';
 
 const OUTPUT_DIR = path.join(__dirname, '..', 'src', 'data', 'maps', 'json');
 
 // ============================================================================
-// 1. Battle Arena (256x64, 2p, ocean, special mode)
-// ============================================================================
-const battleArena: MapBlueprint = {
-  meta: {
-    id: 'battle_arena',
-    name: 'Battle Arena',
-    author: 'AI Generator',
-    description:
-      'Large arena for Battle Simulator mode. Top half for ground/air units, bottom half (water) for naval units.',
-    players: 2,
-  },
-  canvas: { width: 256, height: 64, biome: 'ocean' },
-  paint: [
-    { cmd: 'fill', elevation: 60 },
-    { cmd: 'water', x: 0, y: 34, width: 256, height: 30, depth: 'shallow' },
-    { cmd: 'water', x: 0, y: 38, width: 256, height: 22, depth: 'deep' },
-    { cmd: 'border', thickness: 4 },
-  ],
-  bases: [
-    { x: 20, y: 16, type: 'main', playerSlot: 1, mineralDirection: 'right' },
-    { x: 236, y: 16, type: 'main', playerSlot: 2, mineralDirection: 'left' },
-  ],
-  decorationRules: {
-    border: { style: 'rocks', density: 0.5, scale: [1.0, 2.0], innerOffset: 8, outerOffset: 2 },
-    scatter: { rocks: 0.05, debris: 0.05 },
-    seed: 1001,
-  },
-};
-
-// ============================================================================
-// 2. Crystal Caverns (200x180, 2p, frozen, ranked)
+// 1. Crystal Caverns (200x180, 2p, frozen, ranked)
 // ============================================================================
 const crystalCaverns: MapBlueprint = {
   meta: {
@@ -50,125 +21,165 @@ const crystalCaverns: MapBlueprint = {
     name: 'Crystal Caverns',
     author: 'AI Generator',
     description:
-      'A competitive 1v1 map set in frozen caverns. Horizontal spawns with crystal-lined cliffs.',
+      'A frozen crystal cavern battlefield with dramatic elevation changes and crystal-lined chasms. Horizontal spawns battle across icy terrain, contesting an elevated central platform flanked by void fissures.',
     players: 2,
   },
   canvas: { width: 200, height: 180, biome: 'frozen' },
   paint: [
     { cmd: 'fill', elevation: 60 },
-    // P1 main (left)
-    { cmd: 'plateau', x: 30, y: 90, radius: 24, elevation: 220 },
-    // P1 natural (near main, MID)
-    { cmd: 'plateau', x: 55, y: 55, radius: 20, elevation: 140 },
-    { cmd: 'ramp', from: [38, 74], to: [46, 66], width: 10 },
-    { cmd: 'ramp', from: [62, 48], to: [70, 42], width: 12 },
-    // P2 main (right)
-    { cmd: 'plateau', x: 170, y: 90, radius: 24, elevation: 220 },
+    // P1 main (upper-left)
+    { cmd: 'plateau', x: 43, y: 39, radius: 24, elevation: 220 },
+    // P1 natural
+    { cmd: 'plateau', x: 72, y: 62, radius: 18, elevation: 140 },
+    // Main→Natural ramp P1
+    { cmd: 'ramp', from: [55, 46], to: [62, 56], width: 12 },
+    // Natural→Low ramp P1
+    { cmd: 'ramp', from: [85, 66], to: [92, 72], width: 11 },
+    // Natural→Third path P1
+    { cmd: 'ramp', from: [66, 72], to: [62, 80], width: 10 },
+
+    // P2 main (lower-right) - rotational symmetry
+    { cmd: 'plateau', x: 157, y: 141, radius: 24, elevation: 220 },
     // P2 natural
-    { cmd: 'plateau', x: 145, y: 125, radius: 20, elevation: 140 },
-    { cmd: 'ramp', from: [162, 106], to: [154, 114], width: 10 },
-    { cmd: 'ramp', from: [138, 132], to: [130, 138], width: 12 },
-    // Third bases
-    { cmd: 'plateau', x: 30, y: 30, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [30, 42], to: [30, 50], width: 10 },
-    { cmd: 'plateau', x: 170, y: 150, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [170, 138], to: [170, 130], width: 10 },
-    // Fourth bases (cross-map)
-    { cmd: 'plateau', x: 30, y: 150, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [30, 138], to: [30, 130], width: 10 },
-    { cmd: 'plateau', x: 170, y: 30, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [170, 42], to: [170, 50], width: 10 },
-    // Gold center
-    { cmd: 'plateau', x: 100, y: 90, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [90, 84], to: [82, 80], width: 10 },
-    { cmd: 'ramp', from: [110, 96], to: [118, 100], width: 10 },
-    // Void chasms
-    { cmd: 'void', x: 100, y: 40, radius: 10 },
-    { cmd: 'void', x: 100, y: 140, radius: 10 },
+    { cmd: 'plateau', x: 128, y: 118, radius: 18, elevation: 140 },
+    // Main→Natural ramp P2
+    { cmd: 'ramp', from: [145, 134], to: [138, 124], width: 12 },
+    // Natural→Low ramp P2
+    { cmd: 'ramp', from: [115, 114], to: [108, 108], width: 11 },
+    // Natural→Third path P2
+    { cmd: 'ramp', from: [134, 108], to: [138, 100], width: 10 },
+
+    // Central elevated platform (contested gold)
+    { cmd: 'plateau', x: 100, y: 90, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [86, 90], to: [78, 90], width: 10 },
+    { cmd: 'ramp', from: [114, 90], to: [122, 90], width: 10 },
+
+    // Third bases (cross-map positions)
+    { cmd: 'plateau', x: 32, y: 120, radius: 14, elevation: 140 },
+    { cmd: 'ramp', from: [40, 114], to: [46, 106], width: 10 },
+    { cmd: 'plateau', x: 168, y: 60, radius: 14, elevation: 140 },
+    { cmd: 'ramp', from: [160, 66], to: [154, 74], width: 10 },
+
+    // Gold bases (top-center and bottom-center)
+    { cmd: 'plateau', x: 100, y: 36, radius: 14, elevation: 140 },
+    { cmd: 'ramp', from: [100, 46], to: [100, 54], width: 10 },
+    { cmd: 'plateau', x: 100, y: 144, radius: 14, elevation: 140 },
+    { cmd: 'ramp', from: [100, 134], to: [100, 126], width: 10 },
+
+    // Void chasms (crystal fissures)
+    { cmd: 'void', x: 100, y: 64, radius: 8 },
+    { cmd: 'void', x: 100, y: 116, radius: 8 },
+    { cmd: 'void', x: 55, y: 142, radius: 7 },
+    { cmd: 'void', x: 145, y: 38, radius: 7 },
+
+    // Crystal forests for vision blocking
+    { cmd: 'forest', x: 82, y: 56, radius: 8, density: 'medium' },
+    { cmd: 'forest', x: 118, y: 124, radius: 8, density: 'medium' },
+    { cmd: 'forest', x: 72, y: 88, radius: 6, density: 'light' },
+    { cmd: 'forest', x: 128, y: 92, radius: 6, density: 'light' },
+    { cmd: 'forest', x: 38, y: 105, radius: 7, density: 'sparse' },
+    { cmd: 'forest', x: 162, y: 75, radius: 7, density: 'sparse' },
+
     { cmd: 'border', thickness: 12 },
   ],
   bases: [
-    { x: 30, y: 90, type: 'main', playerSlot: 1, mineralDirection: 'left' },
-    { x: 170, y: 90, type: 'main', playerSlot: 2, mineralDirection: 'right' },
-    { x: 55, y: 55, type: 'natural', mineralDirection: 'up' },
-    { x: 145, y: 125, type: 'natural', mineralDirection: 'down' },
-    { x: 30, y: 30, type: 'third', mineralDirection: 'up' },
-    { x: 170, y: 150, type: 'third', mineralDirection: 'down' },
-    { x: 30, y: 150, type: 'fourth', mineralDirection: 'down' },
-    { x: 170, y: 30, type: 'fourth', mineralDirection: 'up' },
-    { x: 100, y: 90, type: 'gold', mineralDirection: 'down', isGold: true },
+    { x: 43, y: 39, type: 'main', playerSlot: 1, mineralDirection: 'left' },
+    { x: 157, y: 141, type: 'main', playerSlot: 2, mineralDirection: 'right' },
+    { x: 72, y: 62, type: 'natural', mineralDirection: 'up' },
+    { x: 128, y: 118, type: 'natural', mineralDirection: 'down' },
+    { x: 32, y: 120, type: 'third', mineralDirection: 'left' },
+    { x: 168, y: 60, type: 'third', mineralDirection: 'right' },
+    { x: 100, y: 36, type: 'gold', mineralDirection: 'up', isGold: true },
+    { x: 100, y: 144, type: 'gold', mineralDirection: 'down', isGold: true },
+    { x: 100, y: 90, type: 'fourth', mineralDirection: 'down' },
   ],
-  watchTowers: [{ x: 100, y: 90, vision: 30 }],
-  destructibles: [
-    { x: 70, y: 70, health: 1000 },
-    { x: 130, y: 110, health: 1000 },
+  watchTowers: [
+    { x: 100, y: 90, vision: 30 },
+    { x: 55, y: 110, vision: 25 },
+    { x: 145, y: 70, vision: 25 },
+    { x: 115, y: 40, vision: 22 },
+    { x: 85, y: 140, vision: 22 },
   ],
   decorationRules: {
     border: { style: 'crystals', density: 0.8, scale: [1.5, 3.0], innerOffset: 15, outerOffset: 5 },
     scatter: { rocks: 0.1, crystals: 0.2, debris: 0.05 },
     baseRings: { rocks: 10, crystals: 8 },
-    seed: 2042,
+    seed: 8472,
   },
 };
 
 // ============================================================================
-// 3. Void Assault (220x220, 2p, void, ranked)
+// 2. Void Assault (220x220, 2p, void, ranked)
 // ============================================================================
 const voidAssault: MapBlueprint = {
   meta: {
     id: 'void_assault',
     name: 'Void Assault',
     author: 'AI Generator',
-    description: 'A competitive 1v1 map with diagonal spawns across a shattered void landscape.',
+    description:
+      'A competitive 1v1 map with diagonal spawns across a shattered void landscape. Dramatic void chasms create natural barriers while multiple ramp paths offer strategic choices.',
     players: 2,
   },
   canvas: { width: 220, height: 220, biome: 'void' },
   paint: [
     { cmd: 'fill', elevation: 60 },
-    // P1 (bottom-left)
-    { cmd: 'plateau', x: 35, y: 185, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 65, y: 160, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [47, 173], to: [55, 167], width: 10 },
-    { cmd: 'ramp', from: [77, 153], to: [87, 146], width: 12 },
-    // P2 (top-right)
-    { cmd: 'plateau', x: 185, y: 35, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 155, y: 60, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [173, 47], to: [165, 53], width: 10 },
-    { cmd: 'ramp', from: [143, 67], to: [133, 74], width: 12 },
-    // Third bases
-    { cmd: 'plateau', x: 50, y: 70, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [56, 82], to: [62, 90], width: 10 },
-    { cmd: 'plateau', x: 170, y: 150, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [164, 138], to: [158, 130], width: 10 },
-    // Gold center
+    // P1 main (bottom-left)
+    { cmd: 'plateau', x: 45, y: 175, radius: 24, elevation: 220 },
+    // P1 natural
+    { cmd: 'plateau', x: 68, y: 152, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [55, 168], to: [61, 161], width: 10 },
+    { cmd: 'ramp', from: [78, 144], to: [86, 137], width: 12 },
+    // P1 third
+    { cmd: 'plateau', x: 95, y: 175, radius: 16, elevation: 140 },
+    { cmd: 'ramp', from: [95, 163], to: [95, 155], width: 10 },
+
+    // P2 main (top-right) - rotational symmetry
+    { cmd: 'plateau', x: 175, y: 45, radius: 24, elevation: 220 },
+    // P2 natural
+    { cmd: 'plateau', x: 152, y: 68, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [165, 52], to: [159, 59], width: 10 },
+    { cmd: 'ramp', from: [142, 76], to: [134, 83], width: 12 },
+    // P2 third
+    { cmd: 'plateau', x: 125, y: 45, radius: 16, elevation: 140 },
+    { cmd: 'ramp', from: [125, 57], to: [125, 65], width: 10 },
+
+    // Center gold base
     { cmd: 'plateau', x: 110, y: 110, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [98, 104], to: [88, 98], width: 10 },
-    { cmd: 'ramp', from: [122, 116], to: [132, 122], width: 10 },
-    // Void chasms
-    { cmd: 'void', x: 110, y: 55, radius: 16 },
-    { cmd: 'void', x: 110, y: 165, radius: 16 },
-    { cmd: 'void', x: 55, y: 110, radius: 14 },
-    { cmd: 'void', x: 165, y: 110, radius: 14 },
+    { cmd: 'ramp', from: [99, 104], to: [91, 98], width: 10 },
+    { cmd: 'ramp', from: [121, 116], to: [129, 122], width: 10 },
+
+    // Void chasms shaping the battlefield
+    { cmd: 'void', x: 80, y: 55, radius: 16 },
+    { cmd: 'void', x: 140, y: 165, radius: 16 },
+    { cmd: 'void', x: 170, y: 115, radius: 13 },
+    { cmd: 'void', x: 50, y: 105, radius: 13 },
+    { cmd: 'void', x: 30, y: 50, radius: 8 },
+    { cmd: 'void', x: 190, y: 170, radius: 8 },
+
+    // Alien forests
+    { cmd: 'forest', x: 130, y: 145, radius: 10, density: 'medium' },
+    { cmd: 'forest', x: 90, y: 75, radius: 10, density: 'medium' },
+    { cmd: 'forest', x: 35, y: 130, radius: 8, density: 'light' },
+    { cmd: 'forest', x: 185, y: 90, radius: 8, density: 'light' },
+
+    // Central road
     { cmd: 'road', from: [75, 150], to: [145, 70], width: 6 },
+
     { cmd: 'border', thickness: 12 },
   ],
   bases: [
-    { x: 35, y: 185, type: 'main', playerSlot: 1, mineralDirection: 'down_left' },
-    { x: 185, y: 35, type: 'main', playerSlot: 2, mineralDirection: 'up_right' },
-    { x: 65, y: 160, type: 'natural', mineralDirection: 'left' },
-    { x: 155, y: 60, type: 'natural', mineralDirection: 'right' },
-    { x: 50, y: 70, type: 'third', mineralDirection: 'left' },
-    { x: 170, y: 150, type: 'third', mineralDirection: 'right' },
+    { x: 45, y: 175, type: 'main', playerSlot: 1, mineralDirection: 'down_left' },
+    { x: 175, y: 45, type: 'main', playerSlot: 2, mineralDirection: 'up_right' },
+    { x: 68, y: 152, type: 'natural', mineralDirection: 'left' },
+    { x: 152, y: 68, type: 'natural', mineralDirection: 'right' },
+    { x: 95, y: 175, type: 'third', mineralDirection: 'down' },
+    { x: 125, y: 45, type: 'third', mineralDirection: 'up' },
     { x: 110, y: 110, type: 'gold', mineralDirection: 'down', isGold: true },
   ],
   watchTowers: [
     { x: 110, y: 110, vision: 35 },
-    { x: 40, y: 130, vision: 25 },
-    { x: 180, y: 90, vision: 25 },
-  ],
-  destructibles: [
-    { x: 80, y: 130, health: 1500 },
-    { x: 140, y: 90, health: 1500 },
+    { x: 70, y: 100, vision: 25 },
+    { x: 150, y: 120, vision: 25 },
   ],
   decorationRules: {
     border: { style: 'alien', density: 0.75, scale: [1.5, 3.0], innerOffset: 15, outerOffset: 5 },
@@ -179,7 +190,7 @@ const voidAssault: MapBlueprint = {
 };
 
 // ============================================================================
-// 4. Scorched Basin (280x280, 4p, desert, ranked)
+// 3. Scorched Basin (280x280, 4p, desert, ranked)
 // ============================================================================
 const scorchedBasin: MapBlueprint = {
   meta: {
@@ -187,85 +198,115 @@ const scorchedBasin: MapBlueprint = {
     name: 'Scorched Basin',
     author: 'AI Generator',
     description:
-      'A balanced 4-player desert map with corner spawns surrounding a scorched central basin.',
+      'A 4-player desert map with corner spawns surrounding a scorched central basin. Heat-cracked terrain and dried riverbeds create natural pathways between corners.',
     players: 4,
   },
   canvas: { width: 280, height: 280, biome: 'desert' },
   paint: [
     { cmd: 'fill', elevation: 60 },
-    // P1 (top-left)
-    { cmd: 'plateau', x: 40, y: 40, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 70, y: 55, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [55, 47], to: [63, 52], width: 10 },
-    { cmd: 'ramp', from: [82, 60], to: [92, 68], width: 12 },
-    // P2 (top-right)
-    { cmd: 'plateau', x: 240, y: 40, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 210, y: 55, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [225, 47], to: [217, 52], width: 10 },
-    { cmd: 'ramp', from: [198, 60], to: [188, 68], width: 12 },
-    // P3 (bottom-left)
-    { cmd: 'plateau', x: 40, y: 240, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 70, y: 225, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [55, 233], to: [63, 228], width: 10 },
-    { cmd: 'ramp', from: [82, 220], to: [92, 212], width: 12 },
-    // P4 (bottom-right)
-    { cmd: 'plateau', x: 240, y: 240, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 210, y: 225, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [225, 233], to: [217, 228], width: 10 },
-    { cmd: 'ramp', from: [198, 220], to: [188, 212], width: 12 },
-    // Third bases (edges)
-    { cmd: 'plateau', x: 140, y: 45, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [140, 57], to: [140, 67], width: 10 },
-    { cmd: 'plateau', x: 140, y: 235, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [140, 223], to: [140, 213], width: 10 },
-    { cmd: 'plateau', x: 45, y: 140, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [57, 140], to: [67, 140], width: 10 },
-    { cmd: 'plateau', x: 235, y: 140, radius: 16, elevation: 140 },
-    { cmd: 'ramp', from: [223, 140], to: [213, 140], width: 10 },
-    // Center
-    { cmd: 'mud', x: 140, y: 140, radius: 20 },
-    { cmd: 'forest', x: 100, y: 100, radius: 12, density: 'light' },
-    { cmd: 'forest', x: 180, y: 100, radius: 12, density: 'light' },
-    { cmd: 'forest', x: 100, y: 180, radius: 12, density: 'light' },
-    { cmd: 'forest', x: 180, y: 180, radius: 12, density: 'light' },
+
+    // P1 main (top-left)
+    { cmd: 'plateau', x: 50, y: 50, radius: 26, elevation: 220 },
+    // P1 natural (SE of main)
+    { cmd: 'plateau', x: 79, y: 79, radius: 20, elevation: 140 },
+    { cmd: 'ramp', from: [64, 64], to: [72, 72], width: 12 },
+    { cmd: 'ramp', from: [92, 88], to: [102, 96], width: 12 },
+
+    // P2 main (top-right)
+    { cmd: 'plateau', x: 230, y: 50, radius: 26, elevation: 220 },
+    { cmd: 'plateau', x: 201, y: 79, radius: 20, elevation: 140 },
+    { cmd: 'ramp', from: [216, 64], to: [208, 72], width: 12 },
+    { cmd: 'ramp', from: [188, 88], to: [178, 96], width: 12 },
+
+    // P3 main (bottom-right)
+    { cmd: 'plateau', x: 230, y: 230, radius: 26, elevation: 220 },
+    { cmd: 'plateau', x: 201, y: 201, radius: 20, elevation: 140 },
+    { cmd: 'ramp', from: [216, 216], to: [208, 208], width: 12 },
+    { cmd: 'ramp', from: [188, 192], to: [178, 184], width: 12 },
+
+    // P4 main (bottom-left)
+    { cmd: 'plateau', x: 50, y: 230, radius: 26, elevation: 220 },
+    { cmd: 'plateau', x: 79, y: 201, radius: 20, elevation: 140 },
+    { cmd: 'ramp', from: [64, 216], to: [72, 208], width: 12 },
+    { cmd: 'ramp', from: [92, 192], to: [102, 184], width: 12 },
+
+    // Third bases along edges (between adjacent players)
+    { cmd: 'plateau', x: 140, y: 50, radius: 16, elevation: 140 },
+    { cmd: 'ramp', from: [140, 62], to: [140, 72], width: 10 },
+    { cmd: 'plateau', x: 230, y: 140, radius: 16, elevation: 140 },
+    { cmd: 'ramp', from: [218, 140], to: [208, 140], width: 10 },
+    { cmd: 'plateau', x: 140, y: 230, radius: 16, elevation: 140 },
+    { cmd: 'ramp', from: [140, 218], to: [140, 208], width: 10 },
+    { cmd: 'plateau', x: 50, y: 140, radius: 16, elevation: 140 },
+    { cmd: 'ramp', from: [62, 140], to: [72, 140], width: 10 },
+
+    // Gold bases between player pairs
+    { cmd: 'plateau', x: 140, y: 110, radius: 14, elevation: 140 },
+    { cmd: 'ramp', from: [140, 120], to: [140, 128], width: 10 },
+    { cmd: 'plateau', x: 170, y: 140, radius: 14, elevation: 140 },
+    { cmd: 'ramp', from: [160, 140], to: [152, 140], width: 10 },
+    { cmd: 'plateau', x: 140, y: 170, radius: 14, elevation: 140 },
+    { cmd: 'ramp', from: [140, 160], to: [140, 152], width: 10 },
+    { cmd: 'plateau', x: 110, y: 140, radius: 14, elevation: 140 },
+    { cmd: 'ramp', from: [120, 140], to: [128, 140], width: 10 },
+
+    // Central scorched basin
+    { cmd: 'mud', x: 140, y: 140, radius: 22 },
+
+    // Dried lava cracks (void)
+    { cmd: 'void', x: 110, y: 110, radius: 6 },
+    { cmd: 'void', x: 170, y: 110, radius: 6 },
+    { cmd: 'void', x: 170, y: 170, radius: 6 },
+    { cmd: 'void', x: 110, y: 170, radius: 6 },
+
+    // Sparse desert forests
+    { cmd: 'forest', x: 100, y: 80, radius: 8, density: 'sparse' },
+    { cmd: 'forest', x: 180, y: 80, radius: 8, density: 'sparse' },
+    { cmd: 'forest', x: 180, y: 200, radius: 8, density: 'sparse' },
+    { cmd: 'forest', x: 100, y: 200, radius: 8, density: 'sparse' },
+    { cmd: 'forest', x: 80, y: 100, radius: 6, density: 'sparse' },
+    { cmd: 'forest', x: 200, y: 100, radius: 6, density: 'sparse' },
+    { cmd: 'forest', x: 200, y: 180, radius: 6, density: 'sparse' },
+    { cmd: 'forest', x: 80, y: 180, radius: 6, density: 'sparse' },
+
     { cmd: 'border', thickness: 12 },
   ],
   bases: [
-    { x: 40, y: 40, type: 'main', playerSlot: 1, mineralDirection: 'up_left' },
-    { x: 240, y: 40, type: 'main', playerSlot: 2, mineralDirection: 'up_right' },
-    { x: 40, y: 240, type: 'main', playerSlot: 3, mineralDirection: 'down_left' },
-    { x: 240, y: 240, type: 'main', playerSlot: 4, mineralDirection: 'down_right' },
-    { x: 70, y: 55, type: 'natural', mineralDirection: 'up' },
-    { x: 210, y: 55, type: 'natural', mineralDirection: 'up' },
-    { x: 70, y: 225, type: 'natural', mineralDirection: 'down' },
-    { x: 210, y: 225, type: 'natural', mineralDirection: 'down' },
-    { x: 140, y: 45, type: 'third', mineralDirection: 'up' },
-    { x: 140, y: 235, type: 'third', mineralDirection: 'down' },
-    { x: 45, y: 140, type: 'third', mineralDirection: 'left' },
-    { x: 235, y: 140, type: 'third', mineralDirection: 'right' },
+    { x: 50, y: 50, type: 'main', playerSlot: 1, mineralDirection: 'up_left' },
+    { x: 230, y: 50, type: 'main', playerSlot: 2, mineralDirection: 'up_right' },
+    { x: 230, y: 230, type: 'main', playerSlot: 3, mineralDirection: 'down_right' },
+    { x: 50, y: 230, type: 'main', playerSlot: 4, mineralDirection: 'down_left' },
+    { x: 79, y: 79, type: 'natural', mineralDirection: 'down_right' },
+    { x: 201, y: 79, type: 'natural', mineralDirection: 'down_left' },
+    { x: 201, y: 201, type: 'natural', mineralDirection: 'up_left' },
+    { x: 79, y: 201, type: 'natural', mineralDirection: 'up_right' },
+    { x: 140, y: 50, type: 'third', mineralDirection: 'up' },
+    { x: 230, y: 140, type: 'third', mineralDirection: 'right' },
+    { x: 140, y: 230, type: 'third', mineralDirection: 'down' },
+    { x: 50, y: 140, type: 'third', mineralDirection: 'left' },
     { x: 140, y: 140, type: 'gold', mineralDirection: 'down', isGold: true },
+    { x: 140, y: 110, type: 'fourth', mineralDirection: 'up' },
+    { x: 170, y: 140, type: 'fourth', mineralDirection: 'right' },
+    { x: 140, y: 170, type: 'fourth', mineralDirection: 'down' },
+    { x: 110, y: 140, type: 'fourth', mineralDirection: 'left' },
   ],
   watchTowers: [
     { x: 140, y: 140, vision: 35 },
-    { x: 100, y: 140, vision: 25 },
-    { x: 180, y: 140, vision: 25 },
-  ],
-  destructibles: [
-    { x: 110, y: 45, health: 1000 },
-    { x: 170, y: 45, health: 1000 },
-    { x: 110, y: 235, health: 1000 },
-    { x: 170, y: 235, health: 1000 },
+    { x: 115, y: 115, vision: 25 },
+    { x: 165, y: 115, vision: 25 },
+    { x: 165, y: 165, vision: 25 },
+    { x: 115, y: 165, vision: 25 },
   ],
   decorationRules: {
     border: { style: 'rocks', density: 0.75, scale: [1.5, 3.0], innerOffset: 15, outerOffset: 5 },
     scatter: { rocks: 0.15, deadTrees: 0.05, debris: 0.1 },
     baseRings: { rocks: 12, trees: 6 },
-    seed: 4099,
+    seed: 48291,
   },
 };
 
 // ============================================================================
-// 5. Contested Frontier (360x320, 6p, jungle, ranked)
+// 4. Contested Frontier (360x320, 6p, jungle, ranked)
 // ============================================================================
 const contestedFrontier: MapBlueprint = {
   meta: {
@@ -273,106 +314,83 @@ const contestedFrontier: MapBlueprint = {
     name: 'Contested Frontier',
     author: 'AI Generator',
     description:
-      'A large 6-player jungle map for 3v3 team battles. Teams spawn on opposite sides with a contested jungle frontier running down the center. Dense vegetation, elevation changes, and strategic chokepoints create intense team warfare. Rivers of mud and clearings break up the dense jungle canopy.',
+      'A large 6-player jungle map for 3v3 team battles. Teams spawn on opposite sides with a contested jungle frontier running down the center.',
     players: 6,
   },
   canvas: { width: 360, height: 320, biome: 'jungle' },
   paint: [
     { cmd: 'fill', elevation: 60 },
 
-    // === TEAM 1 (LEFT) MAIN BASES (HIGH=220) ===
-    // P1 top-left
+    // Team 1 mains (left side: P1 top, P2 mid, P3 bottom)
     { cmd: 'plateau', x: 55, y: 50, radius: 26, elevation: 220 },
-    // P2 mid-left
     { cmd: 'plateau', x: 55, y: 160, radius: 26, elevation: 220 },
-    // P3 bottom-left
     { cmd: 'plateau', x: 55, y: 270, radius: 26, elevation: 220 },
-
-    // === TEAM 2 (RIGHT) MAIN BASES (HIGH=220) ===
-    // P4 top-right
+    // Team 2 mains (right side: P4 top, P5 mid, P6 bottom)
     { cmd: 'plateau', x: 305, y: 50, radius: 26, elevation: 220 },
-    // P5 mid-right
     { cmd: 'plateau', x: 305, y: 160, radius: 26, elevation: 220 },
-    // P6 bottom-right
     { cmd: 'plateau', x: 305, y: 270, radius: 26, elevation: 220 },
 
-    // === TEAM 1 NATURALS (MID=140) ===
+    // Naturals
     { cmd: 'plateau', x: 90, y: 55, radius: 20, elevation: 140 },
     { cmd: 'plateau', x: 90, y: 160, radius: 20, elevation: 140 },
     { cmd: 'plateau', x: 90, y: 265, radius: 20, elevation: 140 },
-
-    // === TEAM 2 NATURALS (MID=140) ===
     { cmd: 'plateau', x: 270, y: 55, radius: 20, elevation: 140 },
     { cmd: 'plateau', x: 270, y: 160, radius: 20, elevation: 140 },
     { cmd: 'plateau', x: 270, y: 265, radius: 20, elevation: 140 },
 
-    // === RAMPS: MAIN → NATURAL (Team 1) ===
-    { cmd: 'ramp', from: [72, 47], to: [80, 51], width: 10 },
-    { cmd: 'ramp', from: [72, 160], to: [80, 160], width: 10 },
-    { cmd: 'ramp', from: [72, 273], to: [80, 269], width: 10 },
+    // Main→Natural ramps (Team 1)
+    { cmd: 'ramp', from: [65, 46], to: [77, 50], width: 10 },
+    { cmd: 'ramp', from: [65, 160], to: [77, 160], width: 10 },
+    { cmd: 'ramp', from: [65, 274], to: [77, 270], width: 10 },
+    // Main→Natural ramps (Team 2)
+    { cmd: 'ramp', from: [295, 46], to: [283, 50], width: 10 },
+    { cmd: 'ramp', from: [295, 160], to: [283, 160], width: 10 },
+    { cmd: 'ramp', from: [295, 274], to: [283, 270], width: 10 },
 
-    // === RAMPS: MAIN → NATURAL (Team 2) ===
-    { cmd: 'ramp', from: [288, 47], to: [280, 51], width: 10 },
-    { cmd: 'ramp', from: [288, 160], to: [280, 160], width: 10 },
-    { cmd: 'ramp', from: [288, 273], to: [280, 269], width: 10 },
-
-    // === RAMPS: NATURAL → LOW GROUND (Team 1) ===
+    // Natural→Low ramps
     { cmd: 'ramp', from: [104, 60], to: [114, 68], width: 12 },
     { cmd: 'ramp', from: [104, 160], to: [114, 160], width: 12 },
     { cmd: 'ramp', from: [104, 258], to: [114, 250], width: 12 },
-
-    // === RAMPS: NATURAL → LOW GROUND (Team 2) ===
     { cmd: 'ramp', from: [256, 60], to: [246, 68], width: 12 },
     { cmd: 'ramp', from: [256, 160], to: [246, 160], width: 12 },
     { cmd: 'ramp', from: [256, 258], to: [246, 250], width: 12 },
 
-    // === TEAM THIRD BASES (between teammates, MID=140) ===
-    // Team 1: between P1 and P2
+    // Third bases between teammates
     { cmd: 'plateau', x: 68, y: 105, radius: 16, elevation: 140 },
     { cmd: 'ramp', from: [78, 105], to: [88, 105], width: 10 },
-    // Team 1: between P2 and P3
     { cmd: 'plateau', x: 68, y: 218, radius: 16, elevation: 140 },
     { cmd: 'ramp', from: [78, 218], to: [88, 218], width: 10 },
-    // Team 2: between P4 and P5
     { cmd: 'plateau', x: 292, y: 105, radius: 16, elevation: 140 },
     { cmd: 'ramp', from: [282, 105], to: [272, 105], width: 10 },
-    // Team 2: between P5 and P6
     { cmd: 'plateau', x: 292, y: 218, radius: 16, elevation: 140 },
     { cmd: 'ramp', from: [282, 218], to: [272, 218], width: 10 },
 
-    // === FORWARD THIRD BASES (more contestable, MID=140) ===
-    // Left forward top
+    // Forward thirds (contested)
     { cmd: 'plateau', x: 130, y: 80, radius: 14, elevation: 140 },
     { cmd: 'ramp', from: [140, 80], to: [148, 80], width: 10 },
-    // Left forward bottom
     { cmd: 'plateau', x: 130, y: 240, radius: 14, elevation: 140 },
     { cmd: 'ramp', from: [140, 240], to: [148, 240], width: 10 },
-    // Right forward top
     { cmd: 'plateau', x: 230, y: 80, radius: 14, elevation: 140 },
     { cmd: 'ramp', from: [220, 80], to: [212, 80], width: 10 },
-    // Right forward bottom
     { cmd: 'plateau', x: 230, y: 240, radius: 14, elevation: 140 },
     { cmd: 'ramp', from: [220, 240], to: [212, 240], width: 10 },
 
-    // === GOLD BASES (center, highly contested) ===
-    // Top gold
+    // Center gold bases
     { cmd: 'plateau', x: 180, y: 100, radius: 16, elevation: 140 },
     { cmd: 'ramp', from: [168, 94], to: [158, 88], width: 10 },
     { cmd: 'ramp', from: [192, 106], to: [202, 112], width: 10 },
-    // Bottom gold
     { cmd: 'plateau', x: 180, y: 220, radius: 16, elevation: 140 },
     { cmd: 'ramp', from: [168, 226], to: [158, 232], width: 10 },
     { cmd: 'ramp', from: [192, 214], to: [202, 208], width: 10 },
 
-    // === CENTRAL FRONTIER RIDGE (main crossing area) ===
+    // Central contested platform
     { cmd: 'plateau', x: 180, y: 160, radius: 20, elevation: 140 },
-    // Multiple ramps for attack paths (west, east, north, south)
     { cmd: 'ramp', from: [165, 153], to: [155, 146], width: 14 },
     { cmd: 'ramp', from: [195, 167], to: [205, 174], width: 14 },
     { cmd: 'ramp', from: [180, 144], to: [180, 134], width: 12 },
     { cmd: 'ramp', from: [180, 176], to: [180, 186], width: 12 },
 
-    // === CENTRAL RIDGE OUTPOSTS (north and south approaches) ===
+    // Map edge watch positions
     { cmd: 'plateau', x: 180, y: 50, radius: 12, elevation: 140 },
     { cmd: 'ramp', from: [172, 56], to: [164, 62], width: 10 },
     { cmd: 'ramp', from: [188, 56], to: [196, 62], width: 10 },
@@ -380,99 +398,62 @@ const contestedFrontier: MapBlueprint = {
     { cmd: 'ramp', from: [172, 264], to: [164, 258], width: 10 },
     { cmd: 'ramp', from: [188, 264], to: [196, 258], width: 10 },
 
-    // === LATERAL CORRIDORS (fast paths for teammate reinforcement) ===
+    // Lateral roads for teammate reinforcement
     { cmd: 'road', from: [55, 78], to: [55, 132], width: 8 },
     { cmd: 'road', from: [55, 188], to: [55, 242], width: 8 },
     { cmd: 'road', from: [305, 78], to: [305, 132], width: 8 },
     { cmd: 'road', from: [305, 188], to: [305, 242], width: 8 },
 
-    // === DENSE JUNGLE FORESTS (vision blocking, ambush potential) ===
-    // Central frontier forests
+    // Dense jungle areas
     { cmd: 'forest', x: 148, y: 60, radius: 16, density: 'dense' },
     { cmd: 'forest', x: 212, y: 60, radius: 16, density: 'dense' },
     { cmd: 'forest', x: 148, y: 260, radius: 16, density: 'dense' },
     { cmd: 'forest', x: 212, y: 260, radius: 16, density: 'dense' },
-    // Mid-frontier forests (flanking the main crossing)
     { cmd: 'forest', x: 150, y: 130, radius: 18, density: 'dense' },
     { cmd: 'forest', x: 210, y: 130, radius: 18, density: 'dense' },
     { cmd: 'forest', x: 150, y: 190, radius: 18, density: 'dense' },
     { cmd: 'forest', x: 210, y: 190, radius: 18, density: 'dense' },
-    // Center jungle (around the main crossing point)
     { cmd: 'forest', x: 165, y: 160, radius: 10, density: 'medium' },
     { cmd: 'forest', x: 195, y: 160, radius: 10, density: 'medium' },
-    // Flanking forests (near third bases)
-    { cmd: 'forest', x: 120, y: 105, radius: 10, density: 'medium' },
-    { cmd: 'forest', x: 240, y: 105, radius: 10, density: 'medium' },
-    { cmd: 'forest', x: 120, y: 218, radius: 10, density: 'medium' },
-    { cmd: 'forest', x: 240, y: 218, radius: 10, density: 'medium' },
-    // Sparse forest near natural exits
-    { cmd: 'forest', x: 110, y: 160, radius: 8, density: 'sparse' },
-    { cmd: 'forest', x: 250, y: 160, radius: 8, density: 'sparse' },
 
-    // === MUD AREAS (terrain variety, slowing movement) ===
+    // Mud crossings
     { cmd: 'mud', x: 180, y: 130, radius: 10 },
     { cmd: 'mud', x: 180, y: 190, radius: 10 },
-    { cmd: 'mud', x: 155, y: 160, radius: 8 },
-    { cmd: 'mud', x: 205, y: 160, radius: 8 },
 
-    // === BORDER ===
     { cmd: 'border', thickness: 14 },
   ],
   bases: [
-    // Team 1 mains
     { x: 55, y: 50, type: 'main', playerSlot: 1, mineralDirection: 'up_left' },
     { x: 55, y: 160, type: 'main', playerSlot: 2, mineralDirection: 'left' },
     { x: 55, y: 270, type: 'main', playerSlot: 3, mineralDirection: 'down_left' },
-    // Team 2 mains
     { x: 305, y: 50, type: 'main', playerSlot: 4, mineralDirection: 'up_right' },
     { x: 305, y: 160, type: 'main', playerSlot: 5, mineralDirection: 'right' },
     { x: 305, y: 270, type: 'main', playerSlot: 6, mineralDirection: 'down_right' },
-    // Team 1 naturals
     { x: 90, y: 55, type: 'natural', mineralDirection: 'right' },
     { x: 90, y: 160, type: 'natural', mineralDirection: 'right' },
     { x: 90, y: 265, type: 'natural', mineralDirection: 'right' },
-    // Team 2 naturals
     { x: 270, y: 55, type: 'natural', mineralDirection: 'left' },
     { x: 270, y: 160, type: 'natural', mineralDirection: 'left' },
     { x: 270, y: 265, type: 'natural', mineralDirection: 'left' },
-    // Team thirds (between teammates)
     { x: 68, y: 105, type: 'third', mineralDirection: 'left' },
     { x: 68, y: 218, type: 'third', mineralDirection: 'left' },
     { x: 292, y: 105, type: 'third', mineralDirection: 'right' },
     { x: 292, y: 218, type: 'third', mineralDirection: 'right' },
-    // Forward thirds (more contestable)
     { x: 130, y: 80, type: 'third', mineralDirection: 'up' },
     { x: 130, y: 240, type: 'third', mineralDirection: 'down' },
     { x: 230, y: 80, type: 'third', mineralDirection: 'up' },
     { x: 230, y: 240, type: 'third', mineralDirection: 'down' },
-    // Center gold bases
     { x: 180, y: 100, type: 'gold', mineralDirection: 'down', isGold: true },
     { x: 180, y: 220, type: 'gold', mineralDirection: 'up', isGold: true },
   ],
   watchTowers: [
-    // Central frontier crossing
     { x: 180, y: 160, vision: 35 },
-    // Gold base approaches
     { x: 180, y: 100, vision: 28 },
     { x: 180, y: 220, vision: 28 },
-    // Flanking crossing points
     { x: 135, y: 160, vision: 25 },
     { x: 225, y: 160, vision: 25 },
-    // Northern and southern approaches
     { x: 180, y: 50, vision: 22 },
     { x: 180, y: 270, vision: 22 },
-  ],
-  destructibles: [
-    // Flanking paths (between third bases and center)
-    { x: 140, y: 105, health: 1500 },
-    { x: 220, y: 105, health: 1500 },
-    { x: 140, y: 218, health: 1500 },
-    { x: 220, y: 218, health: 1500 },
-    // Northern and southern flanking rocks
-    { x: 160, y: 55, health: 1000 },
-    { x: 200, y: 55, health: 1000 },
-    { x: 160, y: 265, health: 1000 },
-    { x: 200, y: 265, health: 1000 },
   ],
   decorationRules: {
     border: { style: 'trees', density: 0.85, scale: [1.5, 3.5], innerOffset: 16, outerOffset: 5 },
@@ -483,100 +464,121 @@ const contestedFrontier: MapBlueprint = {
 };
 
 // ============================================================================
-// 6. Titan's Colosseum (400x400, 8p, volcanic, ranked)
+// 5. Titan's Colosseum (400x400, 8p, volcanic, ranked)
 // ============================================================================
 const titansColosseum: MapBlueprint = {
   meta: {
     id: 'titans_colosseum',
     name: "Titan's Colosseum",
     author: 'AI Generator',
-    description: 'A massive 8-player volcanic map for epic 4v4 battles or chaotic FFA.',
+    description:
+      'A massive 8-player volcanic map for epic battles. 8 bases arranged around a giant volcanic colosseum with a dangerous low-ground arena at center.',
     players: 8,
   },
   canvas: { width: 400, height: 400, biome: 'volcanic' },
   paint: [
     { cmd: 'fill', elevation: 60 },
-    // 8 players around perimeter
+
+    // Mid-level colosseum ring (r=80 to r=180 from center)
+    { cmd: 'plateau', x: 200, y: 200, radius: 178, elevation: 140 },
+    // Carve out center arena as LOW ground
+    { cmd: 'plateau', x: 200, y: 200, radius: 75, elevation: 60 },
+
     // P1 North
-    { cmd: 'plateau', x: 200, y: 50, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 200, y: 90, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [200, 68], to: [200, 78], width: 10 },
-    { cmd: 'ramp', from: [200, 102], to: [200, 112], width: 12 },
+    { cmd: 'plateau', x: 200, y: 45, radius: 24, elevation: 220 },
+    { cmd: 'plateau', x: 200, y: 85, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [200, 63], to: [200, 73], width: 12 },
+    { cmd: 'ramp', from: [200, 117], to: [200, 135], width: 10 },
+
     // P2 NE
-    { cmd: 'plateau', x: 320, y: 80, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 290, y: 105, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [308, 90], to: [300, 98], width: 10 },
-    { cmd: 'ramp', from: [278, 112], to: [268, 120], width: 12 },
+    { cmd: 'plateau', x: 310, y: 90, radius: 24, elevation: 220 },
+    { cmd: 'plateau', x: 280, y: 115, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [298, 98], to: [290, 106], width: 12 },
+    { cmd: 'ramp', from: [259, 141], to: [246, 154], width: 10 },
+
     // P3 East
-    { cmd: 'plateau', x: 350, y: 200, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 310, y: 200, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [332, 200], to: [322, 200], width: 10 },
-    { cmd: 'ramp', from: [298, 200], to: [288, 200], width: 12 },
+    { cmd: 'plateau', x: 355, y: 200, radius: 24, elevation: 220 },
+    { cmd: 'plateau', x: 315, y: 200, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [337, 200], to: [327, 200], width: 12 },
+    { cmd: 'ramp', from: [283, 200], to: [265, 200], width: 10 },
+
     // P4 SE
-    { cmd: 'plateau', x: 320, y: 320, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 290, y: 295, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [308, 310], to: [300, 302], width: 10 },
-    { cmd: 'ramp', from: [278, 288], to: [268, 280], width: 12 },
+    { cmd: 'plateau', x: 310, y: 310, radius: 24, elevation: 220 },
+    { cmd: 'plateau', x: 280, y: 285, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [298, 302], to: [290, 294], width: 12 },
+    { cmd: 'ramp', from: [259, 259], to: [246, 246], width: 10 },
+
     // P5 South
-    { cmd: 'plateau', x: 200, y: 350, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 200, y: 310, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [200, 332], to: [200, 322], width: 10 },
-    { cmd: 'ramp', from: [200, 298], to: [200, 288], width: 12 },
+    { cmd: 'plateau', x: 200, y: 355, radius: 24, elevation: 220 },
+    { cmd: 'plateau', x: 200, y: 315, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [200, 337], to: [200, 327], width: 12 },
+    { cmd: 'ramp', from: [200, 283], to: [200, 265], width: 10 },
+
     // P6 SW
-    { cmd: 'plateau', x: 80, y: 320, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 110, y: 295, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [92, 310], to: [100, 302], width: 10 },
-    { cmd: 'ramp', from: [122, 288], to: [132, 280], width: 12 },
+    { cmd: 'plateau', x: 90, y: 310, radius: 24, elevation: 220 },
+    { cmd: 'plateau', x: 120, y: 285, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [102, 302], to: [110, 294], width: 12 },
+    { cmd: 'ramp', from: [141, 259], to: [154, 246], width: 10 },
+
     // P7 West
-    { cmd: 'plateau', x: 50, y: 200, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 90, y: 200, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [68, 200], to: [78, 200], width: 10 },
-    { cmd: 'ramp', from: [102, 200], to: [112, 200], width: 12 },
+    { cmd: 'plateau', x: 45, y: 200, radius: 24, elevation: 220 },
+    { cmd: 'plateau', x: 85, y: 200, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [63, 200], to: [73, 200], width: 12 },
+    { cmd: 'ramp', from: [117, 200], to: [135, 200], width: 10 },
+
     // P8 NW
-    { cmd: 'plateau', x: 80, y: 80, radius: 24, elevation: 220 },
-    { cmd: 'plateau', x: 110, y: 105, radius: 18, elevation: 140 },
-    { cmd: 'ramp', from: [92, 90], to: [100, 98], width: 10 },
-    { cmd: 'ramp', from: [122, 112], to: [132, 120], width: 12 },
-    // Center colosseum
-    { cmd: 'plateau', x: 200, y: 200, radius: 30, elevation: 140 },
-    { cmd: 'ramp', from: [200, 175], to: [200, 165], width: 12 },
-    { cmd: 'ramp', from: [200, 225], to: [200, 235], width: 12 },
-    { cmd: 'ramp', from: [175, 200], to: [165, 200], width: 12 },
-    { cmd: 'ramp', from: [225, 200], to: [235, 200], width: 12 },
-    // Lava
-    { cmd: 'void', x: 145, y: 145, radius: 10 },
-    { cmd: 'void', x: 255, y: 145, radius: 10 },
-    { cmd: 'void', x: 145, y: 255, radius: 10 },
-    { cmd: 'void', x: 255, y: 255, radius: 10 },
+    { cmd: 'plateau', x: 90, y: 90, radius: 24, elevation: 220 },
+    { cmd: 'plateau', x: 120, y: 115, radius: 18, elevation: 140 },
+    { cmd: 'ramp', from: [102, 98], to: [110, 106], width: 12 },
+    { cmd: 'ramp', from: [141, 141], to: [154, 154], width: 10 },
+
+    // Central gold platform
+    { cmd: 'plateau', x: 200, y: 200, radius: 20, elevation: 140 },
+    { cmd: 'ramp', from: [200, 184], to: [200, 176], width: 12 },
+    { cmd: 'ramp', from: [200, 216], to: [200, 224], width: 12 },
+    { cmd: 'ramp', from: [184, 200], to: [176, 200], width: 12 },
+    { cmd: 'ramp', from: [216, 200], to: [224, 200], width: 12 },
+
+    // Lava void chasms in center arena
+    { cmd: 'void', x: 165, y: 165, radius: 10 },
+    { cmd: 'void', x: 235, y: 165, radius: 10 },
+    { cmd: 'void', x: 235, y: 235, radius: 10 },
+    { cmd: 'void', x: 165, y: 235, radius: 10 },
+
+    // Mud in center arena
+    { cmd: 'mud', x: 200, y: 200, radius: 14 },
+
     { cmd: 'border', thickness: 14 },
   ],
   bases: [
-    { x: 200, y: 50, type: 'main', playerSlot: 1, mineralDirection: 'up' },
-    { x: 320, y: 80, type: 'main', playerSlot: 2, mineralDirection: 'up_right' },
-    { x: 350, y: 200, type: 'main', playerSlot: 3, mineralDirection: 'right' },
-    { x: 320, y: 320, type: 'main', playerSlot: 4, mineralDirection: 'down_right' },
-    { x: 200, y: 350, type: 'main', playerSlot: 5, mineralDirection: 'down' },
-    { x: 80, y: 320, type: 'main', playerSlot: 6, mineralDirection: 'down_left' },
-    { x: 50, y: 200, type: 'main', playerSlot: 7, mineralDirection: 'left' },
-    { x: 80, y: 80, type: 'main', playerSlot: 8, mineralDirection: 'up_left' },
-    { x: 200, y: 90, type: 'natural', mineralDirection: 'up' },
-    { x: 290, y: 105, type: 'natural', mineralDirection: 'right' },
-    { x: 310, y: 200, type: 'natural', mineralDirection: 'right' },
-    { x: 290, y: 295, type: 'natural', mineralDirection: 'right' },
-    { x: 200, y: 310, type: 'natural', mineralDirection: 'down' },
-    { x: 110, y: 295, type: 'natural', mineralDirection: 'left' },
-    { x: 90, y: 200, type: 'natural', mineralDirection: 'left' },
-    { x: 110, y: 105, type: 'natural', mineralDirection: 'left' },
+    { x: 200, y: 45, type: 'main', playerSlot: 1, mineralDirection: 'up' },
+    { x: 310, y: 90, type: 'main', playerSlot: 2, mineralDirection: 'up_right' },
+    { x: 355, y: 200, type: 'main', playerSlot: 3, mineralDirection: 'right' },
+    { x: 310, y: 310, type: 'main', playerSlot: 4, mineralDirection: 'down_right' },
+    { x: 200, y: 355, type: 'main', playerSlot: 5, mineralDirection: 'down' },
+    { x: 90, y: 310, type: 'main', playerSlot: 6, mineralDirection: 'down_left' },
+    { x: 45, y: 200, type: 'main', playerSlot: 7, mineralDirection: 'left' },
+    { x: 90, y: 90, type: 'main', playerSlot: 8, mineralDirection: 'up_left' },
+    // Naturals
+    { x: 200, y: 85, type: 'natural', mineralDirection: 'down' },
+    { x: 280, y: 115, type: 'natural', mineralDirection: 'down_left' },
+    { x: 315, y: 200, type: 'natural', mineralDirection: 'left' },
+    { x: 280, y: 285, type: 'natural', mineralDirection: 'up_left' },
+    { x: 200, y: 315, type: 'natural', mineralDirection: 'up' },
+    { x: 120, y: 285, type: 'natural', mineralDirection: 'up_right' },
+    { x: 85, y: 200, type: 'natural', mineralDirection: 'right' },
+    { x: 120, y: 115, type: 'natural', mineralDirection: 'down_right' },
+    // Third bases between adjacent players
+    { x: 255, y: 55, type: 'third', mineralDirection: 'up' },
+    { x: 345, y: 145, type: 'third', mineralDirection: 'right' },
+    { x: 345, y: 255, type: 'third', mineralDirection: 'right' },
+    { x: 255, y: 345, type: 'third', mineralDirection: 'down' },
+    { x: 145, y: 345, type: 'third', mineralDirection: 'down' },
+    { x: 55, y: 255, type: 'third', mineralDirection: 'left' },
+    { x: 55, y: 145, type: 'third', mineralDirection: 'left' },
+    { x: 145, y: 55, type: 'third', mineralDirection: 'up' },
+    // Center gold
     { x: 200, y: 200, type: 'gold', mineralDirection: 'down', isGold: true },
-    // Third bases between pairs
-    { x: 260, y: 55, type: 'third', mineralDirection: 'up' },
-    { x: 345, y: 140, type: 'third', mineralDirection: 'right' },
-    { x: 345, y: 260, type: 'third', mineralDirection: 'right' },
-    { x: 260, y: 345, type: 'third', mineralDirection: 'down' },
-    { x: 140, y: 345, type: 'third', mineralDirection: 'down' },
-    { x: 55, y: 260, type: 'third', mineralDirection: 'left' },
-    { x: 55, y: 140, type: 'third', mineralDirection: 'left' },
-    { x: 140, y: 55, type: 'third', mineralDirection: 'up' },
   ],
   watchTowers: [
     { x: 200, y: 200, vision: 40 },
@@ -584,12 +586,6 @@ const titansColosseum: MapBlueprint = {
     { x: 260, y: 200, vision: 25 },
     { x: 200, y: 260, vision: 25 },
     { x: 140, y: 200, vision: 25 },
-  ],
-  destructibles: [
-    { x: 155, y: 130, health: 1500 },
-    { x: 245, y: 130, health: 1500 },
-    { x: 155, y: 270, health: 1500 },
-    { x: 245, y: 270, health: 1500 },
   ],
   decorationRules: {
     border: { style: 'rocks', density: 0.8, scale: [2.0, 4.0], innerOffset: 16, outerOffset: 5 },
@@ -600,43 +596,19 @@ const titansColosseum: MapBlueprint = {
 };
 
 // ============================================================================
-// GENERATE
+// GENERATE ALL MAPS
 // ============================================================================
-const allBlueprints: MapBlueprint[] = [
-  battleArena,
+
+for (const blueprint of [
   crystalCaverns,
   voidAssault,
   scorchedBasin,
   contestedFrontier,
-];
-
-for (const bp of allBlueprints) {
-  console.log(`Generating ${bp.meta.id}...`);
-  const result = generateMapWithResult(bp, { validate: false, autoFix: true, verbose: false });
-  const json: MapJson & { isSpecialMode?: boolean } = mapDataToJson(result.mapData);
-
-  if (bp.meta.id === 'battle_arena') {
-    json.isSpecialMode = true;
-    json.isRanked = false;
-  }
-
-  fs.writeFileSync(path.join(OUTPUT_DIR, `${bp.meta.id}.json`), JSON.stringify(json, null, 2));
-  console.log(
-    `  -> ${bp.meta.id}: spawns=${json.spawns.length} expansions=${json.expansions.length}`
-  );
+  titansColosseum,
+]) {
+  const mapData = generateMap(blueprint);
+  const file = path.join(OUTPUT_DIR, `${blueprint.meta.id}.json`);
+  fs.writeFileSync(file, `${JSON.stringify(mapDataToJson(mapData))}\n`);
+  console.log(`${blueprint.meta.id}: ${mapData.expansions.length} bases, ${mapData.ramps.length} ramps`);
 }
-
-// Titans separately (bigger, skip validation)
-console.log('Generating titans_colosseum...');
-const result = generateMapWithResult(titansColosseum, {
-  validate: false,
-  autoFix: false,
-  verbose: false,
-});
-const json = mapDataToJson(result.mapData);
-fs.writeFileSync(path.join(OUTPUT_DIR, 'titans_colosseum.json'), JSON.stringify(json, null, 2));
-console.log(
-  `  -> titans_colosseum: spawns=${json.spawns.length} expansions=${json.expansions.length}`
-);
-
-console.log('Done!');
+console.log('Run "npm run validate-maps" to check the result.');

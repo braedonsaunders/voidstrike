@@ -11,7 +11,6 @@
  * - InfluenceMap: Spatial threat tracking for pathfinding and positioning
  * - PositionalAnalysis: Map terrain analysis for chokes, expansions
  * - ScoutingMemory: Enemy intel tracking with confidence decay
- * - WorkerDistribution: Optimal worker saturation across bases
  * - RetreatCoordination: Coordinated army retreat with rally points
  * - FormationControl: Army positioning and formation management
  *
@@ -27,7 +26,9 @@ import { Health } from '../../components/Health';
 import { Selectable } from '../../components/Selectable';
 import type { IGameInstance } from '../../core/IGameInstance';
 import type { GameCommand } from '../../core/GameCommand';
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import { MAX_SUPPLY } from '@/data/gameRules';
 import { debugAI } from '@/utils/debugLogger';
 import { deterministicMagnitude } from '@/utils/DeterministicMath';
 import { SeededRandom } from '@/utils/math';
@@ -54,7 +55,6 @@ import { AIScoutingManager } from './AIScoutingManager';
 import { InfluenceMap } from '../../ai/InfluenceMap';
 import { PositionalAnalysis } from '../../ai/PositionalAnalysis';
 import { ScoutingMemory } from '../../ai/ScoutingMemory';
-import { WorkerDistribution } from '../../ai/WorkerDistribution';
 import { RetreatCoordination } from '../../ai/RetreatCoordination';
 import { FormationControl } from '../../ai/FormationControl';
 
@@ -180,8 +180,9 @@ export const PERSONALITY_WEIGHTS: Record<AIPersonality, PersonalityWeights> = {
   },
 };
 
-/** Half-life for grudge decay in ticks (~60 seconds at 20 ticks/second) */
-const _GRUDGE_HALF_LIFE_TICKS = 1200;
+/** With no way to rebuild, an army this small is not going to win. */
+const HOPELESS_ARMY_SUPPLY = 4;
+const BASE_BUILDINGS = ['headquarters', 'orbital_station', 'bastion'];
 
 export interface AIPlayer {
   playerId: string;
@@ -279,7 +280,6 @@ export interface AIPlayer {
 
   // AI Primitive instances (per-player)
   scoutingMemory: ScoutingMemory;
-  workerDistribution: WorkerDistribution;
   retreatCoordinator: RetreatCoordination;
   formationControl: FormationControl;
 }
@@ -414,14 +414,12 @@ export class AICoordinator extends System {
     // Track research completion
     this.game.eventBus.on(
       'research:complete',
-      (event: { buildingId: number; upgradeId: string }) => {
-        for (const ai of this.aiPlayers.values()) {
-          if (ai.researchInProgress.has(event.upgradeId)) {
-            ai.completedResearch.add(event.upgradeId);
-            ai.researchInProgress.delete(event.upgradeId);
-            debugAI.log(`[AICoordinator] ${ai.playerId}: Research complete: ${event.upgradeId}`);
-          }
-        }
+      (event: { upgradeId: string; playerId?: string }) => {
+        const ai = event.playerId ? this.aiPlayers.get(event.playerId) : undefined;
+        if (!ai) return;
+        ai.completedResearch.add(event.upgradeId);
+        ai.researchInProgress.delete(event.upgradeId);
+        debugAI.log(`[AICoordinator] ${ai.playerId}: Research complete: ${event.upgradeId}`);
       }
     );
   }
@@ -724,14 +722,6 @@ export class AICoordinator extends System {
     // Initialize per-player AI primitives
     const scoutingMemory = new ScoutingMemory(playerId);
 
-    const workerDistribution = new WorkerDistribution({
-      workersPerMineral: 2,
-      workersPerGas: 3,
-      baseRadius: 12,
-      oversaturationThreshold: 1.3,
-      undersaturationThreshold: 0.7,
-    });
-
     const retreatCoordinator = new RetreatCoordination({
       healthThreshold: 0.3,
       strengthRetreatRatio: 0.6,
@@ -826,7 +816,6 @@ export class AICoordinator extends System {
 
       // AI Primitive instances
       scoutingMemory,
-      workerDistribution,
       retreatCoordinator,
       formationControl,
     });
@@ -1221,7 +1210,7 @@ export class AICoordinator extends System {
       }
     }
 
-    ai.maxSupply = baseSupply + supplyBuildingCount * supplyPerSupplyBuilding;
+    ai.maxSupply = Math.min(MAX_SUPPLY, baseSupply + supplyBuildingCount * supplyPerSupplyBuilding);
   }
 
   // === Main Update Loop ===
@@ -1273,6 +1262,18 @@ export class AICoordinator extends System {
       this.updateGameState(ai);
       this.scoutingManager.updateEnemyIntel(ai);
 
+      if (this.isHopeless(ai)) {
+        this.game.issueAICommand({
+          tick: currentTick,
+          playerId,
+          type: 'SURRENDER',
+          entityIds: [],
+        });
+        // Everything they owned is gone, so the lists cached this tick are stale
+        this.clearEntityCache();
+        continue;
+      }
+
       const totalBuildings = Array.from(ai.buildingCounts.values()).reduce((a, b) => a + b, 0);
 
       if (totalBuildings === 0) {
@@ -1318,6 +1319,19 @@ export class AICoordinator extends System {
     }
   }
 
+  /** Concede once there is no way to rebuild and no army left to win with. */
+  private isHopeless(ai: AIPlayer): boolean {
+    if (!this.game.config.victoryConditions) return false;
+    if (ai.armySupply > HOPELESS_ARMY_SUPPLY) return false;
+
+    const canTrainWorkers = BASE_BUILDINGS.some((id) => (ai.buildingCounts.get(id) ?? 0) > 0);
+    if (ai.workerCount > 0) {
+      const { mineralCost } = BUILDING_DEFINITIONS.headquarters;
+      return !canTrainWorkers && ai.minerals < mineralCost && ai.workerCount < 2;
+    }
+    return !canTrainWorkers || ai.minerals < UNIT_DEFINITIONS.fabricator.mineralCost;
+  }
+
   private runEconomicLayer(ai: AIPlayer, _currentTick: number): void {
     // Resume incomplete buildings
     this.economyManager.tryResumeIncompleteBuildings(ai);
@@ -1326,7 +1340,7 @@ export class AICoordinator extends System {
     this.economyManager.assignWorkersToRepair(ai);
 
     // Send idle workers to gather
-    this.economyManager.assignIdleWorkersToGather(ai);
+    this.economyManager.distributeWorkers(ai);
 
     // Follow build order if still in progress
     if (ai.buildOrderIndex < ai.buildOrder.length) {

@@ -12,64 +12,61 @@ const SHORTCUTS: ShortcutCategory[] = [
   {
     name: 'Camera',
     shortcuts: [
-      { key: 'W A S D / Arrow Keys', description: 'Pan camera' },
-      { key: 'Q / E', description: 'Rotate camera' },
-      { key: 'Mouse Wheel', description: 'Zoom in/out' },
-      { key: 'Edge of Screen', description: 'Pan in direction' },
-      { key: 'F5-F8', description: 'Jump to saved location' },
-      { key: 'Ctrl + F5-F8', description: 'Save camera location' },
+      { key: 'Arrow keys', description: 'Move the camera' },
+      { key: 'Screen edge', description: 'Move the camera that way' },
+      { key: 'Mouse wheel', description: 'Zoom' },
+      { key: 'Middle drag', description: 'Turn and tilt' },
+      { key: 'Space', description: 'Jump to where you were last attacked' },
     ],
   },
   {
     name: 'Selection',
     shortcuts: [
-      { key: 'Left Click', description: 'Select unit/building' },
-      { key: 'Left Drag', description: 'Box select units' },
-      { key: 'Shift + Click', description: 'Add/remove from selection' },
-      { key: 'Ctrl + Click', description: 'Select all of same type on screen' },
-      { key: 'Ctrl + 1-9', description: 'Create control group' },
-      { key: '1-9', description: 'Select control group' },
-      { key: 'Double-tap 1-9', description: 'Center camera on group' },
-      { key: 'Tab', description: 'Cycle subgroups in selection' },
+      { key: 'Click', description: 'Select a unit or building' },
+      { key: 'Drag', description: 'Select units in a box' },
+      { key: 'Shift + click', description: 'Add to the selection, or remove from it' },
+      { key: 'Double click', description: 'Select everything of that type on screen' },
+      { key: 'Ctrl + 0-9', description: 'Make a control group' },
+      { key: 'Shift + 0-9', description: 'Add to a control group' },
+      { key: '0-9', description: 'Select a control group, twice to go there' },
+      { key: 'F1', description: 'Select the next idle worker' },
+      { key: 'Esc', description: 'Cancel, or clear the selection' },
+    ],
+  },
+  {
+    name: 'Orders',
+    shortcuts: [
+      { key: 'Right click', description: 'Move, attack, gather, repair, board or set a rally point' },
+      { key: 'A', description: 'Attack everything on the way to a point' },
+      { key: 'M', description: 'Move without stopping to fight' },
+      { key: 'P', description: 'Patrol' },
+      { key: 'S', description: 'Stop' },
+      { key: 'H', description: 'Hold position' },
+      { key: 'Shift + order', description: 'Do it after the current orders' },
     ],
   },
   {
     name: 'Commands',
     shortcuts: [
-      { key: 'Right Click', description: 'Move / Attack-move / Gather' },
-      { key: 'A + Click', description: 'Attack-move command' },
-      { key: 'M + Click', description: 'Move command' },
-      { key: 'P + Click', description: 'Patrol to location' },
-      { key: 'S', description: 'Stop all actions' },
-      { key: 'H', description: 'Hold position' },
-      { key: 'Shift + Command', description: 'Queue command' },
+      { key: 'Letter', description: 'Every button on the command card shows its key' },
+      { key: 'B', description: 'Worker: basic buildings' },
+      { key: 'V', description: 'Worker: advanced buildings' },
+      { key: 'Shift + place', description: 'Keep placing the same building' },
     ],
   },
   {
-    name: 'Production',
+    name: 'Views',
     shortcuts: [
-      { key: 'B', description: 'Build basic structure' },
-      { key: 'V', description: 'Build advanced structure' },
-      { key: 'Q W E R', description: 'Train units (slot 1-4)' },
-      { key: 'Escape / Right-Click', description: 'Cancel current action' },
-    ],
-  },
-  {
-    name: 'Interface',
-    shortcuts: [
-      { key: 'F1', description: 'Select idle worker' },
-      { key: 'T', description: 'Open tech tree' },
-      { key: 'Space', description: 'Center on last alert' },
-      { key: 'Pause', description: 'Pause game' },
-      { key: '?', description: 'Toggle this help panel' },
+      { key: 'Alt + A', description: 'Hold to see attack ranges' },
+      { key: 'Alt + V', description: 'Hold to see vision ranges' },
+      { key: 'O', description: 'Next map overlay' },
+      { key: 'T', description: 'Tech tree, unless a command uses it' },
+      { key: '`', description: 'Console (single player)' },
+      { key: '?', description: 'This list' },
     ],
   },
 ];
 
-/**
- * Keyboard shortcuts help panel
- * NOTE: Edge scrolling is now controlled centrally by HUD.tsx via isAnyMenuOpen selector
- */
 export function KeyboardShortcutsPanel() {
   const { showKeyboardShortcuts, setShowKeyboardShortcuts } = useGameStore();
 
@@ -89,7 +86,6 @@ export function KeyboardShortcutsPanel() {
       className="bg-void-950 border-void-700"
       testId="keyboard-shortcuts-panel"
     >
-      {/* Content */}
       <div className="p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {SHORTCUTS.map((category) => (
@@ -103,18 +99,12 @@ export function KeyboardShortcutsPanel() {
                     <kbd className="bg-void-800 text-void-200 px-2 py-1 rounded text-xs font-mono min-w-[80px] text-center shrink-0">
                       {shortcut.key}
                     </kbd>
-                    <span className="text-void-400 text-sm">{shortcut.description}</span>
+                    <span className="text-void-200 text-sm">{shortcut.description}</span>
                   </div>
                 ))}
               </div>
             </div>
           ))}
-        </div>
-
-        {/* Footer hint */}
-        <div className="mt-6 pt-4 border-t border-void-800 text-center text-void-500 text-sm">
-          Press <kbd className="bg-void-800 px-2 py-0.5 rounded">?</kbd> or{' '}
-          <kbd className="bg-void-800 px-2 py-0.5 rounded">Esc</kbd> to close
         </div>
       </div>
     </BaseModal>

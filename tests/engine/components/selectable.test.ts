@@ -5,16 +5,12 @@ describe('Selectable Component', () => {
   let selectable: Selectable;
 
   beforeEach(() => {
-    selectable = new Selectable(2, 10, 'player1', 1.5, 5);
+    selectable = new Selectable(2, 'player1', 1.5, 5);
   });
 
   describe('constructor', () => {
     it('sets selection radius', () => {
       expect(selectable.selectionRadius).toBe(2);
-    });
-
-    it('sets selection priority', () => {
-      expect(selectable.selectionPriority).toBe(10);
     });
 
     it('sets player ID', () => {
@@ -41,7 +37,6 @@ describe('Selectable Component', () => {
       const s = new Selectable();
 
       expect(s.selectionRadius).toBe(1);
-      expect(s.selectionPriority).toBe(0);
       expect(s.playerId).toBe('player1');
       expect(s.visualScale).toBe(1);
       expect(s.visualHeight).toBe(0);

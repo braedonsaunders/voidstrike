@@ -13,7 +13,13 @@ import { Transform } from '../components/Transform';
 import { Unit } from '../components/Unit';
 import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
-import { deterministicDistance as distance, integerSqrt } from '@/utils/DeterministicMath';
+import {
+  deterministicDistance as distance,
+  integerSqrt,
+  deterministicSin,
+  deterministicAtan2,
+  deterministicCos,
+} from '@/utils/DeterministicMath';
 // UNIT_DEFINITIONS not needed - we use unit component data directly
 
 /**
@@ -325,7 +331,7 @@ export class FormationControl {
     const positions: Array<{ x: number; y: number }> = [];
 
     // Calculate base angle from facing
-    const baseAngle = Math.atan2(facing.y, facing.x);
+    const baseAngle = deterministicAtan2(facing.y, facing.x);
 
     // Arc spans maxConcaveAngle
     const arcAngle = Math.min(this.config.maxConcaveAngle, count * 0.2);
@@ -338,8 +344,8 @@ export class FormationControl {
     for (let i = 0; i < count; i++) {
       const angle = startAngle + angleStep * i;
       positions.push({
-        x: center.x + Math.cos(angle) * radius,
-        y: center.y + Math.sin(angle) * radius,
+        x: center.x + deterministicCos(angle) * radius,
+        y: center.y + deterministicSin(angle) * radius,
       });
     }
 
@@ -516,8 +522,8 @@ export class FormationControl {
         entityId: meleeUnits[i],
         role: 'melee',
         targetPosition: {
-          x: group.center.x + Math.cos(angle) * ringRadius,
-          y: group.center.y + Math.sin(angle) * ringRadius,
+          x: group.center.x + deterministicCos(angle) * ringRadius,
+          y: group.center.y + deterministicSin(angle) * ringRadius,
         },
         priority: 1,
       });

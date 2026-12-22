@@ -1,3 +1,4 @@
+import { deterministicPow } from '@/utils/DeterministicMath';
 /**
  * Resource Types Configuration - Data-Driven Resource System
  *
@@ -150,16 +151,13 @@ export function getPrimaryResourceType(): ResourceTypeDefinition {
  */
 export function getSecondaryResourceTypes(): ResourceTypeDefinition[] {
   const ids = getResourceTypeIds();
-  return ids.slice(1).map(id => RESOURCE_TYPES[id]);
+  return ids.slice(1).map((id) => RESOURCE_TYPES[id]);
 }
 
 /**
  * Calculate effective gather rate with diminishing returns.
  */
-export function getEffectiveGatherRate(
-  resourceType: string,
-  workersAssigned: number
-): number {
+export function getEffectiveGatherRate(resourceType: string, workersAssigned: number): number {
   const config = RESOURCE_SYSTEM_CONFIG;
   const resource = RESOURCE_TYPES[resourceType];
   if (!resource) return 0;
@@ -169,7 +167,7 @@ export function getEffectiveGatherRate(
     if (i < config.diminishingReturnsStart) {
       effectiveWorkers += 1;
     } else {
-      effectiveWorkers += Math.pow(
+      effectiveWorkers += deterministicPow(
         config.diminishingReturnsFactor,
         i - config.diminishingReturnsStart + 1
       );

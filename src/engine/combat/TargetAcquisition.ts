@@ -146,8 +146,7 @@ export function findBestTarget(world: World, options: TargetQueryOptions): Targe
       continue;
     }
 
-    // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-    const entity = world.getEntityByIndex(entityId);
+    const entity = world.getEntity(entityId);
     if (!entity) continue;
 
     const transform = entity.get<Transform>('Transform');
@@ -161,6 +160,7 @@ export function findBestTarget(world: World, options: TargetQueryOptions): Targe
     if (!isEnemy(options.attackerPlayerId, attackerTeam, selectable.playerId, selectable.teamId))
       continue;
     if (health.isDead()) continue;
+    if (unit && !unit.isVisibleTo(options.attackerPlayerId)) continue;
 
     // Check air/ground/naval targeting capability
     const targetIsFlying = unit?.isFlying ?? false;
@@ -203,8 +203,7 @@ export function findBestTarget(world: World, options: TargetQueryOptions): Targe
         continue;
       }
 
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const entity = world.getEntityByIndex(entityId);
+      const entity = world.getEntity(entityId);
       if (!entity) continue;
 
       const transform = entity.get<Transform>('Transform');
@@ -281,8 +280,7 @@ export function findAllTargets(
       continue;
     }
 
-    // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-    const entity = world.getEntityByIndex(entityId);
+    const entity = world.getEntity(entityId);
     if (!entity) continue;
 
     const transform = entity.get<Transform>('Transform');
@@ -296,6 +294,7 @@ export function findAllTargets(
     if (!isEnemy(options.attackerPlayerId, attackerTeam, selectable.playerId, selectable.teamId))
       continue;
     if (health.isDead()) continue;
+    if (unit && !unit.isVisibleTo(options.attackerPlayerId)) continue;
 
     // Check air/ground/naval targeting capability
     const targetIsFlying = unit?.isFlying ?? false;
@@ -334,8 +333,7 @@ export function findAllTargets(
         continue;
       }
 
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const entity = world.getEntityByIndex(entityId);
+      const entity = world.getEntity(entityId);
       if (!entity) continue;
 
       const transform = entity.get<Transform>('Transform');
@@ -425,46 +423,41 @@ function calculateTargetScore(
   );
 }
 
-/**
- * Simplified target acquisition for buildings/turrets.
- * Uses spatial grids for O(nearby) instead of O(n) entity scan.
- *
- * @param world - ECS world
- * @param buildingTransform - Building position
- * @param playerId - Building owner's player ID
- * @param attackRange - Turret attack range
- * @returns Best target entity or null
- */
-export function findBuildingTarget(
-  world: World,
-  buildingTransform: Transform,
-  playerId: string,
-  attackRange: number
-): { entity: Entity; distance: number } | null {
+/** A weapon fired from a structure looking for something to shoot. */
+export interface StructureTargetQuery {
+  transform: Transform;
+  playerId: string;
+  teamId: number;
+  attackRange: number;
+  canAttackAir?: boolean;
+  canAttackGround?: boolean;
+  /** Troops in a garrison may shoot at buildings; turrets do not. */
+  includeBuildings?: boolean;
+}
+
+/** Find what a turret or a garrisoned unit should shoot at, preferring close targets. */
+export function findBuildingTarget(world: World, query: StructureTargetQuery): Entity | null {
+  const { transform, attackRange } = query;
+  const canAttackGround = query.canAttackGround ?? true;
   const result = findBestTarget(world, {
-    x: buildingTransform.x,
-    y: buildingTransform.y,
+    x: transform.x,
+    y: transform.y,
     range: attackRange,
-    attackerPlayerId: playerId,
-    attackRange: attackRange,
-    canAttackAir: true,
-    canAttackGround: true,
-    includeBuildingsInSearch: false, // Buildings typically don't attack other buildings
-    attackerVisualRadius: 0, // Buildings don't have visual radius for distance calc
-    // Buildings use simple scoring - prioritize closest targets
+    attackerPlayerId: query.playerId,
+    attackerTeamId: query.teamId,
+    attackRange,
+    canAttackAir: query.canAttackAir ?? true,
+    canAttackGround,
+    canAttackNaval: canAttackGround,
+    includeBuildingsInSearch: query.includeBuildings ?? false,
+    attackerVisualRadius: 0,
     scoringConfig: {
       priorityWeight: 0.3,
-      distanceWeight: 50, // Higher weight for distance - turrets prefer closest
+      distanceWeight: 50,
       healthWeight: 15,
       inRangeBonus: 20,
       buildingBasePriority: 20,
     },
   });
-
-  if (!result) return null;
-
-  const entity = world.getEntity(result.entityId);
-  if (!entity) return null;
-
-  return { entity, distance: result.distance };
+  return (result && world.getEntity(result.entityId)) ?? null;
 }

@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import type { IWorldProvider, IEntity } from '@/engine/ecs/IWorldProvider';
+import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { Transform } from '@/engine/components/Transform';
 import { Building } from '@/engine/components/Building';
 import { Health } from '@/engine/components/Health';
 import { Selectable } from '@/engine/components/Selectable';
-import { VisionSystem } from '@/engine/systems/VisionSystem';
 import { AssetManager, LODLevel } from '@/assets/AssetManager';
 import { Terrain } from './Terrain';
 import { getPlayerColor, isSpectatorMode } from '@/store/gameSetupStore';
 import { useUIStore } from '@/store/uiStore';
 import { debugMesh } from '@/utils/debugLogger';
-import { CullingService, EntityCategory } from './services/CullingService';
+import { createWallUpgradeModel, GATE_BARRIER } from '@/assets/proceduralModels';
+import type { WallRenderState } from '@/engine/workers/types';
+import { FrustumCuller } from './FrustumCuller';
 import { BUILDING_RENDERER, BUILDING_SELECTION_RING, RENDER_ORDER } from '@/data/rendering.config';
 import {
   createConstructingMaterial,
@@ -42,12 +43,14 @@ import {
   EntityIdTracker,
   scheduleGeometryDisposal,
 } from './shared';
+import { cloneGeometryForGPU } from './utils/geometryUtils';
 // NOTE: Buildings don't move, so we don't use velocity tracking (AAA optimization)
 // Velocity node returns zero for meshes without velocity attributes
 
 interface BuildingMeshData {
   group: THREE.Group;
   selectionRing: THREE.Mesh;
+  wallUpgrade?: string;
   healthBar: THREE.Group;
   progressBar: THREE.Group;
   buildingId: string;
@@ -95,100 +98,14 @@ interface InstancedBuildingGroup {
 }
 
 // Constants from centralized config
+/** How much of a lowered building disappears into the ground. */
+const LOWERED_FRACTION = 0.85;
 const MAX_BUILDING_INSTANCES_PER_TYPE = BUILDING_RENDERER.MAX_INSTANCES_PER_TYPE;
 const MAX_SELECTION_RING_INSTANCES = BUILDING_RENDERER.MAX_SELECTION_RING_INSTANCES;
-
-/**
- * Clone geometry with completely fresh GPU buffers for WebGPU.
- * Creates new TypedArrays for all attributes and index to ensure zero shared state
- * with the source geometry. This prevents "setIndexBuffer" crashes when source
- * geometry is disposed while clones are still being rendered.
- * Also ensures required attributes (like UVs) exist to prevent "Vertex buffer slot" errors.
- */
-function cloneGeometryForGPU(source: THREE.BufferGeometry): THREE.BufferGeometry {
-  const cloned = new THREE.BufferGeometry();
-
-  // Copy all attributes with fresh TypedArrays (no shared references)
-  // Skip color attributes - AI models bake AO into vertex colors causing artifacts
-  for (const name of Object.keys(source.attributes)) {
-    if (name === 'color' || name.match(/^_?color_?\d+$/i)) {
-      continue; // Skip vertex colors entirely
-    }
-    const srcAttr = source.attributes[name];
-    // Create a completely new TypedArray by slicing (creates a copy)
-    const newArray = srcAttr.array.slice(0);
-    const newAttr = new THREE.BufferAttribute(newArray, srcAttr.itemSize, srcAttr.normalized);
-    newAttr.needsUpdate = true;
-    cloned.setAttribute(name, newAttr);
-  }
-
-  // Copy index with fresh TypedArray if present
-  if (source.index) {
-    const srcIndex = source.index;
-    const newIndexArray = srcIndex.array.slice(0);
-    const newIndex = new THREE.BufferAttribute(
-      newIndexArray,
-      srcIndex.itemSize,
-      srcIndex.normalized
-    );
-    newIndex.needsUpdate = true;
-    cloned.setIndex(newIndex);
-  }
-
-  // Copy morph attributes if present
-  if (source.morphAttributes) {
-    for (const name of Object.keys(source.morphAttributes)) {
-      const srcMorphArray = source.morphAttributes[name];
-      cloned.morphAttributes[name] = srcMorphArray.map((srcAttr) => {
-        const newArray = srcAttr.array.slice(0);
-        const newAttr = new THREE.BufferAttribute(newArray, srcAttr.itemSize, srcAttr.normalized);
-        newAttr.needsUpdate = true;
-        return newAttr;
-      });
-    }
-  }
-
-  // Copy bounding volumes if computed
-  if (source.boundingBox) {
-    cloned.boundingBox = source.boundingBox.clone();
-  }
-  if (source.boundingSphere) {
-    cloned.boundingSphere = source.boundingSphere.clone();
-  }
-
-  // Copy groups
-  for (const group of source.groups) {
-    cloned.addGroup(group.start, group.count, group.materialIndex);
-  }
-
-  // Ensure UV coordinates exist - required by many shaders (slot 1)
-  // Some models from Tripo/Meshy AI lack UVs, causing "Vertex buffer slot 1" errors
-  if (!cloned.attributes.uv && cloned.attributes.position) {
-    const posCount = cloned.attributes.position.count;
-    const uvArray = new Float32Array(posCount * 2);
-    // Generate basic UV coords based on position (simple projection)
-    const pos = cloned.attributes.position;
-    for (let i = 0; i < posCount; i++) {
-      uvArray[i * 2] = pos.getX(i) * 0.5 + 0.5;
-      uvArray[i * 2 + 1] = pos.getZ(i) * 0.5 + 0.5;
-    }
-    cloned.setAttribute('uv', new THREE.BufferAttribute(uvArray, 2));
-  }
-
-  // Ensure normal coordinates exist - required for proper lighting and SSAO
-  // Some models from Tripo/Meshy AI lack normals, causing GTAO to reconstruct
-  // normals from depth gradients which creates visible triangular artifacts
-  if (!cloned.attributes.normal && cloned.attributes.position) {
-    cloned.computeVertexNormals();
-  }
-
-  return cloned;
-}
 
 export class BuildingRenderer {
   private scene: THREE.Scene;
   private world: IWorldProvider;
-  private visionSystem: VisionSystem | null;
   private terrain: Terrain | null;
   private playerId: string | null = null;
   private buildingMeshes: Map<number, BuildingMeshData> = new Map();
@@ -207,11 +124,9 @@ export class BuildingRenderer {
 
   // Camera reference and shared culling service
   private camera: THREE.Camera | null = null;
-  private cullingService: CullingService | null = null;
+  private readonly culler = new FrustumCuller();
 
   // PERF: Cached sorted entity list to avoid spread+sort every frame
-  private cachedSortedEntities: IEntity[] = [];
-  private cachedEntityCount: number = -1;
 
   // Shared materials
   private constructingMaterial: THREE.MeshStandardMaterial;
@@ -268,15 +183,9 @@ export class BuildingRenderer {
   // Fallback elevation heights when terrain isn't available
   private static readonly ELEVATION_HEIGHTS = BUILDING_RENDERER.ELEVATION_HEIGHTS;
 
-  constructor(
-    scene: THREE.Scene,
-    world: IWorldProvider,
-    visionSystem?: VisionSystem,
-    terrain?: Terrain
-  ) {
+  constructor(scene: THREE.Scene, world: IWorldProvider, terrain?: Terrain) {
     this.scene = scene;
     this.world = world;
-    this.visionSystem = visionSystem ?? null;
     this.terrain = terrain ?? null;
 
     // Materials created via factory functions
@@ -370,7 +279,7 @@ export class BuildingRenderer {
       // Get the base mesh at the requested LOD level, falling back to next best
       const baseMesh =
         AssetManager.getModelAtLOD(buildingType, lodLevel) ??
-        AssetManager.getBuildingMesh(buildingType, playerColor);
+        AssetManager.getBuildingMesh(buildingType);
 
       // Find geometry, material, and world transforms from the base mesh
       // CRITICAL: Custom models have scale/rotation applied to Object3D, not geometry vertices
@@ -388,8 +297,8 @@ export class BuildingRenderer {
           // Clone geometry with proper GPU buffer initialization to prevent WebGPU crashes.
           // Without cloning and setting needsUpdate, disposing this mesh would invalidate
           // GPU buffers still used by other meshes, causing "setIndexBuffer" errors.
-          geometry = cloneGeometryForGPU(child.geometry);
-          material = child.material;
+          geometry = cloneGeometryForGPU(child.geometry, { recomputeNormals: false });
+          material = AssetManager.getTeamMaterial(child.material, playerColor);
           // Get the world scale of this mesh (includes parent scales from normalization)
           child.getWorldScale(modelScale);
           // Get the world position of this mesh (includes Y offset for grounding)
@@ -445,7 +354,8 @@ export class BuildingRenderer {
   private canUseInstancing(
     building: Building,
     health: Health | undefined,
-    selectable: Selectable | undefined
+    selectable: Selectable | undefined,
+    wall: WallRenderState | undefined
   ): boolean {
     // Note: In worker mode, components are plain objects, not class instances
     if (building.state !== 'complete') return false;
@@ -454,7 +364,9 @@ export class BuildingRenderer {
     // Buildings with production queue shouldn't use instancing (need progress bar)
     if (building.productionQueue.length > 0) return false;
     // Flying buildings need individual rendering for height offset
-    if (building.isFlying) return false;
+    if (building.isFlying || building.isLowered) return false;
+    // Gates move, and upgraded walls carry extra equipment
+    if (wall && (wall.isGate || wall.appliedUpgrade)) return false;
     return true;
   }
 
@@ -546,13 +458,6 @@ export class BuildingRenderer {
   }
 
   /**
-   * Set shared culling service (created by UnitRenderer, shared with BuildingRenderer)
-   */
-  public setCullingService(cullingService: CullingService): void {
-    this.cullingService = cullingService;
-  }
-
-  /**
    * Get terrain height at position with fallback to map data elevation
    * Ensures buildings are never rendered underground
    */
@@ -609,18 +514,7 @@ export class BuildingRenderer {
     // TAA: Sort entities by ID for stable instance ordering
     // This ensures previous/current matrix pairs are aligned correctly for velocity
     // PERF: Only re-sort when entity count changes (add/remove) to avoid O(n log n) every frame
-    const rawEntities = this.world.getEntitiesWith('Transform', 'Building');
-
-    if (rawEntities.length !== this.cachedEntityCount) {
-      // Rebuild cache - entity count changed (add/remove occurred)
-      this.cachedSortedEntities.length = 0;
-      for (let i = 0; i < rawEntities.length; i++) {
-        this.cachedSortedEntities.push(rawEntities[i]);
-      }
-      this.cachedSortedEntities.sort((a, b) => a.id - b.id);
-      this.cachedEntityCount = rawEntities.length;
-    }
-    const entities = this.cachedSortedEntities;
+    const entities = this.world.getEntitiesWith('Transform', 'Building');
     // PERF: Reuse pre-allocated entity ID tracker
     this.entityIdTracker.reset();
 
@@ -637,6 +531,8 @@ export class BuildingRenderer {
     // Track which buildings use instancing (to skip individual mesh handling)
     const instancedBuildingIds = new Set<number>();
 
+    if (this.camera) this.culler.update(this.camera);
+
     for (const entity of entities) {
       this.entityIdTracker.add(entity.id);
 
@@ -646,6 +542,7 @@ export class BuildingRenderer {
 
       const health = entity.get<Health>('Health');
       const selectable = entity.get<Selectable>('Selectable');
+      const wall = entity.get<WallRenderState>('Wall');
 
       const ownerId = selectable?.playerId ?? 'unknown';
       const isSpectating = isSpectatorMode() || !this.playerId;
@@ -670,31 +567,11 @@ export class BuildingRenderer {
       } else {
         terrainHeight = this.getTerrainHeightAt(transform.x, transform.y);
       }
-      const buildingHeight = Math.max(building.width, building.height) + 2; // Approximate height
 
-      // Register building with culling service and update transform
-      if (this.cullingService) {
-        if (!this.cullingService.isRegistered(entity.id)) {
-          this.cullingService.registerEntity(
-            entity.id,
-            building.buildingId,
-            ownerId,
-            EntityCategory.Building
-          );
-          this.cullingService.markStatic(entity.id); // Buildings don't move
-        }
-        this.cullingService.updateTransform(
-          entity.id,
-          transform.x,
-          terrainHeight + buildingHeight / 2,
-          transform.y,
-          0,
-          1
-        );
-      }
-
-      // PERF: Skip buildings outside camera frustum (using proper sphere-frustum intersection)
-      if (this.cullingService && !this.cullingService.isVisible(entity.id)) {
+      if (
+        this.camera &&
+        !this.culler.isVisible(building.buildingId, transform.x, terrainHeight, transform.y)
+      ) {
         // Hide existing mesh but keep building tracked
         const existingMesh = this.buildingMeshes.get(entity.id);
         if (existingMesh) {
@@ -707,7 +584,7 @@ export class BuildingRenderer {
       }
 
       // PERFORMANCE: Try to use instanced rendering for completed static buildings
-      if (this.canUseInstancing(building, health, selectable)) {
+      if (this.canUseInstancing(building, health, selectable, wall)) {
         // Calculate LOD level based on distance from camera with hysteresis
         let lodLevel: LODLevel = 0;
         const settings = useUIStore.getState().graphicsSettings;
@@ -829,7 +706,7 @@ export class BuildingRenderer {
 
         // If building is already complete, ensure materials are correct immediately
         if (building.state === 'complete') {
-          this.resetBuildingMaterials(meshData.group);
+          this.resetBuildingMaterialsCached(meshData.cachedMeshChildren);
         }
       }
 
@@ -849,17 +726,19 @@ export class BuildingRenderer {
         flyingOffset = FLYING_HEIGHT * building.liftProgress;
       }
 
-      // Update position - place building on top of terrain (with flying offset)
-      meshData.group.position.set(transform.x, terrainHeight + flyingOffset, transform.y);
+      // Lowered buildings sink until only their roof is left to walk on
+      const sinkOffset = building.isLowered ? meshData.buildingHeight * LOWERED_FRACTION : 0;
+      meshData.group.position.set(
+        transform.x,
+        terrainHeight + flyingOffset - sinkOffset,
+        transform.y
+      );
 
       // Construction animation based on building state
       // States: 'waiting_for_worker', 'constructing', 'paused', 'complete', 'lifting', 'flying', 'landing', 'destroyed'
       const isConstructing = building.state === 'constructing';
       const isWaitingForWorker = building.state === 'waiting_for_worker';
       const isPaused = building.state === 'paused';
-      const _isLifting = building.state === 'lifting';
-      const _isFlying = building.state === 'flying';
-      const _isLanding = building.state === 'landing';
       // Complete, lifting, flying, and landing states should show full opacity building
       const shouldShowComplete = !isConstructing && !isWaitingForWorker && !isPaused;
 
@@ -940,11 +819,7 @@ export class BuildingRenderer {
         const progress = building.buildProgress;
 
         // Same Y-scale approach as constructing state
-        const yScale = Math.max(0.05, progress);
-        const yOffset = meshData.buildingHeight * (1 - yScale) * 0.5;
-
-        meshData.group.scale.set(1, yScale, 1);
-        meshData.group.position.set(transform.x, terrainHeight - yOffset, transform.y);
+        meshData.group.scale.set(1, Math.max(0.05, progress), 1);
 
         // Slightly more transparent when paused to indicate inactive state
         // PERF: Use cached mesh children
@@ -983,15 +858,7 @@ export class BuildingRenderer {
         // Building grows from bottom to top using Y-scale with proper positioning
         const progress = building.buildProgress;
 
-        // Scale building from bottom up
-        const yScale = Math.max(0.05, progress);
-
-        // Position building so bottom stays at ground level as it grows
-        // Building mesh origin is at center, so we offset to keep bottom grounded
-        const yOffset = meshData.buildingHeight * (1 - yScale) * 0.5;
-
-        meshData.group.scale.set(1, yScale, 1);
-        meshData.group.position.set(transform.x, terrainHeight - yOffset, transform.y);
+        meshData.group.scale.set(1, Math.max(0.05, progress), 1);
 
         // Building becomes more opaque as construction progresses
         // PERF: Use cached mesh children
@@ -1009,63 +876,11 @@ export class BuildingRenderer {
           meshData.blueprintEffect.visible = false;
         }
 
-        // Create/update construction effect (enhanced with welding, sparks, debris)
-        if (!meshData.constructionEffect) {
-          meshData.constructionEffect = this.createConstructionEffect(
-            building.width,
-            building.height,
-            meshData.buildingHeight
-          );
-          this.scene.add(meshData.constructionEffect);
-        }
-
-        // Position construction particles at the current build height (top of visible building)
-        const buildHeight = meshData.buildingHeight * progress;
-        meshData.constructionEffect.visible = true;
-        meshData.constructionEffect.position.set(
-          transform.x,
-          terrainHeight + buildHeight,
-          transform.y
-        );
-        this.updateConstructionEffect(
-          meshData.constructionEffect,
-          dt,
-          building.width,
-          building.height
-        );
-
-        // Create/update ground dust effect (billowing dust at base)
-        if (!meshData.groundDustEffect) {
-          meshData.groundDustEffect = this.createGroundDustEffect(building.width, building.height);
-          this.scene.add(meshData.groundDustEffect);
-        }
-        meshData.groundDustEffect.visible = true;
-        meshData.groundDustEffect.position.set(transform.x, terrainHeight, transform.y);
-        this.updateGroundDustEffect(
-          meshData.groundDustEffect,
-          dt,
-          building.width,
-          building.height,
-          progress
-        );
-
-        // Create/update scaffold effect (visible during early construction)
-        if (!meshData.scaffoldEffect) {
-          meshData.scaffoldEffect = this.createScaffoldEffect(
-            building.width,
-            building.height,
-            meshData.buildingHeight
-          );
-          this.scene.add(meshData.scaffoldEffect);
-        }
-        // Scaffold fades out as building gets more complete
-        meshData.scaffoldEffect.visible = progress < 0.8;
-        if (meshData.scaffoldEffect.visible) {
-          meshData.scaffoldEffect.position.set(transform.x, terrainHeight, transform.y);
-          // Fade scaffold opacity as construction progresses
-          this.updateScaffoldOpacity(meshData.scaffoldEffect, Math.max(0.3, 1.0 - progress));
-        }
+        // A wall is a row of small sites. Dust and sparks on each would bury it
+        if (!wall) this.updateSiteEffects(meshData, building, transform, terrainHeight, dt);
       }
+
+      if (wall && shouldShowComplete) this.updateWallModel(meshData, wall);
 
       // PERF: Add selected buildings to instanced selection ring renderer
       // Hide individual selection ring - we use instanced rendering instead
@@ -1076,7 +891,7 @@ export class BuildingRenderer {
           entityId: entity.id,
           position: new THREE.Vector3(
             transform.x,
-            terrainHeight + flyingOffset + 0.05,
+            terrainHeight + flyingOffset + 0.12,
             transform.y
           ),
           scale: ringSize,
@@ -1154,7 +969,7 @@ export class BuildingRenderer {
       // Position above health bar to avoid overlap (health bar is at +0.5, progress at +0.75)
       // Use the actual 3D model height (meshData.buildingHeight) instead of grid cells (building.height)
       if (isOwned) {
-        if (building.state !== 'complete') {
+        if (!shouldShowComplete) {
           meshData.progressBar.position.set(
             transform.x,
             terrainHeight + meshData.buildingHeight + flyingOffset + 0.75,
@@ -1194,9 +1009,6 @@ export class BuildingRenderer {
     // Remove meshes for destroyed entities
     for (const [entityId, meshData] of this.buildingMeshes) {
       if (!this.entityIdTracker.has(entityId)) {
-        // Unregister from culling service
-        this.cullingService?.unregisterEntity(entityId);
-
         this.scene.remove(meshData.group);
         this.scene.remove(meshData.selectionRing);
         this.scene.remove(meshData.healthBar);
@@ -1235,6 +1047,75 @@ export class BuildingRenderer {
     }
   }
 
+  /** Sparks, dust and scaffolding around a building that is going up. */
+  private updateSiteEffects(
+    meshData: BuildingMeshData,
+    building: Building,
+    transform: Transform,
+    terrainHeight: number,
+    dt: number
+  ): void {
+    const progress = building.buildProgress;
+
+    if (!meshData.constructionEffect) {
+      meshData.constructionEffect = this.createConstructionEffect(
+        building.width,
+        building.height,
+        meshData.buildingHeight
+      );
+      this.scene.add(meshData.constructionEffect);
+    }
+
+    // Position construction particles at the current build height (top of visible building)
+    const buildHeight = meshData.buildingHeight * progress;
+    meshData.constructionEffect.visible = true;
+    meshData.constructionEffect.position.set(transform.x, terrainHeight + buildHeight, transform.y);
+    this.updateConstructionEffect(meshData.constructionEffect, dt, building.width, building.height);
+
+    // Create/update ground dust effect (billowing dust at base)
+    if (!meshData.groundDustEffect) {
+      meshData.groundDustEffect = this.createGroundDustEffect(building.width, building.height);
+      this.scene.add(meshData.groundDustEffect);
+    }
+    meshData.groundDustEffect.visible = true;
+    meshData.groundDustEffect.position.set(transform.x, terrainHeight, transform.y);
+    this.updateGroundDustEffect(
+      meshData.groundDustEffect,
+      dt,
+      building.width,
+      building.height,
+      progress
+    );
+
+    // Create/update scaffold effect (visible during early construction)
+    if (!meshData.scaffoldEffect) {
+      meshData.scaffoldEffect = this.createScaffoldEffect(
+        building.width,
+        building.height,
+        meshData.buildingHeight
+      );
+      this.scene.add(meshData.scaffoldEffect);
+    }
+    // Scaffold fades out as building gets more complete
+    meshData.scaffoldEffect.visible = progress < 0.8;
+    if (meshData.scaffoldEffect.visible) {
+      meshData.scaffoldEffect.position.set(transform.x, terrainHeight, transform.y);
+      // Fade scaffold opacity as construction progresses
+      this.updateScaffoldOpacity(meshData.scaffoldEffect, Math.max(0.3, 1.0 - progress));
+    }
+  }
+
+  /** Move a gate's barrier and mount whatever the wall was upgraded with. */
+  private updateWallModel(meshData: BuildingMeshData, wall: WallRenderState): void {
+    const barrier = meshData.group.getObjectByName(GATE_BARRIER);
+    if (barrier) barrier.position.y = -1.5 * wall.gateOpenProgress;
+
+    if (wall.appliedUpgrade && !meshData.wallUpgrade) {
+      meshData.wallUpgrade = wall.appliedUpgrade;
+      meshData.group.add(createWallUpgradeModel(wall.appliedUpgrade));
+    }
+  }
+
   private createBuildingMesh(building: Building, playerId: string): BuildingMeshData {
     // Get player color
     const playerColor = getPlayerColor(playerId);
@@ -1265,8 +1146,8 @@ export class BuildingRenderer {
         if (mat) {
           mat.side = THREE.DoubleSide; // Required for clipping to look correct
         }
-        // PERF: Cache mesh children for later use
-        cachedMeshChildren.push(child);
+        // PERF: Cache mesh children for later use. A gate's barrier stays see-through
+        if (child.name !== GATE_BARRIER) cachedMeshChildren.push(child);
       }
     });
 

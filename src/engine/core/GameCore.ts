@@ -16,15 +16,12 @@ import { initializeDefinitions, definitionsReady } from '../definitions';
 import type { IGameInstance } from './IGameInstance';
 import type { System } from '../ecs/System';
 import type { GameStatePort } from './GameStatePort';
-import type { AudioSystem } from '../systems/AudioSystem';
 
 // Systems with direct references
 import { VisionSystem } from '../systems/VisionSystem';
 import { GameStateSystem } from '../systems/GameStateSystem';
-import { SaveLoadSystem } from '../systems/SaveLoadSystem';
 import { PathfindingSystem } from '../systems/PathfindingSystem';
 import { AIMicroSystem } from '../systems/AIMicroSystem';
-import { ChecksumSystem } from '../systems/ChecksumSystem';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
 
 // Components for validation
@@ -32,40 +29,27 @@ import { Transform } from '../components/Transform';
 import { Building } from '../components/Building';
 
 import { validateEntity } from '@/utils/EntityValidator';
+import type { SimulationTerrain } from '@/data/maps/simulationMap';
+import type { NavigationBlocker } from '@/data/maps/navmesh/generateWalkableNavmeshGeometry';
+import type { MapCell } from '@/data/maps/MapTypes';
+import { Selectable } from '../components/Selectable';
 import { dispatchCommand, type GameCommand } from './GameCommand';
 
 export type GameState = 'initializing' | 'running' | 'paused' | 'ended';
 
-export interface TerrainCell {
-  terrain: 'ground' | 'platform' | 'unwalkable' | 'ramp' | 'unbuildable' | 'creep';
-  elevation: number;
-  feature?:
-    | 'none'
-    | 'water_shallow'
-    | 'water_deep'
-    | 'forest_light'
-    | 'forest_dense'
-    | 'mud'
-    | 'road'
-    | 'void'
-    | 'cliff';
-}
+export type TerrainCell = MapCell;
 
 export interface GameConfig {
   mapWidth: number;
   mapHeight: number;
   tickRate: number;
   isMultiplayer: boolean;
-  /**
-   * Selects which runtime owns inbound multiplayer command handling.
-   * - `main-thread`: direct Game instance handles lockstep networking
-   * - `worker`: WorkerBridge/GameWorker handle multiplayer, main thread stays UI-only
-   */
-  multiplayerMessageHandling: 'main-thread' | 'worker';
   playerId: string;
   aiEnabled: boolean;
   aiDifficulty: 'easy' | 'medium' | 'hard' | 'insane';
   fogOfWar: boolean;
+  /** End the match when one alliance remains. Off for sandbox modes. */
+  victoryConditions: boolean;
 }
 
 export const DEFAULT_CONFIG: GameConfig = {
@@ -73,11 +57,11 @@ export const DEFAULT_CONFIG: GameConfig = {
   mapHeight: 128,
   tickRate: 20,
   isMultiplayer: false,
-  multiplayerMessageHandling: 'main-thread',
   playerId: 'player1',
   aiEnabled: true,
   aiDifficulty: 'medium',
   fogOfWar: true,
+  victoryConditions: true,
 };
 
 /**
@@ -97,17 +81,8 @@ export abstract class GameCore implements IGameInstance {
   // Direct system references - initialized in constructor before initializeSystems()
   public visionSystem: VisionSystem;
   public gameStateSystem: GameStateSystem;
-  public saveLoadSystem: SaveLoadSystem;
   public pathfindingSystem: PathfindingSystem;
   public aiMicroSystem: AIMicroSystem;
-  public checksumSystem: ChecksumSystem | null = null;
-
-  /**
-   * Audio system for sound effects.
-   * Main thread: AudioSystem instance
-   * Worker: null (audio not available in workers)
-   */
-  public audioSystem: AudioSystem | null = null;
 
   /**
    * State port for resource/selection management.
@@ -143,7 +118,8 @@ export abstract class GameCore implements IGameInstance {
   // ============================================================================
 
   protected terrainGrid: TerrainCell[][] | null = null;
-  protected decorationCollisions: Array<{ x: number; z: number; radius: number }> = [];
+  protected navigationBlockers: NavigationBlocker[] = [];
+  protected baseLocations: ReadonlyArray<{ x: number; y: number }> = [];
 
   // ============================================================================
   // GAME STATE
@@ -151,12 +127,6 @@ export abstract class GameCore implements IGameInstance {
 
   protected state: GameState = 'initializing';
   protected currentTick = 0;
-
-  // ============================================================================
-  // COMMAND QUEUE
-  // ============================================================================
-
-  protected commandQueue: Map<number, GameCommand[]> = new Map();
 
   // ============================================================================
   // CONSTRUCTOR
@@ -181,29 +151,14 @@ export abstract class GameCore implements IGameInstance {
 
     // Pre-create systems that need direct references
     // Cast to IGameInstance since GameCore implements the interface
-    this.visionSystem = new VisionSystem(
-      this as IGameInstance,
-      this.config.mapWidth,
-      this.config.mapHeight
-    );
+    this.visionSystem = new VisionSystem(this as IGameInstance);
     this.gameStateSystem = new GameStateSystem(this as IGameInstance);
-    this.saveLoadSystem = new SaveLoadSystem(this as IGameInstance);
     this.pathfindingSystem = new PathfindingSystem(
       this as IGameInstance,
       this.config.mapWidth,
       this.config.mapHeight
     );
     this.aiMicroSystem = new AIMicroSystem(this as IGameInstance);
-
-    // Initialize checksum system for multiplayer
-    if (this.config.isMultiplayer) {
-      this.checksumSystem = new ChecksumSystem(this as IGameInstance, {
-        checksumInterval: 5,
-        emitNetworkChecksums: true,
-        logChecksums: false,
-        autoDumpOnDesync: true,
-      });
-    }
   }
 
   // ============================================================================
@@ -220,7 +175,7 @@ export abstract class GameCore implements IGameInstance {
   /**
    * Start the game loop.
    */
-  public abstract start(gameStartTime?: number): void;
+  public abstract start(): void;
 
   /**
    * Stop the game.
@@ -314,52 +269,17 @@ export abstract class GameCore implements IGameInstance {
     return cell.elevation * 0.04;
   }
 
-  /**
-   * Set the terrain grid for building placement validation.
-   * Should be called after map is loaded.
-   */
-  public setTerrainGrid(terrain: TerrainCell[][]): void {
-    this.terrainGrid = terrain;
-    this.pathfindingSystem.loadTerrainData();
+  /** Where a base belongs at each resource cluster on the map. */
+  public getBaseLocations(): ReadonlyArray<{ x: number; y: number }> {
+    return this.baseLocations;
   }
 
   /**
-   * Set decoration collision data for building placement validation and pathfinding.
-   * Should be called after environment is loaded.
+   * Set the terrain and static obstacles used for placement validation.
    */
-  public setDecorationCollisions(
-    collisions: Array<{ x: number; z: number; radius: number }>
-  ): void {
-    this.decorationCollisions = collisions;
-    this.pathfindingSystem.registerDecorationCollisions(collisions);
-  }
-
-  /**
-   * Get decoration collision data for building placement validation
-   */
-  public getDecorationCollisions(): Array<{ x: number; z: number; radius: number }> {
-    return this.decorationCollisions;
-  }
-
-  // ============================================================================
-  // NAVMESH METHODS (shared implementation)
-  // ============================================================================
-
-  /**
-   * Initialize the navmesh for pathfinding from terrain walkable geometry.
-   */
-  public async initializeNavMesh(positions: Float32Array, indices: Uint32Array): Promise<boolean> {
-    return this.pathfindingSystem.initializeNavMesh(positions, indices);
-  }
-
-  /**
-   * Initialize the water navmesh for naval unit pathfinding.
-   */
-  public async initializeWaterNavMesh(
-    positions: Float32Array,
-    indices: Uint32Array
-  ): Promise<boolean> {
-    return this.pathfindingSystem.initializeWaterNavMesh(positions, indices);
+  public setTerrain(map: Pick<SimulationTerrain, 'terrain' | 'blockers'>): void {
+    this.terrainGrid = map.terrain;
+    this.navigationBlockers = map.blockers;
   }
 
   // ============================================================================
@@ -378,11 +298,11 @@ export abstract class GameCore implements IGameInstance {
     const halfW = width / 2 + 0.5;
     const halfH = height / 2 + 0.5;
 
-    for (const deco of this.decorationCollisions) {
-      const dx = Math.abs(centerX - deco.x);
-      const dz = Math.abs(centerY - deco.z);
+    for (const blocker of this.navigationBlockers) {
+      const dx = Math.abs(centerX - blocker.x);
+      const dy = Math.abs(centerY - blocker.y);
 
-      if (dx < halfW + deco.radius && dz < halfH + deco.radius) {
+      if (dx < halfW + blocker.radius && dy < halfH + blocker.radius) {
         return false;
       }
     }
@@ -610,6 +530,11 @@ export abstract class GameCore implements IGameInstance {
     return this.playerTeams.get(playerId) ?? 0;
   }
 
+  /** IDs of every player taking part in the match, in slot order. */
+  public getPlayerIds(): string[] {
+    return [...this.playerTeams.keys()];
+  }
+
   /**
    * Set the team ID for a player.
    * Called during entity spawning to register team assignments.
@@ -623,54 +548,25 @@ export abstract class GameCore implements IGameInstance {
   // ============================================================================
 
   /**
-   * Issue an AI command for immediate execution at current tick.
-   * AI commands bypass multiplayer validation since AI logic is deterministic
-   * and runs identically on all clients.
-   *
-   * Subclasses (Game) may override to add multiplayer-specific behavior
-   * like command recording for desync detection.
+   * Execute an AI command on the current tick. AI logic runs identically on
+   * every client, so its commands are never sent over the network.
    */
   public issueAICommand(command: GameCommand): void {
-    // Set command tick to current tick for deterministic execution
     command.tick = this.currentTick;
-    // Execute command directly
     this.processCommand(command);
   }
 
-  /**
-   * Queue a command for execution at a specific tick (lockstep multiplayer)
-   */
-  protected queueCommand(command: GameCommand): void {
-    const tick = command.tick;
-    if (!this.commandQueue.has(tick)) {
-      this.commandQueue.set(tick, []);
-    }
-    this.commandQueue.get(tick)!.push(command);
-  }
-
-  /**
-   * Process a command via the event bus dispatcher.
-   * Subclasses may override to add authorization checks.
-   */
+  /** Dispatch a command to the systems that handle it. */
   public processCommand(command: GameCommand): void {
-    dispatchCommand(this.eventBus, command);
-  }
+    const { playerId } = command;
+    const isOwn = (id: number | undefined): boolean =>
+      id === undefined ||
+      this.world.getEntity(id)?.get<Selectable>('Selectable')?.playerId === playerId;
 
-  /**
-   * Process all commands scheduled for the current tick.
-   * Sorts by player ID for deterministic ordering.
-   */
-  protected processQueuedCommands(): void {
-    const commands = this.commandQueue.get(this.currentTick);
-    if (!commands) return;
-
-    // Sort by player ID for determinism
-    commands.sort((a, b) => a.playerId.localeCompare(b.playerId));
-
-    for (const command of commands) {
-      this.processCommand(command);
-    }
-
-    this.commandQueue.delete(this.currentTick);
+    // Players may only give orders to what they own
+    if (![command.buildingId, command.transportId, command.bunkerId].every(isOwn)) return;
+    const entityIds = command.entityIds.filter(isOwn);
+    if (entityIds.length === 0 && command.entityIds.length > 0) return;
+    dispatchCommand(this.eventBus, { ...command, entityIds });
   }
 }

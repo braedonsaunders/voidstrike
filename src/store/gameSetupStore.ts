@@ -491,11 +491,12 @@ export function enableSpectatorMode(): void {
   useGameSetupStore.getState().enableSpectatorMode();
 }
 
-/**
- * Returns true if there are multiple human players (true multiplayer mode).
- * Used to disable debug features in competitive play.
- */
-export function isMultiplayerMode(): boolean {
-  const humanPlayerIds = useGameSetupStore.getState().getHumanPlayerIds();
-  return humanPlayerIds.length > 1;
+/** Whether the local player should be able to attack another player. */
+export function isHostilePlayer(playerId: string): boolean {
+  const { localPlayerId, playerSlots } = useGameSetupStore.getState();
+  if (playerId === localPlayerId) return false;
+  const teamOf = (id: string | null): number =>
+    playerSlots.find((slot) => slot.id === id)?.team ?? 0;
+  const team = teamOf(localPlayerId);
+  return team === 0 || team !== teamOf(playerId);
 }

@@ -1,0 +1,621 @@
+/**
+ * LobbySession - Hosting, joining and staying connected to a multiplayer match.
+ *
+ * Lives outside React so that a match keeps its connections while the page
+ * changes from the lobby to the game. Players form a star around the host.
+ *
+ * Reconnecting is the same handshake as joining: the guest asks again with the
+ * same key, and the host recognizes it and swaps in the new link. The lockstep
+ * layer then asks for whatever turns were missed.
+ */
+
+import { debugNetworking } from '@/utils/debugLogger';
+import { useMultiplayerStore, type GuestInfo } from '@/store/multiplayerStore';
+import { calculateInputDelay } from '../LockstepSession';
+import type { MapJson } from '@/data/maps/schema/MapJsonSchema';
+import type { LobbyState, MatchMessage, PeerMessage } from './messages';
+import {
+  EVENT_KINDS,
+  NostrSignaling,
+  PUBLIC_LOBBY_TAG,
+  createId,
+  type JoinRequest,
+} from './NostrSignaling';
+import { PeerLink } from './PeerLink';
+
+// No easily confused characters
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+export const LOBBY_CODE_LENGTH = 4;
+
+const JOIN_TIMEOUT_MS = 30_000;
+const RECONNECT_ATTEMPT_MS = 12_000;
+/** How long everyone waits for a player who lost their connection. */
+export const RECONNECT_WINDOW_MS = 60_000;
+const LATENCY_REPORT_INTERVAL_MS = 2_000;
+const SIMULATION_TICK_MS = 50;
+
+const FALLBACK_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
+
+export interface PublicListing {
+  hostName: string;
+  mapName: string;
+  currentPlayers: number;
+  maxPlayers: number;
+  /** The host closed the lobby or started the game. */
+  isClosed?: boolean;
+}
+
+export interface LobbyCallbacks {
+  /** Assign a slot to a new guest, or return null when the lobby is full. */
+  onGuestJoin: (name: string) => string | null;
+  onGuestLeave: (slotId: string) => void;
+  /** Throws when the map is not usable. */
+  onCustomMap: (map: MapJson) => void;
+  onLobbyState: (state: LobbyState, slotId: string) => void;
+  onGameStart: (state: LobbyState, slotId: string) => void;
+}
+
+export interface MatchHandler {
+  onMessage: (message: MatchMessage) => void;
+  /** Stop waiting for a player. Only called on the host. */
+  onPlayerGone: (playerId: string) => void;
+  onHostGone: () => void;
+  onInputDelay: (ticks: number) => void;
+}
+
+interface Guest {
+  pubkey: string;
+  name: string;
+  slotId: string;
+  link: PeerLink;
+  dropTimer: ReturnType<typeof setTimeout> | null;
+  /** The custom map this link has received. */
+  sentMap: MapJson | null;
+}
+
+class LobbySession {
+  private signaling: NostrSignaling | null = null;
+  private iceServers: RTCIceServer[] | null = null;
+  private callbacks: LobbyCallbacks | null = null;
+  private matchHandler: MatchHandler | null = null;
+  /** Gameplay messages that arrived while the match was still loading. */
+  private undelivered: MatchMessage[] = [];
+  private goneWhileLoading: string[] = [];
+  private isMatchRunning = false;
+  /** Bumped whenever the session changes, so slow async work can notice. */
+  private generation = 0;
+
+  // Host
+  private code: string | null = null;
+  private readonly guests = new Map<string, Guest>();
+
+  // Guest
+  private hostLink: PeerLink | null = null;
+  private joined: { code: string; name: string } | null = null;
+  private reconnectDeadline: number | null = null;
+  private otherLinkRtt = 0;
+
+  private latencyTimer: ReturnType<typeof setInterval> | null = null;
+
+  public setCallbacks(callbacks: LobbyCallbacks | null): void {
+    this.callbacks = callbacks;
+  }
+
+  // ==================== HOSTING ====================
+
+  /** Open a lobby others can join with a code. */
+  public async host(): Promise<void> {
+    this.leave();
+    const generation = this.generation;
+    this.update({ isHost: true, lobbyStatus: 'initializing', lobbyError: null });
+
+    try {
+      const signaling = await this.connectSignaling();
+      if (generation !== this.generation) return;
+
+      const code = generateCode();
+      this.code = code;
+      signaling.subscribe<JoinRequest>(
+        { kinds: [EVENT_KINDS.join], '#t': [code] },
+        ({ from, content }) => void this.handleJoinRequest(from, content)
+      );
+      signaling.subscribe<{ sdp: string; attempt: string }>(
+        { kinds: [EVENT_KINDS.answer], '#p': [signaling.publicKey] },
+        ({ from, content }) => void this.handleAnswer(from, content)
+      );
+      this.update({ lobbyStatus: 'hosting', lobbyCode: code });
+    } catch (error) {
+      if (generation === this.generation) this.fail(error);
+    }
+  }
+
+  private readonly attempts = new Map<string, string>();
+
+  private async handleJoinRequest(from: string, request: JoinRequest): Promise<void> {
+    const { signaling, code } = this;
+    if (!signaling || !code || this.attempts.get(from) === request.attempt) return;
+    this.attempts.set(from, request.attempt);
+
+    const existing = this.guests.get(from);
+    const name = String(request.name || 'Guest').slice(0, 24);
+    const slotId =
+      existing?.slotId ?? (this.isMatchRunning ? null : (this.callbacks?.onGuestJoin(name) ?? null));
+    if (!slotId) {
+      const reason = this.isMatchRunning ? 'The game has already started' : 'The lobby is full';
+      await signaling
+        .publish(EVENT_KINDS.reject, [['p', from]], { reason, attempt: request.attempt })
+        .catch((error) => debugNetworking.warn('[Lobby] Could not send rejection:', error));
+      return;
+    }
+
+    existing?.link.close();
+    const link = new PeerLink(this.iceServers!, {
+      onOpen: () => this.handleGuestConnected(from),
+      onMessage: (message) => this.handleGuestMessage(from, message),
+      onLost: () => this.handleGuestLost(from, link),
+    });
+    const guest: Guest = { pubkey: from, name, slotId, link, dropTimer: existing?.dropTimer ?? null, sentMap: null };
+    this.guests.set(from, guest);
+    this.publishGuests();
+
+    try {
+      const sdp = await link.createOffer();
+      await signaling.publish(EVENT_KINDS.offer, [['p', from]], { sdp, attempt: request.attempt });
+    } catch (error) {
+      debugNetworking.error('[Lobby] Could not invite guest:', error);
+      link.close();
+      this.handleGuestLost(from, link);
+    }
+  }
+
+  private async handleAnswer(
+    from: string,
+    answer: { sdp: string; attempt: string }
+  ): Promise<void> {
+    if (this.attempts.get(from) !== answer.attempt) return;
+    await this.guests
+      .get(from)
+      ?.link.acceptAnswer(answer.sdp)
+      .catch((error) => debugNetworking.error('[Lobby] Bad answer from guest:', error));
+  }
+
+  private handleGuestConnected(pubkey: string): void {
+    const guest = this.guests.get(pubkey);
+    if (!guest) return;
+    debugNetworking.log(`[Lobby] ${guest.name} connected`);
+    if (guest.dropTimer) clearTimeout(guest.dropTimer);
+    guest.dropTimer = null;
+    this.update({ isMultiplayer: true, connectionStatus: 'connected' });
+    this.publishGuests();
+    this.startLatencyReports();
+    if (!this.isMatchRunning && this.lastLobbyState) {
+      this.sendLobbyState(this.lastLobbyState, this.customMap);
+    }
+  }
+
+  private handleGuestMessage(pubkey: string, message: PeerMessage): void {
+    const guest = this.guests.get(pubkey);
+    if (!guest) return;
+
+    switch (message.type) {
+      case 'turn':
+        // Guests may only speak for themselves
+        if (message.packet?.playerId !== guest.slotId) return;
+        this.relay(message, pubkey);
+        this.deliver(message);
+        break;
+      case 'requestTurns':
+        this.relay(message, pubkey);
+        this.deliver(message);
+        break;
+      case 'leave':
+        guest.link.close();
+        this.removeGuest(guest);
+        break;
+    }
+  }
+
+  private handleGuestLost(pubkey: string, link: PeerLink): void {
+    const guest = this.guests.get(pubkey);
+    // An older link of a guest who has already reconnected
+    if (!guest || guest.link !== link) return;
+    if (!this.isMatchRunning) {
+      this.removeGuest(guest);
+      return;
+    }
+    guest.dropTimer ??= setTimeout(() => this.removeGuest(guest), RECONNECT_WINDOW_MS);
+    this.publishGuests();
+  }
+
+  private removeGuest(guest: Guest): void {
+    if (this.guests.get(guest.pubkey)?.slotId !== guest.slotId) return;
+    if (guest.dropTimer) clearTimeout(guest.dropTimer);
+    this.guests.get(guest.pubkey)?.link.close();
+    this.guests.delete(guest.pubkey);
+    this.attempts.delete(guest.pubkey);
+    if (!this.isMatchRunning) this.callbacks?.onGuestLeave(guest.slotId);
+    else if (this.matchHandler) this.matchHandler.onPlayerGone(guest.slotId);
+    else this.goneWhileLoading.push(guest.slotId);
+    if (this.guests.size === 0 && !this.isMatchRunning) this.update({ isMultiplayer: false });
+    this.publishGuests();
+  }
+
+  public kick(pubkey: string): void {
+    const guest = this.guests.get(pubkey);
+    if (!guest) return;
+    guest.link.send({ type: 'leave' });
+    this.removeGuest(guest);
+  }
+
+  /** Continue the match without a player who is not coming back. */
+  public dropPlayer(playerId: string): void {
+    for (const guest of this.guests.values()) {
+      if (guest.slotId === playerId) this.kick(guest.pubkey);
+    }
+  }
+
+  private lastLobbyState: LobbyState | null = null;
+  private customMap: MapJson | null = null;
+
+  public sendLobbyState(state: LobbyState, customMap: MapJson | null): void {
+    this.lastLobbyState = state;
+    this.customMap = customMap;
+    for (const guest of this.guests.values()) {
+      const { link, slotId } = guest;
+      if (customMap && guest.sentMap !== customMap) {
+        if (link.send({ type: 'customMap', map: customMap })) guest.sentMap = customMap;
+      }
+      link.send({ type: 'lobbyState', state, slotId });
+    }
+  }
+
+  /** Tell every guest to load the match. Returns false if someone is not connected. */
+  public startMatch(state: LobbyState): boolean {
+    const guests = [...this.guests.values()];
+    if (!guests.every(({ link }) => link.isOpen)) return false;
+    for (const { link, slotId } of guests) link.send({ type: 'gameStart', state, slotId });
+    void this.withdrawListing();
+    this.isMatchRunning = guests.length > 0;
+    return true;
+  }
+
+  public async publishListing(listing: PublicListing): Promise<void> {
+    this.listing = listing;
+    await this.sendListing(listing);
+  }
+
+  /** Take the lobby off the public list. */
+  public async withdrawListing(): Promise<void> {
+    const { listing } = this;
+    this.listing = null;
+    if (listing) await this.sendListing({ ...listing, isClosed: true });
+  }
+
+  private listing: PublicListing | null = null;
+
+  private async sendListing(listing: PublicListing): Promise<void> {
+    if (!this.signaling || !this.code) return;
+    await this.signaling
+      .publish(
+        EVENT_KINDS.publicLobby,
+        [
+          ['t', PUBLIC_LOBBY_TAG],
+          ['t', this.code],
+        ],
+        { ...listing, code: this.code },
+        'listing'
+      )
+      .catch((error) => debugNetworking.warn('[Lobby] Could not list lobby:', error));
+  }
+
+  // ==================== JOINING ====================
+
+  public async join(code: string, name: string): Promise<void> {
+    this.leave();
+    const generation = this.generation;
+    this.joined = { code: code.toUpperCase().trim(), name };
+    this.update({ isHost: false, lobbyStatus: 'joining', lobbyError: null });
+
+    try {
+      await this.connectSignaling();
+      if (generation !== this.generation) return;
+      await this.requestLink(JOIN_TIMEOUT_MS);
+    } catch (error) {
+      if (generation === this.generation) this.fail(error);
+    }
+  }
+
+  /** Ask the host for a connection and wait until it opens. */
+  private requestLink(timeoutMs: number): Promise<void> {
+    const signaling = this.signaling!;
+    const { code, name } = this.joined!;
+    const attempt = createId();
+
+    return new Promise<void>((resolve, reject) => {
+      let link: PeerLink | null = null;
+      const stopListening = [
+        signaling.subscribe<{ sdp: string; attempt: string }>(
+          { kinds: [EVENT_KINDS.offer], '#p': [signaling.publicKey] },
+          ({ from, content }) => {
+            if (content.attempt !== attempt || link) return;
+            link = this.createHostLink(() => finish());
+            link
+              .acceptOffer(content.sdp)
+              .then((sdp) =>
+                signaling.publish(EVENT_KINDS.answer, [['p', from]], { sdp, attempt })
+              )
+              .catch(finish);
+          }
+        ),
+        signaling.subscribe<{ reason: string; attempt: string }>(
+          { kinds: [EVENT_KINDS.reject], '#p': [signaling.publicKey] },
+          ({ content }) => {
+            if (content.attempt === attempt) finish(new Error(content.reason));
+          }
+        ),
+      ];
+
+      const timer = setTimeout(
+        () =>
+          finish(
+            new Error(link ? 'Could not connect to the host' : 'No lobby found with that code')
+          ),
+        timeoutMs
+      );
+
+      const finish = (error?: unknown): void => {
+        clearTimeout(timer);
+        for (const stop of stopListening) stop();
+        if (error) {
+          link?.close();
+          reject(error);
+        } else resolve();
+      };
+
+      signaling
+        .publish(EVENT_KINDS.join, [['t', code]], { name, attempt } satisfies JoinRequest)
+        .catch(finish);
+    });
+  }
+
+  private createHostLink(onConnected: () => void): PeerLink {
+    const link: PeerLink = new PeerLink(this.iceServers!, {
+      onOpen: () => {
+        this.hostLink?.close();
+        this.hostLink = link;
+        this.reconnectDeadline = null;
+        this.update({
+          isMultiplayer: true,
+          isHost: false,
+          lobbyStatus: 'connected',
+          connectionStatus: 'connected',
+          disconnectedPlayers: [],
+        });
+        this.startLatencyReports();
+        onConnected();
+      },
+      onMessage: (message) => this.handleHostMessage(message),
+      onLost: () => {
+        if (this.hostLink === link) this.handleHostLost();
+      },
+    });
+    return link;
+  }
+
+  private handleHostMessage(message: PeerMessage): void {
+    switch (message.type) {
+      case 'customMap':
+        try {
+          this.callbacks?.onCustomMap(message.map);
+        } catch (error) {
+          this.fail(error);
+        }
+        break;
+      case 'lobbyState':
+        this.callbacks?.onLobbyState(message.state, message.slotId);
+        break;
+      case 'gameStart':
+        this.isMatchRunning = true;
+        this.callbacks?.onGameStart(message.state, message.slotId);
+        break;
+      case 'relayLatency':
+        this.otherLinkRtt = message.rtt;
+        break;
+      case 'turn':
+      case 'requestTurns':
+      case 'playerLeft':
+        this.deliver(message);
+        break;
+      case 'leave':
+        this.hostLink?.close();
+        this.hostLink = null;
+        this.handleHostGone();
+        break;
+    }
+  }
+
+  private handleHostLost(): void {
+    this.hostLink = null;
+    if (!this.isMatchRunning) {
+      this.handleHostGone();
+      return;
+    }
+    this.update({ connectionStatus: 'reconnecting' });
+    void this.reconnect();
+  }
+
+  private async reconnect(): Promise<void> {
+    const generation = this.generation;
+    this.reconnectDeadline = Date.now() + RECONNECT_WINDOW_MS;
+    while (this.reconnectDeadline !== null && Date.now() < this.reconnectDeadline) {
+      try {
+        await this.requestLink(RECONNECT_ATTEMPT_MS);
+        return;
+      } catch (error) {
+        debugNetworking.warn('[Lobby] Reconnect attempt failed:', error);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      if (generation !== this.generation) return;
+    }
+    if (generation === this.generation && !this.hostLink) this.handleHostGone();
+  }
+
+  private handleHostGone(): void {
+    if (this.isMatchRunning) {
+      this.update({ connectionStatus: 'failed', hasHostLeft: true });
+      this.matchHandler?.onHostGone();
+      return;
+    }
+    this.leave();
+    this.update({ lobbyStatus: 'error', lobbyError: 'The host closed the lobby' });
+  }
+
+  // ==================== MATCH ====================
+
+  /** Route gameplay messages to the running match. */
+  public setMatchHandler(handler: MatchHandler | null): void {
+    this.matchHandler = handler;
+    if (!handler) return;
+    const waiting = this.undelivered;
+    this.undelivered = [];
+    for (const message of waiting) handler.onMessage(message);
+    for (const playerId of this.goneWhileLoading.splice(0)) handler.onPlayerGone(playerId);
+    this.reportLatency();
+  }
+
+  private deliver(message: MatchMessage): void {
+    if (this.matchHandler) this.matchHandler.onMessage(message);
+    else this.undelivered.push(message);
+  }
+
+  /** Send a gameplay message to every other player. */
+  public broadcast(message: MatchMessage): void {
+    if (this.hostLink) this.hostLink.send(message);
+    else this.relay(message);
+  }
+
+  private relay(message: PeerMessage, exceptPubkey?: string): void {
+    for (const guest of this.guests.values()) {
+      if (guest.pubkey !== exceptPubkey) guest.link.send(message);
+    }
+  }
+
+  // ==================== LATENCY ====================
+
+  private startLatencyReports(): void {
+    this.latencyTimer ??= setInterval(() => this.reportLatency(), LATENCY_REPORT_INTERVAL_MS);
+  }
+
+  private reportLatency(): void {
+    const links = this.hostLink
+      ? [this.hostLink]
+      : [...this.guests.values()].map(({ link }) => link).filter(({ isOpen }) => isOpen);
+    if (links.length === 0) return;
+
+    const rtt = Math.max(...links.map(({ latency }) => latency.rtt));
+    const jitter = Math.max(...links.map(({ latency }) => latency.jitter));
+    this.update({ latencyMs: rtt, jitterMs: jitter });
+
+    // A turn from one guest to another travels over two links
+    for (const { pubkey, link } of this.guests.values()) {
+      const others = [...this.guests.values()].filter((guest) => guest.pubkey !== pubkey);
+      const worst = Math.max(0, ...others.map((guest) => guest.link.latency.rtt));
+      link.send({ type: 'relayLatency', rtt: worst });
+    }
+    const relayed = this.hostLink ? this.otherLinkRtt : 0;
+    this.matchHandler?.onInputDelay(
+      calculateInputDelay(rtt + relayed, jitter, SIMULATION_TICK_MS)
+    );
+  }
+
+  // ==================== LIFECYCLE ====================
+
+  /** Leave the lobby or match and close every connection. */
+  public leave(): void {
+    this.generation++;
+    this.hostLink?.send({ type: 'leave' });
+    this.hostLink?.close();
+    this.hostLink = null;
+    for (const guest of this.guests.values()) {
+      if (guest.dropTimer) clearTimeout(guest.dropTimer);
+      guest.link.send({ type: 'leave' });
+      guest.link.close();
+    }
+    this.guests.clear();
+    this.attempts.clear();
+    if (this.latencyTimer) clearInterval(this.latencyTimer);
+    this.latencyTimer = null;
+    const { signaling } = this;
+    void this.withdrawListing().then(() => signaling?.dispose());
+    this.signaling = null;
+    this.matchHandler = null;
+    this.undelivered = [];
+    this.goneWhileLoading = [];
+    this.isMatchRunning = false;
+    this.code = null;
+    this.joined = null;
+    this.reconnectDeadline = null;
+    this.otherLinkRtt = 0;
+    this.lastLobbyState = null;
+    this.customMap = null;
+    useMultiplayerStore.getState().reset();
+  }
+
+  private async connectSignaling(): Promise<NostrSignaling> {
+    const signaling = new NostrSignaling();
+    this.signaling = signaling;
+    this.iceServers ??= await loadIceServers();
+    return signaling;
+  }
+
+  private fail(error: unknown): void {
+    const message = error instanceof Error ? error.message : 'Could not connect';
+    debugNetworking.error('[Lobby]', message);
+    this.leave();
+    this.update({ lobbyStatus: 'error', lobbyError: message });
+  }
+
+  private publishGuests(): void {
+    const guests: GuestInfo[] = [...this.guests.values()].map(({ pubkey, name, slotId, link }) => ({
+      pubkey,
+      name,
+      slotId,
+      isConnected: link.isOpen,
+    }));
+    this.update({
+      guests,
+      disconnectedPlayers: this.isMatchRunning
+        ? guests.filter((guest) => !guest.isConnected).map((guest) => guest.slotId)
+        : [],
+    });
+  }
+
+  private update(state: Partial<ReturnType<typeof useMultiplayerStore.getState>>): void {
+    useMultiplayerStore.setState(state);
+  }
+}
+
+function generateCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(LOBBY_CODE_LENGTH));
+  return Array.from(bytes, (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('');
+}
+
+async function loadIceServers(): Promise<RTCIceServer[]> {
+  try {
+    const response = await fetch('/data/networking.json');
+    const { iceServers } = await response.json();
+    if (Array.isArray(iceServers) && iceServers.length > 0) return iceServers;
+  } catch (error) {
+    debugNetworking.warn('[Lobby] Using fallback connection servers:', error);
+  }
+  return FALLBACK_ICE_SERVERS;
+}
+
+export const lobbySession = new LobbySession();
+
+// Closing the tab should not leave the others waiting for a reconnect
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    if (useMultiplayerStore.getState().isMultiplayer) lobbySession.leave();
+  });
+}

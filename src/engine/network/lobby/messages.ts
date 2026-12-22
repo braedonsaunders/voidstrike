@@ -1,0 +1,37 @@
+/**
+ * Messages exchanged between players over WebRTC data channels.
+ *
+ * Players form a star around the host, who relays gameplay messages between
+ * guests.
+ */
+
+import type { GameSpeed, PlayerSlot, StartingResources } from '@/store/gameSetupStore';
+import type { MapJson } from '@/data/maps/schema/MapJsonSchema';
+import type { TurnPacket } from '../LockstepSession';
+
+export interface LobbyState {
+  playerSlots: PlayerSlot[];
+  selectedMapId: string;
+  startingResources: StartingResources;
+  gameSpeed: GameSpeed;
+  fogOfWar: boolean;
+}
+
+/** Messages the running match cares about. */
+export type MatchMessage =
+  | { type: 'turn'; packet: TurnPacket }
+  | { type: 'requestTurns'; fromTick: number }
+  | { type: 'playerLeft'; playerId: string; atTick: number };
+
+export type PeerMessage =
+  | MatchMessage
+  | { type: 'ping'; id: number }
+  | { type: 'pong'; id: number }
+  /** The host's slowest link, so guests can allow for the second hop of a relay. */
+  | { type: 'relayLatency'; rtt: number }
+  /** A map made by the host, sent once before the lobby refers to it. */
+  | { type: 'customMap'; map: MapJson }
+  | { type: 'lobbyState'; state: LobbyState; slotId: string }
+  | { type: 'gameStart'; state: LobbyState; slotId: string }
+  /** Leaving on purpose: the other side should not wait for a reconnect. */
+  | { type: 'leave' };

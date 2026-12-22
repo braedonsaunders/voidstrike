@@ -14,7 +14,7 @@ import { Unit } from '../components/Unit';
 import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
 import { Building } from '../components/Building';
-import { deterministicMagnitude } from '@/utils/DeterministicMath';
+import { deterministicMagnitude, deterministicPow } from '@/utils/DeterministicMath';
 import { debugAI } from '@/utils/debugLogger';
 
 /**
@@ -229,7 +229,7 @@ export class InfluenceMap {
     const maxDist = this.config.maxRadius;
     this.decayLookup = new Float32Array(maxDist + 1);
     for (let d = 0; d <= maxDist; d++) {
-      this.decayLookup[d] = Math.pow(this.config.decayRate, d);
+      this.decayLookup[d] = deterministicPow(this.config.decayRate, d);
     }
     this.propagationOffsets = [];
     for (let dy = -maxDist; dy <= maxDist; dy++) {
@@ -699,7 +699,7 @@ export class InfluenceMap {
 
         if (col < 0 || col >= this.cols || row < 0 || row >= this.rows) continue;
 
-        const dist = Math.hypot(dc, dr);
+        const dist = deterministicMagnitude(dc, dr);
         if (dist < 5 || dist > radiusCells) continue; // Not too close, not too far
 
         const index = row * this.cols + col;

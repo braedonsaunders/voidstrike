@@ -27,6 +27,7 @@ export class EnhancedAISystem extends System {
   // Priority is set by SystemRegistry based on dependencies (runs after CombatSystem, ResourceSystem)
 
   private coordinator: AICoordinator;
+  private isSuspended = false;
 
   constructor(game: IGameInstance, difficulty: AIDifficulty = 'medium') {
     super(game);
@@ -38,7 +39,13 @@ export class EnhancedAISystem extends System {
     this.coordinator.init(world);
   }
 
+  /** Suspend or resume all AI decisions (console and sandbox use). */
+  public setEnabled(enabled: boolean): void {
+    this.isSuspended = !enabled;
+  }
+
   public update(deltaTime: number): void {
+    if (this.isSuspended) return;
     this.coordinator.update(deltaTime);
   }
 

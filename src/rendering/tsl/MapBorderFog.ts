@@ -99,7 +99,7 @@ export class TSLMapBorderFog {
     material.transparent = true;
     material.side = THREE.DoubleSide;
     material.depthWrite = false;
-    material.blending = THREE.NormalBlending;
+    material.fog = false; // Distance fog would turn the darkness grey
 
     // Create the color/alpha output node
     const outputNode = Fn(() => {

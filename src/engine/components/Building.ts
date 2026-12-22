@@ -1,7 +1,15 @@
 /* eslint-disable react/no-direct-mutation-state -- ECS component, not React */
 import { Component } from '../ecs/Component';
 
-export type BuildingState = 'waiting_for_worker' | 'constructing' | 'paused' | 'complete' | 'destroyed' | 'lifting' | 'flying' | 'landing';
+export type BuildingState =
+  | 'waiting_for_worker'
+  | 'constructing'
+  | 'paused'
+  | 'complete'
+  | 'destroyed'
+  | 'lifting'
+  | 'flying'
+  | 'landing';
 export type AddonType = 'research_module' | 'production_module' | null;
 
 export interface BuildingDefinition {
@@ -38,6 +46,13 @@ export interface BuildingDefinition {
   attackRange?: number;
   attackDamage?: number;
   attackSpeed?: number;
+  projectileType?: string;
+  splashRadius?: number;
+  // Energy abilities (e.g., Orbital Station)
+  abilities?: string[];
+  maxEnergy?: number;
+  energyRegen?: number;
+  startingEnergy?: number;
   // Building upgrades (e.g., CC -> Orbital/Planetary)
   canUpgradeTo?: string[];
   // Naval placement requirements
@@ -118,12 +133,20 @@ export class Building extends Component {
   // Bunker
   public isBunker: boolean;
   public bunkerCapacity: number;
+  public garrisonedUnits: number[] = [];
+
+  /** Whether Extra Supplies have already been dropped on this building. */
+  public hasBonusSupply: boolean = false;
+  /** Game time at which a deployed structure expires, or null for ordinary ones. */
+  public expiresAt: number | null = null;
 
   // Attack (for turrets)
   public attackRange: number;
   public attackDamage: number;
   public attackSpeed: number;
   public lastAttackTime: number;
+  public projectileType: string;
+  public splashRadius: number;
 
   // Building upgrades (e.g., CC -> Orbital/Planetary)
   public canUpgradeTo: string[];
@@ -195,6 +218,8 @@ export class Building extends Component {
     this.attackDamage = definition.attackDamage ?? 0;
     this.attackSpeed = definition.attackSpeed ?? 0;
     this.lastAttackTime = 0;
+    this.projectileType = definition.projectileType ?? 'turret_light';
+    this.splashRadius = definition.splashRadius ?? 0;
 
     // Building upgrades
     this.canUpgradeTo = definition.canUpgradeTo ?? [];
@@ -272,10 +297,21 @@ export class Building extends Component {
    * Includes complete buildings and those in flying states (lifting, flying, landing).
    */
   public isOperational(): boolean {
-    return this.state === 'complete' || this.state === 'lifting' || this.state === 'flying' || this.state === 'landing';
+    return (
+      this.state === 'complete' ||
+      this.state === 'lifting' ||
+      this.state === 'flying' ||
+      this.state === 'landing'
+    );
   }
 
-  public addToProductionQueue(type: 'unit' | 'upgrade', id: string, buildTime: number, supplyCost: number = 0, produceCount: number = 1): void {
+  public addToProductionQueue(
+    type: 'unit' | 'upgrade',
+    id: string,
+    buildTime: number,
+    supplyCost: number = 0,
+    produceCount: number = 1
+  ): void {
     this.productionQueue.push({
       type,
       id,
@@ -430,14 +466,21 @@ export class Building extends Component {
 
     // Smooth acceleration at start, deceleration near end
     const distanceToEnd = 1 - this.liftProgress;
-    const stoppingDistance = (this.liftVelocity * this.liftVelocity) / (2 * Building.LIFT_DECELERATION);
+    const stoppingDistance =
+      (this.liftVelocity * this.liftVelocity) / (2 * Building.LIFT_DECELERATION);
 
     if (distanceToEnd <= stoppingDistance && this.liftVelocity > 0) {
       // Decelerate as we approach the end
-      this.liftVelocity = Math.max(0.05, this.liftVelocity - Building.LIFT_DECELERATION * deltaTime);
+      this.liftVelocity = Math.max(
+        0.05,
+        this.liftVelocity - Building.LIFT_DECELERATION * deltaTime
+      );
     } else {
       // Accelerate toward max velocity
-      this.liftVelocity = Math.min(Building.MAX_LIFT_VELOCITY, this.liftVelocity + Building.LIFT_ACCELERATION * deltaTime);
+      this.liftVelocity = Math.min(
+        Building.MAX_LIFT_VELOCITY,
+        this.liftVelocity + Building.LIFT_ACCELERATION * deltaTime
+      );
     }
 
     this.liftProgress += this.liftVelocity * deltaTime;
@@ -469,14 +512,21 @@ export class Building extends Component {
 
     // Smooth acceleration down, deceleration near ground
     const distanceToGround = this.liftProgress;
-    const stoppingDistance = (this.liftVelocity * this.liftVelocity) / (2 * Building.LIFT_DECELERATION);
+    const stoppingDistance =
+      (this.liftVelocity * this.liftVelocity) / (2 * Building.LIFT_DECELERATION);
 
     if (distanceToGround <= stoppingDistance && this.liftVelocity > 0) {
       // Decelerate as we approach ground
-      this.liftVelocity = Math.max(0.05, this.liftVelocity - Building.LIFT_DECELERATION * deltaTime);
+      this.liftVelocity = Math.max(
+        0.05,
+        this.liftVelocity - Building.LIFT_DECELERATION * deltaTime
+      );
     } else {
       // Accelerate downward
-      this.liftVelocity = Math.min(Building.MAX_LIFT_VELOCITY, this.liftVelocity + Building.LIFT_ACCELERATION * deltaTime);
+      this.liftVelocity = Math.min(
+        Building.MAX_LIFT_VELOCITY,
+        this.liftVelocity + Building.LIFT_ACCELERATION * deltaTime
+      );
     }
 
     this.liftProgress -= this.liftVelocity * deltaTime;

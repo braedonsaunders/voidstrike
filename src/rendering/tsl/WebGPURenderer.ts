@@ -170,11 +170,7 @@ function detectIntegratedGpu(description: string, vendor: string): boolean {
     return true;
   }
 
-  // Apple integrated (M1, M2, etc.)
-  if (v === 'apple' || desc.includes('apple')) {
-    return true; // Apple Silicon is technically integrated
-  }
-
+  // Apple chips have no discrete GPU to switch to, so there is nothing to warn about
   return false;
 }
 

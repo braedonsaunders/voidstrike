@@ -38,5 +38,4 @@ Single-click local launch helpers:
 ## Adding New Tools
 
 1. Place the tool in the appropriate subdirectory
-2. Document it using the template at `.claude/templates/tool.md`
-3. Update this README with a brief description
+2. Update this README with a brief description

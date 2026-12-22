@@ -15,7 +15,9 @@ import type {
 import { MouseButton } from '../types';
 import { InputManager } from '../InputManager';
 import { Resource } from '@/engine/components/Resource';
+import type { Selectable } from '@/engine/components/Selectable';
 import { findEntityAtScreenPosition } from './findEntityAtScreenPosition';
+import { isHostilePlayer } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
 
 type CommandHandlerMode = 'command' | 'ability' | 'rally' | 'repair';
@@ -94,7 +96,26 @@ export class CommandInputHandler implements InputHandler {
       const targetPos = { x: event.worldPosition.x, y: event.worldPosition.z };
 
       switch (commandMode) {
-        case 'attack':
+        case 'attack': {
+          const target = findEntityAtScreenPosition(
+            world,
+            event.position.x,
+            event.position.y,
+            camera
+          );
+          const owner = target?.get<Selectable>('Selectable')?.playerId;
+          if (target && owner && isHostilePlayer(owner)) {
+            game.issueCommand({
+              tick: game.getCurrentTick(),
+              playerId: localPlayer,
+              type: 'ATTACK',
+              entityIds: selectedUnits,
+              targetEntityId: target.id,
+              queue: state.modifiers.shift,
+            });
+            break;
+          }
+
           game.issueCommand({
             tick: game.getCurrentTick(),
             playerId: localPlayer,
@@ -108,6 +129,7 @@ export class CommandInputHandler implements InputHandler {
             playerId: localPlayer,
           });
           break;
+        }
 
         case 'patrol':
           game.issueCommand({

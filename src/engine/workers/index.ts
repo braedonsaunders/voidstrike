@@ -8,31 +8,13 @@
  * Architecture:
  * - GameWorker.ts: Web Worker running all game logic (ECS, systems, AI)
  * - WorkerBridge.ts: Main thread interface for communication
- * - MainThreadEventHandler.ts: Handles audio and effects on main thread
  * - RenderStateAdapter.ts: Adapts RenderState for renderer consumption
  * - types.ts: Shared types for worker/main thread communication
- *
- * Usage:
- * ```typescript
- * import { createWorkerBridge, MainThreadEventHandler } from '@/engine/workers';
- *
- * const bridge = await createWorkerBridge({
- *   config: gameConfig,
- *   playerId: 'player1',
- *   onRenderState: (state) => updateRenderers(state),
- *   onGameEvent: (event) => console.log(event),
- * });
- *
- * const eventHandler = new MainThreadEventHandler(bridge);
- *
- * bridge.start();
- * ```
  */
 
 // Types
 export type {
   RenderState,
-  SerializedRenderState,
   PlayerResourceState,
   UnitRenderState,
   BuildingRenderState,
@@ -54,18 +36,11 @@ export type {
   WorkerToMainMessage,
   GameCommand,
 } from './types';
-export { deserializeRenderState } from './types';
 
 // Worker Bridge
-export {
-  WorkerBridge,
-  getWorkerBridge,
-  createWorkerBridge,
-  type WorkerBridgeConfig,
-} from './WorkerBridge';
+export { WorkerBridge, getWorkerBridge, type WorkerBridgeConfig } from './WorkerBridge';
 
 // Event Handler
-export { MainThreadEventHandler } from './MainThreadEventHandler';
 
 // Render State Adapter (singleton pattern for UI component access)
 import { RenderStateWorldAdapter } from './RenderStateAdapter';
@@ -81,10 +56,3 @@ export function getRenderStateAdapter(): RenderStateWorldAdapter {
 
 // World Provider Interface (for renderers that accept either World or RenderStateWorldAdapter)
 export type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
-
-// Type helpers
-export {
-  TRANSFORM_FLOATS_PER_ENTITY,
-  packTransforms,
-  unpackTransform,
-} from './types';

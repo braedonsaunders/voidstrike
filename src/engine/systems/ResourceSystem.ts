@@ -1,545 +1,273 @@
+/**
+ * ResourceSystem - Worker gathering loop.
+ *
+ * A gathering worker cycles through three steps: walk to its resource, mine for
+ * a fixed time, carry the load to the closest base. Everything about who is
+ * mining where is recomputed from the workers themselves each tick, so workers
+ * that die or receive other orders can never keep a mining slot.
+ */
+
 import { System } from '../ecs/System';
-import { Entity } from '../ecs/Entity';
+import type { Entity } from '../ecs/Entity';
+import type { World } from '../ecs/World';
+import type { IGameInstance } from '../core/IGameInstance';
+import { Building } from '../components/Building';
+import { Resource, type ResourceType } from '../components/Resource';
+import { Selectable } from '../components/Selectable';
 import { Transform } from '../components/Transform';
 import { Unit } from '../components/Unit';
-import { Resource } from '../components/Resource';
-import { Building } from '../components/Building';
-import { Selectable } from '../components/Selectable';
-import type { IGameInstance } from '../core/IGameInstance';
-import { World } from '../ecs/World';
-import { debugResources } from '@/utils/debugLogger';
 import { EnhancedAISystem } from './EnhancedAISystem';
-import { deterministicDistance as distance } from '@/utils/DeterministicMath';
+import { BUILDING_INTERACTION_RANGE } from '@/data/pathfinding.config';
+import { distanceToFootprint } from '@/utils/DeterministicMath';
 import { validateEntityAlive } from '@/utils/EntityValidator';
 
-// Mining time in seconds (base value - AI may get speed bonuses)
+/** Seconds to mine one load. */
 const MINING_TIME = 2.5;
+
+/** Range at which a worker can mine a mineral patch. */
+const MINERAL_GATHER_RANGE = 2;
+
+/** How far from a footprint workers aim to stop. */
+const EDGE_STANDOFF = 1;
+
+/** Patches this close together form one mineral line. */
+const MINERAL_LINE_RADIUS = 15;
+
+/** Furthest a worker looks for a replacement when its resource runs out. */
+const REASSIGN_RADIUS = 60;
+
+const DROP_OFF_BUILDINGS: ReadonlySet<string> = new Set([
+  'headquarters',
+  'orbital_station',
+  'bastion',
+]);
+
+interface DropOff {
+  transform: Transform;
+  building: Building;
+  playerId: string;
+}
 
 export class ResourceSystem extends System {
   public readonly name = 'ResourceSystem';
-  // Priority is set by SystemRegistry based on dependencies (runs after MovementSystem)
 
-  // PERF: Cache resources to avoid repeated getEntitiesWith calls
-  private cachedResources: Entity[] | null = null;
-  private lastCacheTick: number = -1;
-
-  // PERF: Cache bases per tick to avoid O(workers × bases) in handleResourceReturn
-  private cachedBases: Entity[] | null = null;
-  private lastBaseCacheTick: number = -1;
-
-  // Cache reference to AI system for mining speed bonuses and resource crediting
   private aiSystem: EnhancedAISystem | null = null;
+
+  /** Workers assigned to each resource, including those carrying a load. */
+  private readonly assignedWorkers = new Map<number, number>();
+  private dropOffs: DropOff[] = [];
 
   constructor(game: IGameInstance) {
     super(game);
-    this.setupEventListeners();
+    this.game.eventBus.on('command:gather', this.handleGatherCommand.bind(this));
+    this.game.eventBus.on('command:return', this.handleReturnCommand.bind(this));
   }
 
   public init(world: World): void {
     super.init(world);
-    this.setupExtractorCheckers();
-    // Cache AI system reference for mining speed bonuses
-    this.aiSystem = this.world.getSystem(EnhancedAISystem) || null;
+    this.aiSystem = null;
   }
 
-  /**
-   * Get the AI system, lazily initializing if needed.
-   * Always re-checks if null since AI system may be registered after ResourceSystem init.
-   */
   private getAISystem(): EnhancedAISystem | null {
-    // Always try to get the system if we don't have it cached
-    // This handles the case where EnhancedAISystem is registered after ResourceSystem
-    if (!this.aiSystem) {
-      this.aiSystem = this.world.getSystem(EnhancedAISystem) || null;
-    }
+    this.aiSystem ??= this.world.getSystem(EnhancedAISystem) ?? null;
     return this.aiSystem;
   }
 
-  /**
-   * Get the mining time for a player (applies AI speed bonuses)
-   */
-  private getMiningTimeForPlayer(playerId: string | undefined): number {
-    if (!playerId) return MINING_TIME;
-
-    const aiSystem = this.getAISystem();
-    if (!aiSystem || !aiSystem.isAIPlayer(playerId)) {
-      return MINING_TIME;
-    }
-
-    // AI gets faster mining based on difficulty
-    const speedMultiplier = aiSystem.getMiningSpeedMultiplier(playerId);
-    return MINING_TIME / speedMultiplier;
-  }
-
-  /**
-   * Set up extractor completion checkers for all plasma geysers.
-   * This allows Resource.hasExtractor() to verify the extractor is complete.
-   */
-  private setupExtractorCheckers(): void {
-    // Create a checker function that looks up the building entity
-    const extractorChecker = (entityId: number): boolean => {
-      const entity = this.world.getEntity(entityId);
-      if (!entity) return false;
-      const building = entity.get<Building>('Building');
-      return building ? building.isComplete() : false;
-    };
-
-    // Apply to all existing plasma resources
-    const resources = this.world.getEntitiesWith('Resource');
-    for (const entity of resources) {
-      const resource = entity.get<Resource>('Resource')!;
-      if (resource.resourceType === 'plasma') {
-        resource.setExtractorCompleteChecker(extractorChecker);
-      }
-    }
-
-    // Also listen for new resources (if spawned dynamically)
-    this.game.eventBus.on('resource:spawned', (data: { entityId: number }) => {
-      const entity = this.world.getEntity(data.entityId);
-      if (entity) {
-        const resource = entity.get<Resource>('Resource');
-        if (resource && resource.resourceType === 'plasma') {
-          resource.setExtractorCompleteChecker(extractorChecker);
-        }
-      }
-    });
-  }
-
-  private setupEventListeners(): void {
-    this.game.eventBus.on('command:gather', this.handleGatherCommand.bind(this));
-    this.game.eventBus.on('command:return', this.handleReturnCommand.bind(this));
-  }
+  // ==================== COMMANDS ====================
 
   private handleGatherCommand(command: {
     entityIds: number[];
     targetEntityId: number;
     queue?: boolean;
+    playerId?: string;
   }): void {
-    const targetEntity = this.world.getEntity(command.targetEntityId);
-    if (
-      !validateEntityAlive(
-        targetEntity,
-        command.targetEntityId,
-        'ResourceSystem:handleGatherCommand'
-      )
-    )
-      return;
+    const target = this.world.getEntity(command.targetEntityId);
+    if (!validateEntityAlive(target, command.targetEntityId, 'ResourceSystem:gather')) return;
 
-    const resource = targetEntity.get<Resource>('Resource');
-    if (!resource) return;
+    const resource = target.get<Resource>('Resource');
+    const targetTransform = target.get<Transform>('Transform');
+    if (!resource || !targetTransform) return;
 
-    // Check if trying to gather plasma without an extractor
-    if (resource.resourceType === 'plasma' && !resource.hasRefinery()) {
-      this.game.eventBus.emit('ui:error', { message: 'Requires an Extractor' });
+    if (resource.resourceType === 'plasma' && !this.hasUsableExtractor(resource, null)) {
+      this.game.eventBus.emit('ui:error', {
+        message: 'Requires an Extractor',
+        playerId: command.playerId,
+      });
       return;
     }
 
-    const targetTransform = targetEntity.get<Transform>('Transform');
-    if (!targetTransform) return;
-
-    // For minerals, find all nearby mineral patches for worker splitting
-    let mineralPatches: Array<{
-      entity: Entity;
-      resource: Resource;
-      transform: Transform;
-      gathererCount: number;
-    }> = [];
-    if (resource.resourceType === 'minerals') {
-      mineralPatches = this.findNearbyMineralPatches(targetTransform.x, targetTransform.y, 15);
-    }
+    this.refreshAssignments();
 
     for (const entityId of command.entityIds) {
       const entity = this.world.getEntity(entityId);
-      if (!validateEntityAlive(entity, entityId, 'ResourceSystem:handleGatherCommand:workers'))
-        continue;
-
+      if (!validateEntityAlive(entity, entityId, 'ResourceSystem:gather:worker')) continue;
       const unit = entity.get<Unit>('Unit');
-      if (!unit || !unit.isWorker) continue;
-
       const transform = entity.get<Transform>('Transform');
-      if (!transform) continue;
+      if (!unit?.isWorker || !transform) continue;
 
-      // Mineral splitting: assign worker to patch with fewest gatherers
-      let assignedTargetId = command.targetEntityId;
-      let assignedTransform = targetTransform;
-
-      if (resource.resourceType === 'minerals' && mineralPatches.length > 0) {
-        // Find the patch with fewest workers (prefer patches with < 2 workers)
-        const bestPatch = this.findBestMineralPatch(mineralPatches, transform);
-        if (bestPatch) {
-          assignedTargetId = bestPatch.entity.id;
-          assignedTransform = bestPatch.transform;
-          // Increment virtual gatherer count for next worker assignment
-          bestPatch.gathererCount++;
-        }
-      }
+      // Spread a group of workers across the whole mineral line
+      const resourceEntity =
+        resource.resourceType === 'minerals'
+          ? (this.findBestPatch(targetTransform, transform, unit.gatherTargetId) ?? target)
+          : target;
 
       if (command.queue) {
-        // Queue the gather command instead of executing immediately
-        unit.queueCommand({
-          type: 'gather',
-          targetEntityId: assignedTargetId,
-        });
-      } else {
-        // If worker is currently constructing, release them from construction
-        if (unit.state === 'building' && unit.constructingBuildingId !== null) {
-          unit.cancelBuilding();
-        }
-
-        // Execute immediately
-        unit.gatherTargetId = assignedTargetId;
-        unit.state = 'gathering';
-
-        // Clear any existing path so worker will request new path to resource
-        unit.path = [];
-        unit.pathIndex = 0;
-
-        // Move to assigned resource
-        unit.moveToPosition(assignedTransform.x, assignedTransform.y);
-
-        // Debug: log gather command for all workers
-        const selectable = entity.get<Selectable>('Selectable');
-        debugResources.log(
-          `[ResourceSystem] ${selectable?.playerId} worker ${entityId} assigned to gather resource ${assignedTargetId}, moving to (${assignedTransform.x.toFixed(1)}, ${assignedTransform.y.toFixed(1)}), targetX=${unit.targetX?.toFixed(1)}, targetY=${unit.targetY?.toFixed(1)}, state=${unit.state}`
-        );
-      }
-    }
-  }
-
-  /**
-   * PERF: Get cached resources, refreshing if needed
-   */
-  private getCachedResources(): Entity[] {
-    const currentTick = this.game.getCurrentTick();
-    if (this.cachedResources === null || this.lastCacheTick !== currentTick) {
-      this.cachedResources = this.world.getEntitiesWith('Resource', 'Transform');
-      this.lastCacheTick = currentTick;
-    }
-    return this.cachedResources;
-  }
-
-  /**
-   * PERF: Get cached bases, refreshing once per tick.
-   * Avoids O(workers × bases) when many workers return resources.
-   */
-  private getCachedBases(): Entity[] {
-    const currentTick = this.game.getCurrentTick();
-    if (this.cachedBases === null || this.lastBaseCacheTick !== currentTick) {
-      this.cachedBases = this.world.getEntitiesWith('Building', 'Transform');
-      this.lastBaseCacheTick = currentTick;
-    }
-    return this.cachedBases;
-  }
-
-  /**
-   * Find all mineral patches within range of a position (mineral line)
-   */
-  private findNearbyMineralPatches(
-    x: number,
-    y: number,
-    range: number
-  ): Array<{ entity: Entity; resource: Resource; transform: Transform; gathererCount: number }> {
-    const patches: Array<{
-      entity: Entity;
-      resource: Resource;
-      transform: Transform;
-      gathererCount: number;
-    }> = [];
-    // PERF: Use cached resources instead of querying every time
-    const resources = this.getCachedResources();
-
-    for (const entity of resources) {
-      const resource = entity.get<Resource>('Resource')!;
-      const transform = entity.get<Transform>('Transform')!;
-
-      if (resource.resourceType !== 'minerals' || resource.isDepleted()) continue;
-
-      const dist = distance(transform.x, transform.y, x, y);
-
-      if (dist <= range) {
-        patches.push({
-          entity,
-          resource,
-          transform,
-          gathererCount: resource.getCurrentGatherers(),
-        });
-      }
-    }
-
-    return patches;
-  }
-
-  /**
-   * Find the best mineral patch for a worker
-   * Prefers patches with 0-1 workers, then closest with fewest workers
-   */
-  private findBestMineralPatch(
-    patches: Array<{
-      entity: Entity;
-      resource: Resource;
-      transform: Transform;
-      gathererCount: number;
-    }>,
-    workerTransform: Transform
-  ): { entity: Entity; resource: Resource; transform: Transform; gathererCount: number } | null {
-    if (patches.length === 0) return null;
-
-    // Sort by: 1) gatherer count (fewer first), 2) distance (closer first)
-    const sortedPatches = patches
-      .filter((p) => !p.resource.isDepleted())
-      .sort((a, b) => {
-        // Strongly prefer patches with < 2 workers (optimal saturation)
-        const aOptimal = a.gathererCount < 2 ? 0 : 1;
-        const bOptimal = b.gathererCount < 2 ? 0 : 1;
-        if (aOptimal !== bOptimal) return aOptimal - bOptimal;
-
-        // Then by gatherer count
-        if (a.gathererCount !== b.gathererCount) {
-          return a.gathererCount - b.gathererCount;
-        }
-
-        // Then by distance
-        const distA = workerTransform.distanceTo(a.transform);
-        const distB = workerTransform.distanceTo(b.transform);
-        return distA - distB;
-      });
-
-    return sortedPatches[0] || null;
-  }
-
-  /**
-   * Find the nearest non-depleted resource of a given type.
-   * Used for auto-reassigning workers when their resource depletes.
-   * For plasma, only returns resources with completed extractors owned by the player.
-   */
-  private findNearestResource(
-    x: number,
-    y: number,
-    resourceType: 'minerals' | 'plasma',
-    playerId: string | undefined
-  ): { entityId: number; x: number; y: number } | null {
-    const resources = this.getCachedResources();
-    let nearest: { entityId: number; x: number; y: number; dist: number } | null = null;
-
-    for (const entity of resources) {
-      const resource = entity.get<Resource>('Resource');
-      const transform = entity.get<Transform>('Transform');
-
-      if (!resource || !transform) continue;
-      if (resource.resourceType !== resourceType) continue;
-      if (resource.isDepleted()) continue;
-
-      // For plasma, check if extractor is built and owned by this player
-      if (resourceType === 'plasma') {
-        if (!resource.hasRefinery()) continue;
-
-        // Verify extractor ownership
-        if (resource.extractorEntityId !== null && playerId) {
-          const extractorEntity = this.world.getEntity(resource.extractorEntityId);
-          if (extractorEntity) {
-            const extractorSelectable = extractorEntity.get<Selectable>('Selectable');
-            if (extractorSelectable?.playerId !== playerId) continue;
-          }
-        }
+        unit.queueCommand({ type: 'gather', targetEntityId: resourceEntity.id });
+        continue;
       }
 
-      // Prefer resources with fewer gatherers (saturation check)
-      const currentGatherers = resource.getCurrentGatherers();
-      const maxGatherers = resourceType === 'minerals' ? 3 : 3; // Allow some oversaturation
-      if (currentGatherers >= maxGatherers) continue;
-
-      const dist = distance(transform.x, transform.y, x, y);
-
-      // Limit search range to reasonable distance (60 units = ~2 base widths)
-      if (dist > 60) continue;
-
-      if (!nearest || dist < nearest.dist) {
-        nearest = {
-          entityId: entity.id,
-          x: transform.x,
-          y: transform.y,
-          dist,
-        };
-      }
+      if (unit.state === 'building') unit.cancelBuilding();
+      this.assign(unit, resourceEntity);
+      if (!this.isCarrying(unit)) this.approachResource(unit, transform, resourceEntity);
     }
-
-    return nearest ? { entityId: nearest.entityId, x: nearest.x, y: nearest.y } : null;
   }
 
   private handleReturnCommand(command: { entityIds: number[] }): void {
+    this.refreshDropOffs();
     for (const entityId of command.entityIds) {
       const entity = this.world.getEntity(entityId);
-      if (!entity) continue;
-
-      const unit = entity.get<Unit>('Unit');
-      if (!unit || !unit.isWorker) continue;
-
-      if (unit.carryingMinerals > 0 || unit.carryingPlasma > 0) {
-        this.findAndReturnToBase(entity);
-      }
+      const unit = entity?.get<Unit>('Unit');
+      const transform = entity?.get<Transform>('Transform');
+      const playerId = entity?.get<Selectable>('Selectable')?.playerId;
+      if (!unit?.isWorker || !transform || !playerId || !this.isCarrying(unit)) continue;
+      unit.state = 'gathering';
+      const base = this.findClosestDropOff(transform, playerId);
+      if (base) this.approachDropOff(unit, transform, base);
     }
   }
+
+  private assign(unit: Unit, resourceEntity: Entity): void {
+    const previous = unit.gatherTargetId;
+    if (previous !== null && unit.state === 'gathering') this.adjustAssigned(previous, -1);
+    if (previous !== resourceEntity.id) unit.isMining = false;
+
+    unit.gatherTargetId = resourceEntity.id;
+    unit.state = 'gathering';
+    this.adjustAssigned(resourceEntity.id, 1);
+  }
+
+  private adjustAssigned(resourceId: number, delta: number): void {
+    this.assignedWorkers.set(
+      resourceId,
+      Math.max(0, (this.assignedWorkers.get(resourceId) ?? 0) + delta)
+    );
+  }
+
+  // ==================== UPDATE ====================
 
   public update(deltaTime: number): void {
-    const dt = deltaTime / 1000; // Convert ms to seconds
-    const workers = this.world.getEntitiesWith('Transform', 'Unit');
+    this.refreshAssignments();
+    this.refreshDropOffs();
+    const dt = deltaTime / 1000;
 
-    for (const entity of workers) {
-      const unit = entity.get<Unit>('Unit');
-      if (!unit) continue;
-
+    for (const entity of this.world.getEntitiesWith('Transform', 'Unit', 'Selectable')) {
+      const unit = entity.get<Unit>('Unit')!;
       if (!unit.isWorker || unit.state !== 'gathering') continue;
 
-      const transform = entity.get<Transform>('Transform');
-      if (!transform) continue;
-
-      // Check if carrying resources
-      if (unit.carryingMinerals > 0 || unit.carryingPlasma > 0) {
-        this.handleResourceReturn(entity, transform, unit);
-        continue;
-      }
-
-      // Check if at resource node
-      if (unit.gatherTargetId !== null) {
-        const resourceEntity = this.world.getEntity(unit.gatherTargetId);
-        // Validate resource entity exists and is not destroyed
-        if (
-          !validateEntityAlive(
-            resourceEntity,
-            unit.gatherTargetId,
-            'ResourceSystem:update:gatherTarget'
-          )
-        ) {
-          unit.gatherTargetId = null;
-          unit.isMining = false;
-          unit.miningTimer = 0;
-          unit.state = 'idle';
-          continue;
-        }
-
-        const resource = resourceEntity.get<Resource>('Resource');
-        const resourceTransform = resourceEntity.get<Transform>('Transform');
-
-        if (!resource || !resourceTransform || resource.isDepleted()) {
-          // Resource depleted or destroyed - try to find another nearby resource
-          unit.isMining = false;
-          unit.miningTimer = 0;
-
-          const selectable = entity.get<Selectable>('Selectable');
-          const newResource = this.findNearestResource(
-            transform.x,
-            transform.y,
-            resource?.resourceType || 'minerals',
-            selectable?.playerId
-          );
-
-          if (newResource) {
-            // Auto-assign to new resource
-            unit.gatherTargetId = newResource.entityId;
-            unit.moveToPosition(newResource.x, newResource.y);
-            debugResources.log(
-              `[ResourceSystem] Worker ${entity.id} auto-reassigned from depleted resource to ${newResource.entityId}`
-            );
-          } else {
-            // No resources available - go idle
-            unit.gatherTargetId = null;
-            unit.state = 'idle';
-          }
-          continue;
-        }
-
-        const dist = transform.distanceTo(resourceTransform);
-
-        // Get worker's owner for AI speed bonuses and resource crediting
-        const selectable = entity.get<Selectable>('Selectable');
-        const workerId = selectable?.playerId;
-
-        // Debug: log distance for all workers periodically
-        // DETERMINISM: Use tick-based sampling instead of Math.random() to avoid multiplayer desync
-        if (this.game.getCurrentTick() % 100 === 0 && entity.id % 5 === 0) {
-          debugResources.log(
-            `[ResourceSystem] ${workerId} worker ${entity.id}: distance=${dist.toFixed(2)}, isMining=${unit.isMining}, gatherTargetId=${unit.gatherTargetId}, targetX=${unit.targetX?.toFixed(1)}, targetY=${unit.targetY?.toFixed(1)}, state=${unit.state}`
-          );
-        }
-
-        // Plasma extractors are 2x2 buildings - workers need larger gathering distance
-        // Minerals are single tiles - workers can get close
-        const gatherDistance = resource.resourceType === 'plasma' ? 3.5 : 2;
-
-        if (dist <= gatherDistance) {
-          // At resource - start or continue mining
-          if (!unit.isMining) {
-            // Start mining - use player-specific mining time (AI gets speed bonus)
-            unit.isMining = true;
-            unit.miningTimer = this.getMiningTimeForPlayer(workerId);
-            // Reserve a spot at the resource
-            resource.addGatherer(entity.id);
-          } else {
-            // Continue mining - decrement timer (dt is in seconds)
-            unit.miningTimer -= dt;
-            if (unit.miningTimer <= 0) {
-              // Mining complete - gather resources
-              this.gatherResource(entity, unit, resource, resourceTransform);
-              unit.isMining = false;
-              unit.miningTimer = 0;
-            }
-          }
-        } else {
-          // Move to resource (keep gathering state)
-          // If we were mining, cancel it
-          if (unit.isMining) {
-            resource.removeGatherer(entity.id);
-            unit.isMining = false;
-            unit.miningTimer = 0;
-          }
-
-          // For plasma, target a position outside the extractor (which blocks the center)
-          // Calculate a point on the edge of the extractor closest to the worker
-          if (resource.resourceType === 'plasma') {
-            const dx = transform.x - resourceTransform.x;
-            const dy = transform.y - resourceTransform.y;
-            const dist = distance(
-              transform.x,
-              transform.y,
-              resourceTransform.x,
-              resourceTransform.y
-            );
-            if (dist > 0.1) {
-              // Target a point 2 units from center (just outside 2x2 extractor)
-              const targetX = resourceTransform.x + (dx / dist) * 2;
-              const targetY = resourceTransform.y + (dy / dist) * 2;
-              unit.moveToPosition(targetX, targetY);
-            } else {
-              // Worker is at center somehow, move to a default edge
-              unit.moveToPosition(resourceTransform.x + 2, resourceTransform.y);
-            }
-          } else {
-            unit.moveToPosition(resourceTransform.x, resourceTransform.y);
-          }
-        }
+      const transform = entity.get<Transform>('Transform')!;
+      const { playerId } = entity.get<Selectable>('Selectable')!;
+      if (this.isCarrying(unit)) {
+        this.deliver(unit, transform, playerId);
+      } else {
+        this.gather(entity.id, unit, transform, playerId, dt);
       }
     }
   }
 
-  private gatherResource(
-    workerEntity: { id: number },
-    unit: Unit,
-    resource: Resource,
-    resourceTransform: Transform
-  ): void {
-    // Gather the resources (gatherer was already added when mining started)
-    const gathered = resource.gather();
-
-    if (resource.resourceType === 'minerals') {
-      unit.carryingMinerals = gathered;
-    } else {
-      unit.carryingPlasma = gathered;
+  /**
+   * Rebuild assignment counts and mining slots from the workers' own state.
+   */
+  private refreshAssignments(): void {
+    this.assignedWorkers.clear();
+    for (const entity of this.world.getEntitiesWith('Resource')) {
+      entity.get<Resource>('Resource')!.currentGatherers.clear();
     }
 
-    // Remove gatherer - mining complete
-    resource.removeGatherer(workerEntity.id);
+    for (const entity of this.world.getEntitiesWith('Unit')) {
+      const unit = entity.get<Unit>('Unit')!;
+      if (!unit.isWorker) continue;
+      if (unit.state !== 'gathering' || unit.gatherTargetId === null) {
+        unit.isMining = false;
+        continue;
+      }
+      this.adjustAssigned(unit.gatherTargetId, 1);
+      if (unit.isMining) {
+        this.world
+          .getEntity(unit.gatherTargetId)
+          ?.get<Resource>('Resource')
+          ?.currentGatherers.add(entity.id);
+      }
+    }
+  }
 
-    // If resource depleted, emit event with position for AI expansion tracking
+  private refreshDropOffs(): void {
+    this.dropOffs = [];
+    for (const entity of this.world.getEntitiesWith('Building', 'Transform', 'Selectable')) {
+      const building = entity.get<Building>('Building')!;
+      if (!DROP_OFF_BUILDINGS.has(building.buildingId) || !building.isComplete()) continue;
+      this.dropOffs.push({
+        building,
+        transform: entity.get<Transform>('Transform')!,
+        playerId: entity.get<Selectable>('Selectable')!.playerId,
+      });
+    }
+  }
+
+  private isCarrying(unit: Unit): boolean {
+    return unit.carryingMinerals > 0 || unit.carryingPlasma > 0;
+  }
+
+  // ==================== MINING ====================
+
+  private gather(
+    workerId: number,
+    unit: Unit,
+    transform: Transform,
+    playerId: string,
+    dt: number
+  ): void {
+    if (unit.gatherTargetId === null) {
+      unit.clearTarget();
+      return;
+    }
+
+    const resourceEntity = this.world.getEntity(unit.gatherTargetId);
+    const resource = resourceEntity?.get<Resource>('Resource');
+    const resourceTransform = resourceEntity?.get<Transform>('Transform');
+    if (!resource || !resourceTransform || !this.isGatherable(resource, playerId)) {
+      this.reassign(unit, transform, resource?.resourceType ?? 'minerals', playerId);
+      return;
+    }
+
+    const isMineral = resource.resourceType === 'minerals';
+    if (!this.isInGatherRange(transform, resource, resourceTransform)) {
+      unit.isMining = false;
+      this.approachResource(unit, transform, resourceEntity!);
+      return;
+    }
+
+    if (!unit.isMining) {
+      unit.clearPath();
+      if (!resource.addGatherer(workerId)) {
+        // Every slot is taken. Move along if another patch has room, else queue.
+        if (isMineral) this.moveToFreerPatch(unit, transform, resourceEntity!);
+        return;
+      }
+      unit.isMining = true;
+      unit.miningTimer = MINING_TIME / this.getMiningSpeed(playerId);
+      return;
+    }
+
+    unit.miningTimer -= dt;
+    if (unit.miningTimer > 0) return;
+
+    const load = resource.gather();
+    if (isMineral) unit.carryingMinerals = load;
+    else unit.carryingPlasma = load;
+    unit.isMining = false;
+    unit.miningTimer = 0;
+    resource.removeGatherer(workerId);
+
     if (resource.isDepleted()) {
       this.game.eventBus.emit('resource:depleted', {
         resourceType: resource.resourceType,
@@ -548,298 +276,248 @@ export class ResourceSystem extends System {
     }
   }
 
-  private handleResourceReturn(workerEntity: Entity, transform: Transform, unit: Unit): void {
-    // PERF: Use cached bases instead of querying every worker return
-    const bases = this.getCachedBases();
-    let nearestBase: { transform: Transform; building: Building; entityId: number } | null = null;
-    let nearestDistance = Infinity;
-
-    // Get worker's owner to match against bases
-    const workerSelectable = workerEntity.get<Selectable>('Selectable');
-    const workerOwner = workerSelectable?.playerId;
-
-    const resourceDropOffBuildings = [
-      'headquarters',
-      'orbital_station',
-      'bastion',
-      'nexus',
-      'hatchery',
-      'lair',
-      'hive',
-    ];
-
-    // Track all valid bases for debugging
-    const validBases: Array<{
-      entityId: number;
-      buildingId: string;
-      distance: number;
-      x: number;
-      y: number;
-    }> = [];
-
-    for (const baseEntity of bases) {
-      const building = baseEntity.get<Building>('Building');
-      const baseTransform = baseEntity.get<Transform>('Transform');
-      const baseSelectable = baseEntity.get<Selectable>('Selectable');
-
-      // Skip if components are missing or building is destroyed/incomplete
-      if (!building || !baseTransform) continue;
-      if (!building.isComplete()) continue;
-
-      // Only use bases owned by the same player
-      if (baseSelectable?.playerId !== workerOwner) continue;
-
-      if (!resourceDropOffBuildings.includes(building.buildingId)) {
-        continue;
-      }
-
-      const dist = transform.distanceTo(baseTransform);
-      validBases.push({
-        entityId: baseEntity.id,
-        buildingId: building.buildingId,
-        distance: dist,
-        x: baseTransform.x,
-        y: baseTransform.y,
-      });
-
-      if (dist < nearestDistance) {
-        nearestDistance = dist;
-        nearestBase = { transform: baseTransform, building, entityId: baseEntity.id };
-      }
+  private isInGatherRange(worker: Transform, resource: Resource, target: Transform): boolean {
+    if (resource.resourceType === 'minerals') {
+      return worker.distanceTo(target) <= MINERAL_GATHER_RANGE;
     }
+    const { width, height } = this.getExtractorSize(resource);
+    return (
+      distanceToFootprint(worker.x, worker.y, target.x, target.y, width, height) <=
+      BUILDING_INTERACTION_RANGE
+    );
+  }
 
-    if (!nearestBase) {
-      // No base to return to
-      unit.state = 'idle';
+  private getExtractorSize(resource: Resource): { width: number; height: number } {
+    const extractor =
+      resource.extractorEntityId !== null
+        ? this.world.getEntity(resource.extractorEntityId)?.get<Building>('Building')
+        : undefined;
+    return extractor ?? { width: 2, height: 2 };
+  }
+
+  private getMiningSpeed(playerId: string): number {
+    const ai = this.getAISystem();
+    return ai?.isAIPlayer(playerId) ? ai.getMiningSpeedMultiplier(playerId) : 1;
+  }
+
+  private approachResource(unit: Unit, transform: Transform, resourceEntity: Entity): void {
+    const target = resourceEntity.get<Transform>('Transform')!;
+    const resource = resourceEntity.get<Resource>('Resource')!;
+    if (resource.resourceType === 'minerals') {
+      unit.moveToPosition(target.x, target.y);
       return;
     }
 
-    // Debug: Log base selection when multiple bases exist (periodic sampling)
-    if (
-      validBases.length > 1 &&
-      this.game.getCurrentTick() % 100 === 0 &&
-      workerEntity.id % 10 === 0
-    ) {
-      const basesInfo = validBases
-        .map(
-          (b) => `${b.buildingId}@(${b.x.toFixed(0)},${b.y.toFixed(0)})=${b.distance.toFixed(1)}`
-        )
-        .join(', ');
-      debugResources.log(
-        `[ResourceSystem] Worker ${workerEntity.id} at (${transform.x.toFixed(0)},${transform.y.toFixed(0)}) choosing nearest base: ${nearestBase.building.buildingId}@(${nearestBase.transform.x.toFixed(0)},${nearestBase.transform.y.toFixed(0)}) dist=${nearestDistance.toFixed(1)}. All bases: [${basesInfo}]`
-      );
+    // The extractor covers the geyser, so walk to its closest side
+    const { width, height } = this.getExtractorSize(resource);
+    this.approachEdge(unit, transform, target, width, height);
+  }
+
+  /**
+   * Walk to the nearest point outside a rectangular footprint. The point only
+   * changes once the worker has crossed to another side, which keeps its path.
+   */
+  private approachEdge(
+    unit: Unit,
+    from: Transform,
+    center: Transform,
+    width: number,
+    height: number
+  ): void {
+    if (unit.targetX !== null && unit.targetY !== null) {
+      const isHeadingThere =
+        Math.abs(unit.targetX - center.x) <= width / 2 + 2 &&
+        Math.abs(unit.targetY - center.y) <= height / 2 + 2;
+      if (isHeadingThere) return;
+    }
+    const point = this.game.pathfindingSystem.calculateInteractionPoint(
+      center.x,
+      center.y,
+      width,
+      height,
+      from.x,
+      from.y,
+      EDGE_STANDOFF
+    );
+    if (point) unit.moveToPosition(point.x, point.y);
+  }
+
+  // ==================== DELIVERY ====================
+
+  private deliver(unit: Unit, transform: Transform, playerId: string): void {
+    const base = this.findClosestDropOff(transform, playerId);
+    if (!base) {
+      unit.clearTarget();
+      return;
     }
 
-    // Calculate drop-off range based on building size
-    // Workers carrying resources skip building avoidance (PathfindingMovement),
-    // so they can safely approach close to the building edge.
-    // Target position is halfWidth + 0.8, arrival threshold 0.8 → workers stop at ~halfWidth
-    const buildingHalfWidth = (nearestBase.building.width || 5) / 2;
-    const dropOffRange = buildingHalfWidth + 2.0; // Covers arrival at halfWidth + 0.8 ± threshold
+    if (!this.isInDropOffRange(transform, base)) {
+      this.approachDropOff(unit, transform, base);
+      return;
+    }
 
-    if (nearestDistance <= dropOffRange) {
-      // At base - deposit resources
-      const minerals = unit.carryingMinerals;
-      const plasma = unit.carryingPlasma;
+    const { carryingMinerals: minerals, carryingPlasma: plasma } = unit;
+    unit.carryingMinerals = 0;
+    unit.carryingPlasma = 0;
 
-      if (workerOwner) {
-        const aiSystem = this.getAISystem();
-        const isAI = aiSystem?.isAIPlayer(workerOwner) ?? false;
+    const ai = this.getAISystem();
+    if (ai?.isAIPlayer(playerId)) ai.creditResources(playerId, minerals, plasma);
+    else this.game.statePort.addResources(minerals, plasma, playerId);
+    this.game.eventBus.emit('resource:delivered', { playerId, minerals, plasma });
 
-        if (isAI) {
-          // Credit AI player - this is the ONLY way AI gets resources (simulation-based)
-          aiSystem!.creditResources(workerOwner, minerals, plasma);
-        } else {
-          this.game.statePort.addResources(minerals, plasma, workerOwner);
-        }
-      }
-
-      // Emit event for metrics/UI tracking
-      this.game.eventBus.emit('resource:delivered', {
-        playerId: workerOwner,
-        minerals,
-        plasma,
-      });
-
-      unit.carryingMinerals = 0;
-      unit.carryingPlasma = 0;
-
-      // Return to gather target if it still exists
-      if (unit.gatherTargetId !== null) {
-        const resourceEntity = this.world.getEntity(unit.gatherTargetId);
-        if (
-          validateEntityAlive(
-            resourceEntity,
-            unit.gatherTargetId,
-            'ResourceSystem:handleResourceReturn'
-          )
-        ) {
-          const resourceTransform = resourceEntity.get<Transform>('Transform');
-          const resource = resourceEntity.get<Resource>('Resource');
-
-          if (resourceTransform && resource && !resource.isDepleted()) {
-            // Rebalancing: check if we should switch to a less saturated patch
-            if (resource.resourceType === 'minerals' && resource.getCurrentGatherers() >= 2) {
-              const nearbyPatches = this.findNearbyMineralPatches(
-                resourceTransform.x,
-                resourceTransform.y,
-                15
-              );
-              const betterPatch = nearbyPatches.find(
-                (p) =>
-                  p.entity.id !== resourceEntity.id &&
-                  !p.resource.isDepleted() &&
-                  p.gathererCount < resource.getCurrentGatherers()
-              );
-
-              if (betterPatch) {
-                // Switch to less saturated patch
-                unit.gatherTargetId = betterPatch.entity.id;
-                unit.moveToPosition(betterPatch.transform.x, betterPatch.transform.y);
-                debugResources.log(
-                  `[ResourceSystem] Worker ${workerEntity.id} switching to less saturated patch ${betterPatch.entity.id}`
-                );
-                return;
-              }
-            }
-
-            unit.moveToPosition(resourceTransform.x, resourceTransform.y);
-            debugResources.log(
-              `[ResourceSystem] Worker ${workerEntity.id} dropped off, returning to gather at (${resourceTransform.x.toFixed(1)}, ${resourceTransform.y.toFixed(1)}), targetX=${unit.targetX?.toFixed(1)}`
-            );
-            // State already 'gathering'
-            return;
-          } else {
-            debugResources.warn(
-              `[ResourceSystem] Worker ${workerEntity.id} resource invalid after drop-off: transform=${!!resourceTransform}, resource=${!!resource}, depleted=${resource?.isDepleted()}`
-            );
-          }
-        } else {
-          debugResources.warn(
-            `[ResourceSystem] Worker ${workerEntity.id} gatherTargetId ${unit.gatherTargetId} entity not found after drop-off`
-          );
-        }
-      } else {
-        debugResources.warn(
-          `[ResourceSystem] Worker ${workerEntity.id} has no gatherTargetId after drop-off`
-        );
-      }
-
-      debugResources.log(
-        `[ResourceSystem] Worker ${workerEntity.id} becoming idle after drop-off (no valid gather target)`
-      );
-      unit.state = 'idle';
+    if (unit.gatherTargetId === null) {
+      unit.clearTarget();
+      return;
+    }
+    const resourceEntity = this.world.getEntity(unit.gatherTargetId);
+    const resource = resourceEntity?.get<Resource>('Resource');
+    if (resourceEntity && resource && this.isGatherable(resource, playerId)) {
+      this.approachResource(unit, transform, resourceEntity);
     } else {
-      // Move toward the edge of the base building (not the center)
-      // Target must be OUTSIDE the building avoidance zone (halfWidth + 1.0) to prevent oscillation
-      const dx = transform.x - nearestBase.transform.x;
-      const dy = transform.y - nearestBase.transform.y;
-      const dist = distance(
-        transform.x,
-        transform.y,
-        nearestBase.transform.x,
-        nearestBase.transform.y
-      );
-
-      if (dist > 0.1) {
-        // Target just outside the building edge — avoidance is skipped for resource-carrying workers
-        const dirX = dx / dist;
-        const dirY = dy / dist;
-        const edgeDistance = buildingHalfWidth + 0.8; // Just outside building, avoidance already bypassed
-        const targetX = nearestBase.transform.x + dirX * edgeDistance;
-        const targetY = nearestBase.transform.y + dirY * edgeDistance;
-        unit.moveToPosition(targetX, targetY);
-      } else {
-        // Worker is at center somehow, just move away slightly
-        unit.moveToPosition(
-          nearestBase.transform.x + buildingHalfWidth + 0.8,
-          nearestBase.transform.y
-        );
-      }
+      this.reassign(unit, transform, minerals > 0 ? 'minerals' : 'plasma', playerId);
     }
   }
 
-  private findAndReturnToBase(workerEntity: Entity): void {
-    const transform = workerEntity.get<Transform>('Transform');
-    const unit = workerEntity.get<Unit>('Unit');
+  private approachDropOff(unit: Unit, transform: Transform, base: DropOff): void {
+    this.approachEdge(unit, transform, base.transform, base.building.width, base.building.height);
+  }
 
-    if (!transform || !unit) return;
+  private isInDropOffRange(worker: Transform, { transform, building }: DropOff): boolean {
+    return (
+      distanceToFootprint(
+        worker.x,
+        worker.y,
+        transform.x,
+        transform.y,
+        building.width,
+        building.height
+      ) <= BUILDING_INTERACTION_RANGE
+    );
+  }
 
-    // PERF: Use cached bases instead of querying every worker
-    const bases = this.getCachedBases();
-
-    // Get worker's owner
-    const workerSelectable = workerEntity.get<Selectable>('Selectable');
-    const workerOwner = workerSelectable?.playerId;
-
-    // Find the NEAREST valid base (not just first found)
-    let nearestBase: { transform: Transform; building: Building } | null = null;
-    let nearestDistance = Infinity;
-
-    const resourceDropOffBuildings = [
-      'headquarters',
-      'orbital_station',
-      'bastion',
-      'nexus',
-      'hatchery',
-      'lair',
-      'hive',
-    ];
-
-    for (const baseEntity of bases) {
-      const building = baseEntity.get<Building>('Building');
-      const baseTransform = baseEntity.get<Transform>('Transform');
-      const baseSelectable = baseEntity.get<Selectable>('Selectable');
-
-      // Skip if components are missing or building destroyed/incomplete
-      if (!building || !baseTransform) continue;
-      if (!building.isComplete()) continue;
-
-      // Only return to bases owned by the same player
-      if (baseSelectable?.playerId !== workerOwner) continue;
-
-      if (!resourceDropOffBuildings.includes(building.buildingId)) {
-        continue;
-      }
-
-      const dist = transform.distanceTo(baseTransform);
-      if (dist < nearestDistance) {
-        nearestDistance = dist;
-        nearestBase = { transform: baseTransform, building };
+  private findClosestDropOff(transform: Transform, playerId: string): DropOff | null {
+    let closest: DropOff | null = null;
+    let closestDistance = Infinity;
+    for (const base of this.dropOffs) {
+      if (base.playerId !== playerId) continue;
+      const baseDistance = transform.distanceTo(base.transform);
+      if (baseDistance < closestDistance) {
+        closest = base;
+        closestDistance = baseDistance;
       }
     }
+    return closest;
+  }
 
-    if (!nearestBase) {
-      // No base to return to
-      unit.state = 'idle';
+  // ==================== ASSIGNMENT ====================
+
+  private isGatherable(resource: Resource, playerId: string): boolean {
+    if (resource.isDepleted()) return false;
+    return resource.resourceType === 'minerals' || this.hasUsableExtractor(resource, playerId);
+  }
+
+  /** Whether a geyser has a finished extractor, owned by the player if given. */
+  private hasUsableExtractor(resource: Resource, playerId: string | null): boolean {
+    if (resource.extractorEntityId === null) return false;
+    const extractor = this.world.getEntity(resource.extractorEntityId);
+    if (!extractor?.get<Building>('Building')?.isComplete()) return false;
+    return playerId === null || extractor.get<Selectable>('Selectable')?.playerId === playerId;
+  }
+
+  /**
+   * Pick the patch in a mineral line with the fewest assigned workers, then the
+   * shortest walk.
+   */
+  private findBestPatch(
+    lineCenter: Transform,
+    worker: Transform,
+    currentPatchId: number | null
+  ): Entity | null {
+    let best: Entity | null = null;
+    let bestWorkers = Infinity;
+    let bestDistance = Infinity;
+
+    for (const entity of this.world.getEntitiesWith('Resource', 'Transform')) {
+      const resource = entity.get<Resource>('Resource')!;
+      if (resource.resourceType !== 'minerals' || resource.isDepleted()) continue;
+      const transform = entity.get<Transform>('Transform')!;
+      if (transform.distanceTo(lineCenter) > MINERAL_LINE_RADIUS) continue;
+
+      const workers =
+        (this.assignedWorkers.get(entity.id) ?? 0) - (entity.id === currentPatchId ? 1 : 0);
+      const walk = transform.distanceTo(worker);
+      if (workers < bestWorkers || (workers === bestWorkers && walk < bestDistance)) {
+        best = entity;
+        bestWorkers = workers;
+        bestDistance = walk;
+      }
+    }
+    return best;
+  }
+
+  private moveToFreerPatch(unit: Unit, transform: Transform, current: Entity): void {
+    const better = this.findBestPatch(
+      current.get<Transform>('Transform')!,
+      transform,
+      unit.gatherTargetId
+    );
+    if (!better || better.id === current.id) return;
+    const currentLoad = this.assignedWorkers.get(current.id) ?? 0;
+    const betterLoad = this.assignedWorkers.get(better.id) ?? 0;
+    if (betterLoad + 1 >= currentLoad) return;
+    this.assign(unit, better);
+    this.approachResource(unit, transform, better);
+  }
+
+  /**
+   * Send a worker to the closest usable resource of the same kind, falling back
+   * to minerals, or let it go idle.
+   */
+  private reassign(
+    unit: Unit,
+    transform: Transform,
+    resourceType: ResourceType,
+    playerId: string
+  ): void {
+    unit.isMining = false;
+    const next =
+      this.findNearestResource(transform, resourceType, playerId) ??
+      (resourceType === 'plasma'
+        ? this.findNearestResource(transform, 'minerals', playerId)
+        : null);
+    if (!next) {
+      unit.gatherTargetId = null;
+      unit.clearTarget();
       return;
     }
+    this.assign(unit, next);
+    if (!this.isCarrying(unit)) this.approachResource(unit, transform, next);
+  }
 
-    // Move toward building edge — avoidance is bypassed for resource-carrying workers
-    const buildingHalfWidth = (nearestBase.building.width || 5) / 2;
-    const dx = transform.x - nearestBase.transform.x;
-    const dy = transform.y - nearestBase.transform.y;
-    const dist = distance(
-      transform.x,
-      transform.y,
-      nearestBase.transform.x,
-      nearestBase.transform.y
-    );
-
-    if (dist > 0.1) {
-      const dirX = dx / dist;
-      const dirY = dy / dist;
-      const edgeDistance = buildingHalfWidth + 0.8; // Just outside building, avoidance already bypassed
-      unit.moveToPosition(
-        nearestBase.transform.x + dirX * edgeDistance,
-        nearestBase.transform.y + dirY * edgeDistance
-      );
-    } else {
-      unit.moveToPosition(
-        nearestBase.transform.x + buildingHalfWidth + 0.8,
-        nearestBase.transform.y
-      );
+  private findNearestResource(
+    from: Transform,
+    resourceType: ResourceType,
+    playerId: string
+  ): Entity | null {
+    let nearest: Entity | null = null;
+    let nearestDistance = REASSIGN_RADIUS;
+    for (const entity of this.world.getEntitiesWith('Resource', 'Transform')) {
+      const resource = entity.get<Resource>('Resource')!;
+      if (resource.resourceType !== resourceType || !this.isGatherable(resource, playerId)) {
+        continue;
+      }
+      if ((this.assignedWorkers.get(entity.id) ?? 0) >= resource.getMaxUsefulWorkers()) continue;
+      const resourceDistance = from.distanceTo(entity.get<Transform>('Transform')!);
+      if (resourceDistance < nearestDistance) {
+        nearest = entity;
+        nearestDistance = resourceDistance;
+      }
     }
-    unit.state = 'gathering';
+    return nearest;
+  }
+
+  /** Workers assigned to a resource, whether mining, walking or delivering. */
+  public getAssignedWorkerCount(resourceId: number): number {
+    return this.assignedWorkers.get(resourceId) ?? 0;
   }
 }

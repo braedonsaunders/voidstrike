@@ -9,7 +9,7 @@
 [![WebGPU](https://img.shields.io/badge/WebGPU-First-green)](https://www.w3.org/TR/webgpu/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-[Quick Start](#quick-start) · [Technical Achievements](#technical-achievements)
+[Play](https://voidstrike-five.vercel.app) · [Quick Start](#quick-start) · [Technical Achievements](#technical-achievements)
 
 </div>
 
@@ -33,20 +33,22 @@ VOIDSTRIKE is a browser-native sci-fi RTS built to feel bigger than the browser 
 
 <img src="docs/screenshot4.png" alt="" width="900" />
 
+## What is in it
+
+- Five maps from duels to eight players, against friends or four levels of AI
+- 19 units and more than 20 buildings, research, walls and gates, ships and aircraft
+- Multiplayer with a four-letter code or from the public list
+- A 3D map editor that checks and repairs maps, with an optional AI assistant
+- A battle simulator to try out armies
+
 ## Technical Achievements
 
-- **Worker-first RTS runtime.** VOIDSTRIKE runs its authoritative ECS simulation in a dedicated game worker and distributes pathfinding, vision, AI decisions, overlay timing, and countdown logic across additional workers.
-- **Background-safe fixed-step simulation.** Worker-driven fixed-timestep loops preserve RTS timing when tabs lose foreground priority.
-- **Deterministic simulation discipline.** Quantized math, deterministic ordering, integer square roots, and multiplayer-safe system design are integrated directly into gameplay code paths.
-- **Lockstep multiplayer runtime.** Input barriers, adaptive command delay, heartbeat flow control, ownership validation, sync requests, and command buffering are part of the live runtime.
-- **Per-tick desync forensics.** VOIDSTRIKE computes state checksums every few ticks and uses Merkle-tree divergence search to localize mismatches in O(log n).
-- **Serverless P2P multiplayer with authenticated commands.** The networking stack uses WebRTC data channels with Nostr-backed lobby signaling, and multiplayer inputs are cryptographically signed and verified.
-- **Live network adaptation and recovery.** RTT, jitter, and packet loss are measured continuously, command delay adapts to network conditions, and reconnection/resync flows are built into the multiplayer layer.
-- **WebGPU-first renderer with WebGL2 fallback.** The renderer targets Three.js r182 + TSL on WebGPU and ships a WebGL2 fallback path.
-- **Advanced browser post-processing stack.** GTAO, SSR, SSGI, volumetric fog, RTS fog of war, bloom, TRAA, ACES color grading, FSR upscaling, and RCAS sharpening are integrated into the render pipeline.
-- **Custom rendering infrastructure for instancing and temporal stability.** VOIDSTRIKE implements per-instance motion vectors for `InstancedMesh`, dual-pipeline TAA/upscaling, and device-lost recovery and fallback handling.
-- **GPU-driven battlefield visibility.** Vision and fog-of-war computation run through GPU compute with storage textures and no CPU readback.
-- **Battlefield-scale rendering systems.** The project includes instanced units, instanced buildings, instanced effects, GPU/CPU culling paths, LOD management, instanced selection rings, pooled lights, and GPU-instanced particle systems for large combat scenes.
-- **Industry-grade navigation and movement work inside the browser.** VOIDSTRIKE uses Recast Navigation in WASM with dynamic obstacles, separate land and water navmeshes, elevated-map-aware path queries, formations, crowd steering, flocking, and WebAssembly SIMD boids acceleration.
-- **Hybrid 3D + 2D presentation stack.** The runtime combines WebGPU 3D rendering with a Phaser overlay for tactical indicators, damage numbers, alerts, and screen effects.
-- **Integrated content and debugging tools.** The codebase includes a reusable 3D map editor, navmesh/connectivity validation, LLM-assisted map generation, a battle simulator, debugging overlays, performance instrumentation, and asset/LOD workflows.
+- **The simulation runs in a worker**, 20 ticks per second, so that neither heavy scenes nor background tabs slow it down.
+- **Serverless multiplayer.** Browsers find each other through public Nostr relays and then talk directly over WebRTC.
+- **Deterministic lockstep.** Only commands are exchanged. Quantized math keeps every machine in step, checksums prove it, and a dropped connection picks up where it left off.
+- **WebGPU first**, with materials in TSL and WebGL 2 as fallback. Ambient occlusion, reflections, global illumination, volumetric fog, bloom, temporal anti-aliasing and upscaling can be combined freely.
+- **Recast navigation in WASM** for ground and water, with buildings cut out of the mesh while the game runs.
+- **Hundreds of units at once** through instancing, levels of detail and culling. The graphics adjust to slower machines by themselves.
+- **The real game under test.** Whole AI matches run without a browser in seconds.
+
+More in [docs/architecture](docs/architecture/OVERVIEW.md).

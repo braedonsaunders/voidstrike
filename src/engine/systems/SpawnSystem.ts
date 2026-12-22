@@ -3,7 +3,10 @@ import type { IGameInstance } from '../core/IGameInstance';
 import { Transform } from '../components/Transform';
 import { Unit } from '../components/Unit';
 import { Building } from '../components/Building';
+import { Wall } from '../components/Wall';
+import { WALL_DEFINITIONS } from '@/data/buildings/walls';
 import { Health } from '../components/Health';
+import { Resource } from '../components/Resource';
 import { Selectable } from '../components/Selectable';
 import { Velocity } from '../components/Velocity';
 import { Ability } from '../components/Ability';
@@ -12,6 +15,7 @@ import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { DOMINION_ABILITIES } from '../components/Ability';
 import { debugSpawning } from '@/utils/debugLogger';
 import { AssetManager } from '@/assets/AssetManager';
+import { deterministicDistance } from '@/utils/DeterministicMath';
 import { EnhancedAISystem } from './EnhancedAISystem';
 
 // Note: Airborne height is now configured per-unit-type in assets.json
@@ -69,6 +73,10 @@ export class SpawnSystem extends System {
     rallyX?: number | null;
     rallyY?: number | null;
     rallyTargetId?: number | null;
+    /** Seconds until a summoned unit disappears. */
+    lifetime?: number;
+    /** Send a worker straight to the nearest minerals. */
+    autoGather?: boolean;
   }): void {
     const { unitType, x, y, playerId, rallyX, rallyY, rallyTargetId } = data;
     const definition = UNIT_DEFINITIONS[unitType];
@@ -96,7 +104,7 @@ export class SpawnSystem extends System {
 
     // Get terrain height at spawn position (for ramps and elevated platforms)
     // Flying units stay at Z=0 since their visual height is handled by visualHeight
-    const spawnHeight = isFlying ? 0 : this.game.getTerrainHeightAt(x, y);
+    const spawnHeight = this.game.getTerrainHeightAt(x, y);
 
     // Get team from authoritative player team registry
     const teamId = this.game.getPlayerTeam(playerId);
@@ -106,7 +114,7 @@ export class SpawnSystem extends System {
       .add(new Transform(x, y, spawnHeight))
       .add(new Unit(definition))
       .add(new Health(definition.maxHealth, definition.armor, this.getArmorType(definition)))
-      .add(new Selectable(selectionRadius, 5, playerId, visualScale, visualHeight, teamId))
+      .add(new Selectable(selectionRadius, playerId, visualScale, visualHeight, teamId))
       .add(new Velocity());
 
     // Add abilities if the unit has any
@@ -114,6 +122,7 @@ export class SpawnSystem extends System {
       const maxEnergy = definition.maxEnergy ?? 0;
       const energyRegen = definition.energyRegen ?? 0;
       const abilityComponent = new Ability(maxEnergy, energyRegen);
+      abilityComponent.energy = definition.startingEnergy ?? maxEnergy;
 
       for (const abilityId of definition.abilities) {
         const abilityDef = DOMINION_ABILITIES[abilityId];
@@ -123,6 +132,10 @@ export class SpawnSystem extends System {
       }
 
       entity.add(abilityComponent);
+    }
+
+    if (data.lifetime !== undefined) {
+      entity.get<Unit>('Unit')!.expiresAt = this.game.getGameTime() + data.lifetime;
     }
 
     // Note: Supply is already reserved when production is queued in ProductionSystem
@@ -155,6 +168,8 @@ export class SpawnSystem extends System {
       );
     }
 
+    if (data.autoGather) this.sendToNearestMinerals(entity.id, x, y);
+
     // Emit spawn complete event for UI feedback
     this.game.eventBus.emit('unit:spawned', {
       entityId: entity.id,
@@ -168,6 +183,26 @@ export class SpawnSystem extends System {
     );
   }
 
+  private sendToNearestMinerals(entityId: number, x: number, y: number): void {
+    let nearestId: number | null = null;
+    let nearestDistance = Infinity;
+    for (const entity of this.world.getEntitiesWith('Resource', 'Transform')) {
+      const resource = entity.get<Resource>('Resource')!;
+      if (resource.resourceType !== 'minerals' || resource.isDepleted()) continue;
+      const transform = entity.get<Transform>('Transform')!;
+      const gap = deterministicDistance(x, y, transform.x, transform.y);
+      if (gap < nearestDistance) {
+        nearestId = entity.id;
+        nearestDistance = gap;
+      }
+    }
+    if (nearestId === null) return;
+    this.game.eventBus.emit('command:gather', {
+      entityIds: [entityId],
+      targetEntityId: nearestId,
+    });
+  }
+
   /**
    * Handle building spawn from console command or debug tools
    * Creates a fully completed building at the specified position
@@ -178,6 +213,8 @@ export class SpawnSystem extends System {
     y: number;
     playerId: string;
     completed?: boolean;
+    /** Seconds until a deployed structure disappears. */
+    lifetime?: number;
   }): void {
     const { buildingType, x, y, playerId, completed = true } = data;
     const definition = BUILDING_DEFINITIONS[buildingType];
@@ -204,6 +241,9 @@ export class SpawnSystem extends System {
       building.state = 'complete';
       building.buildProgress = 1;
     }
+    if (data.lifetime !== undefined) {
+      building.expiresAt = this.game.getGameTime() + data.lifetime;
+    }
 
     // Selection radius based on building size
     const selectionRadius = Math.max(definition.width, definition.height) * 0.6;
@@ -212,10 +252,13 @@ export class SpawnSystem extends System {
     const teamId = this.game.getPlayerTeam(playerId);
 
     entity
-      .add(new Transform(x, y, 0))
+      .add(new Transform(x, y, this.game.getTerrainHeightAt(x, y)))
       .add(building)
       .add(health)
-      .add(new Selectable(selectionRadius, 10, playerId, 1, 0, teamId));
+      .add(new Selectable(selectionRadius, playerId, 1, 0, teamId));
+    if (WALL_DEFINITIONS[buildingType]) {
+      entity.add(new Wall(WALL_DEFINITIONS[buildingType].isGate ?? false));
+    }
 
     // Emit placement event for pathfinding grid update
     this.game.eventBus.emit('building:placed', {

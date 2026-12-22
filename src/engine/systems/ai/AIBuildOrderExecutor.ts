@@ -42,10 +42,21 @@ import { getCounterRecommendation, analyzeThreatGaps } from '../AIMicroSystem';
 import {
   deterministicDistance as distance,
   deterministicMagnitude,
+  deterministicSin,
+  deterministicCos,
 } from '@/utils/DeterministicMath';
 
 // Build order index for when we've finished the build order
 const _BUILD_ORDER_COMPLETE = 999;
+
+/** Space kept free around resources so workers can come and go. */
+const MINING_LANE_CLEARANCE = 6;
+
+/** Space kept free in front of ramps. */
+const RAMP_CLEARANCE = 4;
+
+/** Workers per base at which the AI starts saving for another one. */
+const EXPANSION_WORKERS = 16;
 
 export class AIBuildOrderExecutor {
   private game: IGameInstance;
@@ -343,6 +354,11 @@ export class AIBuildOrderExecutor {
       }
     }
 
+    if (this.isSavingForExpansion(ai)) {
+      this.tryExpand(ai);
+      return;
+    }
+
     // Fix #1: Update resource reservation for high-priority composition units
     this.updateResourceReservation(ai);
 
@@ -637,7 +653,7 @@ export class AIBuildOrderExecutor {
       buildingType,
       position: buildPos,
       playerId: ai.playerId,
-      workerId,
+      workerIds: [workerId],
     });
 
     debugAI.log(
@@ -692,8 +708,8 @@ export class AIBuildOrderExecutor {
             const theta = (angle * Math.PI * 2) / 8;
             // Snap to grid to match handleBuildingPlace snapping
             const pos = {
-              x: Math.round(choke.x + Math.cos(theta) * offset),
-              y: Math.round(choke.y + Math.sin(theta) * offset),
+              x: Math.round(choke.x + deterministicCos(theta) * offset),
+              y: Math.round(choke.y + deterministicSin(theta) * offset),
             };
 
             if (
@@ -736,8 +752,8 @@ export class AIBuildOrderExecutor {
       for (let angle = 0; angle < angleCount; angle++) {
         const theta =
           (angle * Math.PI * 2) / angleCount + this.coordinator.getRandom(playerId).next() * 0.3;
-        const x = Math.round(Math.cos(theta) * radius);
-        const y = Math.round(Math.sin(theta) * radius);
+        const x = Math.round(deterministicCos(theta) * radius);
+        const y = Math.round(deterministicSin(theta) * radius);
         offsets.push({ x, y });
       }
     }
@@ -795,6 +811,8 @@ export class AIBuildOrderExecutor {
     // Extra clearance on the +X side of production buildings for spawn/rally corridor
     const PRODUCTION_CORRIDOR_EXTRA = 2;
 
+    if (this.blocksWorkersOrRamp(centerX, centerY, halfW, halfH)) return false;
+
     // Query nearby buildings with extra padding for spacing check
     const queryPadding = spacing + PRODUCTION_CORRIDOR_EXTRA + 10;
     const nearbyBuildingIds = this.game.world.buildingGrid.queryRect(
@@ -850,6 +868,30 @@ export class AIBuildOrderExecutor {
     }
 
     return true;
+  }
+
+  /**
+   * Whether a footprint would sit in a mining path or in front of a ramp.
+   */
+  private blocksWorkersOrRamp(x: number, y: number, halfW: number, halfH: number): boolean {
+    for (const entity of this.coordinator.getCachedResources()) {
+      const resource = entity.get<Transform>('Transform')!;
+      if (
+        Math.abs(resource.x - x) < halfW + MINING_LANE_CLEARANCE &&
+        Math.abs(resource.y - y) < halfH + MINING_LANE_CLEARANCE
+      ) {
+        return true;
+      }
+    }
+
+    const reachX = Math.ceil(halfW + RAMP_CLEARANCE);
+    const reachY = Math.ceil(halfH + RAMP_CLEARANCE);
+    for (let dy = -reachY; dy <= reachY; dy += 2) {
+      for (let dx = -reachX; dx <= reachX; dx += 2) {
+        if (this.game.getTerrainAt(x + dx, y + dy)?.terrain === 'ramp') return true;
+      }
+    }
+    return false;
   }
 
   // === Addon Construction ===
@@ -1302,11 +1344,10 @@ export class AIBuildOrderExecutor {
     return false;
   }
 
-  // === Research System (NEW IMPLEMENTATION) ===
+  // === Research ===
 
   /**
    * Try to start a research upgrade at an appropriate building.
-   * This implements the previously stubbed research functionality.
    */
   public tryStartResearch(ai: AIPlayer, researchId: string): boolean {
     const research = RESEARCH_DEFINITIONS[researchId];
@@ -1386,71 +1427,14 @@ export class AIBuildOrderExecutor {
    * Find a building that can perform the specified research.
    */
   private findBuildingForResearch(ai: AIPlayer, researchId: string): number | null {
-    // Map of building types to what they can research
-    const researchMap: Record<string, string[]> = {
-      tech_center: [
-        'infantry_weapons_1',
-        'infantry_weapons_2',
-        'infantry_weapons_3',
-        'infantry_armor_1',
-        'infantry_armor_2',
-        'infantry_armor_3',
-        'auto_tracking',
-        'building_armor',
-      ],
-      arsenal: [
-        'vehicle_weapons_1',
-        'vehicle_weapons_2',
-        'vehicle_weapons_3',
-        'vehicle_armor_1',
-        'vehicle_armor_2',
-        'vehicle_armor_3',
-        'ship_weapons_1',
-        'ship_weapons_2',
-        'ship_weapons_3',
-        'ship_armor_1',
-        'ship_armor_2',
-        'ship_armor_3',
-      ],
-      power_core: ['nova_cannon', 'dreadnought_weapon_refit'],
-      infantry_bay: ['combat_stim', 'combat_shield', 'concussive_shells'],
-      forge: ['bombardment_systems', 'drilling_claws'],
-      hangar: ['cloaking_field', 'medical_reactor'],
-      ops_center: ['stealth_systems', 'enhanced_reactor'],
-    };
-
-    // Find which building type can research this
-    let targetBuildingType: string | null = null;
-    for (const [buildingType, researches] of Object.entries(researchMap)) {
-      if (researches.includes(researchId)) {
-        targetBuildingType = buildingType;
-        break;
-      }
-    }
-
-    if (!targetBuildingType) {
-      return null;
-    }
-
-    // Find an available building of this type
-    const buildings = this.coordinator.getCachedBuildings();
-    for (const entity of buildings) {
-      const selectable = entity.get<Selectable>('Selectable')!;
+    for (const entity of this.coordinator.getCachedBuildings()) {
       const building = entity.get<Building>('Building')!;
-      const health = entity.get<Health>('Health')!;
-
-      if (selectable.playerId !== ai.playerId) continue;
-      if (health.isDead()) continue;
-      if (!building.isComplete()) continue;
-      if (building.buildingId !== targetBuildingType) continue;
-
-      // Check if building is already researching
-      const isResearching = building.productionQueue.some((item) => item.type === 'upgrade');
-      if (isResearching) continue;
-
+      if (entity.get<Selectable>('Selectable')!.playerId !== ai.playerId) continue;
+      if (entity.get<Health>('Health')!.isDead() || !building.isComplete()) continue;
+      if (!building.canResearch.includes(researchId)) continue;
+      if (building.productionQueue.some((item) => item.type === 'upgrade')) continue;
       return entity.id;
     }
-
     return null;
   }
 
@@ -1741,8 +1725,7 @@ export class AIBuildOrderExecutor {
       return false;
     }
 
-    // Get expansion building type (usually an upgraded command center)
-    const expansionType = config.roles.baseTypes[1] || config.roles.mainBase;
+    const expansionType = config.roles.mainBase;
     const buildingDef = BUILDING_DEFINITIONS[expansionType];
     if (!buildingDef) {
       return false;
@@ -1780,7 +1763,7 @@ export class AIBuildOrderExecutor {
       buildingType: expansionType,
       position: expansionLocation,
       playerId: ai.playerId,
-      workerId,
+      workerIds: [workerId],
     });
 
     debugAI.log(
@@ -1790,193 +1773,82 @@ export class AIBuildOrderExecutor {
   }
 
   /**
-   * Find a suitable expansion location (near mineral patches).
-   * Uses PositionalAnalysis for pre-analyzed expansion locations when available.
+   * Closest base location that is free, safe from enemies and still has minerals.
    */
   private findExpansionLocation(ai: AIPlayer): { x: number; y: number } | null {
-    const positionalAnalysis = this.coordinator.getPositionalAnalysis();
-    const existingBases = this.coordinator.getAIBasePositions(ai);
-    const buildings = this.coordinator.getCachedBuildingsWithTransform();
+    const ownBases = this.coordinator.getAIBasePositions(ai);
+    if (ownBases.length === 0) return null;
 
-    // Get all enemy building positions to avoid expanding near occupied bases
-    const enemyBuildings: Array<{ x: number; y: number }> = [];
-
-    for (const entity of buildings) {
+    const occupied: Array<{ x: number; y: number }> = [];
+    const enemies: Array<{ x: number; y: number }> = [];
+    for (const entity of this.coordinator.getCachedBuildingsWithTransform()) {
+      const building = entity.get<Building>('Building')!;
       const selectable = entity.get<Selectable>('Selectable')!;
-      const buildingComp = entity.get<Building>('Building')!;
-      const transform = entity.get<Transform>('Transform')!;
-
-      if (!isEnemy(ai.playerId, ai.teamId, selectable.playerId, selectable.teamId)) continue;
-      if (buildingComp.state === 'destroyed') continue;
-      enemyBuildings.push({ x: transform.x, y: transform.y });
+      if (building.state === 'destroyed') continue;
+      const { x, y } = entity.get<Transform>('Transform')!;
+      if (ai.config!.roles.baseTypes.includes(building.buildingId)) occupied.push({ x, y });
+      if (isEnemy(ai.playerId, ai.teamId, selectable.playerId, selectable.teamId)) {
+        enemies.push({ x, y });
+      }
     }
 
-    // First try to use PositionalAnalysis expansion locations
-    const expansionLocations = positionalAnalysis.getExpansionLocations();
+    const isNear = (
+      points: ReadonlyArray<{ x: number; y: number }>,
+      x: number,
+      y: number,
+      radius: number
+    ): boolean => points.some((point) => deterministicMagnitude(point.x - x, point.y - y) < radius);
 
-    if (expansionLocations.length > 0) {
-      // Score each expansion location
-      const scoredLocations = expansionLocations.map((loc) => {
-        let score = 100;
+    const minerals = this.coordinator
+      .getCachedResources()
+      .filter((entity) => {
+        const resource = entity.get<Resource>('Resource')!;
+        return resource.resourceType === 'minerals' && !resource.isDepleted();
+      })
+      .map((entity) => entity.get<Transform>('Transform')!);
 
-        // Penalize if too close to existing bases
-        for (const base of existingBases) {
-          const dist = deterministicMagnitude(loc.x - base.x, loc.y - base.y);
-          if (dist < 30) {
-            score -= 1000; // Disqualify
-          } else if (dist < 50) {
-            score -= 50;
-          }
-        }
-
-        // Penalize if close to any enemy buildings (location is occupied)
-        for (const enemyBuilding of enemyBuildings) {
-          const dist = deterministicMagnitude(loc.x - enemyBuilding.x, loc.y - enemyBuilding.y);
-          if (dist < 35) {
-            score -= 1000; // Disqualify - enemy has buildings at this mineral cluster
-          } else if (dist < 50) {
-            score -= 100;
-          }
-        }
-
-        // Prefer closer expansions (shorter travel distance for workers)
-        const distToMain =
-          existingBases.length > 0
-            ? deterministicMagnitude(loc.x - existingBases[0].x, loc.y - existingBases[0].y)
-            : 0;
-        score -= distToMain * 0.5;
-
-        return { location: loc, score };
-      });
-
-      // Sort by score descending
-      scoredLocations.sort((a, b) => b.score - a.score);
-
-      // Try each location
-      for (const { location, score } of scoredLocations) {
-        if (score < 0) continue; // Skip disqualified locations
-
-        const buildPos = { x: location.x + 5, y: location.y + 5 };
-        const buildingDef = BUILDING_DEFINITIONS[ai.config!.roles.mainBase];
-
-        if (
-          this.game.isValidBuildingPlacement(
-            buildPos.x,
-            buildPos.y,
-            buildingDef.width,
-            buildingDef.height,
-            undefined,
-            true
+    const { width, height } = BUILDING_DEFINITIONS[ai.config!.roles.mainBase];
+    const candidates = this.game
+      .getBaseLocations()
+      .filter(
+        ({ x, y }) =>
+          !isNear(occupied, x, y, 12) && !isNear(enemies, x, y, 35) && isNear(minerals, x, y, 15)
+      )
+      .map((location) => ({
+        location,
+        distance: Math.min(
+          ...ownBases.map((base) =>
+            deterministicMagnitude(base.x - location.x, base.y - location.y)
           )
-        ) {
-          debugAI.log(
-            `[AIBuildOrder] Using analyzed expansion location at (${buildPos.x.toFixed(0)}, ${buildPos.y.toFixed(0)})`
-          );
-          return buildPos;
-        }
-      }
-    }
+        ),
+      }))
+      .sort((a, b) => a.distance - b.distance);
 
-    // Fallback: manual mineral cluster detection
-    const resources = this.coordinator.getCachedResources();
-
-    interface MineralCluster {
-      x: number;
-      y: number;
-      mineralCount: number;
-      distanceToNearestBase: number;
-    }
-
-    const mineralClusters: MineralCluster[] = [];
-    const visited = new Set<string>();
-
-    for (const entity of resources) {
-      const resource = entity.get<Resource>('Resource');
-      const transform = entity.get<Transform>('Transform');
-
-      if (!resource || !transform) continue;
-      if (resource.resourceType !== 'minerals') continue;
-      if (resource.isDepleted()) continue;
-
-      const key = `${Math.floor(transform.x / 20)},${Math.floor(transform.y / 20)}`;
-      if (visited.has(key)) continue;
-      visited.add(key);
-
-      // Check distance to existing bases
-      let distanceToNearestBase = Infinity;
-      for (const base of existingBases) {
-        const dx = transform.x - base.x;
-        const dy = transform.y - base.y;
-        const dist = deterministicMagnitude(dx, dy);
-        distanceToNearestBase = Math.min(distanceToNearestBase, dist);
-      }
-
-      if (distanceToNearestBase < 30) continue;
-
-      // Check enemy proximity - skip minerals near any enemy building
-      let tooCloseToEnemy = false;
-      for (const enemyBuilding of enemyBuildings) {
-        const dx = transform.x - enemyBuilding.x;
-        const dy = transform.y - enemyBuilding.y;
-        if (deterministicMagnitude(dx, dy) < 35) {
-          tooCloseToEnemy = true;
-          break;
-        }
-      }
-      if (tooCloseToEnemy) continue;
-
-      // Count nearby minerals
-      let mineralCount = 0;
-      for (const other of resources) {
-        const otherResource = other.get<Resource>('Resource');
-        const otherTransform = other.get<Transform>('Transform');
-
-        if (!otherResource || !otherTransform) continue;
-        if (otherResource.resourceType !== 'minerals') continue;
-
-        const dx = otherTransform.x - transform.x;
-        const dy = otherTransform.y - transform.y;
-        if (deterministicMagnitude(dx, dy) < 15) {
-          mineralCount++;
-        }
-      }
-
-      if (mineralCount >= 3) {
-        mineralClusters.push({
-          x: transform.x,
-          y: transform.y,
-          mineralCount,
-          distanceToNearestBase,
-        });
-      }
-    }
-
-    // Sort by mineral count then distance
-    mineralClusters.sort((a, b) => {
-      if (b.mineralCount !== a.mineralCount) {
-        return b.mineralCount - a.mineralCount;
-      }
-      return a.distanceToNearestBase - b.distanceToNearestBase;
-    });
-
-    for (const cluster of mineralClusters) {
-      const buildPos = { x: cluster.x + 5, y: cluster.y + 5 };
-      const buildingDef = BUILDING_DEFINITIONS[ai.config!.roles.mainBase];
-
+    for (const { location } of candidates) {
       if (
-        this.game.isValidBuildingPlacement(
-          buildPos.x,
-          buildPos.y,
-          buildingDef.width,
-          buildingDef.height,
-          undefined,
-          true
-        )
+        this.game.isValidBuildingPlacement(location.x, location.y, width, height, undefined, true)
       ) {
-        return buildPos;
+        return location;
       }
     }
-
     return null;
+  }
+
+  /**
+   * Whether the AI should bank minerals for its next base instead of spending
+   * them. Without this, unit production always wins and it never expands.
+   */
+  private isSavingForExpansion(ai: AIPlayer): boolean {
+    const { roles, difficultyConfig } = ai.config!;
+    const settings = difficultyConfig[ai.difficulty];
+    const bases = this.coordinator.countPlayerBases(ai);
+
+    if (bases >= settings.maxBases || ai.state === 'defending') return false;
+    if ((ai.buildingsInProgress.get(roles.mainBase) ?? 0) > 0) return false;
+    if (ai.armySupply < settings.minArmyForExpansion * bases) return false;
+    if (ai.workerCount < Math.max(settings.minWorkersForExpansion, EXPANSION_WORKERS * bases)) {
+      return false;
+    }
+    return this.findExpansionLocation(ai) !== null;
   }
 }

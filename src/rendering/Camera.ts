@@ -18,6 +18,19 @@ export interface CameraConfig {
 
 const DEFAULT_CONFIG: CameraConfig = DEFAULT_CAMERA_CONFIG;
 
+/** Offsets over which the ground height is averaged, so that small bumps do not shake the view. */
+const GROUND_SAMPLES: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [6, 0],
+  [-6, 0],
+  [0, 6],
+  [0, -6],
+  [4, 4],
+  [-4, 4],
+  [4, -4],
+  [-4, -4],
+];
+
 export class RTSCamera {
   public camera: THREE.PerspectiveCamera;
   public target: THREE.Vector3;
@@ -46,12 +59,12 @@ export class RTSCamera {
 
   // Custom viewport bounds for edge scrolling (offsets from screen edges)
   // Used in editor where UI panels occupy screen space
-  private edgeScrollRightOffset = 0;
 
   // PERF: Store bound event handlers to properly remove them later
   // Using bind() in addEventListener creates new functions that can't be removed
   private boundHandleKeyDown: (e: KeyboardEvent) => void;
   private boundHandleKeyUp: (e: KeyboardEvent) => void;
+  private readonly boundReleaseKeys: () => void;
   private boundHandleMouseMove: (e: MouseEvent) => void;
   private boundHandleMouseDown: (e: MouseEvent) => void;
   private boundHandleMouseUp: (e: MouseEvent) => void;
@@ -64,13 +77,12 @@ export class RTSCamera {
   private getTerrainHeight: ((x: number, z: number) => number) | null = null;
 
   // Cached terrain-based minimum zoom (updated when camera pans)
-  private terrainMinZoom: number = 0;
+  /** Height of the ground being looked at, so that high ground looks as close as low ground. */
+  private groundHeight = 0;
 
   // PERF: Cached raycaster and vectors for screenToWorld to avoid allocation per call
   private readonly _raycaster = new THREE.Raycaster();
   private readonly _raycastMouseVec = new THREE.Vector2();
-  private readonly _raycastPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private readonly _raycastTarget = new THREE.Vector3();
 
   constructor(
     aspect: number,
@@ -94,6 +106,7 @@ export class RTSCamera {
     // PERF: Bind event handlers once in constructor to enable proper cleanup
     this.boundHandleKeyDown = this.handleKeyDown.bind(this);
     this.boundHandleKeyUp = this.handleKeyUp.bind(this);
+    this.boundReleaseKeys = this.releaseKeys.bind(this);
     this.boundHandleMouseMove = this.handleMouseMove.bind(this);
     this.boundHandleMouseDown = this.handleMouseDown.bind(this);
     this.boundHandleMouseUp = this.handleMouseUp.bind(this);
@@ -131,6 +144,7 @@ export class RTSCamera {
     // Use pre-bound handlers so they can be properly removed in dispose()
     window.addEventListener('keydown', this.boundHandleKeyDown);
     window.addEventListener('keyup', this.boundHandleKeyUp);
+    window.addEventListener('blur', this.boundReleaseKeys);
     window.addEventListener('mousemove', this.boundHandleMouseMove);
     window.addEventListener('mousedown', this.boundHandleMouseDown);
     window.addEventListener('mouseup', this.boundHandleMouseUp);
@@ -146,6 +160,11 @@ export class RTSCamera {
     this.screenHeight = window.innerHeight;
   }
 
+  private releaseKeys(): void {
+    this.keys.clear();
+    this.isMiddleMouseDown = false;
+  }
+
   private handleMouseLeaveViewport(): void {
     this.mouseInViewport = false;
   }
@@ -155,6 +174,8 @@ export class RTSCamera {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
+    // Typing in a form is not a camera command
+    if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
     this.keys.add(e.code);
   }
 
@@ -182,16 +203,6 @@ export class RTSCamera {
       // Recalculate pitch with new offset
       this.currentPitch = this.calculateZoomBasedPitch(this.currentZoom);
 
-      // Update terrain min zoom since rotation changes camera position
-      this.updateTerrainMinZoom();
-
-      // Ensure current zoom respects terrain limit after rotation
-      const effectiveMinZoom = Math.max(this.config.minZoom, this.terrainMinZoom);
-      if (this.currentZoom < effectiveMinZoom) {
-        this.currentZoom = effectiveMinZoom;
-        this.targetZoom = effectiveMinZoom;
-      }
-
       this.updateCameraPosition();
     }
 
@@ -215,15 +226,14 @@ export class RTSCamera {
   }
 
   private handleWheel(e: WheelEvent): void {
+    // Menus and panels on top of the view scroll as usual
+    if (isInsideScrollable(e.target)) return;
     e.preventDefault();
-
-    // Use cached terrain minimum zoom (updated when camera position changes)
-    const effectiveMinZoom = Math.max(this.config.minZoom, this.terrainMinZoom);
 
     // Set target zoom - actual zoom will smoothly interpolate in update()
     const zoomDelta = e.deltaY * CAMERA.WHEEL_ZOOM_MULTIPLIER;
     const newTargetZoom = Math.max(
-      effectiveMinZoom,
+      this.config.minZoom,
       Math.min(this.config.maxZoom, this.targetZoom + zoomDelta)
     );
 
@@ -233,41 +243,13 @@ export class RTSCamera {
     }
   }
 
-  // Update the cached terrain minimum zoom based on current camera position
-  private updateTerrainMinZoom(): void {
-    if (!this.getTerrainHeight) {
-      this.terrainMinZoom = this.config.minZoom;
-      return;
+  private sampleGroundHeight(): number {
+    if (!this.getTerrainHeight) return 0;
+    let total = 0;
+    for (const [dx, dz] of GROUND_SAMPLES) {
+      total += this.getTerrainHeight(this.target.x + dx, this.target.z + dz);
     }
-
-    const sinAngle = Math.sin(this.currentAngle);
-    const cosAngle = Math.cos(this.currentAngle);
-
-    // Binary search for minimum safe zoom
-    // Important: recalculate pitch for each zoom level since pitch varies with zoom
-    let low = this.config.minZoom;
-    let high = this.config.maxZoom;
-
-    while (high - low > 0.5) {
-      const mid = (low + high) / 2;
-      // Calculate the pitch that would be used at this zoom level
-      const pitchAtZoom = this.calculateZoomBasedPitch(mid);
-      const cosPitch = Math.cos(pitchAtZoom);
-      const sinPitch = Math.sin(pitchAtZoom);
-
-      const x = this.target.x + mid * sinAngle * cosPitch;
-      const z = this.target.z + mid * cosAngle * cosPitch;
-      const y = mid * sinPitch;
-      const terrainHeight = this.getTerrainHeight(x, z);
-
-      if (y < terrainHeight + CAMERA.MIN_TERRAIN_CLEARANCE) {
-        low = mid; // Need more zoom (camera higher)
-      } else {
-        high = mid; // Can zoom in more
-      }
-    }
-
-    this.terrainMinZoom = high;
+    return total / GROUND_SAMPLES.length;
   }
 
   private handleResize(): void {
@@ -300,12 +282,9 @@ export class RTSCamera {
     if (!this.isMiddleMouseDown && this.edgeScrollEnabled && this.mouseInViewport) {
       const { edgeScrollThreshold, edgeScrollSpeed } = this.config;
 
-      // Calculate effective right edge (accounting for UI panels)
-      const effectiveRightEdge = this.screenWidth - this.edgeScrollRightOffset;
-
       if (this.mousePosition.x < edgeScrollThreshold) {
         dx -= edgeScrollSpeed * dt;
-      } else if (this.mousePosition.x > effectiveRightEdge - edgeScrollThreshold) {
+      } else if (this.mousePosition.x > this.screenWidth - edgeScrollThreshold) {
         dx += edgeScrollSpeed * dt;
       }
 
@@ -349,24 +328,20 @@ export class RTSCamera {
       this.target.x = clamp(this.target.x, viewHalfWidth, this.mapWidth - viewHalfWidth);
       this.target.z = clamp(this.target.z, viewHalfHeight, this.mapHeight - viewHalfHeight);
 
-      // Update terrain min zoom when camera position changes
-      this.updateTerrainMinZoom();
+      this.updateCameraPosition();
+    }
 
-      // If we panned to higher terrain, ensure zoom respects new limit
-      const effectiveMinZoom = Math.max(this.config.minZoom, this.terrainMinZoom);
-      if (this.currentZoom < effectiveMinZoom) {
-        this.currentZoom = effectiveMinZoom;
-        this.targetZoom = effectiveMinZoom;
-      }
-
+    const climb = this.sampleGroundHeight() - this.groundHeight;
+    if (Math.abs(climb) > 0.01) {
+      this.groundHeight += climb * Math.min(1, dt * CAMERA.GROUND_FOLLOW_FACTOR);
       this.updateCameraPosition();
     }
   }
 
   private updateCameraPosition(): void {
-    // Calculate camera position
+    this.target.y = this.groundHeight;
     const x = this.target.x + this.currentZoom * Math.sin(this.currentAngle) * Math.cos(this.currentPitch);
-    let y = this.currentZoom * Math.sin(this.currentPitch);
+    let y = this.target.y + this.currentZoom * Math.sin(this.currentPitch);
     const z = this.target.z + this.currentZoom * Math.cos(this.currentAngle) * Math.cos(this.currentPitch);
 
     // Ensure camera stays above terrain at its position
@@ -391,16 +366,7 @@ export class RTSCamera {
     this.target.x = clamp(x, viewHalfWidth, this.mapWidth - viewHalfWidth);
     this.target.z = clamp(z, viewHalfHeight, this.mapHeight - viewHalfHeight);
 
-    // Update terrain min zoom for new position
-    this.updateTerrainMinZoom();
-
-    // Ensure zoom respects terrain limit at new position
-    const effectiveMinZoom = Math.max(this.config.minZoom, this.terrainMinZoom);
-    if (this.currentZoom < effectiveMinZoom) {
-      this.currentZoom = effectiveMinZoom;
-      this.targetZoom = effectiveMinZoom;
-    }
-
+    this.groundHeight = this.sampleGroundHeight();
     this.updateCameraPosition();
   }
 
@@ -412,6 +378,7 @@ export class RTSCamera {
     this.targetZoom = clampedZoom;
     if (instant) {
       this.currentZoom = clampedZoom;
+      this.currentPitch = this.calculateZoomBasedPitch(clampedZoom);
       this.updateCameraPosition();
     }
     // Non-instant will smoothly interpolate in update()
@@ -439,12 +406,6 @@ export class RTSCamera {
     return this.edgeScrollEnabled;
   }
 
-  // Set right edge offset for edge scrolling (used in editor with right panel)
-  // Pass the width of UI panels on the right side of the screen
-  public setEdgeScrollRightOffset(offset: number): void {
-    this.edgeScrollRightOffset = offset;
-  }
-
   public getPosition(): { x: number; z: number } {
     return { x: this.target.x, z: this.target.z };
   }
@@ -452,8 +413,8 @@ export class RTSCamera {
   // Set the terrain height function for accurate screen-to-world conversion
   public setTerrainHeightFunction(fn: (x: number, z: number) => number): void {
     this.getTerrainHeight = fn;
-    // Calculate initial terrain min zoom now that we have the height function
-    this.updateTerrainMinZoom();
+    this.groundHeight = this.sampleGroundHeight();
+    this.updateCameraPosition();
   }
 
   // Get the terrain height function (for external use in screen-space calculations)
@@ -461,51 +422,35 @@ export class RTSCamera {
     return this.getTerrainHeight;
   }
 
-  // Convert screen coordinates to world coordinates
-  // PERF: Reuses cached raycaster/vectors to avoid allocation on every call
+  /** The point on the ground shown at a point on the screen. */
   public screenToWorld(screenX: number, screenY: number): THREE.Vector3 {
-    const normalizedX = (screenX / this.screenWidth) * 2 - 1;
-    const normalizedY = -(screenY / this.screenHeight) * 2 + 1;
-
-    // Reuse cached objects instead of allocating new ones
-    this._raycastMouseVec.set(normalizedX, normalizedY);
+    this._raycastMouseVec.set(
+      (screenX / this.screenWidth) * 2 - 1,
+      -(screenY / this.screenHeight) * 2 + 1
+    );
     this._raycaster.setFromCamera(this._raycastMouseVec, this.camera);
+    const { origin, direction } = this._raycaster.ray;
 
-    // Reset plane to y=0
-    this._raycastPlane.normal.set(0, 1, 0);
-    this._raycastPlane.constant = 0;
+    // Walk along the ray until it dips below the ground, then narrow the crossing down
+    const slope = Math.hypot(direction.x, direction.z);
+    const reach = (this.mapWidth + this.mapHeight) / Math.max(slope, 0.1);
+    const step = CAMERA.RAYCAST_STEP / Math.max(slope, 0.3);
+    const isBelow = (distance: number): boolean =>
+      origin.y + direction.y * distance <=
+      (this.getTerrainHeight?.(
+        origin.x + direction.x * distance,
+        origin.z + direction.z * distance
+      ) ?? 0);
 
-    // Initial intersection with y=0 plane
-    this._raycaster.ray.intersectPlane(this._raycastPlane, this._raycastTarget);
-
-    // If we have terrain height function, iterate to find accurate intersection
-    // Use iterative refinement with early termination for efficiency
-    if (this.getTerrainHeight && this._raycastTarget) {
-      const CONVERGENCE_THRESHOLD = CAMERA.RAYCAST_CONVERGENCE_THRESHOLD;
-      const MAX_ITERATIONS = CAMERA.RAYCAST_MAX_ITERATIONS;
-
-      let prevX = this._raycastTarget.x;
-      let prevZ = this._raycastTarget.z;
-
-      for (let i = 0; i < MAX_ITERATIONS; i++) {
-        const terrainHeight = this.getTerrainHeight(this._raycastTarget.x, this._raycastTarget.z);
-        // Create plane at terrain height
-        this._raycastPlane.constant = -terrainHeight;
-        this._raycaster.ray.intersectPlane(this._raycastPlane, this._raycastTarget);
-
-        // Check for convergence - stop early if position barely changed
-        const dx = Math.abs(this._raycastTarget.x - prevX);
-        const dz = Math.abs(this._raycastTarget.z - prevZ);
-        if (dx < CONVERGENCE_THRESHOLD && dz < CONVERGENCE_THRESHOLD) {
-          break;
-        }
-
-        prevX = this._raycastTarget.x;
-        prevZ = this._raycastTarget.z;
-      }
+    let far = step;
+    while (far < reach && !isBelow(far)) far += step;
+    let near = far - step;
+    for (let i = 0; i < CAMERA.RAYCAST_REFINEMENTS; i++) {
+      const middle = (near + far) / 2;
+      if (isBelow(middle)) far = middle;
+      else near = middle;
     }
-
-    return this._raycastTarget.clone(); // Clone to avoid returning internal reference
+    return new THREE.Vector3().copy(origin).addScaledVector(direction, far);
   }
 
   // Convert world coordinates to screen coordinates
@@ -546,19 +491,21 @@ export class RTSCamera {
     this.camera.updateProjectionMatrix();
   }
 
-  // Get the visible world-space bounds from the camera's current view
-  // Returns the min/max X and Z coordinates visible on screen (at ground level)
+  /** World positions at the corners of the screen, clockwise from the top left. */
+  public getViewCorners(): THREE.Vector3[] {
+    const { screenWidth: width, screenHeight: height } = this;
+    return [
+      this.screenToWorld(0, 0),
+      this.screenToWorld(width, 0),
+      this.screenToWorld(width, height),
+      this.screenToWorld(0, height),
+    ];
+  }
+
   public getViewportBounds(): { minX: number; maxX: number; minZ: number; maxZ: number } {
-    // Sample the four corners of the screen to find world-space bounds
-    const topLeft = this.screenToWorld(0, 0);
-    const topRight = this.screenToWorld(this.screenWidth, 0);
-    const bottomLeft = this.screenToWorld(0, this.screenHeight);
-    const bottomRight = this.screenToWorld(this.screenWidth, this.screenHeight);
-
-    // Find min/max across all corners
-    const xs = [topLeft.x, topRight.x, bottomLeft.x, bottomRight.x];
-    const zs = [topLeft.z, topRight.z, bottomLeft.z, bottomRight.z];
-
+    const corners = this.getViewCorners();
+    const xs = corners.map((corner) => corner.x);
+    const zs = corners.map((corner) => corner.z);
     return {
       minX: Math.min(...xs),
       maxX: Math.max(...xs),
@@ -573,6 +520,7 @@ export class RTSCamera {
     // Use pre-bound handlers - these are the same references used in addEventListener
     window.removeEventListener('keydown', this.boundHandleKeyDown);
     window.removeEventListener('keyup', this.boundHandleKeyUp);
+    window.removeEventListener('blur', this.boundReleaseKeys);
     window.removeEventListener('mousemove', this.boundHandleMouseMove);
     window.removeEventListener('mousedown', this.boundHandleMouseDown);
     window.removeEventListener('mouseup', this.boundHandleMouseUp);
@@ -581,4 +529,12 @@ export class RTSCamera {
     document.removeEventListener('mouseleave', this.boundHandleMouseLeave);
     document.removeEventListener('mouseenter', this.boundHandleMouseEnter);
   }
+}
+
+function isInsideScrollable(target: EventTarget | null): boolean {
+  for (let node = target instanceof Element ? target : null; node; node = node.parentElement) {
+    if (node.scrollHeight <= node.clientHeight) continue;
+    if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return true;
+  }
+  return false;
 }

@@ -11,8 +11,8 @@
     "queryRadiusMultiplier": 2.0,
     "_queryRadiusMultiplier_description": "Spatial query radius = unit's collision radius * this value.",
 
-    "strengthMoving": 0.15,
-    "_strengthMoving_description": "Separation while moving. Very weak - allows extreme clumping during movement.",
+    "strengthMoving": 0.35,
+    "_strengthMoving_description": "Separation while moving. Weak - groups stay together but do not merge into one spot.",
 
     "strengthIdle": 1.2,
     "_strengthIdle_description": "Separation when idle. Increased to prevent clustering after combat.",
@@ -20,8 +20,8 @@
     "strengthArriving": 1.0,
     "_strengthArriving_description": "Separation at destination. Gentle spread, not sudden explosion.",
 
-    "strengthCombat": 0.1,
-    "_strengthCombat_description": "Separation during combat. Near-zero so units stack tightly like SC2 while fighting.",
+    "strengthCombat": 0.6,
+    "_strengthCombat_description": "Separation during combat. Enough to keep units from standing inside each other.",
 
     "maxForce": 2.0,
     "_maxForce_description": "Maximum separation force. Low cap prevents jerky movement.",

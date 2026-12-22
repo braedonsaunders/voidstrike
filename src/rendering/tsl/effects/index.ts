@@ -34,13 +34,6 @@ export {
   type VolumetricFogConfig,
   type VolumetricFogPassResult,
 
-  // Fog of War (classic RTS-style)
-  createFogOfWarPass,
-  FOG_OF_WAR_QUALITY_PRESETS,
-  type FogOfWarConfig,
-  type FogOfWarPassResult,
-  type FogOfWarQuality,
-
   // Color Grading
   createColorGradingPass,
   acesToneMap,
@@ -96,3 +89,5 @@ export {
   DEFAULT_SSR_BLEND_FACTOR,
   DEFAULT_TEMPORAL_BLEND_FACTOR,
 } from './TemporalUtils';
+
+export { createFogOfWarPass, type FogOfWarPass } from './FogOfWarPass';

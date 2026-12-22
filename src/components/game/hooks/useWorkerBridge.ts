@@ -2,48 +2,53 @@
  * useWorkerBridge Hook
  *
  * Manages the game worker lifecycle including WorkerBridge creation,
- * MainThreadEventHandler setup, and game instance initialization.
+ * audio setup, and game instance initialization.
  * Handles communication between the main thread and web worker.
  */
 
 import type { MutableRefObject } from 'react';
+import type {
+  PlayerEliminatedEvent,
+  PlayerStats,
+  VictoryEvent,
+} from '@/engine/systems/GameStateSystem';
 import { useRef, useEffect, useCallback, useState } from 'react';
 
+import { GameAudio } from '@/audio/GameAudio';
 import { Game } from '@/engine/core/Game';
 import type { EventBus } from '@/engine/core/EventBus';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { initializeDefinitions, definitionsReady } from '@/engine/definitions/bootstrap';
 import {
   WorkerBridge,
-  MainThreadEventHandler,
   RenderStateWorldAdapter,
   type RenderState,
-  type GameEvent,
 } from '@/engine/workers';
 import {
   useGameSetupStore,
   getLocalPlayerId,
-  isBattleSimulatorMode,
+  GAME_SPEED_VALUES,
   STARTING_RESOURCES_VALUES,
   type GameSetupState,
 } from '@/store/gameSetupStore';
 import { useUIStore } from '@/store/uiStore';
 import { useGameStore } from '@/store/gameStore';
-import { isMultiplayerMode, useMultiplayerStore } from '@/store/multiplayerStore';
+import { isMultiplayerMode } from '@/store/multiplayerStore';
+import { getSimulationTerrain } from '@/data/maps/simulationMap';
+import type { GameConfig } from '@/engine/core/GameCore';
 import { MapData } from '@/data/maps';
-import { debugInitialization, debugNetworking } from '@/utils/debugLogger';
+import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
+import { debugInitialization } from '@/utils/debugLogger';
 import { syncWorkerPlayerResources } from './syncWorkerPlayerResources';
 
 export interface UseWorkerBridgeProps {
   map: MapData;
-  onGameOver?: (winnerId: string | null, reason: string) => void;
 }
 
 export interface UseWorkerBridgeReturn {
   /** Reference to the WorkerBridge instance */
   workerBridgeRef: MutableRefObject<WorkerBridge | null>;
-  /** Reference to the MainThreadEventHandler instance */
-  eventHandlerRef: MutableRefObject<MainThreadEventHandler | null>;
+  audioRef: MutableRefObject<GameAudio | null>;
   /** Reference to the Game instance (selection system only) */
   gameRef: MutableRefObject<Game | null>;
   /** Reference to the world provider (RenderStateWorldAdapter) */
@@ -62,27 +67,10 @@ export interface UseWorkerBridgeReturn {
   getGameTime: () => number;
 }
 
-type VoidstrikeMultiplayerDebug = {
-  requestChecksum: () => Promise<{ tick: number; checksum: string }>;
-  getStatus: () => {
-    connectionStatus: ReturnType<typeof useMultiplayerStore.getState>['connectionStatus'];
-    desyncState: ReturnType<typeof useMultiplayerStore.getState>['desyncState'];
-    desyncTick: ReturnType<typeof useMultiplayerStore.getState>['desyncTick'];
-    localPlayerId: string | null;
-    fogOfWar: boolean;
-    renderTick: number;
-    renderGameTime: number;
-  };
-};
-
-type VoidstrikeGlobal = typeof globalThis & {
-  __voidstrikeMultiplayerDebug__?: VoidstrikeMultiplayerDebug;
-};
-
-export function useWorkerBridge({ map, onGameOver }: UseWorkerBridgeProps): UseWorkerBridgeReturn {
+export function useWorkerBridge({ map }: UseWorkerBridgeProps): UseWorkerBridgeReturn {
   // Refs
   const workerBridgeRef = useRef<WorkerBridge | null>(null);
-  const eventHandlerRef = useRef<MainThreadEventHandler | null>(null);
+  const audioRef = useRef<GameAudio | null>(null);
   const gameRef = useRef<Game | null>(null);
   const worldProviderRef = useRef<IWorldProvider | null>(null);
   const eventBusRef = useRef<EventBus | null>(null);
@@ -98,45 +86,6 @@ export function useWorkerBridge({ map, onGameOver }: UseWorkerBridgeProps): UseW
   // Store map in a ref so we always get the latest value
   const mapRef = useRef<MapData>(map);
   mapRef.current = map;
-
-  const installMultiplayerDebugApi = useCallback((bridge: WorkerBridge) => {
-    const debugTarget = globalThis as VoidstrikeGlobal;
-    debugTarget.__voidstrikeMultiplayerDebug__ = {
-      requestChecksum: () =>
-        new Promise((resolve, reject) => {
-          const timeout = window.setTimeout(() => {
-            unsubscribe();
-            reject(new Error('Checksum request timed out'));
-          }, 5000);
-
-          const unsubscribe = bridge.eventBus.on<{ tick: number; checksum: string }>(
-            'checksum',
-            ({ tick, checksum }) => {
-              window.clearTimeout(timeout);
-              unsubscribe();
-              resolve({ tick, checksum });
-            }
-          );
-
-          bridge.requestChecksum();
-        }),
-      getStatus: () => {
-        const multiplayerState = useMultiplayerStore.getState();
-        const gameSetupState = useGameSetupStore.getState();
-        const adapter = RenderStateWorldAdapter.getInstance();
-
-        return {
-          connectionStatus: multiplayerState.connectionStatus,
-          desyncState: multiplayerState.desyncState,
-          desyncTick: multiplayerState.desyncTick,
-          localPlayerId: gameSetupState.localPlayerId,
-          fogOfWar: gameSetupState.fogOfWar,
-          renderTick: adapter.getTick(),
-          renderGameTime: adapter.getGameTime(),
-        };
-      },
-    };
-  }, []);
 
   // Handle render state updates from worker
   const handleRenderState = useCallback((state: RenderState) => {
@@ -158,30 +107,6 @@ export function useWorkerBridge({ map, onGameOver }: UseWorkerBridgeProps): UseW
     // Update game time in store
     useGameStore.getState().setGameTime(state.gameTime);
   }, []);
-
-  // Handle game events from worker
-  const handleGameEvent = useCallback((_event: GameEvent) => {
-    // Events are dispatched through eventBus by MainThreadEventHandler
-  }, []);
-
-  // Handle game over
-  const handleGameOver = useCallback(
-    (winnerId: string | null, reason: string) => {
-      debugInitialization.log(`[useWorkerBridge] Game over: winner=${winnerId}, reason=${reason}`);
-      setIsGameFinished(true);
-
-      // Notify UI of game over
-      const message = winnerId
-        ? `Game over! ${winnerId === getLocalPlayerId() ? 'Victory!' : 'Defeat!'}`
-        : `Game over: ${reason}`;
-      useUIStore
-        .getState()
-        .addNotification(winnerId === getLocalPlayerId() ? 'success' : 'warning', message, 10000);
-
-      onGameOver?.(winnerId, reason);
-    },
-    [onGameOver]
-  );
 
   // Handle worker errors
   const handleWorkerError = useCallback((message: string, stack?: string) => {
@@ -215,69 +140,126 @@ export function useWorkerBridge({ map, onGameOver }: UseWorkerBridgeProps): UseW
           debugInitialization.log('[useWorkerBridge] Definitions loaded');
         }
 
-        const fogOfWar = useGameSetupStore.getState().fogOfWar;
-        const bridge = WorkerBridge.getInstance({
-          config: {
-            mapWidth,
-            mapHeight,
-            tickRate: 20,
-            isMultiplayer,
-            multiplayerMessageHandling: isMultiplayer ? 'worker' : 'main-thread',
-            playerId: localPlayerId ?? 'spectator',
-            aiEnabled: !isMultiplayer,
-            aiDifficulty: 'medium',
-            fogOfWar,
-          },
+        const setup = useGameSetupStore.getState();
+        const config: GameConfig = {
+          mapWidth,
+          mapHeight,
+          tickRate: 20,
+          isMultiplayer,
           playerId: localPlayerId ?? 'spectator',
+          aiEnabled: true,
+          aiDifficulty: 'medium',
+          fogOfWar: setup.fogOfWar,
+          victoryConditions: !setup.isBattleSimulator,
+        };
+        const bridge = WorkerBridge.getInstance({
+          config,
+          humanPlayerIds: setup.getHumanPlayerIds(),
           onRenderState: handleRenderState,
-          onGameEvent: handleGameEvent,
-          onGameOver: handleGameOver,
           onError: handleWorkerError,
         });
         workerBridgeRef.current = bridge;
 
+        RenderStateWorldAdapter.getInstance().setMapWidth(mapWidth);
         worldProviderRef.current = RenderStateWorldAdapter.getInstance();
         eventBusRef.current = bridge.eventBus;
 
-        const eventHandler = new MainThreadEventHandler(bridge, localPlayerId);
-        eventHandlerRef.current = eventHandler;
+        const audio = new GameAudio(bridge, localPlayerId);
+        audioRef.current = audio;
 
         const unsubscribeLocalPlayer = useGameSetupStore.subscribe(
           (state: GameSetupState, prevState: GameSetupState) => {
             if (state.localPlayerId !== prevState.localPlayerId) {
-              eventHandler.setLocalPlayerId(state.localPlayerId);
+              audio.setLocalPlayerId(state.localPlayerId);
             }
           }
         );
         eventUnsubscribersRef.current.push(unsubscribeLocalPlayer);
 
         await bridge.initialize();
-        installMultiplayerDebugApi(bridge);
-
         bridge.setDebugSettings(useUIStore.getState().debugSettings);
-        bridge.setTerrainGrid(currentMap.terrain);
+        bridge.setGameSpeed(GAME_SPEED_VALUES[setup.gameSpeed]);
+        await bridge.loadTerrain(currentMap);
 
         eventUnsubscribersRef.current.push(
-          bridge.eventBus.on('multiplayer:playerQuit', () => {
-            debugNetworking.log('[Game] Remote player quit the game');
+          bridge.eventBus.on<{ playerId: string }>('multiplayer:playerLeft', ({ playerId }) => {
+            const slot = setup.playerSlots.find(({ id }) => id === playerId);
             useUIStore
               .getState()
-              .addNotification('warning', 'Remote player has left the game', 10000);
+              .addNotification('warning', `${slot?.name ?? 'A player'} left the game`, 10000);
+          }),
+          bridge.eventBus.on<{ upgradeId: string }>('research:complete', ({ upgradeId }) => {
+            const effects = RESEARCH_DEFINITIONS[upgradeId]?.effects ?? [];
+            const { addResearch, gameTime } = useGameStore.getState();
+            if (localPlayerId) addResearch(localPlayerId, upgradeId, effects, gameTime);
+          }),
+          bridge.eventBus.on<VictoryEvent>('game:victory', ({ winningPlayers, ...event }) => {
+            setIsGameFinished(true);
+            // Asked anew, since a player who lost earlier may only be watching by now
+            const player = getLocalPlayerId();
+            const isWinner = player !== null && winningPlayers.includes(player);
+            const outcome = player === null ? 'over' : isWinner ? 'victory' : 'defeat';
+            const { reason, duration, stats } = event;
+            useGameStore.setState({
+              matchResult: { outcome, reason, isStillRunning: false, duration, winningPlayers, stats },
+            });
+          }),
+          bridge.eventBus.on<PlayerEliminatedEvent>('game:playerEliminated', (event) => {
+            const { playerId, gameOver, reason, duration, stats } = event;
+            useGameStore.setState(({ eliminatedPlayers }) => ({
+              eliminatedPlayers: [...eliminatedPlayers, playerId],
+            }));
+            if (gameOver || playerId !== getLocalPlayerId()) return;
+            useGameStore.setState({
+              matchResult: {
+                outcome: 'defeat',
+                reason,
+                isStillRunning: true,
+                duration,
+                winningPlayers: [],
+                stats,
+              },
+            });
+          }),
+          bridge.eventBus.on<{ duration: number; stats: Record<string, PlayerStats> }>(
+            'game:draw',
+            ({ duration, stats }) => {
+              setIsGameFinished(true);
+              useGameStore.setState({
+                matchResult: {
+                  outcome: 'draw',
+                  reason: 'elimination',
+                  isStillRunning: false,
+                  duration,
+                  winningPlayers: [],
+                  stats,
+                },
+              });
+            }
+          )
+        );
+
+        useGameStore.setState({
+          isPaused: setup.isBattleSimulator,
+          simulatorUnit: null,
+          matchResult: null,
+          eliminatedPlayers: [],
+          lastAlert: null,
+          researchedUpgrades: new Map(),
+          selectedUnits: [],
+          controlGroups: new Map(),
+        });
+        eventUnsubscribersRef.current.push(
+          useGameStore.subscribe((state, previous) => {
+            if (state.isPaused === previous.isPaused) return;
+            if (state.isPaused) bridge.pause();
+            else bridge.resume();
           })
         );
 
-        const game = Game.getInstance({
-          mapWidth,
-          mapHeight,
-          tickRate: 20,
-          isMultiplayer,
-          multiplayerMessageHandling: 'worker',
-          playerId: localPlayerId ?? 'spectator',
-          aiEnabled: false,
-        });
+        const game = Game.getInstance({ ...config, aiEnabled: false });
         gameRef.current = game;
-
-        game.setTerrainGrid(currentMap.terrain);
+        game.setTerrain(getSimulationTerrain(currentMap));
 
         const selectionSystem = game.selectionSystem;
         selectionSystem.setWorldProvider(worldProviderRef.current!);
@@ -310,34 +292,25 @@ export function useWorkerBridge({ map, onGameOver }: UseWorkerBridgeProps): UseW
 
     initializePromiseRef.current = initPromise;
     return initPromise;
-  }, [
-    handleRenderState,
-    handleGameEvent,
-    handleGameOver,
-    handleWorkerError,
-    installMultiplayerDebugApi,
-  ]);
+  }, [handleRenderState, handleWorkerError]);
 
   // Spawn initial entities
   const spawnEntities = useCallback(async () => {
-    if (!workerBridgeRef.current) return;
-
-    if (!isBattleSimulatorMode()) {
-      const startingResourcesKey = useGameSetupStore.getState().startingResources;
-      const startingResources = STARTING_RESOURCES_VALUES[startingResourcesKey];
-      const playerSlots = useGameSetupStore.getState().playerSlots.map((slot) => ({
-        id: slot.id,
-        type: slot.type === 'open' || slot.type === 'closed' ? ('empty' as const) : slot.type,
-        faction: slot.faction,
-        aiDifficulty: slot.aiDifficulty,
-        team: slot.team,
-      }));
-      workerBridgeRef.current.spawnInitialEntities(mapRef.current, startingResources, playerSlots);
-
-      // Wait for first render state with entities before completing loading
-      await workerBridgeRef.current.waitForFirstRenderState();
-      debugInitialization.log('[useWorkerBridge] First render state received, entities ready');
-    }
+    const { startingResources, playerSlots, isBattleSimulator } = useGameSetupStore.getState();
+    await workerBridgeRef.current?.spawnEntities(
+      mapRef.current,
+      STARTING_RESOURCES_VALUES[startingResources],
+      // The simulator starts from an empty arena
+      isBattleSimulator
+        ? []
+        : playerSlots.map((slot) => ({
+            id: slot.id,
+            type: slot.type === 'open' || slot.type === 'closed' ? 'empty' : slot.type,
+            faction: slot.faction,
+            aiDifficulty: slot.aiDifficulty,
+            team: slot.team,
+          }))
+    );
   }, []);
 
   // Cleanup on unmount
@@ -350,16 +323,12 @@ export function useWorkerBridge({ map, onGameOver }: UseWorkerBridgeProps): UseW
       eventUnsubscribersRef.current = [];
 
       // Cleanup worker and game resources
-      if (eventHandlerRef.current) {
-        eventHandlerRef.current.stopGameplayMusic();
-        eventHandlerRef.current.dispose();
-        eventHandlerRef.current = null;
-      }
+      audioRef.current?.dispose();
+      audioRef.current = null;
       if (workerBridgeRef.current) {
         WorkerBridge.resetInstance();
         workerBridgeRef.current = null;
       }
-      delete (globalThis as VoidstrikeGlobal).__voidstrikeMultiplayerDebug__;
       RenderStateWorldAdapter.resetInstance();
       worldProviderRef.current = null;
       eventBusRef.current = null;
@@ -377,7 +346,7 @@ export function useWorkerBridge({ map, onGameOver }: UseWorkerBridgeProps): UseW
 
   return {
     workerBridgeRef,
-    eventHandlerRef,
+    audioRef,
     gameRef,
     worldProviderRef,
     eventBusRef,

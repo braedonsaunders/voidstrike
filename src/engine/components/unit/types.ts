@@ -5,6 +5,7 @@
  * Extracted from Unit.ts for modularity.
  */
 
+import type { NavPoint } from '../../pathfinding/NavMeshSurface';
 export type UnitState =
   | 'idle'
   | 'moving'
@@ -91,6 +92,7 @@ export interface UnitDefinition {
   // Energy system (for ability-using units like Dreadnought)
   maxEnergy?: number; // max energy pool
   energyRegen?: number; // energy regenerated per second
+  startingEnergy?: number; // energy when the unit is created (default: full)
   // Cloak mechanics
   canCloak?: boolean;
   cloakEnergyCost?: number; // energy per second while cloaked
@@ -194,8 +196,19 @@ export interface UnitFields {
   deceleration: number;
   targetX: number | null;
   targetY: number | null;
-  path: Array<{ x: number; y: number }>;
+  path: NavPoint[];
   pathIndex: number;
+  escapePoint: { x: number; y: number } | null;
+  containerId: number | null;
+  boardingTargetId: number | null;
+  expiresAt: number | null;
+  readonly upgrades: {
+    damage: number;
+    range: number;
+    attackSpeed: number;
+    speed: number;
+    transformSpeed: number;
+  };
 
   // Collision (UnitCore)
   collisionRadius: number;
@@ -226,6 +239,7 @@ export interface UnitFields {
   cloakEnergyCost: number;
   isDetector: boolean;
   detectionRange: number;
+  detectedBy: Set<string>;
 
   // Submarine fields (SubmarineMixin)
   isSubmarine: boolean;
@@ -253,7 +267,6 @@ export interface UnitFields {
   returnPositionX: number | null;
   returnPositionY: number | null;
   previousGatherTargetId: number | null;
-  wallLineId: number | null;
   wallLineSegments: number[];
 
   // HealRepair fields (HealRepairMixin)
@@ -305,7 +318,8 @@ export interface UnitMethods {
   // UnitCore methods
   setMoveTarget(x: number, y: number, preserveState?: boolean): void;
   moveToPosition(x: number, y: number): void;
-  setPath(path: Array<{ x: number; y: number }>): void;
+  setPath(path: NavPoint[]): void;
+  clearPath(): void;
   clearTarget(): void;
   stop(): void;
 
@@ -316,12 +330,15 @@ export interface UnitMethods {
   getBuffEffect(effectName: string): number;
   updateBuffs(deltaTime: number): string[];
   getEffectiveSpeed(): number;
+  getMoveSpeedMultiplier(): number;
+  isDisabled(): boolean;
   getEffectiveAttackSpeed(): number;
   getEffectiveDamage(): number;
 
   // CloakMixin methods
   toggleCloak(): boolean;
   setCloak(cloaked: boolean): void;
+  isVisibleTo(playerId: string): boolean;
 
   // SubmarineMixin methods
   toggleSubmerge(): boolean;
@@ -368,5 +385,6 @@ export interface UnitMethods {
   updateTransform(deltaTime: number): boolean;
   completeTransform(): void;
   getCurrentMode(): TransformMode | undefined;
+  getNextMode(): TransformMode | undefined;
   canMoveInCurrentMode(): boolean;
 }

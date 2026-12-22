@@ -9,14 +9,10 @@
  */
 
 import { DefinitionRegistry } from '@/engine/definitions/DefinitionRegistry';
+import type { UpgradeEffect } from '@/engine/definitions/types';
 
 // Re-export types
-export type UpgradeEffect = {
-  type: 'damage_bonus' | 'armor_bonus' | 'attack_speed' | 'ability_unlock' | 'range_bonus' | 'health_bonus' | 'speed_bonus';
-  value: number;
-  targets?: string[]; // unit IDs this affects, empty = all
-  unitTypes?: ('infantry' | 'vehicle' | 'ship' | 'naval')[]; // unit type categories
-};
+export type { UpgradeEffect } from '@/engine/definitions/types';
 
 export interface ResearchDefinition {
   id: string;

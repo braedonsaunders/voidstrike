@@ -1,284 +1,88 @@
 'use client';
 
-import type { EditorConfig } from '../../config/EditorConfig';
-import type { DetailedValidationResult } from '../EditorCore';
-import { Section } from './shared';
+import type { ValidationResult } from '../../config/EditorConfig';
+import type { Point } from '../../tools/terrain';
+import { ActionButton } from './shared';
 
-export interface ValidatePanelProps {
-  config: EditorConfig;
-  validationResult?: DetailedValidationResult;
-  onValidate: () => void;
-  onAutoFix?: () => void;
+export interface CheckState {
+  isChecking: boolean;
+  result: ValidationResult | null;
+  /** The map changed after it was checked. */
+  isOutdated: boolean;
+  /** What the last automatic fix did. */
+  changes: string[] | null;
 }
 
-export function ValidatePanel({
-  config,
-  validationResult,
-  onValidate,
-  onAutoFix,
-}: ValidatePanelProps) {
-  const theme = config.theme;
-  const hasResult = validationResult?.timestamp !== undefined;
-  const isValidating = validationResult?.isValidating ?? false;
-  const isValid = validationResult?.valid ?? true;
-  const issues = validationResult?.issues ?? [];
-  const stats = validationResult?.stats;
-  const navmeshStats = validationResult?.navmeshStats;
+export interface ValidatePanelProps {
+  check: CheckState;
+  onCheck: () => void;
+  onFix: () => void;
+  onFocus: (point: Point) => void;
+}
 
-  const errors = issues.filter(i => i.severity === 'error');
-  const warnings = issues.filter(i => i.severity === 'warning');
-  const hasFixes = issues.some(i => i.suggestedFix);
+export function ValidatePanel({ check, onCheck, onFix, onFocus }: ValidatePanelProps) {
+  const { isChecking, result, isOutdated, changes } = check;
+  const errors = result?.issues.filter(({ type }) => type === 'error').length ?? 0;
+  const warnings = (result?.issues.length ?? 0) - errors;
 
   return (
     <div className="space-y-3">
-      {/* Validate button */}
-      <button
-        onClick={onValidate}
-        disabled={isValidating}
-        className="w-full py-3 rounded-lg text-sm font-medium transition-all duration-300 ease-out flex items-center justify-center gap-2 group hover:scale-[1.02] active:scale-[0.98]"
-        style={{
-          backgroundColor: theme.primary,
-          color: '#fff',
-          opacity: isValidating ? 0.7 : 1,
-          boxShadow: isValidating
-            ? `0 2px 12px ${theme.primary}40`
-            : `0 4px 16px ${theme.primary}50`,
-        }}
-      >
-        {isValidating ? (
-          <>
-            <span className="animate-spin">⟳</span>
-            Building Navmesh...
-          </>
-        ) : (
-          <>
-            <span className="transition-transform duration-200 group-hover:scale-125">✓</span>
-            Validate Map
-          </>
-        )}
-      </button>
+      <p className="text-[11px] leading-relaxed text-void-300">
+        Checks that every player can reach, build on and mine every base, using the same navigation
+        as the game.
+      </p>
+      <ActionButton isPrimary isDisabled={isChecking} onClick={onCheck}>
+        {isChecking ? 'Checking…' : 'Check map'}
+      </ActionButton>
 
-      {/* Description */}
-      <div
-        className="text-[11px] leading-relaxed"
-        style={{ color: theme.text.muted }}
-      >
-        Uses Recast Navigation (same as game) to verify all bases are connected. Includes decoration obstacles.
-      </div>
-
-      {/* Results */}
-      {hasResult && !isValidating && (
-        <div className="space-y-3">
-          {/* Status banner */}
-          <div
-            className="p-4 rounded-lg flex items-start gap-3"
-            style={{
-              backgroundColor: isValid ? `${theme.success}15` : `${theme.error}15`,
-              border: `1px solid ${isValid ? theme.success : theme.error}30`,
-            }}
+      {result && !isChecking && (
+        <>
+          <p
+            role="status"
+            className={`rounded-md bg-black px-3 py-2 text-sm font-medium ${
+              errors ? 'text-red-400' : warnings ? 'text-orange-400' : 'text-green-400'
+            }`}
           >
-            <span
-              className="text-xl mt-0.5"
-              style={{ color: isValid ? theme.success : theme.error }}
-            >
-              {isValid ? '✓' : '✗'}
-            </span>
-            <div>
-              <div
-                className="text-sm font-medium"
-                style={{ color: isValid ? theme.success : theme.error }}
-              >
-                {isValid ? 'Validation Passed' : 'Validation Failed'}
-              </div>
-              <div className="text-[11px] mt-0.5" style={{ color: theme.text.muted }}>
-                {errors.length} error{errors.length !== 1 ? 's' : ''}, {warnings.length} warning{warnings.length !== 1 ? 's' : ''}
-              </div>
-            </div>
-          </div>
-
-          {/* Navmesh Status */}
-          {navmeshStats && (
-            <div
-              className="p-3 rounded-lg"
-              style={{
-                backgroundColor: navmeshStats.navmeshGenerated ? `${theme.success}10` : `${theme.warning}10`,
-                border: `1px solid ${navmeshStats.navmeshGenerated ? theme.success : theme.warning}20`,
-              }}
-            >
-              <div className="flex items-center gap-2 text-xs" style={{ color: theme.text.primary }}>
-                <span>{navmeshStats.navmeshGenerated ? '🗺️' : '⚠️'}</span>
-                <span className="font-medium">
-                  {navmeshStats.navmeshGenerated ? 'Navmesh Generated' : 'Navmesh Failed'}
-                </span>
-              </div>
-              {navmeshStats.navmeshGenerated && (
-                <div className="mt-2 text-[10px]" style={{ color: theme.text.muted }}>
-                  Paths checked: {navmeshStats.pathsChecked} |
-                  Found: <span style={{ color: theme.success }}>{navmeshStats.pathsFound}</span> |
-                  Blocked: <span style={{ color: navmeshStats.pathsBlocked > 0 ? theme.error : theme.text.muted }}>{navmeshStats.pathsBlocked}</span>
-                </div>
-              )}
-            </div>
+            {errors > 0
+              ? `Not playable yet: ${errors} ${errors === 1 ? 'problem' : 'problems'}`
+              : warnings > 0
+                ? `Playable, with ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`
+                : 'Ready to play'}
+          </p>
+          {isOutdated && (
+            <p className="text-[11px] text-orange-400">
+              The map has changed since this check.
+            </p>
           )}
-
-          {/* Statistics */}
-          {stats && (
-            <Section title="Path Statistics" icon="📊" theme={theme} defaultOpen={false}>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { label: 'Bases', value: stats.totalNodes },
-                  { label: 'Paths Tested', value: stats.totalEdges },
-                  { label: 'Connected', value: stats.connectedPairs, success: true },
-                  { label: 'Blocked', value: stats.blockedPairs, error: stats.blockedPairs > 0 },
-                ].map((stat) => (
-                  <div
-                    key={stat.label}
-                    className="px-3 py-2 rounded-lg"
-                    style={{ backgroundColor: theme.surface }}
-                  >
-                    <div className="text-[10px]" style={{ color: theme.text.muted }}>
-                      {stat.label}
-                    </div>
-                    <div
-                      className="text-lg font-semibold"
-                      style={{
-                        color: stat.error
-                          ? theme.error
-                          : stat.success
-                          ? theme.success
-                          : theme.text.primary,
-                      }}
-                    >
-                      {stat.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Section>
+          <ul className="space-y-1">
+            {result.issues.map(({ type, message, location }, index) => (
+              <li key={index}>
+                <button
+                  disabled={!location}
+                  onClick={() => location && onFocus(location)}
+                  title={location && 'Show on the map'}
+                  className={`w-full rounded-md border-l-2 bg-black px-2 py-1.5 text-left text-xs enabled:hover:bg-white/10 ${
+                    type === 'error' ? 'border-red-400' : 'border-orange-400'
+                  }`}
+                >
+                  {message}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {result.issues.length > 0 && (
+            <ActionButton onClick={onFix}>Fix automatically</ActionButton>
           )}
-
-          {/* Errors */}
-          {errors.length > 0 && (
-            <Section title="Errors" icon="❌" theme={theme} badge={errors.length}>
-              <div className="space-y-2">
-                {errors.map((issue, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-lg"
-                    style={{
-                      backgroundColor: `${theme.error}10`,
-                      border: `1px solid ${theme.error}20`,
-                    }}
-                  >
-                    <div className="text-xs" style={{ color: theme.text.primary }}>
-                      {issue.message}
-                    </div>
-                    {issue.affectedNodes && issue.affectedNodes.length > 0 && (
-                      <div className="mt-1 text-[10px]" style={{ color: theme.text.muted }}>
-                        Affected: {issue.affectedNodes.join(', ')}
-                      </div>
-                    )}
-                    {issue.suggestedFix && (
-                      <div className="mt-2 flex items-center gap-1.5 text-xs" style={{ color: theme.primary }}>
-                        <span>💡</span>
-                        {issue.suggestedFix.description}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </Section>
-          )}
-
-          {/* Warnings */}
-          {warnings.length > 0 && (
-            <Section title="Warnings" icon="⚠️" theme={theme} badge={warnings.length} defaultOpen={false}>
-              <div className="space-y-2">
-                {warnings.map((issue, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-lg"
-                    style={{
-                      backgroundColor: `${theme.warning}10`,
-                      border: `1px solid ${theme.warning}20`,
-                    }}
-                  >
-                    <div className="text-xs" style={{ color: theme.text.primary }}>
-                      {issue.message}
-                    </div>
-                    {issue.affectedNodes && issue.affectedNodes.length > 0 && (
-                      <div className="mt-1 text-[10px]" style={{ color: theme.text.muted }}>
-                        Affected: {issue.affectedNodes.join(', ')}
-                      </div>
-                    )}
-                    {issue.suggestedFix && (
-                      <div className="mt-2 flex items-center gap-1.5 text-xs" style={{ color: theme.primary }}>
-                        <span>💡</span>
-                        {issue.suggestedFix.description}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </Section>
-          )}
-
-          {/* Success message */}
-          {!errors.length && !warnings.length && (
-            <div
-              className="text-center py-4 text-sm"
-              style={{ color: theme.success }}
-            >
-              All paths verified! Map is ready for play.
-            </div>
-          )}
-
-          {/* Auto-fix button */}
-          {onAutoFix && hasFixes && (
-            <button
-              onClick={onAutoFix}
-              disabled={isValidating}
-              className="w-full py-2.5 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2"
-              style={{
-                backgroundColor: `${theme.primary}15`,
-                border: `1px solid ${theme.primary}40`,
-                color: theme.primary,
-              }}
-            >
-              <span>🔧</span>
-              Auto-fix Issues
-            </button>
-          )}
-        </div>
+        </>
       )}
 
-      {/* Help section */}
-      <Section title="How It Works" icon="ℹ️" theme={theme} defaultOpen={false}>
-        <ul className="space-y-1.5 text-[11px]" style={{ color: theme.text.muted }}>
-          <li className="flex items-start gap-2">
-            <span style={{ color: theme.success }}>✓</span>
-            <span>Builds navmesh using Recast Navigation (same as game)</span>
-          </li>
-          <li className="flex items-start gap-2">
-            <span style={{ color: theme.success }}>✓</span>
-            <span>Includes terrain, ramps, and decoration obstacles</span>
-          </li>
-          <li className="flex items-start gap-2">
-            <span style={{ color: theme.success }}>✓</span>
-            <span>Tests actual pathfinding between all bases</span>
-          </li>
-          <li className="flex items-start gap-2">
-            <span style={{ color: theme.success }}>✓</span>
-            <span>If validation passes, game pathfinding will work</span>
-          </li>
-        </ul>
-        <div
-          className="mt-3 p-2 rounded text-[10px]"
-          style={{ backgroundColor: `${theme.primary}15`, color: theme.primary }}
-        >
-          💡 This uses the exact same navigation system as the game, ensuring validation accuracy.
+      {changes && (
+        <div className="text-[11px] text-void-300">
+          {changes.length === 0
+            ? 'Nothing could be fixed automatically.'
+            : changes.map((change) => <p key={change}>{change}</p>)}
         </div>
-      </Section>
+      )}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import type { MutableRefObject } from 'react';
 import { useState, useCallback, useRef, useEffect } from 'react';
 
 import type { EventBus } from '@/engine/core/EventBus';
+import { isBattleSimulatorMode } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
 
 export interface UseLoadingStateProps {
@@ -78,9 +79,8 @@ export function useLoadingState({
     // Emit countdown event after a short delay
     setTimeout(() => {
       const eventBus = eventBusRef.current;
-      if (eventBus) {
-        eventBus.emit('game:countdown');
-      }
+      // The simulator waits for the player instead
+      if (!isBattleSimulatorMode()) eventBus?.emit('game:countdown');
     }, 50);
 
     // Animate fade-in

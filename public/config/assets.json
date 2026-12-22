@@ -143,7 +143,7 @@
     "scorcher": {
       "model": "/models/units/scorcher_LOD0.glb",
       "scale": 1,
-      "collisionRadius": 0.5,
+      "collisionRadius": 0.8,
       "rotation": { "y": 180 },
       "animations": {
         "idle": [
@@ -188,7 +188,7 @@
     "devastator": {
       "model": "/models/units/devastator_LOD0.glb",
       "scale": 2.4,
-      "collisionRadius": 1.2,
+      "collisionRadius": 1.5,
       "rotation": { "y": 90 },
       "animations": {
         "idle": [
@@ -258,7 +258,7 @@
     "valkyrie": {
       "model": "/models/units/valkyrie_LOD0.glb",
       "scale": 1.2,
-      "collisionRadius": 0.6,
+      "collisionRadius": 1.3,
       "airborneHeight": 8,
       "animations": {
         "idle": [
@@ -307,7 +307,7 @@
     "lifter": {
       "model": "/models/units/lifter_LOD0.glb",
       "scale": 1.2,
-      "collisionRadius": 0.6,
+      "collisionRadius": 1.4,
       "airborneHeight": 6,
       "animations": {
         "idle": [
@@ -349,9 +349,9 @@
     },
     "specter": {
       "model": "/models/units/specter_LOD0.glb",
-      "scale": 1,
-      "collisionRadius": 0.5,
-      "airborneHeight": 11,
+      "scale": 0.7,
+      "collisionRadius": 1.4,
+      "airborneHeight": 8,
       "animations": {
         "idle": [
           "idle",
@@ -398,7 +398,7 @@
     "overseer": {
       "model": "/models/units/overseer_LOD0.glb",
       "scale": 0.7,
-      "collisionRadius": 0.35,
+      "collisionRadius": 0.9,
       "airborneHeight": 6,
       "animations": {
         "idle": [
@@ -422,9 +422,9 @@
     },
     "dreadnought": {
       "model": "/models/units/dreadnought_LOD0.glb",
-      "scale": 3.0,
-      "collisionRadius": 1.5,
-      "airborneHeight": 22,
+      "scale": 2.3,
+      "collisionRadius": 2.4,
+      "airborneHeight": 10,
       "animations": {
         "idle": [
           "idle",
@@ -495,7 +495,7 @@
     "stingray": {
       "model": "/models/units/stingray_LOD0.glb",
       "scale": 1.5,
-      "collisionRadius": 0.75,
+      "collisionRadius": 1.2,
       "rotation": { "y": 0 },
       "animations": {
         "idle": ["idle", "float", "patrol"],
@@ -519,7 +519,7 @@
     "corsair": {
       "model": "/models/units/corsair_LOD0.glb",
       "scale": 2.0,
-      "collisionRadius": 1.0,
+      "collisionRadius": 1.5,
       "rotation": { "y": 0 },
       "animations": {
         "idle": ["idle", "float", "scan"],
@@ -551,7 +551,7 @@
     "leviathan": {
       "model": "/models/units/leviathan_LOD0.glb",
       "scale": 3.0,
-      "collisionRadius": 1.5,
+      "collisionRadius": 2.2,
       "rotation": { "y": 0 },
       "animations": {
         "idle": ["idle", "float", "cruise"],
@@ -583,8 +583,8 @@
     },
     "hunter": {
       "model": "/models/units/hunter_LOD0.glb",
-      "scale": 2.0,
-      "collisionRadius": 1.0,
+      "scale": 1.5,
+      "collisionRadius": 1.5,
       "rotation": { "y": 0 },
       "animations": {
         "idle": ["idle", "float", "submerged"],
@@ -663,7 +663,7 @@
     },
     "orbital_station": {
       "model": "/models/buildings/orbital_station_LOD0.glb",
-      "scale": 5.0,
+      "scale": 4.5,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -701,7 +701,7 @@
     },
     "bastion": {
       "model": "/models/buildings/bastion_LOD0.glb",
-      "scale": 5.0,
+      "scale": 4.0,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -714,7 +714,7 @@
     },
     "supply_cache": {
       "model": "/models/buildings/supply_cache_LOD0.glb",
-      "scale": 2.0,
+      "scale": 1.6,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -742,7 +742,7 @@
     },
     "infantry_bay": {
       "model": "/models/buildings/infantry_bay_LOD0.glb",
-      "scale": 3.5,
+      "scale": 2.5,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -781,7 +781,7 @@
     },
     "tech_center": {
       "model": "/models/buildings/tech_center_LOD0.glb",
-      "scale": 3.0,
+      "scale": 2.6,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -795,7 +795,7 @@
     },
     "garrison": {
       "model": "/models/buildings/garrison_LOD0.glb",
-      "scale": 2.5,
+      "scale": 1.1,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -849,7 +849,7 @@
     },
     "arsenal": {
       "model": "/models/buildings/arsenal_LOD0.glb",
-      "scale": 3.0,
+      "scale": 1.6,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -862,7 +862,7 @@
     },
     "hangar": {
       "model": "/models/buildings/hangar_LOD0.glb",
-      "scale": 3.5,
+      "scale": 1.7,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -901,7 +901,7 @@
     },
     "drydock": {
       "model": "/models/buildings/drydock_LOD0.glb",
-      "scale": 4.5,
+      "scale": 3.0,
       "rotation": { "y": -90 },
       "animations": {
         "idle": ["idle", "active"],
@@ -921,7 +921,7 @@
     },
     "power_core": {
       "model": "/models/buildings/power_core_LOD0.glb",
-      "scale": 3.5,
+      "scale": 2.4,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -936,7 +936,7 @@
     },
     "ops_center": {
       "model": "/models/buildings/ops_center_LOD0.glb",
-      "scale": 3.0,
+      "scale": 2.7,
       "rotation": { "y": -90 },
       "animations": {
         "idle": [
@@ -1044,7 +1044,7 @@
         "exposure": 1.0,
         "envMapIntensity": 0.4,
         "emissive": "#ff4400",
-        "emissiveIntensity": 3.0,
+        "emissiveIntensity": 0.8,
         "pulseSpeed": 0.5,
         "pulseAmplitude": 0.3,
         "attachLight": {

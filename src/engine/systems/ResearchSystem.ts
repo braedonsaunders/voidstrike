@@ -1,10 +1,12 @@
 import { System } from '../ecs/System';
 import { Building } from '../components/Building';
 import { Selectable } from '../components/Selectable';
+import type { ResearchCompleteEventData } from '../core/GameEvents';
 import type { IGameInstance } from '../core/IGameInstance';
 import { RESEARCH_DEFINITIONS, ResearchDefinition } from '@/data/research/dominion';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { debugProduction } from '@/utils/debugLogger';
+import { applyCompletedUpgrades, applyUpgrade } from '../combat/upgrades';
 import { validateEntityAlive } from '@/utils/EntityValidator';
 
 export class ResearchSystem extends System {
@@ -19,6 +21,9 @@ export class ResearchSystem extends System {
   private setupEventListeners(): void {
     this.game.eventBus.on('command:research', this.handleResearchCommand.bind(this));
     this.game.eventBus.on('research:complete', this.handleResearchComplete.bind(this));
+    this.game.eventBus.on('unit:spawned', this.applyToNewEntity.bind(this));
+    this.game.eventBus.on('building:placed', this.applyToNewEntity.bind(this));
+    this.game.eventBus.on('wall:placed', this.applyToNewEntity.bind(this));
   }
 
   private handleResearchCommand(command: {
@@ -41,25 +46,25 @@ export class ResearchSystem extends System {
 
     // Check if already researched
     if (this.game.statePort.hasResearch(playerId, upgradeId)) {
-      this.game.eventBus.emit('ui:error', { message: 'Already researched' });
+      this.game.eventBus.emit('ui:error', { message: 'Already researched', playerId });
       return;
     }
 
     // Check requirements
     if (!this.checkRequirements(upgrade, playerId)) {
-      this.game.eventBus.emit('ui:error', { message: 'Requirements not met' });
+      this.game.eventBus.emit('ui:error', { message: 'Requirements not met', playerId });
       return;
     }
 
     // Check resources
     if (this.game.statePort.getMinerals(playerId) < upgrade.mineralCost) {
-      this.game.eventBus.emit('alert:notEnoughMinerals', {});
-      this.game.eventBus.emit('warning:lowMinerals', {});
+      this.game.eventBus.emit('alert:notEnoughMinerals', { playerId });
+      this.game.eventBus.emit('warning:lowMinerals', { playerId });
       return;
     }
     if (this.game.statePort.getPlasma(playerId) < upgrade.plasmaCost) {
-      this.game.eventBus.emit('alert:notEnoughPlasma', {});
-      this.game.eventBus.emit('warning:lowPlasma', {});
+      this.game.eventBus.emit('alert:notEnoughPlasma', { playerId });
+      this.game.eventBus.emit('warning:lowPlasma', { playerId });
       return;
     }
 
@@ -75,12 +80,12 @@ export class ResearchSystem extends System {
       if (selectable?.playerId !== playerId) continue;
 
       // Check if this building can research this upgrade
-      if (!this.canBuildingResearch(building.buildingId, upgradeId)) continue;
+      if (!this.canBuildingResearch(building, upgradeId)) continue;
 
       // Check if building is already researching
       const isResearching = building.productionQueue.some((item) => item.type === 'upgrade');
       if (isResearching) {
-        this.game.eventBus.emit('ui:error', { message: 'Already researching' });
+        this.game.eventBus.emit('ui:error', { message: 'Already researching', playerId });
         continue;
       }
 
@@ -93,6 +98,7 @@ export class ResearchSystem extends System {
       this.game.eventBus.emit('research:started', {
         buildingId: entityId,
         upgradeId,
+        playerId,
       });
 
       return; // Only research from one building
@@ -113,18 +119,9 @@ export class ResearchSystem extends System {
     return null;
   }
 
-  private handleResearchComplete(event: { buildingId: number; upgradeId: string }): void {
-    const { buildingId, upgradeId } = event;
+  private handleResearchComplete({ upgradeId, playerId }: ResearchCompleteEventData): void {
     const upgrade = RESEARCH_DEFINITIONS[upgradeId];
-
     if (!upgrade) return;
-
-    // Get the building's owner
-    const entity = this.world.getEntity(buildingId);
-    if (!validateEntityAlive(entity, buildingId, 'ResearchSystem:handleResearchComplete')) return;
-
-    const selectable = entity.get<Selectable>('Selectable');
-    const playerId = selectable?.playerId ?? 'player1';
 
     // Register the upgrade
     this.game.statePort.addResearch(playerId, upgradeId, upgrade.effects, this.game.getGameTime());
@@ -133,11 +130,13 @@ export class ResearchSystem extends System {
     this.game.eventBus.emit('ui:notification', {
       type: 'research',
       message: `${upgrade.name} complete!`,
+      playerId,
     });
 
-    // Update building's available research (for tiered upgrades)
-    if (upgrade.nextLevel) {
-      this.updateBuildingResearch(buildingId, upgradeId, upgrade.nextLevel);
+    for (const owned of this.world.getEntitiesWith('Selectable')) {
+      if (owned.get<Selectable>('Selectable')!.playerId === playerId) {
+        applyUpgrade(owned, upgradeId, false);
+      }
     }
   }
 
@@ -167,79 +166,24 @@ export class ResearchSystem extends System {
     return true;
   }
 
-  private canBuildingResearch(buildingId: string, upgradeId: string): boolean {
-    // Map building types to what they can research
-    const researchMap: Record<string, string[]> = {
-      tech_center: [
-        'infantry_weapons_1',
-        'infantry_weapons_2',
-        'infantry_weapons_3',
-        'infantry_armor_1',
-        'infantry_armor_2',
-        'infantry_armor_3',
-        'auto_tracking',
-        'building_armor',
-      ],
-      arsenal: [
-        'vehicle_weapons_1',
-        'vehicle_weapons_2',
-        'vehicle_weapons_3',
-        'vehicle_armor_1',
-        'vehicle_armor_2',
-        'vehicle_armor_3',
-        'ship_weapons_1',
-        'ship_weapons_2',
-        'ship_weapons_3',
-        'ship_armor_1',
-        'ship_armor_2',
-        'ship_armor_3',
-      ],
-      power_core: ['nova_cannon', 'dreadnought_weapon_refit'],
-      infantry_bay: ['combat_stim', 'combat_shield', 'concussive_shells'],
-      forge: ['bombardment_systems', 'drilling_claws'],
-      hangar: ['cloaking_field', 'medical_reactor'],
-      ops_center: ['stealth_systems', 'enhanced_reactor'],
-    };
-
-    const available = researchMap[buildingId];
-    return available ? available.includes(upgradeId) : false;
+  private canBuildingResearch(building: Building, upgradeId: string): boolean {
+    if (building.canResearch.includes(upgradeId)) return true;
+    // A research module works through the building it is attached to
+    if (building.addonEntityId === null) return false;
+    const addon = this.world.getEntity(building.addonEntityId)?.get<Building>('Building');
+    return addon?.canResearch.includes(upgradeId) ?? false;
   }
 
-  private updateBuildingResearch(
-    _buildingId: number,
-    _completedUpgrade: string,
-    _nextLevel: string
-  ): void {
-    // When a tiered upgrade completes, update building's available research
-    // This is handled automatically by checking requirements
+  /** Give a new unit or building everything its owner has already researched. */
+  private applyToNewEntity(event: { entityId: number; playerId?: string }): void {
+    const entity = this.world.getEntity(event.entityId);
+    const playerId = event.playerId ?? entity?.get<Selectable>('Selectable')?.playerId;
+    if (!entity || !playerId) return;
+    applyCompletedUpgrades(entity, (id) => this.game.statePort.hasResearch(playerId, id));
   }
 
   public update(_deltaTime: number): void {
     // Research progress is handled by ProductionSystem via the production queue
     // This system only handles commands and completion events
-  }
-
-  // Helper to get available research for a building considering player progress
-  public getAvailableResearch(buildingId: string, playerId: string): ResearchDefinition[] {
-    const available: ResearchDefinition[] = [];
-
-    // Get base available research for this building type
-    const _baseResearch = this.canBuildingResearch(buildingId, '');
-
-    // Check each research definition
-    for (const [upgradeId, upgrade] of Object.entries(RESEARCH_DEFINITIONS)) {
-      // Skip if already researched
-      if (this.game.statePort.hasResearch(playerId, upgradeId)) continue;
-
-      // Skip if can't be researched at this building
-      if (!this.canBuildingResearch(buildingId, upgradeId)) continue;
-
-      // Check requirements
-      if (!this.checkRequirements(upgrade, playerId)) continue;
-
-      available.push(upgrade);
-    }
-
-    return available;
   }
 }

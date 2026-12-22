@@ -22,7 +22,78 @@ import {
 // ==================== MACRO RULES ====================
 // These replace all hardcoded production logic in EnhancedAISystem
 
+/**
+ * Upgrades worth getting, best first. Each needs an army big enough to benefit,
+ * so the AI does not spend on upgrades it cannot use.
+ */
+const UPGRADE_PLAN: ReadonlyArray<{ id: string; armySupply: number }> = [
+  { id: 'combat_stim', armySupply: 8 },
+  { id: 'infantry_weapons_1', armySupply: 10 },
+  { id: 'combat_shield', armySupply: 12 },
+  { id: 'infantry_armor_1', armySupply: 14 },
+  { id: 'bombardment_systems', armySupply: 16 },
+  { id: 'vehicle_weapons_1', armySupply: 20 },
+  { id: 'concussive_shells', armySupply: 20 },
+  { id: 'ship_weapons_1', armySupply: 24 },
+  { id: 'infantry_weapons_2', armySupply: 24 },
+  { id: 'vehicle_armor_1', armySupply: 26 },
+  { id: 'infantry_armor_2', armySupply: 28 },
+  { id: 'cloaking_field', armySupply: 28 },
+  { id: 'ship_armor_1', armySupply: 30 },
+  { id: 'vehicle_weapons_2', armySupply: 34 },
+  { id: 'ship_weapons_2', armySupply: 36 },
+  { id: 'infantry_weapons_3', armySupply: 40 },
+  { id: 'vehicle_armor_2', armySupply: 40 },
+  { id: 'infantry_armor_3', armySupply: 44 },
+  { id: 'vehicle_weapons_3', armySupply: 48 },
+];
+
+const UPGRADE_RULES: MacroRule[] = UPGRADE_PLAN.map(({ id, armySupply }, index) => ({
+  id: `research_${id}`,
+  name: `Research ${id}`,
+  description: 'Improve the army that is already in the field',
+  priority: 59 - index * 0.1,
+  conditions: [
+    { type: 'armySupply', operator: '>=', value: armySupply },
+    { type: 'plasma', operator: '>=', value: 50 },
+  ],
+  action: { type: 'research', targetId: id },
+  cooldownTicks: 100,
+  difficulties: ['medium', 'hard', 'very_hard', 'insane'],
+}));
+
 const DOMINION_MACRO_RULES: MacroRule[] = [
+  ...UPGRADE_RULES,
+  {
+    id: 'tech_center_first',
+    name: 'First Tech Center',
+    description: 'Unlock infantry upgrades and turrets',
+    priority: 61,
+    conditions: [
+      { type: 'armySupply', operator: '>=', value: 8 },
+      { type: 'buildingCount', operator: '==', value: 0, targetId: 'tech_center' },
+      { type: 'minerals', operator: '>=', value: 125 },
+    ],
+    action: { type: 'build', targetId: 'tech_center' },
+    cooldownTicks: 200,
+    difficulties: ['medium', 'hard', 'very_hard', 'insane'],
+  },
+  {
+    id: 'arsenal_first',
+    name: 'First Arsenal',
+    description: 'Unlock vehicle, ship and second-level infantry upgrades',
+    priority: 60,
+    conditions: [
+      { type: 'armySupply', operator: '>=', value: 18 },
+      { type: 'buildingCount', operator: '>=', value: 1, targetId: 'forge' },
+      { type: 'buildingCount', operator: '==', value: 0, targetId: 'arsenal' },
+      { type: 'minerals', operator: '>=', value: 150 },
+      { type: 'plasma', operator: '>=', value: 100 },
+    ],
+    action: { type: 'build', targetId: 'arsenal' },
+    cooldownTicks: 200,
+    difficulties: ['medium', 'hard', 'very_hard', 'insane'],
+  },
   // === CRITICAL: Supply Management ===
   // Build supply when we're getting close to capped
   {
@@ -297,12 +368,12 @@ const DOMINION_MACRO_RULES: MacroRule[] = [
     priority: 92,
     conditions: [
       { type: 'enemyStrategy', operator: '==', value: 'rush' },
-      { type: 'buildingCount', operator: '<', value: 1, targetId: 'bunker' },
+      { type: 'buildingCount', operator: '<', value: 1, targetId: 'garrison' },
       { type: 'minerals', operator: '>=', value: 100 },
     ],
     action: {
       type: 'build',
-      targetId: 'bunker',
+      targetId: 'garrison',
     },
     cooldownTicks: 200,
     difficulties: ['hard', 'very_hard', 'insane'],
@@ -1165,7 +1236,6 @@ export const DOMINION_AI_CONFIG: FactionAIConfig = {
       specter: 78,
       valkyrie: 75,
       // Ground damage dealers
-      inferno: 70,
       breacher: 65,
       trooper: 60,
       vanguard: 55,
@@ -1176,11 +1246,10 @@ export const DOMINION_AI_CONFIG: FactionAIConfig = {
 
     // Counter-unit relationships
     counterMatrix: {
-      trooper: ['scorcher', 'inferno', 'devastator'],
+      trooper: ['scorcher', 'devastator'],
       breacher: ['trooper', 'scorcher', 'valkyrie'],
       vanguard: ['trooper', 'valkyrie'],
       scorcher: ['devastator', 'colossus', 'breacher'],
-      inferno: ['devastator', 'colossus'],
       devastator: ['valkyrie', 'specter', 'breacher'],
       colossus: ['trooper', 'breacher', 'devastator'],
       valkyrie: ['trooper', 'colossus'],

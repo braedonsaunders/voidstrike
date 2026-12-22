@@ -13,7 +13,9 @@
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["infantry"]
+        "unitTypes": [
+          "infantry"
+        ]
       }
     ]
   },
@@ -27,12 +29,17 @@
     "researchTime": 136,
     "level": 2,
     "nextLevel": "infantry_weapons_3",
-    "requirements": ["infantry_weapons_1", "arsenal"],
+    "requirements": [
+      "infantry_weapons_1",
+      "arsenal"
+    ],
     "effects": [
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["infantry"]
+        "unitTypes": [
+          "infantry"
+        ]
       }
     ]
   },
@@ -45,12 +52,17 @@
     "plasmaCost": 250,
     "researchTime": 157,
     "level": 3,
-    "requirements": ["infantry_weapons_2", "arsenal"],
+    "requirements": [
+      "infantry_weapons_2",
+      "arsenal"
+    ],
     "effects": [
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["infantry"]
+        "unitTypes": [
+          "infantry"
+        ]
       }
     ]
   },
@@ -68,7 +80,9 @@
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["infantry"]
+        "unitTypes": [
+          "infantry"
+        ]
       }
     ]
   },
@@ -82,12 +96,17 @@
     "researchTime": 136,
     "level": 2,
     "nextLevel": "infantry_armor_3",
-    "requirements": ["infantry_armor_1", "arsenal"],
+    "requirements": [
+      "infantry_armor_1",
+      "arsenal"
+    ],
     "effects": [
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["infantry"]
+        "unitTypes": [
+          "infantry"
+        ]
       }
     ]
   },
@@ -100,12 +119,17 @@
     "plasmaCost": 250,
     "researchTime": 157,
     "level": 3,
-    "requirements": ["infantry_armor_2", "arsenal"],
+    "requirements": [
+      "infantry_armor_2",
+      "arsenal"
+    ],
     "effects": [
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["infantry"]
+        "unitTypes": [
+          "infantry"
+        ]
       }
     ]
   },
@@ -123,7 +147,9 @@
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["vehicle"]
+        "unitTypes": [
+          "vehicle"
+        ]
       }
     ]
   },
@@ -137,12 +163,16 @@
     "researchTime": 136,
     "level": 2,
     "nextLevel": "vehicle_weapons_3",
-    "requirements": ["vehicle_weapons_1"],
+    "requirements": [
+      "vehicle_weapons_1"
+    ],
     "effects": [
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["vehicle"]
+        "unitTypes": [
+          "vehicle"
+        ]
       }
     ]
   },
@@ -155,12 +185,16 @@
     "plasmaCost": 250,
     "researchTime": 157,
     "level": 3,
-    "requirements": ["vehicle_weapons_2"],
+    "requirements": [
+      "vehicle_weapons_2"
+    ],
     "effects": [
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["vehicle"]
+        "unitTypes": [
+          "vehicle"
+        ]
       }
     ]
   },
@@ -178,7 +212,9 @@
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["vehicle"]
+        "unitTypes": [
+          "vehicle"
+        ]
       }
     ]
   },
@@ -192,12 +228,16 @@
     "researchTime": 136,
     "level": 2,
     "nextLevel": "vehicle_armor_3",
-    "requirements": ["vehicle_armor_1"],
+    "requirements": [
+      "vehicle_armor_1"
+    ],
     "effects": [
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["vehicle"]
+        "unitTypes": [
+          "vehicle"
+        ]
       }
     ]
   },
@@ -210,12 +250,16 @@
     "plasmaCost": 250,
     "researchTime": 157,
     "level": 3,
-    "requirements": ["vehicle_armor_2"],
+    "requirements": [
+      "vehicle_armor_2"
+    ],
     "effects": [
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["vehicle"]
+        "unitTypes": [
+          "vehicle"
+        ]
       }
     ]
   },
@@ -233,7 +277,9 @@
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["ship"]
+        "unitTypes": [
+          "ship"
+        ]
       }
     ]
   },
@@ -247,12 +293,16 @@
     "researchTime": 136,
     "level": 2,
     "nextLevel": "ship_weapons_3",
-    "requirements": ["ship_weapons_1"],
+    "requirements": [
+      "ship_weapons_1"
+    ],
     "effects": [
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["ship"]
+        "unitTypes": [
+          "ship"
+        ]
       }
     ]
   },
@@ -265,12 +315,16 @@
     "plasmaCost": 250,
     "researchTime": 157,
     "level": 3,
-    "requirements": ["ship_weapons_2"],
+    "requirements": [
+      "ship_weapons_2"
+    ],
     "effects": [
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["ship"]
+        "unitTypes": [
+          "ship"
+        ]
       }
     ]
   },
@@ -288,7 +342,9 @@
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["ship"]
+        "unitTypes": [
+          "ship"
+        ]
       }
     ]
   },
@@ -302,12 +358,16 @@
     "researchTime": 136,
     "level": 2,
     "nextLevel": "ship_armor_3",
-    "requirements": ["ship_armor_1"],
+    "requirements": [
+      "ship_armor_1"
+    ],
     "effects": [
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["ship"]
+        "unitTypes": [
+          "ship"
+        ]
       }
     ]
   },
@@ -320,19 +380,23 @@
     "plasmaCost": 250,
     "researchTime": 157,
     "level": 3,
-    "requirements": ["ship_armor_2"],
+    "requirements": [
+      "ship_armor_2"
+    ],
     "effects": [
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["ship"]
+        "unitTypes": [
+          "ship"
+        ]
       }
     ]
   },
   "nova_cannon": {
     "id": "nova_cannon",
-    "name": "Nova Cannon",
-    "description": "Unlocks the devastating Nova Cannon ability for Dreadnoughts.",
+    "name": "Power Cannon",
+    "description": "Unlocks the Power Cannon ability for Dreadnoughts.",
     "faction": "dominion",
     "mineralCost": 150,
     "plasmaCost": 150,
@@ -341,7 +405,9 @@
       {
         "type": "ability_unlock",
         "value": 1,
-        "targets": ["dreadnought"]
+        "targets": [
+          "dreadnought"
+        ]
       }
     ]
   },
@@ -357,7 +423,9 @@
       {
         "type": "attack_speed",
         "value": 0.25,
-        "targets": ["dreadnought"]
+        "targets": [
+          "dreadnought"
+        ]
       }
     ]
   },
@@ -373,7 +441,10 @@
       {
         "type": "ability_unlock",
         "value": 1,
-        "targets": ["trooper", "breacher"]
+        "targets": [
+          "trooper",
+          "breacher"
+        ]
       }
     ]
   },
@@ -389,7 +460,9 @@
       {
         "type": "health_bonus",
         "value": 10,
-        "targets": ["trooper"]
+        "targets": [
+          "trooper"
+        ]
       }
     ]
   },
@@ -405,7 +478,9 @@
       {
         "type": "ability_unlock",
         "value": 1,
-        "targets": ["breacher"]
+        "targets": [
+          "breacher"
+        ]
       }
     ]
   },
@@ -421,7 +496,9 @@
       {
         "type": "ability_unlock",
         "value": 1,
-        "targets": ["devastator"]
+        "targets": [
+          "devastator"
+        ]
       }
     ]
   },
@@ -435,9 +512,11 @@
     "researchTime": 79,
     "effects": [
       {
-        "type": "ability_unlock",
-        "value": 1,
-        "targets": ["scorcher"]
+        "type": "transform_speed",
+        "value": 1.0,
+        "targets": [
+          "scorcher"
+        ]
       }
     ]
   },
@@ -453,7 +532,9 @@
       {
         "type": "ability_unlock",
         "value": 1,
-        "targets": ["specter"]
+        "targets": [
+          "specter"
+        ]
       }
     ]
   },
@@ -467,9 +548,11 @@
     "researchTime": 57,
     "effects": [
       {
-        "type": "ability_unlock",
-        "value": 1,
-        "targets": ["lifter"]
+        "type": "energy_regen",
+        "value": 1.0,
+        "targets": [
+          "lifter"
+        ]
       }
     ]
   },
@@ -485,7 +568,10 @@
       {
         "type": "range_bonus",
         "value": 1,
-        "targets": ["defense_turret", "garrison"]
+        "targets": [
+          "defense_turret",
+          "garrison"
+        ]
       }
     ]
   },
@@ -501,7 +587,9 @@
       {
         "type": "armor_bonus",
         "value": 2,
-        "targets": []
+        "unitTypes": [
+          "structure"
+        ]
       }
     ]
   },
@@ -517,7 +605,9 @@
       {
         "type": "damage_bonus",
         "value": 5,
-        "targets": ["scorcher"]
+        "targets": [
+          "scorcher"
+        ]
       }
     ]
   },
@@ -533,7 +623,9 @@
       {
         "type": "ability_unlock",
         "value": 1,
-        "targets": ["operative"]
+        "targets": [
+          "operative"
+        ]
       }
     ]
   },
@@ -547,9 +639,11 @@
     "researchTime": 79,
     "effects": [
       {
-        "type": "ability_unlock",
-        "value": 1,
-        "targets": ["operative"]
+        "type": "starting_energy",
+        "value": 25,
+        "targets": [
+          "operative"
+        ]
       }
     ]
   },
@@ -565,7 +659,9 @@
       {
         "type": "ability_unlock",
         "value": 1,
-        "targets": ["orbital_station"]
+        "targets": [
+          "orbital_station"
+        ]
       }
     ]
   },
@@ -581,7 +677,9 @@
       {
         "type": "ability_unlock",
         "value": 1,
-        "targets": ["orbital_station"]
+        "targets": [
+          "orbital_station"
+        ]
       }
     ]
   },
@@ -599,7 +697,9 @@
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["naval"]
+        "unitTypes": [
+          "naval"
+        ]
       }
     ]
   },
@@ -613,12 +713,16 @@
     "researchTime": 136,
     "level": 2,
     "nextLevel": "naval_weapons_3",
-    "requirements": ["naval_weapons_1"],
+    "requirements": [
+      "naval_weapons_1"
+    ],
     "effects": [
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["naval"]
+        "unitTypes": [
+          "naval"
+        ]
       }
     ]
   },
@@ -631,12 +735,16 @@
     "plasmaCost": 250,
     "researchTime": 157,
     "level": 3,
-    "requirements": ["naval_weapons_2"],
+    "requirements": [
+      "naval_weapons_2"
+    ],
     "effects": [
       {
         "type": "damage_bonus",
         "value": 1,
-        "unitTypes": ["naval"]
+        "unitTypes": [
+          "naval"
+        ]
       }
     ]
   },
@@ -654,7 +762,9 @@
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["naval"]
+        "unitTypes": [
+          "naval"
+        ]
       }
     ]
   },
@@ -668,12 +778,16 @@
     "researchTime": 136,
     "level": 2,
     "nextLevel": "naval_armor_3",
-    "requirements": ["naval_armor_1"],
+    "requirements": [
+      "naval_armor_1"
+    ],
     "effects": [
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["naval"]
+        "unitTypes": [
+          "naval"
+        ]
       }
     ]
   },
@@ -686,12 +800,16 @@
     "plasmaCost": 250,
     "researchTime": 157,
     "level": 3,
-    "requirements": ["naval_armor_2"],
+    "requirements": [
+      "naval_armor_2"
+    ],
     "effects": [
       {
         "type": "armor_bonus",
         "value": 1,
-        "unitTypes": ["naval"]
+        "unitTypes": [
+          "naval"
+        ]
       }
     ]
   },
@@ -705,16 +823,21 @@
     "researchTime": 79,
     "effects": [
       {
-        "type": "ability_unlock",
-        "value": 1,
-        "targets": ["mariner", "stingray", "hunter", "kraken"]
+        "type": "detection",
+        "value": 11,
+        "targets": [
+          "mariner",
+          "stingray",
+          "hunter",
+          "kraken"
+        ]
       }
     ]
   },
   "reinforced_hull": {
     "id": "reinforced_hull",
     "name": "Reinforced Hull",
-    "description": "Increases the health of all naval units by 25.",
+    "description": "Increases the health of all naval vessels by 25.",
     "faction": "dominion",
     "mineralCost": 150,
     "plasmaCost": 150,
@@ -723,7 +846,81 @@
       {
         "type": "health_bonus",
         "value": 25,
-        "unitTypes": ["naval"]
+        "unitTypes": [
+          "naval"
+        ]
+      }
+    ]
+  },
+  "wall_reinforced": {
+    "id": "wall_reinforced",
+    "name": "Reinforced Walls",
+    "description": "Unlocks for wall segments: Upgrades wall segment with reinforced armor plating, doubling health and increasing armor.",
+    "faction": "dominion",
+    "mineralCost": 100,
+    "plasmaCost": 50,
+    "researchTime": 30,
+    "effects": [
+      {
+        "type": "ability_unlock",
+        "value": 1,
+        "targets": [
+          "wall_segment"
+        ]
+      }
+    ]
+  },
+  "wall_shielded": {
+    "id": "wall_shielded",
+    "name": "Wall Shields",
+    "description": "Unlocks for wall segments: Adds a regenerating energy shield to the wall segment.",
+    "faction": "dominion",
+    "mineralCost": 150,
+    "plasmaCost": 100,
+    "researchTime": 45,
+    "effects": [
+      {
+        "type": "ability_unlock",
+        "value": 1,
+        "targets": [
+          "wall_segment"
+        ]
+      }
+    ]
+  },
+  "wall_weapon": {
+    "id": "wall_weapon",
+    "name": "Wall Turrets",
+    "description": "Unlocks for wall segments: Adds an auto-turret to the wall segment for automated defense.",
+    "faction": "dominion",
+    "mineralCost": 100,
+    "plasmaCost": 75,
+    "researchTime": 40,
+    "effects": [
+      {
+        "type": "ability_unlock",
+        "value": 1,
+        "targets": [
+          "wall_segment"
+        ]
+      }
+    ]
+  },
+  "wall_repair_drone": {
+    "id": "wall_repair_drone",
+    "name": "Repair Drone",
+    "description": "Unlocks for wall segments: Deploys a repair drone that automatically repairs nearby wall segments.",
+    "faction": "dominion",
+    "mineralCost": 150,
+    "plasmaCost": 75,
+    "researchTime": 50,
+    "effects": [
+      {
+        "type": "ability_unlock",
+        "value": 1,
+        "targets": [
+          "wall_segment"
+        ]
       }
     ]
   }

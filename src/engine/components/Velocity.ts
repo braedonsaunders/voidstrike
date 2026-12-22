@@ -2,6 +2,8 @@ import { Component } from '../ecs/Component';
 import {
   deterministicMagnitude3D,
   deterministicNormalize3DWithMagnitude,
+  deterministicSin,
+  deterministicCos,
 } from '@/utils/DeterministicMath';
 
 export class Velocity extends Component {
@@ -25,8 +27,8 @@ export class Velocity extends Component {
   }
 
   public setFromAngle(angle: number, magnitude: number): void {
-    this.x = Math.cos(angle) * magnitude;
-    this.y = Math.sin(angle) * magnitude;
+    this.x = deterministicCos(angle) * magnitude;
+    this.y = deterministicSin(angle) * magnitude;
   }
 
   public getMagnitude(): number {

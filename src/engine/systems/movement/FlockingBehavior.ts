@@ -22,6 +22,7 @@ import { collisionConfig } from '@/data/collisionConfig';
 import {
   deterministicMagnitude,
   deterministicNormalizeWithMagnitude,
+  deterministicPow,
 } from '@/utils/DeterministicMath';
 import {
   COHESION_RADIUS,
@@ -673,7 +674,7 @@ export class FlockingBehavior {
           const t = (dist - minDist) / collisionConfig.physicsPushRadius;
           pushStrength =
             collisionConfig.physicsPushStrength *
-            Math.pow(1 - t, collisionConfig.physicsPushFalloff);
+            deterministicPow(1 - t, collisionConfig.physicsPushFalloff);
         }
 
         // Apply priority multiplier

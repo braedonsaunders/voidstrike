@@ -1,757 +1,803 @@
 import { System } from '../ecs/System';
+import type { Entity } from '../ecs/Entity';
 import type { IGameInstance } from '../core/IGameInstance';
+import type { GameCommand } from '../core/GameCommand';
+import { Ability, AbilityDefinition, getRequiredResearch } from '../components/Ability';
+import { Building } from '../components/Building';
+import { Health } from '../components/Health';
+import { Selectable } from '../components/Selectable';
 import { Transform } from '../components/Transform';
 import { Unit } from '../components/Unit';
-import { Health } from '../components/Health';
-import { Ability, AbilityDefinition } from '../components/Ability';
-import { Selectable } from '../components/Selectable';
-import { Building } from '../components/Building';
+import { isEnemy } from '../combat/TargetAcquisition';
+import { RecastNavigation } from '../pathfinding/RecastNavigation';
+import { getDamageMultiplier } from '@/data/combat/combat';
 import { deterministicDistance as distance } from '@/utils/DeterministicMath';
-import { validateEntityAlive } from '@/utils/EntityValidator';
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 interface AbilityCommand {
   entityIds: number[];
   abilityId: string;
-  targetPosition?: { x: number; y: number };
+  targetPosition?: Point;
   targetEntityId?: number;
 }
 
-// Delayed ability effect to be processed at a specific tick (replaces setTimeout)
-interface DelayedAbilityEffect {
-  executeTick: number;
-  type: 'nuke' | 'nova_cannon';
-  data: {
-    position?: { x: number; y: number };
-    damage?: number;
-    radius?: number;
-    casterId?: number;
-    targetId?: number;
-    targetPos?: { x: number; y: number } | null;
-  };
+/** A unit walking into range to use an ability. */
+interface PendingCast {
+  abilityId: string;
+  targetPosition?: Point;
+  targetEntityId?: number;
 }
+
+/** Damage that lands after a delay, such as a nuke in flight. */
+interface DelayedEffect {
+  executeTick: number;
+  apply: () => void;
+}
+
+interface AreaDamage {
+  position: Point;
+  radius: number;
+  damage: number;
+  /** Share of the damage still dealt at the edge of the area. */
+  edgeFraction: number;
+  /** Player who gets credit for what is destroyed. */
+  attacker: string;
+  /** Hits the attacker's own side as well. */
+  hitsEveryone?: boolean;
+  hits?: { air?: boolean; ground?: boolean };
+}
+
+const TICKS_PER_SECOND = 20;
+const NUKE_DELAY_SECONDS = 10;
+const STIM_HEALTH_COST = 10;
+const STIM_BONUS = 0.5;
+const SPEED_BOOST = 0.5;
+const ANTI_ARMOR_REDUCTION = 3;
+const SUPPLY_DROP_BONUS = 8;
+/** Extra reach allowed so units standing at the edge of range do not shuffle. */
+const RANGE_TOLERANCE = 0.5;
+/** Jumping units may land at most this far from the requested point. */
+const MAX_LANDING_OFFSET = 3;
+
+const SPEED_BUFF_ABILITIES = new Set(['afterburners', 'boost']);
+const MODE_ABILITIES = new Set([
+  'transform_inferno',
+  'transform_assault',
+  'bombardment_mode',
+  'high_impact_payload',
+]);
 
 export class AbilitySystem extends System {
   public readonly name = 'AbilitySystem';
-  // Priority is set by SystemRegistry based on dependencies (runs after CombatSystem)
 
-  // Queue for delayed ability effects (replaces setTimeout)
-  private pendingEffects: DelayedAbilityEffect[] = [];
+  private delayedEffects: DelayedEffect[] = [];
+  private readonly pendingCasts = new Map<number, PendingCast>();
 
   constructor(game: IGameInstance) {
     super(game);
-    this.setupEventListeners();
+    this.game.eventBus.on('command:ability', this.handleAbilityCommand.bind(this));
+    this.game.eventBus.on('command:received', (command: GameCommand) => {
+      if (command.queue) return;
+      for (const id of command.entityIds) this.pendingCasts.delete(id);
+    });
   }
 
-  private setupEventListeners(): void {
-    this.game.eventBus.on('command:ability', this.handleAbilityCommand.bind(this));
-  }
+  // ==================== CASTING ====================
 
   private handleAbilityCommand(command: AbilityCommand): void {
-    for (const entityId of command.entityIds) {
-      const entity = this.world.getEntity(entityId);
-      if (!validateEntityAlive(entity, entityId, 'AbilitySystem:handleAbilityCommand')) continue;
+    const casters = command.entityIds
+      .map((id) => this.world.getEntity(id))
+      .filter((entity): entity is Entity => this.isAbleToCast(entity, command.abilityId));
+    if (casters.length === 0) return;
 
-      const ability = entity.get<Ability>('Ability');
-      if (!ability) continue;
+    const definition = casters[0]
+      .get<Ability>('Ability')!
+      .getAbility(command.abilityId)!.definition;
+    const target = this.resolveTarget(casters[0], definition, command);
+    if (!target.isValid) {
+      this.reportError(casters[0], target.reason);
+      return;
+    }
 
-      const abilityState = ability.getAbility(command.abilityId);
-      if (!abilityState) continue;
+    const isTargeted = definition.targetType !== 'self' && definition.targetType !== 'none';
+    // One caster is enough for a targeted ability, except when each unit moves itself
+    const chosen =
+      isTargeted && definition.id !== 'jet_pack' && target.position
+        ? [this.findClosest(casters, target.position)]
+        : casters;
 
-      // Validate target
-      if (!this.validateTarget(entity, abilityState.definition, command)) {
-        continue;
-      }
+    for (const caster of chosen) this.castOrApproach(caster, definition, command);
+  }
 
-      // Try to use the ability
-      if (ability.useAbility(command.abilityId)) {
-        this.executeAbility(entity, abilityState.definition, command);
+  private isAbleToCast(entity: Entity | undefined, abilityId: string): boolean {
+    if (!entity || entity.isDestroyed() || entity.get<Health>('Health')?.isDead()) return false;
+    const unit = entity.get<Unit>('Unit');
+    const building = entity.get<Building>('Building');
+    if (unit?.isDisabled() || unit?.state === 'loaded' || unit?.state === 'transforming') {
+      return false;
+    }
+    if (building && !building.isComplete()) return false;
+
+    const ability = entity.get<Ability>('Ability');
+    const state = ability?.getAbility(abilityId);
+    if (!ability || !state || state.definition.isPassive) return false;
+    // Switching a cloak off is free
+    if (abilityId === 'cloak' && unit?.isCloaked) return true;
+    return ability.canUseAbility(abilityId) && this.isUnlocked(entity, state.definition);
+  }
+
+  private isUnlocked(entity: Entity, definition: AbilityDefinition): boolean {
+    const casterType =
+      entity.get<Unit>('Unit')?.unitId ?? entity.get<Building>('Building')?.buildingId ?? '';
+    const research = getRequiredResearch(definition, casterType);
+    return !research || this.game.statePort.hasResearch(this.getOwner(entity), research);
+  }
+
+  /** Check the target of an ability and work out where it is. */
+  private resolveTarget(
+    caster: Entity,
+    definition: AbilityDefinition,
+    cast: PendingCast
+  ): { isValid: true; position?: Point } | { isValid: false; reason: string } {
+    switch (definition.targetType) {
+      case 'none':
+      case 'self':
+        return { isValid: true };
+
+      case 'point':
+        return cast.targetPosition
+          ? { isValid: true, position: cast.targetPosition }
+          : { isValid: false, reason: 'Choose a location' };
+
+      case 'unit':
+      case 'ally': {
+        const target =
+          cast.targetEntityId === undefined ? undefined : this.world.getEntity(cast.targetEntityId);
+        const transform = target?.get<Transform>('Transform');
+        if (!target || !transform || target.get<Health>('Health')?.isDead()) {
+          return { isValid: false, reason: 'Choose a target' };
+        }
+
+        const isHostile = this.isHostile(caster, target);
+        if (definition.targetType === 'ally' && isHostile) {
+          return { isValid: false, reason: 'Must target your own units' };
+        }
+        if (definition.targetType === 'unit' && !isHostile) {
+          return { isValid: false, reason: 'Must target an enemy' };
+        }
+
+        const unit = target.get<Unit>('Unit');
+        if (isHostile && unit && !unit.isVisibleTo(this.getOwner(caster))) {
+          return { isValid: false, reason: 'Choose a target' };
+        }
+        const reason = this.getTargetProblem(definition.id, target, unit);
+        return reason ? { isValid: false, reason } : { isValid: true, position: transform };
       }
     }
   }
 
-  private validateTarget(
-    caster: { id: number },
-    definition: AbilityDefinition,
-    command: AbilityCommand
-  ): boolean {
-    switch (definition.targetType) {
-      case 'none':
-      case 'self':
+  private getTargetProblem(
+    abilityId: string,
+    target: Entity,
+    unit: Unit | undefined
+  ): string | null {
+    switch (abilityId) {
+      case 'snipe':
+      case 'heal':
+        return unit?.isBiological ? null : 'Must target a biological unit';
+      case 'interference_matrix':
+        return unit?.isMechanical ? null : 'Must target a mechanical unit';
+      case 'anti_armor_missile':
+        return unit ? null : 'Must target a unit';
+      case 'load':
+        return unit && !unit.isFlying && !unit.isTransport ? null : 'Cannot load that';
+      case 'supply_drop':
+        return target.get<Building>('Building')?.buildingId === 'supply_cache'
+          ? null
+          : 'Must target a Supply Cache';
+      default:
+        return null;
+    }
+  }
+
+  private castOrApproach(caster: Entity, definition: AbilityDefinition, cast: PendingCast): void {
+    const target = this.resolveTarget(caster, definition, cast);
+    if (!target.isValid) return;
+
+    const transform = caster.get<Transform>('Transform');
+    const unit = caster.get<Unit>('Unit');
+    const { position } = target;
+    const hasRange = definition.range > 0 && position && transform;
+    if (
+      hasRange &&
+      distance(transform.x, transform.y, position.x, position.y) >
+        definition.range + RANGE_TOLERANCE + this.getTargetRadius(cast.targetEntityId)
+    ) {
+      if (!unit || !unit.canMoveInCurrentMode()) return;
+      if (!this.pendingCasts.has(caster.id) || unit.state !== 'moving') {
+        unit.setMoveTarget(position.x, position.y);
+      } else {
+        unit.moveToPosition(position.x, position.y);
+      }
+      this.pendingCasts.set(caster.id, {
+        abilityId: definition.id,
+        targetPosition: cast.targetPosition,
+        targetEntityId: cast.targetEntityId,
+      });
+      return;
+    }
+
+    if (this.pendingCasts.delete(caster.id)) unit?.clearTarget();
+    this.cast(caster, definition, cast);
+  }
+
+  private getTargetRadius(entityId: number | undefined): number {
+    if (entityId === undefined) return 0;
+    const target = this.world.getEntity(entityId);
+    const building = target?.get<Building>('Building');
+    return building
+      ? Math.max(building.width, building.height) / 2
+      : (target?.get<Unit>('Unit')?.collisionRadius ?? 0);
+  }
+
+  private cast(caster: Entity, definition: AbilityDefinition, cast: PendingCast): void {
+    const ability = caster.get<Ability>('Ability')!;
+    const unit = caster.get<Unit>('Unit');
+
+    if (definition.id === 'cloak') {
+      this.toggleCloak(caster, unit, ability, definition);
+      return;
+    }
+    if (!this.applyAbility(caster, definition, cast)) return;
+
+    ability.useAbility(definition.id);
+    const transform = caster.get<Transform>('Transform');
+    this.game.eventBus.emit('ability:used', {
+      casterId: caster.id,
+      abilityId: definition.id,
+      casterPos: transform && { x: transform.x, y: transform.y },
+      targetPos: cast.targetPosition,
+      targetEntityId: cast.targetEntityId,
+    });
+  }
+
+  // ==================== EFFECTS ====================
+
+  /** Carry out an ability. Returns false if it could not be used after all. */
+  private applyAbility(caster: Entity, definition: AbilityDefinition, cast: PendingCast): boolean {
+    const { id } = definition;
+    const unit = caster.get<Unit>('Unit');
+    const point = cast.targetPosition;
+    const target =
+      cast.targetEntityId === undefined ? undefined : this.world.getEntity(cast.targetEntityId);
+    const playerId = this.getOwner(caster);
+    const damage = definition.damage ?? 0;
+    const radius = definition.aoeRadius ?? 0;
+    const duration = definition.duration ?? 0;
+
+    if (MODE_ABILITIES.has(id)) return this.switchMode(caster, unit);
+    if (SPEED_BUFF_ABILITIES.has(id)) {
+      unit?.applyBuff(id, duration, { moveSpeedBonus: SPEED_BOOST });
+      return unit !== undefined;
+    }
+
+    switch (id) {
+      case 'stim_pack':
+        return this.useStim(caster, unit, duration);
+
+      case 'jet_pack':
+        return point !== undefined && this.jump(caster, point, 'jet_pack');
+
+      case 'warp_jump':
+        return point !== undefined && this.jump(caster, point, 'tactical_jump');
+
+      case 'grenade':
+        this.strikeArea(id, 0.5, {
+          position: point!,
+          radius,
+          damage,
+          edgeFraction: 0.5,
+          attacker: playerId,
+          hits: { ground: true },
+        });
         return true;
 
-      case 'point':
-        return command.targetPosition !== undefined;
-
-      case 'unit':
-      case 'ally':
-        if (command.targetEntityId === undefined) return false;
-        const target = this.world.getEntity(command.targetEntityId);
-        if (
-          !validateEntityAlive(
-            target,
-            command.targetEntityId,
-            'AbilitySystem:validateTarget:target'
-          )
-        )
-          return false;
-
-        // Check range
-        const casterEntity = this.world.getEntity(caster.id);
-        if (!validateEntityAlive(casterEntity, caster.id, 'AbilitySystem:validateTarget:caster'))
-          return false;
-
-        const casterTransform = casterEntity.get<Transform>('Transform');
-        const targetTransform = target.get<Transform>('Transform');
-
-        if (!casterTransform || !targetTransform) return false;
-
-        const distance = casterTransform.distanceTo(targetTransform);
-        if (distance > definition.range) return false;
-
-        // For 'ally', check if same player
-        if (definition.targetType === 'ally') {
-          const casterSelect = casterEntity.get<Selectable>('Selectable');
-          const targetSelect = target.get<Selectable>('Selectable');
-          if (casterSelect?.playerId !== targetSelect?.playerId) return false;
-        }
-
+      case 'flak_barrage':
+        this.strikeArea(id, 0.5, {
+          position: point!,
+          radius,
+          damage,
+          edgeFraction: 0.75,
+          attacker: playerId,
+          hits: { air: true },
+        });
         return true;
+
+      case 'shore_bombardment':
+        this.strikeArea(id, 1.5, {
+          position: point!,
+          radius,
+          damage,
+          edgeFraction: 0.5,
+          attacker: playerId,
+          hits: { ground: true },
+        });
+        return true;
+
+      case 'nuke':
+        this.launchNuke(point!, damage, radius, playerId);
+        return true;
+
+      case 'emp_round':
+        this.detonateEMP(point!, radius);
+        return true;
+
+      case 'scanner_sweep':
+        this.game.eventBus.emit('vision:reveal', { playerId, position: point!, radius, duration });
+        this.emitEffect('scanner', point!, { radius, duration, playerId });
+        return true;
+
+      case 'depth_charge_defense':
+        return this.dropDepthCharges(caster, damage, radius);
+
+      case 'snipe':
+        this.shootTarget(caster, target!, damage, 'ability_snipe');
+        return true;
+
+      case 'power_cannon':
+      case 'yamato_cannon':
+        this.chargeCannon(caster, target!, definition);
+        return true;
+
+      case 'anti_armor_missile':
+        this.shootTarget(caster, target!, damage, 'missile_ground');
+        target!.get<Unit>('Unit')?.applyBuff(id, duration, { armorBonus: -ANTI_ARMOR_REDUCTION });
+        return true;
+
+      case 'interference_matrix': {
+        const victim = target!.get<Unit>('Unit');
+        victim?.applyBuff(id, duration, { disabled: 1 });
+        this.emitEffect('interference_matrix', this.getPosition(target!), {
+          targetId: target!.id,
+          duration,
+        });
+        return victim !== undefined;
+      }
+
+      case 'heal':
+        unit?.setHealTarget(target!.id);
+        return true;
+
+      case 'load':
+        this.game.eventBus.emit('command:load', { transportId: caster.id, unitIds: [target!.id] });
+        return true;
+
+      case 'unload':
+        this.game.eventBus.emit('command:unload', { transportId: caster.id });
+        return true;
+
+      case 'beach_assault':
+        this.game.eventBus.emit('command:unload', { transportId: caster.id, position: point });
+        return true;
+
+      case 'submerge':
+        return this.toggleSubmerge(caster, unit);
+
+      case 'auto_turret':
+        return this.deployTurret(caster, point!, duration);
+
+      case 'mule':
+        this.dropDrone(playerId, point!, duration);
+        return true;
+
+      case 'supply_drop':
+        return this.dropSupplies(target!);
 
       default:
         return false;
     }
   }
 
-  private executeAbility(
-    caster: { id: number },
-    definition: AbilityDefinition,
-    command: AbilityCommand
+  private toggleCloak(
+    caster: Entity,
+    unit: Unit | undefined,
+    ability: Ability,
+    definition: AbilityDefinition
   ): void {
-    const casterEntity = this.world.getEntity(caster.id);
-    if (!validateEntityAlive(casterEntity, caster.id, 'AbilitySystem:executeAbility')) return;
-
-    const casterTransform = casterEntity.get<Transform>('Transform');
-    const casterSelectable = casterEntity.get<Selectable>('Selectable');
-
-    this.game.eventBus.emit('ability:used', {
-      casterId: caster.id,
-      abilityId: definition.id,
-      casterPos: casterTransform ? { x: casterTransform.x, y: casterTransform.y } : null,
-      targetPos: command.targetPosition,
-      targetEntityId: command.targetEntityId,
-    });
-
-    // Execute based on ability type
-    switch (definition.id) {
-      case 'combat_stim':
-        this.executeCombatStim(casterEntity);
-        break;
-
-      case 'bombardment_mode':
-        this.executeBombardmentMode(casterEntity);
-        break;
-
-      case 'snipe':
-        if (command.targetEntityId) {
-          this.executeSnipe(casterEntity, command.targetEntityId, definition.damage || 150);
-        }
-        break;
-
-      case 'emp_round':
-        if (command.targetPosition) {
-          this.executeEMP(command.targetPosition, definition.aoeRadius || 2.5);
-        }
-        break;
-
-      case 'scanner_sweep':
-        if (command.targetPosition) {
-          this.executeScannerSweep(
-            casterSelectable?.playerId || 'player1',
-            command.targetPosition,
-            definition.aoeRadius || 8,
-            definition.duration || 15
-          );
-        }
-        break;
-
-      case 'nuke':
-        if (command.targetPosition) {
-          this.executeNuke(
-            command.targetPosition,
-            definition.damage || 300,
-            definition.aoeRadius || 8
-          );
-        }
-        break;
-
-      case 'nova_cannon':
-        if (command.targetEntityId) {
-          this.executeNovaCannon(casterEntity, command.targetEntityId, definition.damage || 240);
-        }
-        break;
-
-      case 'tactical_jump':
-      case 'warp_jump':
-        if (command.targetPosition) {
-          this.executeTacticalJump(casterEntity, command.targetPosition);
-        }
-        break;
-
-      case 'power_cannon':
-        if (command.targetEntityId) {
-          this.executePowerCannon(casterEntity, command.targetEntityId, definition.damage || 300);
-        }
-        break;
-
-      case 'mule':
-        if (command.targetPosition) {
-          this.executeMULE(
-            casterSelectable?.playerId || 'player1',
-            command.targetPosition,
-            definition.duration || 64
-          );
-        }
-        break;
-
-      case 'supply_drop':
-        if (command.targetEntityId) {
-          this.executeSupplyDrop(command.targetEntityId);
-        }
-        break;
-
-      case 'concussive_shells':
-        if (command.targetEntityId) {
-          this.applyConcussiveShells(command.targetEntityId);
-        }
-        break;
-
-      case 'combat_shield':
-        this.applyCombatShield(casterEntity);
-        break;
-
-      default:
-        // Generic ability - just emit the event
-        break;
-    }
-  }
-
-  private executeCombatStim(caster: { id: number }): void {
-    const entity = this.world.getEntity(caster.id);
-    if (!validateEntityAlive(entity, caster.id, 'AbilitySystem:executeCombatStim')) return;
-
-    const health = entity.get<Health>('Health');
-    const unit = entity.get<Unit>('Unit');
-
-    if (health && unit) {
-      // Cost: 10 HP
-      health.takeDamage(10, this.game.getGameTime());
-
-      // Buff: +50% attack speed and movement speed for 10 seconds
-      // Store the buff info (would need a buff system for proper implementation)
-      this.game.eventBus.emit('buff:apply', {
-        entityId: caster.id,
-        buffId: 'combat_stim',
-        duration: 10,
-        effects: {
-          attackSpeedBonus: 0.5,
-          moveSpeedBonus: 0.5,
-        },
-      });
-
-      // Emit major ability for Phaser overlay
-      const transform = entity?.get<Transform>('Transform');
-      if (transform) {
-        this.game.eventBus.emit('ability:major', {
-          abilityName: 'COMBAT STIM',
-          position: { x: transform.x, y: transform.y },
-          color: 0xff4444,
-        });
-      }
-    }
-  }
-
-  private executeBombardmentMode(caster: { id: number }): void {
-    const entity = this.world.getEntity(caster.id);
-    if (!validateEntityAlive(entity, caster.id, 'AbilitySystem:executeBombardmentMode')) return;
-
-    const unit = entity.get<Unit>('Unit');
-    if (!unit) return;
-
-    // Toggle siege mode
-    this.game.eventBus.emit('unit:siegeMode', {
+    if (!unit?.canCloak) return;
+    if (unit.isCloaked) unit.setCloak(false);
+    else if (ability.useAbility(definition.id)) unit.setCloak(true);
+    this.game.eventBus.emit('unit:cloakToggle', {
       entityId: caster.id,
-      enabled: !unit.isHoldingPosition, // Use this as a proxy for now
+      isCloaked: unit.isCloaked,
     });
   }
 
-  private executeSnipe(caster: { id: number }, targetId: number, damage: number): void {
-    const target = this.world.getEntity(targetId);
-    if (!validateEntityAlive(target, targetId, 'AbilitySystem:executeSnipe:target')) return;
-
-    const targetHealth = target.get<Health>('Health');
-    if (!targetHealth) return;
-
-    // Snipe deals damage to target
-    targetHealth.takeDamage(damage, this.game.getGameTime());
-
-    const casterEntity = this.world.getEntity(caster.id);
-    // Caster may have been destroyed between ability use and execution
-    const casterTransform = casterEntity?.isDestroyed()
-      ? undefined
-      : casterEntity?.get<Transform>('Transform');
-    const targetTransform = target.get<Transform>('Transform');
-
-    this.game.eventBus.emit('combat:attack', {
-      attackerId: caster.id,
-      attackerPos: casterTransform ? { x: casterTransform.x, y: casterTransform.y } : null,
-      targetPos: targetTransform ? { x: targetTransform.x, y: targetTransform.y } : null,
-      damage,
-      damageType: 'psionic',
+  private toggleSubmerge(caster: Entity, unit: Unit | undefined): boolean {
+    if (!unit?.toggleSubmerge()) return false;
+    this.game.eventBus.emit('unit:submergeToggle', {
+      entityId: caster.id,
+      isSubmerged: unit.isSubmerged,
     });
+    return true;
   }
 
-  private executeEMP(position: { x: number; y: number }, radius: number): void {
-    // Find all units in range and drain their energy/shields
-    const entities = this.world.getEntitiesWith('Transform', 'Health');
+  private switchMode(caster: Entity, unit: Unit | undefined): boolean {
+    const mode = unit?.getNextMode();
+    if (!unit || !mode) return false;
 
-    for (const entity of entities) {
-      const transform = entity.get<Transform>('Transform')!;
-      const health = entity.get<Health>('Health')!;
-      const ability = entity.get<Ability>('Ability');
-
-      const dist = distance(transform.x, transform.y, position.x, position.y);
-
-      if (dist <= radius) {
-        // Drain all shields
-        if (health.shield > 0) {
-          health.shield = 0;
-        }
-
-        // Drain all energy
-        if (ability && ability.energy > 0) {
-          ability.energy = 0;
-        }
-      }
+    // An aircraft can only set down where it can stand
+    const isLanding = unit.isFlying && !mode.isFlying;
+    const { x, y } = caster.get<Transform>('Transform')!;
+    if (isLanding && !RecastNavigation.getInstance().isWalkable(x, y, 'ground')) {
+      this.reportError(caster, 'Cannot land here');
+      return false;
     }
 
-    this.game.eventBus.emit('ability:effect', {
-      type: 'emp',
-      position,
-      radius,
+    const fromMode = unit.currentMode;
+    unit.clearTarget();
+    if (!unit.startTransform(mode.id)) return false;
+    this.game.eventBus.emit('unit:transformStart', {
+      entityId: caster.id,
+      fromMode,
+      toMode: mode.id,
+    });
+    return true;
+  }
+
+  private useStim(caster: Entity, unit: Unit | undefined, duration: number): boolean {
+    const health = caster.get<Health>('Health');
+    if (!unit || !health || health.current <= STIM_HEALTH_COST) return false;
+    health.current -= STIM_HEALTH_COST;
+    unit.applyBuff('stim', duration, {
+      attackSpeedBonus: STIM_BONUS,
+      moveSpeedBonus: STIM_BONUS,
+    });
+    this.emitEffect('stim', this.getPosition(caster), { casterId: caster.id });
+    return true;
+  }
+
+  private jump(caster: Entity, point: Point, effect: string): boolean {
+    const transform = caster.get<Transform>('Transform')!;
+    const unit = caster.get<Unit>('Unit')!;
+    const { mapWidth, mapHeight } = this.game.config;
+
+    const landing = unit.isFlying
+      ? {
+          x: Math.min(Math.max(point.x, 1), mapWidth - 1),
+          y: Math.min(Math.max(point.y, 1), mapHeight - 1),
+        }
+      : RecastNavigation.getInstance().findNearestPoint(point.x, point.y, unit.movementDomain);
+    if (!landing || distance(landing.x, landing.y, point.x, point.y) > MAX_LANDING_OFFSET) {
+      this.reportError(caster, 'Cannot land there');
+      return false;
+    }
+
+    this.emitEffect(`${effect}_start`, { x: transform.x, y: transform.y });
+    unit.clearTarget();
+    transform.setPosition(landing.x, landing.y, this.game.getTerrainHeightAt(landing.x, landing.y));
+    transform.syncPrevious();
+    this.emitEffect(`${effect}_end`, landing);
+    return true;
+  }
+
+  private launchNuke(position: Point, damage: number, radius: number, attacker: string): void {
+    this.game.eventBus.emit('ability:nuke_incoming', { position, delay: NUKE_DELAY_SECONDS });
+    this.schedule(NUKE_DELAY_SECONDS, () => {
+      this.damageArea({
+        position,
+        radius,
+        damage,
+        edgeFraction: 0.5,
+        attacker,
+        hitsEveryone: true,
+      });
+      this.game.eventBus.emit('ability:nuke_impact', { position, radius, damage });
     });
   }
 
-  private executeScannerSweep(
-    playerId: string,
-    position: { x: number; y: number },
-    radius: number,
-    duration: number
-  ): void {
-    // Reveal area temporarily - VisionSystem listens for this event
-    // and handles temporary vision reveals with cloaked unit detection
-    this.game.eventBus.emit('vision:reveal', {
-      playerId,
-      position,
-      radius,
-      duration,
-    });
-
-    this.game.eventBus.emit('ability:effect', {
-      type: 'scanner',
-      position,
-      radius,
-      duration,
-    });
+  private detonateEMP(position: Point, radius: number): void {
+    for (const entity of this.world.getEntitiesWith('Transform', 'Health')) {
+      const transform = entity.get<Transform>('Transform')!;
+      if (distance(transform.x, transform.y, position.x, position.y) > radius) continue;
+      entity.get<Health>('Health')!.shield = 0;
+      const ability = entity.get<Ability>('Ability');
+      if (ability) ability.energy = 0;
+      entity.get<Unit>('Unit')?.setCloak(false);
+    }
+    this.emitEffect('emp', position, { radius });
   }
 
-  private executeNuke(position: { x: number; y: number }, damage: number, radius: number): void {
-    // Delayed nuclear strike
-    this.game.eventBus.emit('ability:nuke_incoming', {
-      position,
-      delay: 10, // 10 seconds to impact
-    });
-
-    // Schedule the actual damage using tick-based delay (200 ticks = 10 seconds at 20 TPS)
-    // This replaces setTimeout with deterministic tick-based timing
-    this.pendingEffects.push({
-      executeTick: this.game.getCurrentTick() + 200,
-      type: 'nuke',
-      data: { position, damage, radius },
-    });
+  private dropDepthCharges(caster: Entity, damage: number, radius: number): boolean {
+    const origin = this.getPosition(caster);
+    for (const entity of this.getUnitsNear(origin, radius)) {
+      if (!entity.get<Unit>('Unit')!.isNaval || !this.isHostile(caster, entity)) continue;
+      this.dealDamage(entity, damage, this.getOwner(caster));
+    }
+    this.emitEffect('depth_charge', origin, { radius });
+    return true;
   }
 
-  private executeNovaCannon(caster: { id: number }, targetId: number, damage: number): void {
-    const target = this.world.getEntity(targetId);
-    if (!validateEntityAlive(target, targetId, 'AbilitySystem:executeNovaCannon:target')) return;
-
-    const casterEntity = this.world.getEntity(caster.id);
-    // Caster may have been destroyed - still proceed with channel but skip position info
-    const casterTransform = casterEntity?.isDestroyed()
-      ? undefined
-      : casterEntity?.get<Transform>('Transform');
-    const targetTransform = target.get<Transform>('Transform');
-
-    // Nova Cannon has a 3 second channel time
+  private chargeCannon(caster: Entity, target: Entity, definition: AbilityDefinition): void {
+    const chargeSeconds = definition.duration ?? 2;
+    const position = this.getPosition(caster);
     this.game.eventBus.emit('ability:channeling', {
       casterId: caster.id,
-      abilityId: 'nova_cannon',
-      duration: 3,
-      targetId,
+      abilityId: definition.id,
+      duration: chargeSeconds,
+      targetId: target.id,
     });
-
-    // Emit major ability for Phaser overlay (channeling starts)
-    if (casterTransform) {
-      this.game.eventBus.emit('ability:major', {
-        abilityName: 'NOVA CANNON',
-        position: { x: casterTransform.x, y: casterTransform.y },
-        color: 0xffaa00,
-      });
-    }
-
-    // Schedule the damage after channel completes using tick-based delay (60 ticks = 3 seconds at 20 TPS)
-    // This replaces setTimeout with deterministic tick-based timing
-    this.pendingEffects.push({
-      executeTick: this.game.getCurrentTick() + 60,
-      type: 'nova_cannon',
-      data: {
-        casterId: caster.id,
-        targetId,
-        damage,
-        targetPos: targetTransform ? { x: targetTransform.x, y: targetTransform.y } : null,
-      },
-    });
-  }
-
-  private executeTacticalJump(caster: { id: number }, position: { x: number; y: number }): void {
-    const entity = this.world.getEntity(caster.id);
-    if (!validateEntityAlive(entity, caster.id, 'AbilitySystem:executeTacticalJump')) return;
-
-    const transform = entity.get<Transform>('Transform');
-    if (!transform) return;
-
-    // Emit effect at origin
-    this.game.eventBus.emit('ability:effect', {
-      type: 'tactical_jump_start',
-      position: { x: transform.x, y: transform.y },
-    });
-
-    // Teleport the Battlecruiser to target location
-    transform.setPosition(position.x, position.y);
-
-    // Emit effect at destination
-    this.game.eventBus.emit('ability:effect', {
-      type: 'tactical_jump_end',
-      position,
-    });
-  }
-
-  private executePowerCannon(caster: { id: number }, targetId: number, damage: number): void {
-    const target = this.world.getEntity(targetId);
-    if (!validateEntityAlive(target, targetId, 'AbilitySystem:executePowerCannon:target')) return;
-
-    const casterEntity = this.world.getEntity(caster.id);
-    // Caster may have been destroyed - still proceed but skip position info
-    const casterTransform = casterEntity?.isDestroyed()
-      ? undefined
-      : casterEntity?.get<Transform>('Transform');
-    const targetTransform = target.get<Transform>('Transform');
-    const targetHealth = target.get<Health>('Health');
-
-    if (!targetHealth || !targetTransform) return;
-
-    // Emit major ability notification for charge-up
-    if (casterTransform) {
-      this.game.eventBus.emit('ability:major', {
-        abilityName: 'POWER CANNON',
-        position: { x: casterTransform.x, y: casterTransform.y },
-        color: 0xffaa00, // Orange-yellow
-      });
-    }
-
-    // Deal massive single-target damage
-    targetHealth.takeDamage(damage, this.game.getGameTime());
-
-    // Emit attack event for visual effect (big beam projectile)
-    this.game.eventBus.emit('combat:attack', {
-      attackerId: caster.id,
-      attackerPos: casterTransform ? { x: casterTransform.x, y: casterTransform.y } : null,
-      targetPos: { x: targetTransform.x, y: targetTransform.y },
-      damage,
-      damageType: 'psionic', // Big energy beam
-    });
-
-    // Emit power cannon impact effect
-    this.game.eventBus.emit('ability:effect', {
-      type: 'power_cannon',
-      casterId: caster.id,
-      targetId,
-      damage,
-      position: { x: targetTransform.x, y: targetTransform.y },
-    });
-
-    // Impact visual notification
     this.game.eventBus.emit('ability:major', {
-      abilityName: 'POWER CANNON IMPACT',
-      position: { x: targetTransform.x, y: targetTransform.y },
-      color: 0xff6600,
+      abilityName: definition.name.toUpperCase(),
+      position,
+      color: 0xffaa00,
+    });
+
+    this.schedule(chargeSeconds, () => {
+      if (caster.isDestroyed() || caster.get<Health>('Health')?.isDead()) return;
+      if (target.isDestroyed() || target.get<Health>('Health')?.isDead()) return;
+      this.shootTarget(caster, target, definition.damage ?? 0, 'ability_power_cannon');
+      this.emitEffect('power_cannon', this.getPosition(target), {
+        casterId: caster.id,
+        targetId: target.id,
+      });
     });
   }
 
-  private executeMULE(
-    playerId: string,
-    position: { x: number; y: number },
-    duration: number
-  ): void {
-    // Spawn a MULE unit at the position
-    this.game.eventBus.emit('spawn:unit', {
-      unitType: 'mule',
-      playerId,
-      position,
-      isTimed: true,
-      duration,
+  private deployTurret(caster: Entity, point: Point, duration: number): boolean {
+    const x = Math.round(point.x);
+    const y = Math.round(point.y);
+    if (!this.game.isValidBuildingPlacement(x, y, 2, 2)) {
+      this.reportError(caster, 'Cannot deploy there');
+      return false;
+    }
+    this.game.eventBus.emit('building:spawn', {
+      buildingType: 'defense_turret',
+      x,
+      y,
+      playerId: this.getOwner(caster),
+      completed: true,
+      lifetime: duration,
     });
-
-    this.game.eventBus.emit('ability:effect', {
-      type: 'mule_drop',
-      position,
-      playerId,
-    });
+    return true;
   }
 
-  private executeSupplyDrop(targetId: number): void {
-    const target = this.world.getEntity(targetId);
-    if (!validateEntityAlive(target, targetId, 'AbilitySystem:executeSupplyDrop')) return;
+  private dropDrone(playerId: string, point: Point, duration: number): void {
+    const spot = RecastNavigation.getInstance().findNearestPoint(point.x, point.y, 'ground');
+    const { x, y } = spot ?? point;
+    this.game.eventBus.emit('unit:spawn', {
+      unitType: 'fabricator',
+      x,
+      y,
+      playerId,
+      lifetime: duration,
+      autoGather: true,
+    });
+    this.emitEffect('mule_drop', { x, y }, { playerId });
+  }
 
+  private dropSupplies(target: Entity): boolean {
     const building = target.get<Building>('Building');
-    if (!building || building.buildingId !== 'supply_cache') return;
+    if (!building) return false;
 
-    // Instantly complete the supply cache construction
-    if (building.state === 'constructing') {
-      building.buildProgress = 1.0;
+    if (building.isComplete()) {
+      if (building.hasBonusSupply) return false;
+      building.hasBonusSupply = true;
+      building.supplyProvided += SUPPLY_DROP_BONUS;
+    } else {
+      building.buildProgress = 1;
       building.state = 'complete';
-
+      const health = target.get<Health>('Health');
+      if (health) health.current = health.max;
       this.game.eventBus.emit('building:complete', {
-        entityId: targetId,
-        buildingType: 'supply_cache',
+        entityId: target.id,
+        buildingType: building.buildingId,
+        playerId: this.getOwner(target),
         instant: true,
       });
     }
-
-    this.game.eventBus.emit('ability:effect', {
-      type: 'supply_drop',
-      targetId,
-    });
+    this.emitEffect('supply_drop', this.getPosition(target), { targetId: target.id });
+    return true;
   }
 
-  private applyConcussiveShells(targetId: number): void {
-    const target = this.world.getEntity(targetId);
-    if (!validateEntityAlive(target, targetId, 'AbilitySystem:applyConcussiveShells')) return;
+  // ==================== DAMAGE ====================
+
+  private shootTarget(
+    caster: Entity,
+    target: Entity,
+    damage: number,
+    projectileType: string
+  ): void {
+    const from = this.getPosition(caster);
+    const to = this.getPosition(target);
+    const unit = caster.get<Unit>('Unit');
+    this.game.eventBus.emit('combat:attack', {
+      attackerId: unit?.unitId ?? projectileType,
+      attackerEntityId: caster.id,
+      attackerPos: from,
+      targetId: target.id,
+      targetPos: to,
+      damage,
+      damageType: 'psionic',
+      attackerIsFlying: unit?.isFlying ?? false,
+      targetIsFlying: target.get<Unit>('Unit')?.isFlying ?? false,
+      attackerFaction: unit?.faction ?? 'dominion',
+    });
+    this.dealDamage(target, damage, this.getOwner(caster));
+  }
+
+  private dealDamage(target: Entity, amount: number, attacker: string): void {
+    const health = target.get<Health>('Health');
+    if (!health || health.isDead()) return;
+    health.applyDamageRaw(amount, this.game.getGameTime(), attacker);
 
     const unit = target.get<Unit>('Unit');
-    if (!unit) return;
-
-    // Apply 50% slow for 1.07 seconds
-    unit.applyBuff('concussive_shells', 1.07, {
-      moveSpeedMultiplier: 0.5,
-    });
-
-    this.game.eventBus.emit('buff:apply', {
-      entityId: targetId,
-      buffId: 'concussive_shells',
-      duration: 1.07,
-      effects: {
-        moveSpeedMultiplier: 0.5,
-      },
+    this.game.eventBus.emit('damage:dealt', {
+      targetId: target.id,
+      damage: amount,
+      targetPos: this.getPosition(target),
+      targetIsFlying: unit?.isFlying ?? false,
+      targetUnitType: unit?.unitId ?? target.get<Building>('Building')?.buildingId,
+      targetPlayerId: this.getOwner(target),
+      isKillingBlow: health.isDead(),
     });
   }
 
-  private applyCombatShield(caster: { id: number }): void {
-    const entity = this.world.getEntity(caster.id);
-    if (!validateEntityAlive(entity, caster.id, 'AbilitySystem:applyCombatShield')) return;
-
-    const health = entity.get<Health>('Health');
-    if (!health) return;
-
-    // Increase max HP by 10 (permanent)
-    health.max += 10;
-    health.current += 10;
-
-    this.game.eventBus.emit('ability:effect', {
-      type: 'combat_shield',
-      entityId: caster.id,
+  private strikeArea(effect: string, delaySeconds: number, strike: AreaDamage): void {
+    this.emitEffect(`${effect}_launch`, strike.position, {
+      radius: strike.radius,
+      duration: delaySeconds,
+    });
+    this.schedule(delaySeconds, () => {
+      this.damageArea(strike);
+      this.emitEffect(effect, strike.position, { radius: strike.radius });
     });
   }
+
+  private damageArea(strike: AreaDamage): void {
+    const { position, radius, damage, edgeFraction, attacker, hitsEveryone, hits } = strike;
+    const attackerTeam = this.game.getPlayerTeam(attacker);
+
+    for (const entity of this.world.getEntitiesWith('Transform', 'Health', 'Selectable')) {
+      const transform = entity.get<Transform>('Transform')!;
+      const unit = entity.get<Unit>('Unit');
+      const building = entity.get<Building>('Building');
+      const owner = entity.get<Selectable>('Selectable')!;
+      if (unit?.state === 'loaded') continue;
+      if (hits && !(unit?.isFlying ? hits.air : hits.ground)) continue;
+      const isHostile = isEnemy(attacker, attackerTeam, owner.playerId, owner.teamId);
+      if (!isHostile && !hitsEveryone) continue;
+
+      const size = building ? Math.min(building.width, building.height) / 2 : 0;
+      const gap = Math.max(0, distance(transform.x, transform.y, position.x, position.y) - size);
+      if (gap > radius) continue;
+
+      const health = entity.get<Health>('Health')!;
+      const falloff = 1 - (gap / radius) * (1 - edgeFraction);
+      const multiplier = getDamageMultiplier('normal', health.armorType);
+      this.dealDamage(entity, Math.round(damage * falloff * multiplier), attacker);
+    }
+  }
+
+  // ==================== UPDATE ====================
 
   public update(deltaTime: number): void {
-    const dt = deltaTime / 1000; // Convert to seconds
     const currentTick = this.game.getCurrentTick();
 
-    // Process pending delayed ability effects (replaces setTimeout)
-    this.processPendingEffects(currentTick);
-
-    // Update cooldowns and energy for all entities with abilities
-    const entities = this.world.getEntitiesWith('Ability');
-
-    for (const entity of entities) {
-      const ability = entity.get<Ability>('Ability')!;
-      ability.updateCooldowns(dt);
+    const due = this.delayedEffects.filter((effect) => effect.executeTick <= currentTick);
+    if (due.length > 0) {
+      this.delayedEffects = this.delayedEffects.filter(
+        (effect) => effect.executeTick > currentTick
+      );
+      for (const effect of due) effect.apply();
     }
 
-    // Process auto-cast abilities
-    this.processAutoCast(dt);
-  }
+    for (const entity of this.world.getEntitiesWith('Ability')) {
+      entity.get<Ability>('Ability')!.updateCooldowns(deltaTime / 1000);
+    }
 
-  /**
-   * Process pending delayed ability effects (replaces setTimeout)
-   */
-  private processPendingEffects(currentTick: number): void {
-    let i = 0;
-    while (i < this.pendingEffects.length) {
-      const effect = this.pendingEffects[i];
-      if (effect.executeTick <= currentTick) {
-        // Execute the effect
-        if (effect.type === 'nuke') {
-          this.executeNukeImpact(effect.data);
-        } else if (effect.type === 'nova_cannon') {
-          this.executeNovaCannonImpact(effect.data);
-        }
-        // Remove from queue (swap with last for O(1) removal)
-        this.pendingEffects[i] = this.pendingEffects[this.pendingEffects.length - 1];
-        this.pendingEffects.pop();
-      } else {
-        i++;
+    for (const [entityId, cast] of [...this.pendingCasts]) {
+      const caster = this.world.getEntity(entityId);
+      if (!caster || !this.isAbleToCast(caster, cast.abilityId)) {
+        this.pendingCasts.delete(entityId);
+        continue;
       }
-    }
-  }
-
-  /**
-   * Execute nuke impact damage (called from tick-based delay)
-   */
-  private executeNukeImpact(data: DelayedAbilityEffect['data']): void {
-    const { position, damage, radius } = data;
-    if (!position || damage === undefined || radius === undefined) return;
-
-    const entities = this.world.getEntitiesWith('Transform', 'Health');
-
-    for (const entity of entities) {
-      const transform = entity.get<Transform>('Transform')!;
-      const health = entity.get<Health>('Health')!;
-
-      const dist = distance(transform.x, transform.y, position.x, position.y);
-
-      if (dist <= radius) {
-        // Calculate damage falloff from center
-        const falloff = 1 - (dist / radius) * 0.5;
-        health.takeDamage(damage * falloff, this.game.getGameTime());
+      const { definition } = caster.get<Ability>('Ability')!.getAbility(cast.abilityId)!;
+      if (!this.resolveTarget(caster, definition, cast).isValid) {
+        this.pendingCasts.delete(entityId);
+        caster.get<Unit>('Unit')?.clearTarget();
+        continue;
       }
+      this.castOrApproach(caster, definition, cast);
     }
 
-    this.game.eventBus.emit('ability:nuke_impact', {
-      position,
-      radius,
-      damage,
-    });
+    this.autoHeal();
   }
 
-  /**
-   * Execute nova cannon impact damage (called from tick-based delay)
-   */
-  private executeNovaCannonImpact(data: DelayedAbilityEffect['data']): void {
-    const { casterId, targetId, damage, targetPos } = data;
-    if (targetId === undefined || damage === undefined) return;
-
-    const currentTarget = this.world.getEntity(targetId);
-    // Target may have been destroyed during the channel time
-    if (!validateEntityAlive(currentTarget, targetId, 'AbilitySystem:executeNovaCannonImpact'))
-      return;
-
-    const targetHealth = currentTarget.get<Health>('Health');
-    if (!targetHealth) return;
-
-    // Deal massive damage to single target
-    targetHealth.takeDamage(damage, this.game.getGameTime());
-
-    this.game.eventBus.emit('ability:effect', {
-      type: 'nova_cannon',
-      casterId,
-      targetId,
-      damage,
-      position: targetPos,
-    });
-
-    // Impact effect for Phaser overlay
-    if (targetPos) {
-      this.game.eventBus.emit('ability:major', {
-        abilityName: 'NOVA IMPACT',
-        position: targetPos,
-        color: 0xff6600,
-      });
-    }
-  }
-
-  private processAutoCast(_deltaTime: number): void {
-    const healers = this.world.getEntitiesWith('Unit', 'Ability', 'Transform', 'Selectable');
-
-    for (const healer of healers) {
+  /** Healers without an assignment look after the most wounded unit in range. */
+  private autoHeal(): void {
+    for (const healer of this.world.getEntitiesWith('Unit', 'Ability', 'Transform')) {
       const unit = healer.get<Unit>('Unit')!;
-      const ability = healer.get<Ability>('Ability')!;
-      const transform = healer.get<Transform>('Transform')!;
-      const selectable = healer.get<Selectable>('Selectable')!;
+      if (!unit.canHeal || unit.healTargetId !== null || unit.state === 'dead') continue;
+      if (!healer.get<Ability>('Ability')!.canUseAbility('heal')) continue;
 
-      // Auto-heal for lifters
-      if (unit.canHeal && ability.canUseAbility('heal')) {
-        const target = this.findHealTarget(
-          healer.id,
-          transform,
-          selectable.playerId,
-          unit.healRange
-        );
-        if (target !== null) {
-          // Emit heal command
-          this.game.eventBus.emit('command:heal', {
-            healerId: healer.id,
-            targetId: target,
-          });
-        }
+      const origin = healer.get<Transform>('Transform')!;
+      let best: { id: number; fraction: number } | null = null;
+      for (const entity of this.getUnitsNear(origin, unit.healRange)) {
+        const health = entity.get<Health>('Health');
+        if (entity.id === healer.id || !health || health.isDead()) continue;
+        if (health.current >= health.max || !entity.get<Unit>('Unit')!.isBiological) continue;
+        if (this.isHostile(healer, entity)) continue;
+        const fraction = health.current / health.max;
+        if (!best || fraction < best.fraction) best = { id: entity.id, fraction };
       }
+      if (best) unit.setHealTarget(best.id);
     }
   }
 
-  private findHealTarget(
-    selfId: number,
-    selfTransform: Transform,
-    playerId: string,
-    range: number
-  ): number | null {
-    const entities = this.world.getEntitiesWith('Transform', 'Health', 'Unit', 'Selectable');
+  // ==================== HELPERS ====================
 
-    let bestTarget: { id: number; healthPercent: number } | null = null;
+  private schedule(delaySeconds: number, apply: () => void): void {
+    this.delayedEffects.push({
+      executeTick: this.game.getCurrentTick() + Math.ceil(delaySeconds * TICKS_PER_SECOND),
+      apply,
+    });
+  }
 
+  private getUnitsNear(origin: Point, radius: number): Entity[] {
+    const units: Entity[] = [];
+    for (const id of this.world.unitGrid.queryRadius(origin.x, origin.y, radius)) {
+      const entity = this.world.getEntity(id);
+      const transform = entity?.get<Transform>('Transform');
+      if (!entity?.get<Unit>('Unit') || !transform) continue;
+      if (distance(transform.x, transform.y, origin.x, origin.y) <= radius) units.push(entity);
+    }
+    return units;
+  }
+
+  private findClosest(entities: Entity[], position: Point): Entity {
+    let closest = entities[0];
+    let closestDistance = Infinity;
     for (const entity of entities) {
-      if (entity.id === selfId) continue;
-
-      const transform = entity.get<Transform>('Transform')!;
-      const health = entity.get<Health>('Health')!;
-      const unit = entity.get<Unit>('Unit')!;
-      const selectable = entity.get<Selectable>('Selectable')!;
-
-      // Must be ally, biological, and damaged
-      if (selectable.playerId !== playerId) continue;
-      if (!unit.isBiological) continue;
-      if (health.isDead()) continue;
-      if (health.current >= health.max) continue;
-
-      const distance = selfTransform.distanceTo(transform);
-      if (distance > range) continue;
-
-      const healthPercent = health.current / health.max;
-
-      // Prefer lower health targets
-      if (!bestTarget || healthPercent < bestTarget.healthPercent) {
-        bestTarget = { id: entity.id, healthPercent };
+      const { x, y } = this.getPosition(entity);
+      const gap = distance(x, y, position.x, position.y);
+      if (gap < closestDistance) {
+        closest = entity;
+        closestDistance = gap;
       }
     }
+    return closest;
+  }
 
-    return bestTarget?.id || null;
+  private isHostile(a: Entity, b: Entity): boolean {
+    const first = a.get<Selectable>('Selectable');
+    const second = b.get<Selectable>('Selectable');
+    if (!first || !second) return false;
+    return isEnemy(first.playerId, first.teamId, second.playerId, second.teamId);
+  }
+
+  private getOwner(entity: Entity): string {
+    return entity.get<Selectable>('Selectable')?.playerId ?? '';
+  }
+
+  private getPosition(entity: Entity): Point {
+    const transform = entity.get<Transform>('Transform');
+    return { x: transform?.x ?? 0, y: transform?.y ?? 0 };
+  }
+
+  private emitEffect(type: string, position: Point, details: Record<string, unknown> = {}): void {
+    this.game.eventBus.emit('ability:effect', {
+      type,
+      position: { x: position.x, y: position.y },
+      ...details,
+    });
+  }
+
+  private reportError(caster: Entity, message: string): void {
+    this.game.eventBus.emit('ui:error', { message, playerId: this.getOwner(caster) });
   }
 }

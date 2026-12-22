@@ -100,10 +100,11 @@ describe('dispatchCommand', () => {
 
     expect(listener).toHaveBeenCalledWith({
       positions: [
-        { x: 10, y: 10, valid: true },
-        { x: 11, y: 10, valid: true },
+        { x: 10, y: 10 },
+        { x: 11, y: 10 },
       ],
       buildingType: 'wall_segment',
+      workerIds: [3],
       playerId: 'player1',
     });
   });

@@ -51,7 +51,7 @@ export function MapPreviewModal({ maxPlayers, onLaunch, onCancel }: MapPreviewMo
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onCancel} />
 
       {/* Modal */}
-      <div className="relative bg-void-950 border border-void-700/50 rounded-xl shadow-2xl shadow-void-900/50 w-full max-w-sm mx-4">
+      <div className="relative bg-void-800 border border-void-700/50 rounded-xl shadow-2xl shadow-void-900/50 w-full max-w-sm mx-4">
         {/* Header */}
         <div className="px-5 pt-5 pb-3 border-b border-void-800/50">
           <h2 className="font-display text-lg text-white">Preview Settings</h2>

@@ -1,31 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  BUILDING_DISPLAY_NAMES,
   BUILDING_RESEARCH_MAP,
   buildTechCategories,
   formatEffect,
   getEffectIcon,
   checkRequirements,
-  TECH_CATEGORIES,
 } from '@/data/tech-tree';
 import { RESEARCH_DEFINITIONS, UpgradeEffect } from '@/data/research/dominion';
 
 describe('Tech Tree', () => {
-  describe('BUILDING_DISPLAY_NAMES', () => {
-    it('defines display names for buildings', () => {
-      expect(BUILDING_DISPLAY_NAMES.tech_center).toBe('Tech Center');
-      expect(BUILDING_DISPLAY_NAMES.arsenal).toBe('Arsenal');
-      expect(BUILDING_DISPLAY_NAMES.power_core).toBe('Power Core');
-      expect(BUILDING_DISPLAY_NAMES.ops_center).toBe('Ops Center');
-    });
-
-    it('all names are strings', () => {
-      for (const [, name] of Object.entries(BUILDING_DISPLAY_NAMES)) {
-        expect(typeof name).toBe('string');
-        expect(name.length).toBeGreaterThan(0);
-      }
-    });
-  });
 
   describe('buildTechCategories', () => {
     it('returns array of categories', () => {
@@ -39,7 +22,6 @@ describe('Tech Tree', () => {
       for (const category of categories) {
         expect(category.id).toBeTruthy();
         expect(category.name).toBeTruthy();
-        expect(typeof category.description).toBe('string');
         expect(category.buildingId).toBeTruthy();
         expect(category.buildingName).toBeTruthy();
         expect(Array.isArray(category.upgrades)).toBe(true);
@@ -242,22 +224,6 @@ describe('Tech Tree', () => {
     });
   });
 
-  describe('TECH_CATEGORIES', () => {
-    it('is pre-built array of categories', () => {
-      expect(Array.isArray(TECH_CATEGORIES)).toBe(true);
-      expect(TECH_CATEGORIES.length).toBeGreaterThan(0);
-    });
-
-    it('matches buildTechCategories result', () => {
-      const dynamic = buildTechCategories();
-      expect(TECH_CATEGORIES.length).toBe(dynamic.length);
-
-      for (let i = 0; i < TECH_CATEGORIES.length; i++) {
-        expect(TECH_CATEGORIES[i].id).toBe(dynamic[i].id);
-      }
-    });
-  });
-
   describe('upgrade chain integrity', () => {
     it('all chains have valid effect types', () => {
       const validTypes = [
@@ -268,9 +234,13 @@ describe('Tech Tree', () => {
         'range_bonus',
         'health_bonus',
         'speed_bonus',
+        'starting_energy',
+        'energy_regen',
+        'transform_speed',
+        'detection',
       ];
 
-      for (const category of TECH_CATEGORIES) {
+      for (const category of buildTechCategories()) {
         for (const chain of category.upgradeChains) {
           expect(validTypes).toContain(chain.effectType);
         }
@@ -278,7 +248,7 @@ describe('Tech Tree', () => {
     });
 
     it('chain names are derived from first level', () => {
-      for (const category of TECH_CATEGORIES) {
+      for (const category of buildTechCategories()) {
         for (const chain of category.upgradeChains) {
           if (chain.levels.length > 0) {
             // Name should be similar to first level name (minus "Level X")
@@ -292,14 +262,14 @@ describe('Tech Tree', () => {
 
   describe('category properties', () => {
     it('tech_center has infantry upgrades', () => {
-      const techCenter = TECH_CATEGORIES.find(c => c.id === 'tech_center');
+      const techCenter = buildTechCategories().find(c => c.id === 'tech_center');
       if (techCenter) {
         expect(techCenter.name).toContain('Infantry');
       }
     });
 
     it('arsenal has vehicle/ship upgrades', () => {
-      const arsenal = TECH_CATEGORIES.find(c => c.id === 'arsenal');
+      const arsenal = buildTechCategories().find(c => c.id === 'arsenal');
       if (arsenal) {
         expect(arsenal.name).toContain('Vehicle');
       }

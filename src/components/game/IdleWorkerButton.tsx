@@ -1,147 +1,68 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
-import { useGameStore } from '@/store/gameStore';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getRenderStateAdapter } from '@/engine/workers';
 import { useGameSetupStore } from '@/store/gameSetupStore';
+import { useGameStore } from '@/store/gameStore';
 
-export function IdleWorkerButton() {
-  const [idleWorkerCount, setIdleWorkerCount] = useState(0);
-  const [lastSelectedIndex, setLastSelectedIndex] = useState(0);
-  const { selectUnits, moveCameraTo, playerId } = useGameStore();
-  const isSpectator = useGameSetupStore((state) => state.isSpectator());
+const REFRESH_INTERVAL_MS = 500;
 
-  // Cache to avoid redundant scans
-  const lastTickRef = useRef(-1);
-  const cachedCountRef = useRef(0);
-
-  // Update idle worker count via event-driven approach + throttled polling
-  // Note: Hooks must be called unconditionally, so spectator check is after all hooks
-  useEffect(() => {
-    // Skip for spectators and reset count
-    if (isSpectator) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional reset for spectators
-      setIdleWorkerCount(0);
-      return;
-    }
-    const bridge = getWorkerBridge();
-    if (!bridge) return;
-
-    const computeIdleWorkers = () => {
-      const currentTick = bridge.currentTick;
-      // Skip if already computed for this tick
-      if (currentTick === lastTickRef.current) {
-        return cachedCountRef.current;
-      }
-
-      const worldAdapter = getRenderStateAdapter();
-      const workers = worldAdapter.getEntitiesWith('Unit', 'Transform', 'Selectable');
-      let count = 0;
-
-      for (const entity of workers) {
-        const unit = entity.get<{ isWorker: boolean; state: string }>('Unit');
-        const selectable = entity.get<{ playerId: string }>('Selectable');
-
-        if (
-          unit?.isWorker &&
-          unit.state === 'idle' &&
-          selectable?.playerId === playerId
-        ) {
-          count++;
-        }
-      }
-
-      lastTickRef.current = currentTick;
-      cachedCountRef.current = count;
-      return count;
-    };
-
-    const updateCount = () => {
-      const count = computeIdleWorkers();
-      setIdleWorkerCount(count);
-    };
-
-    // Subscribe to events via worker bridge event bus
-    const eventBus = bridge.eventBus;
-    const unsubSpawned = eventBus.on('unit:spawned', updateCount);
-    const unsubDied = eventBus.on('unit:died', updateCount);
-
-    // Also do an initial update
-    updateCount();
-
-    // Polling at reduced rate (1s) to catch state changes (idle<->working)
-    // The tick-based cache prevents redundant computations within the same tick
-    const interval = setInterval(updateCount, 1000);
-
-    return () => {
-      unsubSpawned();
-      unsubDied();
-      clearInterval(interval);
-    };
-  }, [playerId, isSpectator]);
-
-  const handleClick = useCallback(() => {
-    const worldAdapter = getRenderStateAdapter();
-    const workers = worldAdapter.getEntitiesWith('Unit', 'Transform', 'Selectable');
-    const idleWorkers: Array<{ id: number; x: number; y: number }> = [];
-
-    for (const entity of workers) {
+function findIdleWorkers(playerId: string): Array<{ id: number; x: number; y: number }> {
+  return getRenderStateAdapter()
+    .getEntitiesWith('Unit', 'Transform', 'Selectable')
+    .filter((entity) => {
       const unit = entity.get<{ isWorker: boolean; state: string }>('Unit');
-      const transform = entity.get<{ x: number; y: number }>('Transform');
-      const selectable = entity.get<{ playerId: string }>('Selectable');
+      const owner = entity.get<{ playerId: string }>('Selectable');
+      return unit?.isWorker && unit.state === 'idle' && owner?.playerId === playerId;
+    })
+    .map((entity) => {
+      const { x, y } = entity.get<{ x: number; y: number }>('Transform')!;
+      return { id: entity.id, x, y };
+    });
+}
 
-      if (
-        unit?.isWorker &&
-        unit.state === 'idle' &&
-        selectable?.playerId === playerId
-      ) {
-        idleWorkers.push({
-          id: entity.id,
-          x: transform?.x ?? 0,
-          y: transform?.y ?? 0,
-        });
-      }
-    }
+/** Shows how many workers have nothing to do, and selects them one after another. */
+export function IdleWorkerButton() {
+  const playerId = useGameSetupStore((state) => state.localPlayerId);
+  const [count, setCount] = useState(0);
+  const lastSelected = useRef(-1);
 
-    if (idleWorkers.length === 0) return;
-
-    // Cycle through idle workers
-    const index = lastSelectedIndex % idleWorkers.length;
-    const worker = idleWorkers[index];
-
-    // Select the worker
-    selectUnits([worker.id]);
-
-    // Move camera to the worker
-    moveCameraTo(worker.x, worker.y);
-
-    // Move to next worker on next click
-    setLastSelectedIndex((prev) => prev + 1);
-  }, [playerId, selectUnits, moveCameraTo, lastSelectedIndex]);
-
-  // Reset index when idle count changes significantly
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional reset when idle count changes
-    setLastSelectedIndex(0);
-  }, [idleWorkerCount]);
+    if (!playerId) return;
+    const refresh = (): void => setCount(findIdleWorkers(playerId).length);
+    const interval = setInterval(refresh, REFRESH_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [playerId]);
 
-  // Don't render for spectators (check after all hooks to satisfy React rules)
-  if (isSpectator) {
-    return null;
-  }
+  const selectNext = useCallback(() => {
+    const workers = playerId ? findIdleWorkers(playerId) : [];
+    if (workers.length === 0) return;
+    const next = workers.find(({ id }) => id > lastSelected.current) ?? workers[0];
+    lastSelected.current = next.id;
+    const { selectUnits, moveCameraTo } = useGameStore.getState();
+    selectUnits([next.id]);
+    moveCameraTo(next.x, next.y);
+  }, [playerId]);
 
-  if (idleWorkerCount === 0) {
-    return null; // Don't show button if no idle workers
-  }
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'F1') return;
+      event.preventDefault();
+      selectNext();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectNext]);
 
+  if (!playerId || count === 0) return null;
   return (
     <button
-      onClick={handleClick}
-      className="game-button text-sm flex items-center gap-1"
-      title="Select idle worker (F1)"
+      onClick={selectNext}
+      className="game-button text-sm"
+      title="Select the next idle worker (F1)"
     >
-      <span className="text-yellow-400">!</span>
-      <span>Idle ({idleWorkerCount})</span>
+      <span className="mr-1 text-yellow-400">!</span>
+      {count} idle
     </button>
   );
 }

@@ -1,7 +1,8 @@
 // VOIDSTRIKE Service Worker
-// Runtime caching only — no precaching of game assets (260MB+ would be insane)
+// Runtime caching only — no precaching of game assets (well over 100 MB)
 
-const CACHE_VERSION = 2;
+// Raise this whenever files in public/ change without changing their name
+const CACHE_VERSION = 3;
 const SHELL_CACHE = `voidstrike-shell-v${CACHE_VERSION}`;
 const ASSET_CACHE = `voidstrike-assets-v${CACHE_VERSION}`;
 const DATA_CACHE = `voidstrike-data-v${CACHE_VERSION}`;
@@ -58,8 +59,8 @@ self.addEventListener('fetch', (event) => {
     case 'asset-cache-first':
       event.respondWith(cacheFirst(request, ASSET_CACHE));
       return;
-    case 'data-stale-while-revalidate':
-      event.respondWith(staleWhileRevalidate(request, DATA_CACHE));
+    case 'data-network-first':
+      event.respondWith(networkFirst(request, DATA_CACHE));
       return;
     case 'navigation-network-first':
       event.respondWith(networkFirst(request, SHELL_CACHE));
@@ -111,7 +112,7 @@ function getRequestStrategy(request, pathname) {
   }
 
   if (isGameData(pathname)) {
-    return 'data-stale-while-revalidate';
+    return 'data-network-first';
   }
 
   // Always prefer the network for HTML navigations so active sessions
@@ -152,7 +153,7 @@ async function cacheFirst(request, cacheName) {
 }
 
 // Stale-While-Revalidate: return cache immediately, update in background
-// Best for app shell and game data that may change between deploys
+// Best for the app shell, whose files have a new name whenever they change
 async function staleWhileRevalidate(request, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
@@ -176,7 +177,8 @@ async function staleWhileRevalidate(request, cacheName) {
 }
 
 // Network-First: fetch the latest response, fall back to cache on network failure
-// Best for navigation HTML so deploys do not serve stale application shells.
+// Best for pages and game data. Players on different versions of the data would
+// simulate different matches.
 async function networkFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
 

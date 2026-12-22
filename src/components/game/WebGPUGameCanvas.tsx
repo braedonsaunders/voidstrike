@@ -34,13 +34,14 @@ import { useRef, useEffect, useMemo } from 'react';
 
 import { RenderStateWorldAdapter } from '@/engine/workers';
 import { useGameStore } from '@/store/gameStore';
-import { useGameSetupStore, getLocalPlayerId } from '@/store/gameSetupStore';
+import { useGameSetupStore } from '@/store/gameSetupStore';
 import { InputManager, type InputContext } from '@/engine/input';
 import { SelectionBox } from './SelectionBox';
 import { LoadingScreen } from './LoadingScreen';
 import { GraphicsOptionsPanel } from './GraphicsOptionsPanel';
 import { DebugMenuPanel } from './DebugMenuPanel';
-import { ALL_MAPS, DEFAULT_MAP, MapData, getMapById } from '@/data/maps';
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { DEFAULT_MAP, findMap, type MapData } from '@/data/maps';
 import { debugInitialization } from '@/utils/debugLogger';
 import AssetManager from '@/assets/AssetManager';
 import { useUIStore, UIState } from '@/store/uiStore';
@@ -64,14 +65,10 @@ export function WebGPUGameCanvas() {
 
   const selectedMapId = useGameSetupStore((state) => state.selectedMapId);
   const customMapData = useGameSetupStore((state) => state.customMapData);
-  const currentMap = useMemo<MapData>(() => {
-    if (customMapData) {
-      return customMapData;
-    }
-
-    const requestedMap = getMapById(selectedMapId);
-    return requestedMap ?? DEFAULT_MAP;
-  }, [customMapData, selectedMapId]);
+  const currentMap = useMemo<MapData>(
+    () => customMapData ?? findMap(selectedMapId) ?? DEFAULT_MAP,
+    [customMapData, selectedMapId]
+  );
 
   // Get store state
   const {
@@ -90,7 +87,7 @@ export function WebGPUGameCanvas() {
   // Worker bridge hook - manages worker lifecycle, game instance, event bus
   const {
     workerBridgeRef,
-    eventHandlerRef,
+    audioRef,
     gameRef,
     worldProviderRef,
     eventBusRef,
@@ -124,7 +121,6 @@ export function WebGPUGameCanvas() {
     canvasRef: threeCanvasRef,
     containerRef,
     gameRef,
-    workerBridgeRef,
     worldProviderRef,
     eventBusRef,
     getGameTime,
@@ -183,28 +179,9 @@ export function WebGPUGameCanvas() {
 
     const initializeGame = async () => {
       try {
-        if (customMapData) {
-          debugInitialization.log(
-            `[WebGPUGameCanvas] Loading custom/preview map: ${currentMap.name}`
-          );
-        } else {
-          if (getMapById(selectedMapId)) {
-            debugInitialization.log(
-              `[WebGPUGameCanvas] Loading map: ${currentMap.name} (${currentMap.width}x${currentMap.height})`
-            );
-          } else {
-            debugInitialization.warn(
-              `[WebGPUGameCanvas] Map '${selectedMapId}' not found in registry, falling back to default`
-            );
-            debugInitialization.log(
-              `[WebGPUGameCanvas] Available maps:`,
-              Object.keys(ALL_MAPS).join(', ')
-            );
-            debugInitialization.log(
-              `[WebGPUGameCanvas] Fallback to map: ${currentMap.name} (${currentMap.width}x${currentMap.height})`
-            );
-          }
-        }
+        debugInitialization.log(
+          `[WebGPUGameCanvas] Loading map: ${currentMap.name} (${currentMap.width}x${currentMap.height})`
+        );
 
         setProgress(10, 'Loading 3D models');
 
@@ -217,49 +194,33 @@ export function WebGPUGameCanvas() {
         await AssetManager.waitForPreloading();
         setProgress(50, 'Initializing worker');
 
-        // Initialize worker bridge (creates WorkerBridge, MainThreadEventHandler, Game)
+        // Initialize worker bridge (creates WorkerBridge, GameAudio, Game)
         const workerSuccess = await initializeWorkerBridge();
         if (!workerSuccess) {
           debugInitialization.error('[WebGPUGameCanvas] Worker initialization failed');
           initializationStartedRef.current = false;
-          setProgress(0, 'Error - worker initialization failed');
+          setProgress(0, 'Error: the game could not be started');
           return;
         }
 
         setProgress(60, 'Initializing WebGPU renderer');
 
-        // Set decoration collisions from environment (after renderer creates environment)
         // Initialize renderer (which creates all sub-renderers)
         const success = await initializeRenderer();
         if (!success) {
           debugInitialization.error('[WebGPUGameCanvas] Renderer initialization failed');
           initializationStartedRef.current = false;
-          setProgress(0, 'Error - falling back to WebGL');
+          setProgress(0, 'Error: this browser cannot show the game. It needs WebGPU or WebGL 2');
           return;
-        }
-
-        // Set decoration collisions on game instance
-        if (gameRef.current && refs.environment.current) {
-          gameRef.current.setDecorationCollisions(refs.environment.current.getRockCollisions());
         }
 
         // Spawn entities
         setProgress(75, 'Synchronizing game state');
         await spawnEntities();
 
-        // Re-set player ID on fog of war now that players are registered
-        const localPlayerId = getLocalPlayerId();
-        if (refs.fogOfWar.current && localPlayerId) {
-          refs.fogOfWar.current.setPlayerId(localPlayerId);
-        }
-
         // Initialize audio system with camera and biome, then start music
-        if (eventHandlerRef.current) {
-          const camera = refs.camera.current?.camera ?? undefined;
-          const biome = currentMap.biome;
-          await eventHandlerRef.current.initializeAudio(camera, biome);
-          await eventHandlerRef.current.startGameplayMusic();
-        }
+        await audioRef.current?.initialize(refs.camera.current?.camera, currentMap.biome);
+        void audioRef.current?.startMusic();
 
         setProgress(80, 'Initializing overlay system');
 
@@ -280,7 +241,7 @@ export function WebGPUGameCanvas() {
       } catch (error) {
         debugInitialization.error('[WebGPUGameCanvas] Initialization failed:', error);
         initializationStartedRef.current = false;
-        setProgress(0, 'Error - falling back to WebGL');
+        setProgress(0, 'Error: the game could not be started');
       }
     };
 
@@ -293,8 +254,6 @@ export function WebGPUGameCanvas() {
     };
   }, [
     currentMap,
-    customMapData,
-    selectedMapId,
     initializeRenderer,
     initializeWorkerBridge,
     spawnEntities,
@@ -302,10 +261,9 @@ export function WebGPUGameCanvas() {
     setProgress,
     refs.camera,
     refs.environment,
-    refs.fogOfWar,
     refs.overlayManager,
     eventBusRef,
-    eventHandlerRef,
+    audioRef,
     gameRef,
   ]);
 
@@ -478,58 +436,53 @@ export function WebGPUGameCanvas() {
       {isBuilding && (
         <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-void-600 z-20">
           <span className="text-void-300">
-            Placing {buildingType} - Click to place, ESC to cancel
+            Placing {(buildingType && BUILDING_DEFINITIONS[buildingType]?.name) ?? buildingType} -
+            Click to place, ESC to cancel
           </span>
         </div>
       )}
 
       {commandTargetMode === 'attack' && (
         <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-red-600 z-20">
-          <span className="text-red-400">Attack-Move - Click canvas or minimap, ESC to cancel</span>
+          <span className="text-red-400">
+            Attack - Click a target, ground or minimap, ESC to cancel
+          </span>
         </div>
       )}
 
       {commandTargetMode === 'move' && (
         <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-blue-600 z-20">
-          <span className="text-blue-400">Move - Click canvas or minimap, ESC to cancel</span>
+          <span className="text-blue-400">Move - Click ground or minimap, ESC to cancel</span>
         </div>
       )}
 
       {isSettingRallyPoint && (
         <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-green-600 z-20">
-          <span className="text-green-400">
-            Set Rally Point - Right-click to set, ESC to cancel
-          </span>
+          <span className="text-green-400">Rally Point - Click to set, ESC to cancel</span>
         </div>
       )}
 
       {commandTargetMode === 'patrol' && (
         <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-yellow-600 z-20">
-          <span className="text-yellow-400">
-            Patrol Mode - Click canvas or minimap, ESC to cancel
-          </span>
+          <span className="text-yellow-400">Patrol - Click ground or minimap, ESC to cancel</span>
         </div>
       )}
 
       {isRepairMode && (
         <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-cyan-600 z-20">
-          <span className="text-cyan-400">
-            Repair Mode - Right-click on building or mech unit, ESC to cancel
-          </span>
+          <span className="text-cyan-400">Repair - Click a building or machine, ESC to cancel</span>
         </div>
       )}
 
       {abilityTargetMode && (
         <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-purple-600 z-20">
-          <span className="text-purple-400">Select Target - Click location, ESC to cancel</span>
+          <span className="text-purple-400">Select Target - Click it, ESC to cancel</span>
         </div>
       )}
 
       {isLandingMode && (
         <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/80 px-4 py-2 rounded border border-blue-600 z-20">
-          <span className="text-blue-400">
-            Landing Mode - Right-click to select landing location, ESC to cancel
-          </span>
+          <span className="text-blue-400">Landing - Click where to land, ESC to cancel</span>
         </div>
       )}
 
