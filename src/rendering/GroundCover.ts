@@ -38,7 +38,7 @@ interface CoverLook {
 
 const COVERS: Record<BiomeType, CoverLook[]> = {
   grassland: [
-    { shape: 'grass', colors: [0x2c3d12, 0x86a03c], size: 0.42, density: 5, spread: 0.72 },
+    { shape: 'grass', colors: [0x2b3a16, 0x7f9444], size: 0.33, density: 7, spread: 0.72 },
     { shape: 'pebbles', colors: [0x5c574c, 0x8c867a], size: 0.13, density: 0.6, spread: 0.45 },
   ],
   desert: [
@@ -56,7 +56,7 @@ const COVERS: Record<BiomeType, CoverLook[]> = {
     { shape: 'pebbles', colors: [0x1c1630, 0x54448a], size: 0.18, density: 1.8, spread: 0.45 },
   ],
   jungle: [
-    { shape: 'grass', colors: [0x142008, 0x4e7a22], size: 0.62, density: 6, spread: 0.85 },
+    { shape: 'grass', colors: [0x142008, 0x527630], size: 0.46, density: 8, spread: 0.85 },
     { shape: 'pebbles', colors: [0x3a3e30, 0x68705a], size: 0.16, density: 0.5, spread: 0.4 },
   ],
   ocean: [

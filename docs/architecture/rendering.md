@@ -34,7 +34,10 @@ Announcements and the countdown are React components (`MatchAnnouncements`).
 6. Effects and markers from the `effectsScene` are laid over it. Smoke and sparks have
    no motion the temporal filter could follow, and lines stay crisp this way. They
    compare depths themselves (`effects/sceneDepth`).
-7. Bloom, tone mapping and color grading.
+7. Bloom, tone mapping (AgX, which is flat by itself) and color grading.
+
+The lens is narrow (`CAMERA.FOV`), as in other strategy games: things look closer and
+hardly get distorted at the edges. Distances for levels of detail take that into account.
 
 `src/data/graphicsSettings.ts` has the settings and presets. `AutoQuality` lowers the
 preset for players who never chose one if the game is slow.
@@ -54,6 +57,11 @@ preset for players who never chose one if the game is slow.
   animated soldiers is still one draw call.
 - Creatures have no skeleton. `models/gait.ts` swings their legs, beats their wings and
   lets tentacles drift in the vertex shader, from four numbers per creature.
+- Neither have vehicles and turrets. `machine` in `src/data/models.ts` says which part is
+  the turret, the wheels or a dish, and `models/machine.ts` turns it. `MachinePlayer`
+  aims at whatever the last `combat:attack` event was about.
+- Feet must not slide. `src/data/clipSpeeds.json` has how fast the ground passes under
+  them in each clip, and `UnitRenderer` plays clips at the speed that fits.
 
 Sizes come from the files into `src/data/modelSizes.json`. The simulation never looks
 at them: what affects a match is in `src/data/unitDimensions.ts`.
@@ -65,7 +73,8 @@ made of, and the height maps of the materials decide where one ends and the next
 begins. Vertex attributes add patches of bare earth, worn ramps and rock on cliffs.
 
 Cliffs are shaped into rock and cells marked `void` drop into chasms, for the eye only:
-`getHeightAt` returns the height that the simulation uses.
+`getHeightAt` returns the height that the simulation uses. `smoothOutlines` moves the
+corners of cliffs sideways, so that plateaus are round although maps are made of squares.
 
 Each biome has two compressed texture arrays in `public/textures/ground` with one layer
 per material (`groundTextures.ts`), since WebGL allows no more than 16 textures.

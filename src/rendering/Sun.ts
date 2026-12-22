@@ -28,6 +28,8 @@ const SHADOW_QUALITY: Record<Exclude<GraphicsQuality, 'off'>, ShadowQuality> = {
   ultra: { mapSize: 4096, radius: 2.5, interval: 1, maxExtent: 120 },
 };
 
+/** Below 1, so that units can still be made out in the shade. */
+const SHADOW_STRENGTH = 0.86;
 const SUN_DISTANCE = 120;
 /** Extents are rounded up to a multiple of this, so that zooming does not make shadows swim. */
 const EXTENT_STEP = 8;
@@ -65,6 +67,7 @@ export class Sun {
     this.light = new THREE.DirectionalLight(settings.sunColor, settings.sunIntensity);
     this.light.castShadow = true;
     this.light.shadow.autoUpdate = false;
+    this.light.shadow.intensity = SHADOW_STRENGTH;
     this.light.shadow.bias = -0.0004;
     this.light.position.copy(this.direction).multiplyScalar(SUN_DISTANCE);
 

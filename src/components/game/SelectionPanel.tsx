@@ -234,11 +234,8 @@ export const SelectionPanel = memo(function SelectionPanel() {
   }, [selectedUnits]);
 
   if (selectedInfo.length === 0) {
-    return (
-      <div className="game-panel p-4 h-52 flex items-center justify-center">
-        <span className="text-void-400 text-sm">Select units or buildings</span>
-      </div>
-    );
+    // The map deserves the space when there is nothing to say
+    return null;
   }
 
   if (selectedInfo.length === 1) {

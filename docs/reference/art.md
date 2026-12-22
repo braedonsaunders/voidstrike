@@ -12,6 +12,8 @@ One GLB per thing at `public/models/{kind}/{id}.glb`, compressed with
 - Surface texture: glow in red, roughness in green, metalness in blue.
 - Soldiers and mechs have a skeleton with the clips `idle`, `walk`, `run`, `shoot`,
   `attack` or `work`, and `death`.
+  Their walking speeds are in `src/data/clipSpeeds.json`: measure them again after
+  changing a clip.
 - Creatures have none. `gait` in `src/data/models.ts` says where their legs, wings,
   tentacles and tails are, and the graphics card moves them.
 
@@ -26,7 +28,7 @@ says what is missing.
 | Creature          | 7,000 to 13,000                |
 | Capital ship      | 16,000                         |
 | Building          | 7,000 to 16,000                |
-| Tree              | 9,000 to 12,000                |
+| Tree              | 9,000 to 30,000 with leaves    |
 | Rock, debris      | 2,500 to 5,000                 |
 
 ## Ground textures

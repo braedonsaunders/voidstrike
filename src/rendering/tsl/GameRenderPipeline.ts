@@ -64,6 +64,12 @@ import { createFogOfWarPass, type FogOfWarPass } from './FogOfWarPass';
 const BLOOM_THRESHOLD = 1;
 const BLOOM_RADIUS = 0.55;
 
+/** What gives the tone mapping its punch, on top of what the player sets. */
+const FILM_EXPOSURE = 1.3;
+const FILM_SATURATION = 1.22;
+const FILM_CONTRAST = 1.32;
+const MIDDLE_GRAY = 0.42;
+
 /** In meters. Reaches from a soldier's boots to the gaps between buildings. */
 const OCCLUSION_RADIUS = 1.6;
 const GLOBAL_ILLUMINATION_RADIUS = 10;
@@ -358,10 +364,12 @@ export class GameRenderPipeline {
   /** Exposure, tone mapping, color and vignette. */
   private grade(image: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
     return Fn(() => {
-      const exposed = vec4(vec4(image).rgb.mul(this.uExposure), 1);
-      const mapped = renderOutput(exposed, THREE.ACESFilmicToneMapping, THREE.SRGBColorSpace);
-      const color = saturation(mapped.rgb, this.uSaturation).toVar();
-      color.assign(color.sub(0.5).mul(this.uContrast).add(0.5));
+      const exposed = vec4(vec4(image).rgb.mul(this.uExposure.mul(FILM_EXPOSURE)), 1);
+      // Keeps the colors of explosions, but is meant to be graded: it is flat on its own
+      const mapped = renderOutput(exposed, THREE.AgXToneMapping, THREE.SRGBColorSpace);
+      const color = saturation(mapped.rgb, this.uSaturation.mul(FILM_SATURATION)).toVar();
+      const contrast = this.uContrast.mul(FILM_CONTRAST);
+      color.assign(color.sub(MIDDLE_GRAY).mul(contrast).add(MIDDLE_GRAY));
 
       const fromCenter = screenUV.sub(0.5);
       const corner = smoothstep(0.12, 0.6, dot(fromCenter, fromCenter));

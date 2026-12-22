@@ -41,6 +41,12 @@ const STUCK_DISTANCE = 0.2;
 /** Repaths without progress before a unit settles where it stands. */
 const MAX_STUCK_REPATHS = 3;
 
+/** Work is worth more attempts, but not endless ones: somebody else may get there. */
+const MAX_STUCK_WORK_REPATHS = 8;
+
+/** Seams between navigation polygons can hold a unit. This far ahead it is past them. */
+const SEAM_HOP_DISTANCE = 1.2;
+
 /** Closer than this to the destination a blocked unit settles immediately. */
 const SETTLE_DISTANCE = 3;
 
@@ -480,6 +486,21 @@ export class PathfindingSystem extends System {
     return true;
   }
 
+  /** Step over whatever holds a unit in place although its path is clear. */
+  private hopAhead(unit: Unit, x: number, y: number): boolean {
+    const next = unit.path.slice(unit.pathIndex).find((point) => {
+      return point.gateId === undefined && distance(x, y, point.x, point.y) > 0.3;
+    });
+    if (!next || unit.escapePoint) return false;
+    const away = distance(x, y, next.x, next.y);
+    const share = Math.min(1, SEAM_HOP_DISTANCE / away);
+    const landing = { x: x + (next.x - x) * share, y: y + (next.y - y) * share };
+    if (!this.recast.isWalkable(landing.x, landing.y, unit.movementDomain)) return false;
+    unit.escapePoint = landing;
+    unit.setPath([landing]);
+    return true;
+  }
+
   private updateEscapingUnits(): void {
     for (const entity of this.world.getEntitiesWith('Unit', 'Transform')) {
       const unit = entity.get<Unit>('Unit')!;
@@ -585,11 +606,22 @@ export class PathfindingSystem extends System {
         continue;
       }
 
+      if (unit.state === 'building' && state.repaths >= MAX_STUCK_WORK_REPATHS) {
+        this.progress.delete(entity.id);
+        unit.path = [];
+        unit.pathIndex = 0;
+        const buildingId = unit.constructingBuildingId;
+        unit.cancelBuilding();
+        if (buildingId !== null) this.game.eventBus.emit('building:unreachable', { buildingId });
+        continue;
+      }
+
       if (state.repaths === 0) {
         state.stuckX = x;
         state.stuckY = y;
       }
       state.repaths++;
+      if (state.repaths > 1 && this.hopAhead(unit, x, y)) continue;
       this.requestPath(entity.id, endX, endY, 3);
     }
   }

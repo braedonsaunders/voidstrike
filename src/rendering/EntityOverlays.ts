@@ -24,7 +24,7 @@ import { getRoom, placeEffect } from './effects/sceneDepth';
 const START_CAPACITY = 128;
 const BAR_HEIGHT = 0.16;
 const FLOATS_PER_SLOT = 4;
-const PATH_WIDTH = 0.16;
+const PATH_WIDTH = 0.11;
 
 /** Instances that are listed again every frame, with two groups of four values each. */
 class FrameList {
@@ -164,12 +164,12 @@ export class EntityOverlays {
       const segments = smoothstep(-0.75, -0.55, angle.mul(4).add(this.uTime.mul(0.7)).sin());
       const inner = smoothstep(vRadius.mul(0.55), vRadius, distance)
         .mul(step(distance, vRadius.sub(0.09)))
-        .mul(0.16);
+        .mul(0.05);
       const alpha = line
         .mul(segments)
         .add(inner)
         .mul(smoothstep(-0.45, -0.3, getRoom()));
-      return vec4(tint.rgb.mul(mix(float(0.8), float(2.4), line)), alpha.mul(0.95));
+      return vec4(tint.rgb.mul(mix(float(0.7), float(1.6), line)), alpha.mul(0.95));
     }, 'vec4')();
     return material;
   }
@@ -203,10 +203,10 @@ export class EntityOverlays {
       const dash = smoothstep(0.42, 0.36, vAlong.sub(this.uTime.mul(1.6)).fract().sub(0.5).abs());
       const soft = smoothstep(0.5, 0.2, uv().y.sub(0.5).abs());
       return vec4(
-        vColor.pow(2.2).mul(1.8),
+        vColor.pow(2.2).mul(1.1),
         dash
           .mul(soft)
-          .mul(0.85)
+          .mul(0.6)
           .mul(smoothstep(-0.3, 0, getRoom()))
       );
     }, 'vec4')();

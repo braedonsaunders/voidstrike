@@ -58,9 +58,9 @@ export const PARTICLE_LOOKS = {
     growth: 3.2,
     gravity: 0.7,
     drag: 1.6,
-    opacity: 0.6,
-    start: new Color(0x2b2622),
-    end: new Color(0x6d6a66),
+    opacity: 0.45,
+    start: new Color(0x57504a),
+    end: new Color(0x8d8a86),
   },
   /** What shells and missiles leave behind them. */
   trail: {

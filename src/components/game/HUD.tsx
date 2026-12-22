@@ -466,7 +466,7 @@ export const HUD = memo(function HUD() {
         </div>
 
         {/* Selection panel - allow drag selection through but enable clicks on panel content */}
-        <div className="flex-1 mx-4 pointer-events-auto">
+        <div className="mx-4 min-w-0 max-w-3xl flex-1 pointer-events-auto">
           <SelectionPanel />
         </div>
 

@@ -48,6 +48,11 @@ const CLIFF_STEPS = 5;
 /** Rock grows to its full roughness within this distance from level ground, in meters. */
 const CLIFF_BLEND = 0.55;
 
+/** More passes straighten longer steps. */
+const OUTLINE_PASSES = 24;
+/** In meters. Farther than this and units would seem to float next to an edge. */
+const MAX_SHIFT = 0.8;
+
 interface VertexLook {
   normal: THREE.Vector3;
   tint: THREE.Color;
@@ -189,6 +194,8 @@ export class Terrain {
   private heightMap: Float32Array;
   /** The same with chasms, which nobody can walk on, so only the eye has to know. */
   private shownHeights!: Float32Array;
+  /** How far each grid point is moved sideways, x and y in turns. */
+  private shifts!: Float32Array;
   /** How deep in a chasm each grid point is, 0-1. */
   private chasmDepths!: Float32Array;
   private gridWidth: number;
@@ -270,6 +277,7 @@ export class Terrain {
     // Apply smoothing
     this.smoothHeightMap(2);
     this.digChasms();
+    this.smoothOutlines();
 
     // Calculate chunk grid dimensions
     const chunksX = Math.ceil(width / TERRAIN_CHUNK_SIZE);
@@ -356,9 +364,10 @@ export class Terrain {
               this.shapeCliff(x + u, y + v, point);
               this.getCliffNormal(x + u, y + v, normal);
             } else {
+              const index = ((y + row) * this.gridWidth + x + column) * 2;
               point.set(
-                x + u,
-                -(y + v),
+                x + u + this.shifts[index],
+                -(y + v) - this.shifts[index + 1],
                 this.shownHeights[(y + row) * this.gridWidth + x + column]
               );
               normal.copy(corners[row * 2 + column].normal);
@@ -402,6 +411,84 @@ export class Terrain {
     geometry.setAttribute('aPlatform', new THREE.Float32BufferAttribute(platforms, 1));
     geometry.setIndex(new THREE.Uint32BufferAttribute(indices, 1));
     return geometry;
+  }
+
+  /**
+   * The map is made of squares, so the edge of a plateau is a staircase. Moves its
+   * corners sideways until they form a line. Only for the eye, like the rock.
+   */
+  private smoothOutlines(): void {
+    const { width, height } = this.mapData;
+    const { gridWidth, shownHeights } = this;
+    this.shifts = new Float32Array(gridWidth * this.gridHeight * 2);
+
+    const corners: { x: number; y: number; index: number; next: number[] }[] = [];
+    const isCorner = new Uint8Array(shownHeights.length);
+    for (let y = 1; y < height; y++) {
+      for (let x = 1; x < width; x++) {
+        const cells = TOUCHING_CELLS.map(([dx, dy]) => [x + dx, y + dy] as const);
+        if (cells.some(([cx, cy]) => this.isPlatformCell(cx, cy))) continue;
+        const cliffs = cells.filter(([cx, cy]) => this.isCliffCached(cx, cy)).length;
+        if (cliffs === 0 || cliffs === cells.length) continue;
+        const index = y * gridWidth + x;
+        isCorner[index] = 1;
+        corners.push({ x, y, index, next: [] });
+      }
+    }
+    for (const corner of corners) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const other = corner.index + dy * gridWidth + dx;
+          if (other === corner.index || !isCorner[other]) continue;
+          // Top and bottom of a cliff are two different lines
+          if (Math.abs(shownHeights[other] - shownHeights[corner.index]) > CLIFF_RISE / 2) continue;
+          corner.next.push(other);
+        }
+      }
+    }
+
+    const moved = new Float32Array(corners.length * 2);
+    for (let pass = 0; pass < OUTLINE_PASSES; pass++) {
+      corners.forEach(({ x, y, index, next }, i) => {
+        // The end of a line stays, or lines would get shorter
+        if (next.length < 2) return;
+        let [sumX, sumY] = [0, 0];
+        for (const other of next) {
+          sumX += (other % gridWidth) + this.shifts[other * 2] - x;
+          sumY += Math.floor(other / gridWidth) + this.shifts[other * 2 + 1] - y;
+        }
+        const shiftX = lerp(this.shifts[index * 2], sumX / next.length, 0.5);
+        const shiftY = lerp(this.shifts[index * 2 + 1], sumY / next.length, 0.5);
+        const scale = Math.min(1, MAX_SHIFT / (Math.hypot(shiftX, shiftY) || 1));
+        moved[i * 2] = shiftX * scale;
+        moved[i * 2 + 1] = shiftY * scale;
+      });
+      corners.forEach(({ index }, i) => {
+        this.shifts[index * 2] = moved[i * 2];
+        this.shifts[index * 2 + 1] = moved[i * 2 + 1];
+      });
+    }
+
+    // Neighbors give way, so that nothing folds over
+    for (const { index } of corners) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const other = index + dy * gridWidth + dx;
+          if (isCorner[other]) continue;
+          this.shifts[other * 2] += this.shifts[index * 2] * 0.12;
+          this.shifts[other * 2 + 1] += this.shifts[index * 2 + 1] * 0.12;
+        }
+      }
+    }
+  }
+
+  private getShift(x: number, y: number, axis: 0 | 1): number {
+    const { width, height } = this.mapData;
+    const left = clamp(Math.floor(x), 0, width - 1);
+    const top = clamp(Math.floor(y), 0, height - 1);
+    const at = (dx: number, dy: number): number =>
+      this.shifts[((top + dy) * this.gridWidth + left + dx) * 2 + axis];
+    return lerp(lerp(at(0, 0), at(1, 0), x - left), lerp(at(0, 1), at(1, 1), x - left), y - top);
   }
 
   private isCliffCell(x: number, y: number): boolean {
@@ -453,7 +540,9 @@ export class Terrain {
   private shapeCliff(x: number, y: number, target: THREE.Vector3): THREE.Vector3 {
     const height = this.sampleHeight(x, y);
     const roughness = this.getRoughness(x, y);
-    if (roughness === 0) return target.set(x, -y, height);
+    const shownX = x + this.getShift(x, y, 0);
+    const shownY = y + this.getShift(x, y, 1);
+    if (roughness === 0) return target.set(shownX, -shownY, height);
     const slopeX = this.sampleHeight(x + 0.5, y) - this.sampleHeight(x - 0.5, y);
     const slopeY = this.sampleHeight(x, y + 0.5) - this.sampleHeight(x, y - 0.5);
     const steepness = Math.hypot(slopeX, slopeY) || 1;
@@ -465,8 +554,8 @@ export class Terrain {
     const layer = Math.sin(height * 3.1 + perlinNoise(x * 0.3, y * 0.3) * 5);
     const bulge = roughness * ((boulders - 0.6) * 0.75 + detail * 0.35 + layer * 0.16);
     return target.set(
-      x - (slopeX / steepness) * bulge,
-      -(y - (slopeY / steepness) * bulge),
+      shownX - (slopeX / steepness) * bulge,
+      -(shownY - (slopeY / steepness) * bulge),
       height + roughness * (detail * 0.3 + layer * 0.12)
     );
   }

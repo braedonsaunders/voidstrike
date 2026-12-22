@@ -5,6 +5,7 @@
  * Has to stay free of three.js, since the simulation reads it too.
  */
 
+import clipSpeeds from './clipSpeeds.json';
 import sizes from './modelSizes.json';
 
 export interface ModelSize {
@@ -49,6 +50,22 @@ export interface Gait {
   beatsPerSecond?: number;
 }
 
+/** Parts of a machine that move. Places are in meters, `above` is a share of the height. */
+export interface Machine {
+  /** Turns towards whatever it shoots at. */
+  turret?: {
+    above: number;
+    pivot: readonly [x: number, z: number];
+    /** Distance from the pivot at which the barrel begins. */
+    barrelFrom: number;
+    /** The model has its barrel at the back. */
+    facesBack?: boolean;
+  };
+  /** Keeps turning, like a radar dish. */
+  spin?: { above: number; pivot: readonly [x: number, z: number]; turnsPerSecond: number };
+  wheels?: { axles: readonly number[]; height: number; radius: number; inner: number };
+}
+
 export interface ModelSpec {
   kind: ModelKind;
   /** Brightness of lamps and other glowing parts. */
@@ -67,6 +84,7 @@ export interface ModelSpec {
   /** Floats this far above the ground without being an aircraft. */
   hover?: number;
   gait?: Gait;
+  machine?: Machine;
   /** Living buildings swell by this share of their size. */
   breath?: number;
 }
@@ -97,10 +115,15 @@ export const MODELS: Record<string, ModelSpec> = {
   },
   scorcher: {
     kind: 'units',
+    machine: {
+      turret: { above: 0.87, pivot: [-0.35, 0.03], barrelFrom: 0.1 },
+      wheels: { axles: [-0.71, 0.67], height: 0.36, radius: 0.38, inner: 0.36 },
+    },
     trails: [{ type: 'dust', points: both(-0.4, 0.03, 0.35), perSecond: 12, scale: 0.9 }],
   },
   devastator: {
     kind: 'units',
+    machine: { turret: { above: 0.655, pivot: [-0.62, 0.05], barrelFrom: 1 } },
     trails: [
       { type: 'dust', points: both(-0.42, 0.03, 0.36), perSecond: 9, scale: 1.2 },
       { type: 'exhaust', points: [[-0.48, 0.45, 0]], perSecond: 5, scale: 0.6 },
@@ -234,9 +257,21 @@ export const MODELS: Record<string, ModelSpec> = {
     },
   },
 
-  headquarters: { kind: 'buildings' },
-  orbital_station: { kind: 'buildings', pulse: { amount: 0.35, speed: 0.4 } },
-  bastion: { kind: 'buildings' },
+  headquarters: {
+    kind: 'buildings',
+    machine: { spin: { above: 0.72, pivot: [-1.55, -0.6], turnsPerSecond: 0.12 } },
+  },
+  orbital_station: {
+    kind: 'buildings',
+    pulse: { amount: 0.35, speed: 0.4 },
+    machine: { spin: { above: 0.6, pivot: [-0.17, 0.16], turnsPerSecond: 0.08 } },
+  },
+  bastion: {
+    kind: 'buildings',
+    machine: {
+      turret: { above: 0.64, pivot: [-0.17, 0.07], barrelFrom: 0.7, facesBack: true },
+    },
+  },
   supply_cache: { kind: 'buildings' },
   extractor: { kind: 'buildings' },
   infantry_bay: { kind: 'buildings' },
@@ -252,15 +287,30 @@ export const MODELS: Record<string, ModelSpec> = {
     pulse: { amount: 0.4, speed: 0.5 },
     lamp: { color: 0xffa040, intensity: 60, distance: 12, at: 0.6 },
   },
-  ops_center: { kind: 'buildings', pulse: { amount: 0.3, speed: 0.4 } },
-  radar_array: { kind: 'buildings' },
-  defense_turret: { kind: 'buildings' },
+  ops_center: {
+    kind: 'buildings',
+    pulse: { amount: 0.3, speed: 0.4 },
+    machine: { spin: { above: 0.56, pivot: [-0.04, 0.07], turnsPerSecond: 0.1 } },
+  },
+  radar_array: {
+    kind: 'buildings',
+    machine: { spin: { above: 0.82, pivot: [0.08, -0.03], turnsPerSecond: 0.2 } },
+  },
+  defense_turret: {
+    kind: 'buildings',
+    machine: { turret: { above: 0.3, pivot: [0, 0], barrelFrom: 0.3 } },
+  },
   research_module: { kind: 'buildings' },
   production_module: { kind: 'buildings' },
   wall_segment: { kind: 'buildings' },
   wall_gate: { kind: 'buildings' },
   offshore_platform: { kind: 'buildings' },
-  offshore_platform_armed: { kind: 'buildings' },
+  offshore_platform_armed: {
+    kind: 'buildings',
+    machine: {
+      turret: { above: 0.54, pivot: [0.05, 0.02], barrelFrom: 0.5, facesBack: true },
+    },
+  },
 
   sanctum: {
     kind: 'buildings',
@@ -360,6 +410,14 @@ const UNKNOWN_SIZE: ModelSize = { length: 1, width: 1, height: 1.5 };
 
 export function getModelSize(id: string): ModelSize {
   return (sizes as Record<string, ModelSize>)[id] ?? UNKNOWN_SIZE;
+}
+
+/** Faster than this many times its walking pace, a soldier runs. */
+export const RUN_FROM = 1.9;
+
+/** How fast the ground passes under the feet in each clip, in meters per second. */
+export function getClipSpeeds(id: string): { walk: number; run: number } {
+  return (clipSpeeds as Record<string, { walk: number; run: number }>)[id] ?? { walk: 1.5, run: 3 };
 }
 
 /** Half of the longer side, seen from above. */

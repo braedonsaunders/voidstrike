@@ -94,9 +94,7 @@ export const CommandCard = memo(function CommandCard() {
 
   useCommandShortcuts(commands, explainDisabled);
 
-  if (commands.length === 0) {
-    return <div className="game-panel h-52 w-80" />;
-  }
+  if (commands.length === 0) return null;
 
   const hovered = commands.find(({ id }) => id === hoveredId);
 

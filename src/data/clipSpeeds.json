@@ -1,0 +1,42 @@
+{
+  "trooper": {
+    "walk": 1.17,
+    "run": 3.28
+  },
+  "breacher": {
+    "walk": 1.54,
+    "run": 3.69
+  },
+  "vanguard": {
+    "walk": 1.25,
+    "run": 5.25
+  },
+  "operative": {
+    "walk": 1.23,
+    "run": 4.1
+  },
+  "fabricator": {
+    "walk": 0.63,
+    "run": 4.55
+  },
+  "colossus": {
+    "walk": 2.78,
+    "run": 4.11
+  },
+  "acolyte": {
+    "walk": 1.48,
+    "run": 3.75
+  },
+  "shade": {
+    "walk": 1.49,
+    "run": 4.26
+  },
+  "arbiter": {
+    "walk": 1.55,
+    "run": 3.61
+  },
+  "aegis": {
+    "walk": 2.53,
+    "run": 5.44
+  }
+}

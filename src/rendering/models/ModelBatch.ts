@@ -20,6 +20,8 @@ export interface InstanceLook {
   builtUpTo?: number;
   /** A hologram, which starts at this height in the world. */
   ghostFrom?: number;
+  /** Bars of steel instead of a hologram. */
+  isScaffold?: boolean;
   /** 0-1. */
   damage?: number;
   /** Below 0 for a hit on its shield. */
@@ -126,13 +128,14 @@ export class ModelBatch {
       ghostFrom,
       damage = 0,
       flash = 0,
+      isScaffold = false,
     } = look;
     const isGhost = ghostFrom !== undefined;
     const state = offset + PLACE_FLOATS * 2;
     values[state] = builtUpTo;
     values[state + 1] = isGhost ? 1 : 0;
     values[state + 2] = isGhost ? ghostFrom : damage;
-    values[state + 3] = isGhost ? 0 : flash;
+    values[state + 3] = isGhost ? (isScaffold ? 1 : 0) : flash;
     values[state + 4] = color.r;
     values[state + 5] = color.g;
     values[state + 6] = color.b;
