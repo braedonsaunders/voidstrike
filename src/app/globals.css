@@ -32,6 +32,9 @@
   --font-mono: var(--font-jetbrains), monospace;
 }
 
+/* Laptops, where every line counts */
+@custom-variant short (@media (max-height: 820px));
+
 @utility game-panel {
   @apply rounded-lg border border-white/10 bg-void-950/85 shadow-lg backdrop-blur-md;
 }

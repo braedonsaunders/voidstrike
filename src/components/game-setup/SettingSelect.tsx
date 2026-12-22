@@ -18,13 +18,13 @@ export function SettingSelect<T extends string>({
   onChange,
 }: SettingSelectProps<T>) {
   return (
-    <label className="flex items-center justify-between py-1.5 text-sm text-white/80">
+    <label className="flex min-w-0 flex-col gap-1.5 text-xs text-white/60">
       {label}
       <select
         value={value}
         disabled={isReadOnly}
         onChange={(event) => onChange(event.target.value as T)}
-        className={SELECT_CLASS}
+        className={`${SELECT_CLASS} w-full`}
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
