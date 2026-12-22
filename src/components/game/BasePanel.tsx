@@ -81,8 +81,8 @@ export const BasePanel = memo(function BasePanel({
   badge,
   headerActions,
   fontFamily = 'system-ui, -apple-system, sans-serif',
-  backgroundColor = 'rgba(10, 10, 12, 0.98)',
-  borderColor = '#333',
+  backgroundColor = 'color-mix(in srgb, var(--console-deep) 96%, transparent)',
+  borderColor = 'var(--console-edge)',
   showHeaderBorder = true,
   className = '',
   testId,
@@ -133,11 +133,11 @@ export const BasePanel = memo(function BasePanel({
           alignItems: 'center',
           marginBottom: '12px',
           paddingBottom: showHeaderBorder ? '8px' : 0,
-          borderBottom: showHeaderBorder ? '1px solid #222' : 'none',
+          borderBottom: showHeaderBorder ? '1px solid var(--console-edge)' : 'none',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '13px', fontWeight: 600 }}>{title}</span>
+          <span className="console-heading !mb-0 !text-[13px]">{title}</span>
           {badge && badgeColors && (
             <span
               style={{

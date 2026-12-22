@@ -1,7 +1,8 @@
 'use client';
 
-import { ChevronDown, ChevronUp, X } from 'lucide-react';
-import { memo, useCallback } from 'react';
+import { Crosshair, Gauge, type LucideIcon, Shield, Swords, X } from 'lucide-react';
+import { memo } from 'react';
+import { ArmyOverview } from './console/ArmyOverview';
 import { useGameStore } from '@/store/gameStore';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
@@ -233,232 +234,348 @@ export const SelectionPanel = memo(function SelectionPanel() {
     return () => clearInterval(interval);
   }, [selectedUnits]);
 
-  if (selectedInfo.length === 0) {
-    // The map deserves the space when there is nothing to say
-    return null;
+  if (selectedInfo.length === 0) return <ArmyOverview />;
+  if (selectedInfo.length === 1) return <SingleSelection entity={selectedInfo[0]} />;
+  return <GroupSelection entities={selectedInfo} />;
+});
+
+function getHealthTone(share: number): string {
+  if (share > 0.6) return '#46e06a';
+  return share > 0.3 ? '#ffc23a' : '#ff4a36';
+}
+
+const RESOURCE_TONES = { minerals: '#4db4ff', plasma: '#45e07a' } as const;
+
+interface BarProps {
+  label: string;
+  value: number;
+  max: number;
+  color: string;
+}
+
+function Bar({ label, value, max, color }: BarProps) {
+  return (
+    <div className="flex items-center gap-2">
+      <div
+        className="console-bar h-[9px] flex-1"
+        role="meter"
+        aria-label={label}
+        aria-valuenow={value}
+      >
+        <div style={{ width: `${(value / max) * 100}%`, background: color }} />
+      </div>
+      <span className="w-[74px] font-mono text-[12px] tabular-nums" style={{ color }}>
+        {Math.ceil(value)}/{max}
+      </span>
+    </div>
+  );
+}
+
+function describeState(entity: SelectedEntityInfo): string {
+  if (entity.type === 'resource') {
+    return `${entity.currentGatherers} of ${entity.maxGatherers} workers`;
   }
+  if (entity.type === 'building') return BUILDING_STATE_LABELS[entity.state ?? ''] ?? '';
+  return entity.state ?? '';
+}
 
-  if (selectedInfo.length === 1) {
-    const entity = selectedInfo[0];
-    const healthPercent = (entity.health / entity.maxHealth) * 100;
-    const shieldPercent = entity.maxShield ? ((entity.shield || 0) / entity.maxShield) * 100 : 0;
-
-    // Health bar color based on percentage (resources use different colors)
-    const isResource = entity.type === 'resource';
-    const isBuilding = entity.type === 'building';
-    const healthColor = isResource
-      ? entity.resourceType === 'minerals'
-        ? 'from-blue-600 to-blue-400'
-        : 'from-green-600 to-green-400'
-      : healthPercent > 60
-        ? 'from-green-600 to-green-400'
-        : healthPercent > 30
-          ? 'from-yellow-600 to-yellow-400'
-          : 'from-red-600 to-red-400';
-
-    // Get production queue info for buildings
-    const productionQueue = entity.productionQueue || [];
-    const activeItem = productionQueue[0];
-    const queuedItems = productionQueue.slice(1);
-
-    return (
-      <div className="game-panel p-3 h-52 overflow-hidden">
-        <div className="flex gap-3 h-full">
-          {/* Left side: Portrait and entity info */}
-          <div className="flex flex-col min-w-0 flex-1">
-            <div className="flex items-start gap-3">
-              <div className="h-24 w-24 rounded-lg bg-white/5 flex items-center justify-center shrink-0 overflow-hidden">
-                <GameIcon id={getIconId(entity)} className="h-[88px] w-[88px]" />
-              </div>
-
-              <div className="flex-1 min-w-0">
-                <h3 className="font-medium text-lg text-white truncate">{entity.name}</h3>
-                {!isResource && !isBuilding && (
-                  <p className="text-xs text-void-400 capitalize">{entity.state}</p>
-                )}
-                {isBuilding && (
-                  <p className="text-xs text-void-400">
-                    {BUILDING_STATE_LABELS[entity.state ?? ''] ?? ''}
-                  </p>
-                )}
-                {isResource && (
-                  <p className="text-xs text-void-400">
-                    Gatherers: {entity.currentGatherers}/{entity.maxGatherers}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Health/Amount bar */}
-            <div className="mt-2 space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-void-400 w-6 uppercase tracking-wide">
-                  {isResource ? 'AMT' : 'HP'}
-                </span>
-                <div className="flex-1 h-1.5 bg-void-900 rounded-full overflow-hidden border border-void-700/50">
-                  <div
-                    className={`h-full bg-linear-to-r ${healthColor} transition-all duration-300`}
-                    style={{ width: `${healthPercent}%` }}
-                  />
-                </div>
-                <span className="text-[11px] text-void-300 w-16 text-right font-mono">
-                  {Math.ceil(entity.health)}/{entity.maxHealth}
-                </span>
-              </div>
-
-              {/* Shield bar */}
-              {(entity.maxShield ?? 0) > 0 && (
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-void-400 w-6 uppercase tracking-wide">SH</span>
-                  <div className="flex-1 h-1.5 bg-void-900 rounded-full overflow-hidden border border-void-700/50">
-                    <div
-                      className="h-full bg-linear-to-r from-blue-600 to-blue-400 transition-all duration-300"
-                      style={{ width: `${shieldPercent}%` }}
-                    />
-                  </div>
-                  <span className="text-[11px] text-void-300 w-16 text-right font-mono">
-                    {Math.ceil(entity.shield || 0)}/{entity.maxShield}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {entity.maxEnergy !== undefined && entity.maxEnergy > 0 && (
-              <div className="mt-1 flex items-center gap-2">
-                <span className="text-[11px] text-void-400 w-6 uppercase tracking-wide">EN</span>
-                <div className="flex-1 h-1.5 bg-void-900 rounded-full overflow-hidden border border-void-700/50">
-                  <div
-                    className="h-full bg-linear-to-r from-purple-600 to-purple-400"
-                    style={{ width: `${((entity.energy ?? 0) / entity.maxEnergy) * 100}%` }}
-                  />
-                </div>
-                <span className="text-[11px] text-void-300 w-16 text-right font-mono">
-                  {Math.floor(entity.energy ?? 0)}/{entity.maxEnergy}
-                </span>
-              </div>
-            )}
-
-            {entity.capacity !== undefined && entity.capacity > 0 && (
-              <div className="mt-2 flex items-center gap-1 text-[11px] text-void-400">
-                <span>On board:</span>
-                {entity.passengers?.length ? (
-                  entity.passengers.map((type, index) => (
-                    <span key={index} title={UNIT_DEFINITIONS[type]?.name}>
-                      <GameIcon id={type} className="h-6 w-6" />
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-void-400">nobody</span>
-                )}
-              </div>
-            )}
-
-            {/* Combat Stats for units - compact */}
-            {entity.type === 'unit' && entity.attackDamage !== undefined && (
-              <div className="mt-2 flex gap-3 text-[11px]">
-                <StatItem label="DMG" value={entity.attackDamage} color="text-red-400" />
-                <StatItem label="SPD" value={entity.speed?.toFixed(1)} color="text-yellow-400" />
-                <StatItem label="RNG" value={entity.attackRange} color="text-blue-400" />
-                <StatItem label="ARM" value={entity.armor} color="text-green-400" />
-              </div>
-            )}
-
-            {/* Building armor */}
-            {isBuilding && entity.armor !== undefined && (
-              <div className="mt-2 flex gap-3 text-[11px]">
-                <StatItem label="ARM" value={entity.armor} color="text-green-400" />
-              </div>
-            )}
-
-            {/* Resource info */}
-            {isResource && (
-              <div className="mt-2 text-[11px] text-void-400">
-                <span
-                  className={
-                    entity.resourceType === 'minerals' ? 'text-blue-400' : 'text-green-400'
-                  }
-                >
-                  {Math.floor(healthPercent)}% remaining
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Right side: Production queue for buildings (compact inline version) */}
-          {isBuilding && entity.isComplete && productionQueue.length > 0 && (
-            <ProductionQueueDisplay
-              entityId={entity.id}
-              activeItem={activeItem}
-              queuedItems={queuedItems}
-            />
+/** Everything about one unit, building or resource, from left to right. */
+function SingleSelection({ entity }: { entity: SelectedEntityInfo }) {
+  const { type, health, maxHealth, shield, maxShield, energy, maxEnergy } = entity;
+  const share = health / maxHealth;
+  const queue = entity.productionQueue ?? [];
+  const isUnderConstruction = type === 'building' && !entity.isComplete;
+  return (
+    <div className="flex h-full items-center gap-5 px-8 py-3">
+      <div className="console-slot flex h-[96px] w-[96px] shrink-0 items-center justify-center">
+        <GameIcon id={getIconId(entity)} className="h-[86px] w-[86px]" />
+      </div>
+      <div className="w-[300px] shrink-0">
+        <h3 className="truncate font-display text-[17px] font-semibold tracking-wide text-white">
+          {entity.name}
+        </h3>
+        <p className="mb-1.5 h-[17px] truncate text-[12px] capitalize text-white/55">
+          {describeState(entity)}
+        </p>
+        <div className="space-y-1">
+          {(maxShield ?? 0) > 0 && (
+            <Bar label="Shield" value={shield ?? 0} max={maxShield!} color="#4fdcff" />
+          )}
+          <Bar
+            label={type === 'resource' ? 'Amount' : 'Health'}
+            value={health}
+            max={maxHealth}
+            color={
+              type === 'resource'
+                ? RESOURCE_TONES[entity.resourceType ?? 'minerals']
+                : isUnderConstruction
+                  ? '#ffa43a'
+                  : getHealthTone(share)
+            }
+          />
+          {(maxEnergy ?? 0) > 0 && (
+            <Bar label="Energy" value={Math.floor(energy ?? 0)} max={maxEnergy!} color="#c07bff" />
           )}
         </div>
       </div>
-    );
-  }
 
-  // Multiple selection - improved grid with tooltips
-  // Separate buildings with production queues
-  const buildingsWithQueues = selectedInfo.filter(
-    (e) =>
-      e.type === 'building' && e.isComplete && e.productionQueue && e.productionQueue.length > 0
-  );
-  const hasProductionQueues = buildingsWithQueues.length > 0;
-
-  return (
-    <div className="game-panel p-3 h-52 overflow-y-auto">
-      <div className="flex gap-3 h-full">
-        {/* Left side: Entity icons grid */}
-        <div className={`${hasProductionQueues ? 'flex-1' : 'w-full'}`}>
-          <div className="flex flex-wrap gap-1.5">
-            {selectedInfo.slice(0, hasProductionQueues ? 24 : 39).map((entity) => (
-              <MultiSelectEntityIcon key={entity.id} entity={entity} />
-            ))}
-          </div>
-          {selectedInfo.length > (hasProductionQueues ? 24 : 39) && (
-            <p className="text-xs text-void-400 mt-2 text-center">
-              +{selectedInfo.length - (hasProductionQueues ? 24 : 39)} more
-            </p>
-          )}
-        </div>
-
-        {/* Right side: Production queues for all selected buildings */}
-        {hasProductionQueues && <MultiSelectProductionQueues buildings={buildingsWithQueues} />}
+      <div className="flex min-w-0 flex-1 items-center gap-6">
+        {type !== 'resource' && <Stats entity={entity} />}
+        {entity.capacity !== undefined && entity.capacity > 0 && <Passengers entity={entity} />}
+        {queue.length > 0 ? (
+          <ProductionQueue entityId={entity.id} queue={queue} />
+        ) : (
+          <p className="line-clamp-4 max-w-[360px] border-l border-white/10 pl-6 text-[13px] leading-relaxed text-white/50">
+            {(
+              UNIT_DEFINITIONS[entity.unitId ?? ''] ?? BUILDING_DEFINITIONS[entity.buildingId ?? '']
+            )?.description ?? 'Send workers here to bring it to your base.'}
+          </p>
+        )}
       </div>
     </div>
   );
-});
+}
 
-// PERF: Memoized component for multi-select entity icons to prevent re-renders
-const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({
-  entity,
-}: {
-  entity: SelectedEntityInfo;
-}) {
-  const hp = (entity.health / entity.maxHealth) * 100;
-  const isResource = entity.type === 'resource';
-  const barColor = isResource
-    ? entity.resourceType === 'minerals'
-      ? 'bg-blue-500'
-      : 'bg-green-500'
-    : hp > 60
-      ? 'bg-green-500'
-      : hp > 30
-        ? 'bg-yellow-500'
-        : 'bg-red-500';
-
+function Stats({ entity }: { entity: SelectedEntityInfo }) {
+  const stats: [icon: LucideIcon, label: string, value: number | string | undefined][] = [
+    [Swords, 'Damage', entity.attackDamage || undefined],
+    [Crosshair, 'Range', entity.attackDamage ? entity.attackRange : undefined],
+    [Shield, 'Armor', entity.armor],
+    [Gauge, 'Speed', entity.speed?.toFixed(1)],
+  ];
   return (
-    <Tooltip content={<EntityTooltipContent entity={entity} />} delay={300}>
-      <div
-        onClick={() => useGameStore.getState().selectUnits([entity.id])}
-        className="relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-md bg-white/5 transition-colors hover:bg-white/15"
+    <dl className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-2">
+      {stats.map(
+        ([Icon, label, value]) =>
+          value !== undefined && (
+            <div key={label} title={label} className="flex items-center gap-2">
+              <dt className="console-chip flex h-[30px] w-[30px] items-center justify-center">
+                <Icon className="h-4 w-4" aria-label={label} />
+              </dt>
+              <dd className="w-9 font-mono text-[14px] text-white">{value}</dd>
+            </div>
+          )
+      )}
+    </dl>
+  );
+}
+
+function Passengers({ entity }: { entity: SelectedEntityInfo }) {
+  const { passengers = [], capacity = 0 } = entity;
+  return (
+    <div>
+      <p className="mb-1 text-[11px] uppercase tracking-wider text-white/45">On board</p>
+      <div className="grid grid-cols-4 gap-1">
+        {Array.from({ length: Math.max(capacity, passengers.length) }, (_, index) => (
+          <div
+            key={index}
+            title={UNIT_DEFINITIONS[passengers[index]]?.name}
+            className="console-slot flex h-[34px] w-[34px] items-center justify-center"
+          >
+            {passengers[index] && <GameIcon id={passengers[index]} className="h-7 w-7" />}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Slots that are always there, so that the queue does not jump around. */
+const QUEUE_SLOTS = 5;
+
+function cancelProduction(entityId: number, queueIndex: number): void {
+  const bridge = getWorkerBridge();
+  const playerId = getLocalPlayerId();
+  if (!bridge || !playerId) return;
+  bridge.issueCommand({
+    tick: bridge.currentTick,
+    playerId,
+    type: 'CANCEL_PRODUCTION',
+    entityIds: [entityId],
+    queueIndex,
+  });
+}
+
+/** Moves something in the queue one place further to the front. */
+function hurryProduction(entityId: number, queueIndex: number): void {
+  const bridge = getWorkerBridge();
+  const playerId = getLocalPlayerId();
+  if (!bridge || !playerId || queueIndex < 2) return;
+  bridge.issueCommand({
+    tick: bridge.currentTick,
+    playerId,
+    type: 'QUEUE_REORDER',
+    entityIds: [entityId],
+    queueIndex,
+    newQueueIndex: queueIndex - 1,
+  });
+}
+
+/** What is being made, and what comes next. A click cancels it. */
+function ProductionQueue({ entityId, queue }: { entityId: number; queue: ProductionQueueItem[] }) {
+  const [active, ...waiting] = queue;
+  const slots = Math.max(QUEUE_SLOTS - 1, waiting.length);
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <button
+        title={`Cancel ${active.name}`}
+        onClick={() => cancelProduction(entityId, 0)}
+        className="console-slot group relative flex h-[78px] w-[78px] shrink-0 items-center justify-center"
       >
-        <GameIcon id={getIconId(entity)} className="h-12 w-12" />
-        {/* Mini health/amount bar */}
-        <div className="absolute inset-x-1 bottom-0.5 h-1 overflow-hidden rounded-full bg-black/60">
-          <div className={`h-full ${barColor}`} style={{ width: `${hp}%` }} />
+        <GameIcon id={active.id} className="h-[68px] w-[68px]" />
+        {active.produceCount > 1 && <Count value={active.produceCount} />}
+        <CancelMark />
+      </button>
+      <div className="min-w-0">
+        <p className="truncate text-[13px] text-white">{active.name}</p>
+        <div className="my-1 flex items-center gap-2">
+          <div className="console-bar h-[9px] w-[170px]">
+            <div
+              style={{ width: `${active.progress * 100}%`, background: 'var(--console-glow)' }}
+            />
+          </div>
+          <span className="font-mono text-[12px] tabular-nums text-white/70">
+            {Math.max(0, Math.ceil(active.buildTime * (1 - active.progress)))}s
+          </span>
+        </div>
+        <div className="flex gap-1">
+          {Array.from({ length: slots }, (_, index) => {
+            const item = waiting[index];
+            return item ? (
+              <button
+                key={item.index}
+                title={`${item.name}. Click to cancel, right-click to move it forward`}
+                onClick={() => cancelProduction(entityId, item.index)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  hurryProduction(entityId, item.index);
+                }}
+                className="console-slot group relative flex h-[38px] w-[38px] items-center justify-center"
+              >
+                <GameIcon id={item.id} className="h-8 w-8" />
+                {item.produceCount > 1 && <Count value={item.produceCount} />}
+                <CancelMark />
+              </button>
+            ) : (
+              <div
+                key={`free-${index}`}
+                className="console-slot flex h-[38px] w-[38px] items-center justify-center font-display text-[13px] text-white/20"
+              >
+                {index + 2}
+              </div>
+            );
+          })}
         </div>
       </div>
+    </div>
+  );
+}
+
+function Count({ value }: { value: number }) {
+  return (
+    <span className="absolute bottom-0 right-1 font-mono text-[12px] font-bold text-white drop-shadow-[0_1px_1px_black]">
+      {value}
+    </span>
+  );
+}
+
+function CancelMark() {
+  return (
+    <span className="absolute inset-0 hidden items-center justify-center rounded-[inherit] bg-red-950/70 text-red-200 group-hover:flex">
+      <X className="h-1/2 w-1/2" />
+    </span>
+  );
+}
+
+/** More than this many are counted instead of shown. */
+const MAX_PORTRAITS = 48;
+
+/** A picture of everybody, sorted by type. A click selects one of them. */
+function GroupSelection({ entities }: { entities: SelectedEntityInfo[] }) {
+  const sorted = [...entities].sort(
+    (a, b) => (b.maxHealth ?? 0) - (a.maxHealth ?? 0) || a.name.localeCompare(b.name)
+  );
+  const producing = entities.filter(({ productionQueue }) => (productionQueue?.length ?? 0) > 0);
+  const size = entities.length > 32 ? 38 : entities.length > 14 ? 50 : 62;
+  return (
+    <div className="flex h-full items-center gap-4 px-8 py-2">
+      <div className="flex max-h-full flex-1 flex-wrap content-center gap-1 overflow-hidden">
+        {sorted.slice(0, MAX_PORTRAITS).map((entity) => (
+          <MultiSelectEntityIcon key={entity.id} entity={entity} size={size} />
+        ))}
+        {sorted.length > MAX_PORTRAITS && (
+          <span className="self-center px-2 font-mono text-[14px] text-white/70">
+            +{sorted.length - MAX_PORTRAITS}
+          </span>
+        )}
+      </div>
+      {producing.length > 0 && (
+        <div className="grid max-h-full shrink-0 grid-cols-4 gap-1.5 overflow-hidden border-l border-white/10 pl-4">
+          {producing.slice(0, 8).map(({ id, productionQueue }) => (
+            <button
+              key={id}
+              title={`Cancel ${productionQueue![0].name}`}
+              onClick={() => cancelProduction(id, 0)}
+              className="console-slot group relative flex h-[50px] w-[50px] items-center justify-center"
+            >
+              <GameIcon id={productionQueue![0].id} className="h-10 w-10" />
+              {productionQueue!.length > 1 && <Count value={productionQueue!.length} />}
+              <span className="console-bar absolute inset-x-1 bottom-0.5 h-[4px]">
+                <span
+                  className="block"
+                  style={{
+                    width: `${productionQueue![0].progress * 100}%`,
+                    background: 'var(--console-glow)',
+                  }}
+                />
+              </span>
+              <CancelMark />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({
+  entity,
+  size,
+}: {
+  entity: SelectedEntityInfo;
+  size: number;
+}) {
+  const share = entity.health / entity.maxHealth;
+  const shieldShare = entity.maxShield ? (entity.shield ?? 0) / entity.maxShield : 0;
+  return (
+    <Tooltip content={<EntityTooltipContent entity={entity} />} delay={300}>
+      <button
+        onClick={(event) => {
+          const { selectUnits, removeFromSelection } = useGameStore.getState();
+          if (event.shiftKey) removeFromSelection([entity.id]);
+          else selectUnits([entity.id]);
+        }}
+        className="console-slot relative flex items-center justify-center"
+        style={{ width: size, height: size }}
+      >
+        <GameIcon id={getIconId(entity)} className="h-[84%] w-[84%]" />
+        <span className="absolute inset-x-1 bottom-0.5 space-y-px">
+          {shieldShare > 0 && (
+            <span className="console-bar block h-[3px]">
+              <span
+                className="block"
+                style={{ width: `${shieldShare * 100}%`, background: '#4fdcff' }}
+              />
+            </span>
+          )}
+          <span className="console-bar block h-[4px]">
+            <span
+              className="block"
+              style={{ width: `${share * 100}%`, background: getHealthTone(share) }}
+            />
+          </span>
+        </span>
+      </button>
     </Tooltip>
   );
 });
@@ -466,312 +583,6 @@ const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({
 function getIconId({ unitId, buildingId, resourceType, name }: SelectedEntityInfo): string {
   return unitId ?? buildingId ?? resourceType ?? name;
 }
-
-// PERFORMANCE: Memoized helper component for stat display
-const StatItem = memo(function StatItem({
-  label,
-  value,
-  color,
-}: {
-  label: string;
-  value: number | string | undefined;
-  color: string;
-}) {
-  return (
-    <div className="flex items-center gap-1">
-      <span className="text-void-400">{label}:</span>
-      <span className={color}>{value ?? '-'}</span>
-    </div>
-  );
-});
-
-// Multi-select production queues - shows all selected buildings' queues
-const MultiSelectProductionQueues = memo(function MultiSelectProductionQueues({
-  buildings,
-}: {
-  buildings: SelectedEntityInfo[];
-}) {
-  const handleCancelItem = useCallback((entityId: number, index: number) => {
-    const bridge = getWorkerBridge();
-    if (!bridge) return;
-
-    const localPlayer = getLocalPlayerId();
-    if (!localPlayer) return;
-
-    // Use issueCommand for multiplayer sync
-    bridge.issueCommand({
-      tick: bridge.currentTick,
-      playerId: localPlayer,
-      type: 'CANCEL_PRODUCTION',
-      entityIds: [entityId],
-      queueIndex: index,
-    });
-  }, []);
-
-  return (
-    <div className="w-44 shrink-0 border-l border-void-700/50 pl-3 overflow-y-auto max-h-full">
-      <div className="text-[11px] text-void-400 mb-1">
-        Production ({buildings.length} building{buildings.length > 1 ? 's' : ''})
-      </div>
-      <div className="space-y-2">
-        {buildings.map((building) => {
-          const queue = building.productionQueue || [];
-          const activeItem = queue[0];
-          const queuedCount = queue.length - 1;
-
-          return (
-            <div key={building.id} className="group">
-              {/* Building name and queue count */}
-              <div className="flex items-center gap-1 mb-1">
-                <GameIcon id={building.buildingId || ''} className="h-4 w-4" />
-                <span className="text-[11px] text-void-300 truncate flex-1">{building.name}</span>
-                <span className="text-[11px] text-void-400">{queue.length}</span>
-              </div>
-
-              {/* Active production item */}
-              {activeItem && (
-                <div className="flex items-center gap-1">
-                  <div className="w-6 h-6 bg-void-800 border border-plasma-500/50 rounded-sm flex items-center justify-center shrink-0 relative">
-                    <GameIcon id={activeItem.id} className="h-5 w-5" />
-                    {activeItem.produceCount > 1 && (
-                      <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-plasma-600 border border-plasma-400 rounded-full text-[11px] flex items-center justify-center text-white font-bold">
-                        x{activeItem.produceCount}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="h-1 bg-void-800 rounded-sm overflow-hidden">
-                      <div
-                        className="h-full bg-linear-to-r from-plasma-600 to-plasma-400"
-                        style={{ width: `${activeItem.progress * 100}%` }}
-                      />
-                    </div>
-                    <div className="text-[11px] text-void-400">
-                      {Math.floor(activeItem.progress * 100)}%
-                      {activeItem.produceCount > 1 ? ` (x${activeItem.produceCount})` : ''}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleCancelItem(building.id, 0)}
-                    className="w-4 h-4 bg-red-900/50 hover:bg-red-800/70 border border-red-700/50 rounded-sm flex items-center justify-center text-red-400 hover:text-red-300 transition-colors opacity-0 group-hover:opacity-100 text-[11px] shrink-0"
-                    title="Cancel"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              )}
-
-              {/* Queued items indicator */}
-              {queuedCount > 0 && (
-                <div className="flex items-center gap-0.5 mt-1 ml-7">
-                  {queue.slice(1, 5).map((item, idx) => (
-                    <div
-                      key={`${building.id}-q-${idx}`}
-                      className="w-4 h-4 bg-void-900/80 border border-void-600 rounded-sm flex items-center justify-center"
-                    >
-                      <GameIcon id={item.id} className="h-3.5 w-3.5" />
-                    </div>
-                  ))}
-                  {queuedCount > 4 && (
-                    <span className="text-[11px] text-void-400">+{queuedCount - 4}</span>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-});
-
-// Production queue display with cancel and reorder functionality
-const ProductionQueueDisplay = memo(function ProductionQueueDisplay({
-  entityId,
-  activeItem,
-  queuedItems,
-}: {
-  entityId: number;
-  activeItem: ProductionQueueItem | undefined;
-  queuedItems: ProductionQueueItem[];
-}) {
-  const handleCancelItem = useCallback(
-    (index: number) => {
-      const bridge = getWorkerBridge();
-      if (!bridge) return;
-
-      const localPlayer = getLocalPlayerId();
-      if (!localPlayer) return;
-
-      // Use issueCommand for multiplayer sync
-      bridge.issueCommand({
-        tick: bridge.currentTick,
-        playerId: localPlayer,
-        type: 'CANCEL_PRODUCTION',
-        entityIds: [entityId],
-        queueIndex: index,
-      });
-    },
-    [entityId]
-  );
-
-  const handleMoveUp = useCallback(
-    (index: number) => {
-      const bridge = getWorkerBridge();
-      if (!bridge) return;
-
-      const localPlayer = getLocalPlayerId();
-      if (!localPlayer) return;
-
-      // Use issueCommand for multiplayer sync - move up means newIndex = index - 1
-      bridge.issueCommand({
-        tick: bridge.currentTick,
-        playerId: localPlayer,
-        type: 'QUEUE_REORDER',
-        entityIds: [entityId],
-        queueIndex: index,
-        newQueueIndex: index - 1,
-      });
-    },
-    [entityId]
-  );
-
-  const handleMoveDown = useCallback(
-    (index: number) => {
-      const bridge = getWorkerBridge();
-      if (!bridge) return;
-
-      const localPlayer = getLocalPlayerId();
-      if (!localPlayer) return;
-
-      // Use issueCommand for multiplayer sync - move down means newIndex = index + 1
-      bridge.issueCommand({
-        tick: bridge.currentTick,
-        playerId: localPlayer,
-        type: 'QUEUE_REORDER',
-        entityIds: [entityId],
-        queueIndex: index,
-        newQueueIndex: index + 1,
-      });
-    },
-    [entityId]
-  );
-
-  return (
-    <div className="w-36 shrink-0 border-l border-void-700/50 pl-3 overflow-y-auto max-h-full">
-      <div className="text-[11px] text-void-400 mb-1 flex justify-between">
-        <span>Production</span>
-        <span className="text-void-400">{(activeItem ? 1 : 0) + queuedItems.length}</span>
-      </div>
-
-      {/* Active item */}
-      {activeItem && (
-        <div className="flex items-center gap-1.5 mb-2 group">
-          <div className="w-8 h-8 bg-void-800 border border-plasma-500/50 rounded-sm flex items-center justify-center shrink-0 relative">
-            <GameIcon id={activeItem.id} className="h-7 w-7" />
-            {activeItem.produceCount > 1 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-plasma-600 border border-plasma-400 rounded-full text-[11px] flex items-center justify-center text-white font-bold">
-                x{activeItem.produceCount}
-              </span>
-            )}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-[11px] text-void-200 truncate">
-              {activeItem.name}
-              {activeItem.produceCount > 1 ? ` (x${activeItem.produceCount})` : ''}
-            </div>
-            <div className="h-1 bg-void-800 rounded-sm overflow-hidden mt-0.5">
-              <div
-                className="h-full bg-linear-to-r from-plasma-600 to-plasma-400"
-                style={{ width: `${activeItem.progress * 100}%` }}
-              />
-            </div>
-            <div className="text-[11px] text-void-400 mt-0.5">
-              {Math.floor(activeItem.progress * 100)}%
-            </div>
-          </div>
-          <button
-            onClick={() => handleCancelItem(0)}
-            className="w-5 h-5 bg-red-900/50 hover:bg-red-800/70 border border-red-700/50 rounded-sm flex items-center justify-center text-red-400 hover:text-red-300 transition-colors opacity-0 group-hover:opacity-100 text-[11px] shrink-0"
-            title="Cancel production"
-          >
-            <X className="h-3 w-3" />
-          </button>
-        </div>
-      )}
-
-      {/* Queued items with reorder controls */}
-      {queuedItems.length > 0 && (
-        <div className="space-y-1">
-          {queuedItems.map((item, displayIdx) => {
-            const isFirst = displayIdx === 0;
-            const isLast = displayIdx === queuedItems.length - 1;
-
-            return (
-              <div key={`queue-${item.index}`} className="flex items-center gap-1 group">
-                <div className="relative shrink-0">
-                  <div className="w-6 h-6 bg-void-900/80 border border-void-600 rounded-sm flex items-center justify-center">
-                    <GameIcon id={item.id} className="h-5 w-5" />
-                  </div>
-                  {item.produceCount > 1 ? (
-                    <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-plasma-600 border border-plasma-400 rounded-full text-[11px] flex items-center justify-center text-white font-bold">
-                      x{item.produceCount}
-                    </span>
-                  ) : (
-                    <span className="absolute -top-1 -right-1 w-3 h-3 bg-void-700 border border-accent rounded-full text-[11px] flex items-center justify-center text-void-300">
-                      {displayIdx + 2}
-                    </span>
-                  )}
-                </div>
-
-                <span className="text-[11px] text-void-400 flex-1 truncate">
-                  {item.name}
-                  {item.produceCount > 1 ? ` x${item.produceCount}` : ''}
-                </span>
-
-                {/* Reorder buttons */}
-                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button
-                    onClick={() => handleMoveUp(item.index)}
-                    disabled={isFirst}
-                    className={`w-4 h-4 rounded flex items-center justify-center text-[11px] transition-colors ${
-                      isFirst
-                        ? 'bg-void-800/30 text-void-400 cursor-not-allowed'
-                        : 'bg-void-700/50 hover:bg-void-600/70 text-void-300 hover:text-void-100'
-                    }`}
-                    title="Move up"
-                  >
-                    <ChevronUp className="h-3 w-3" />
-                  </button>
-                  <button
-                    onClick={() => handleMoveDown(item.index)}
-                    disabled={isLast}
-                    className={`w-4 h-4 rounded flex items-center justify-center text-[11px] transition-colors ${
-                      isLast
-                        ? 'bg-void-800/30 text-void-400 cursor-not-allowed'
-                        : 'bg-void-700/50 hover:bg-void-600/70 text-void-300 hover:text-void-100'
-                    }`}
-                    title="Move down"
-                  >
-                    <ChevronDown className="h-3 w-3" />
-                  </button>
-                </div>
-
-                <button
-                  onClick={() => handleCancelItem(item.index)}
-                  className="w-4 h-4 bg-red-900/50 hover:bg-red-800/70 border border-red-700/50 rounded-sm flex items-center justify-center text-red-400 hover:text-red-300 transition-colors opacity-0 group-hover:opacity-100 text-[11px] shrink-0"
-                  title={`Cancel ${item.name}`}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-});
 
 // PERFORMANCE: Memoized tooltip content for entities in multi-selection
 const EntityTooltipContent = memo(function EntityTooltipContent({

@@ -49,7 +49,7 @@ VOIDSTRIKE is a browser-native sci-fi RTS built to feel bigger than the browser 
 - **The simulation runs in a worker**, 20 ticks per second, so that neither heavy scenes nor background tabs slow it down.
 - **Serverless multiplayer.** Browsers find each other through public Nostr relays and then talk directly over WebRTC.
 - **Deterministic lockstep.** Only commands are exchanged. Quantized math keeps every machine in step, checksums prove it, and a dropped connection picks up where it left off.
-- **WebGPU first**, with materials in TSL and WebGL 2 as fallback. Dozens of lights at once, ambient occlusion, global illumination, reflections and temporal upscaling.
+- **All WebGPU**, with materials in TSL. Dozens of lights at once, ambient occlusion, global illumination, reflections and temporal upscaling.
 - **Recast navigation in WASM** for ground and water, with buildings cut out of the mesh while the game runs.
 - **Hundreds of animated units at once.** Poses are baked into textures, so an army is one draw call. The graphics adjust to slower machines by themselves.
 - **The real game under test.** Whole AI matches run without a browser in seconds.

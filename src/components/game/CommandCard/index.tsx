@@ -94,24 +94,22 @@ export const CommandCard = memo(function CommandCard() {
 
   useCommandShortcuts(commands, explainDisabled);
 
-  if (commands.length === 0) return null;
-
   const hovered = commands.find(({ id }) => id === hoveredId);
 
   return (
-    <div className="relative">
+    <div className="relative h-full p-[5px]">
       {menuMode !== 'main' && (
-        <div className="absolute -top-6 left-0 text-xs text-void-400">{MENU_TITLES[menuMode]}</div>
+        <div className="console-readout absolute -top-[26px] right-3 font-display text-[11px]">
+          {MENU_TITLES[menuMode]}
+        </div>
       )}
 
-      <div className="game-panel h-52 w-80 p-2">
-        <CommandGrid commands={commands} onHover={setHoveredId} onDisabledClick={explainDisabled} />
-      </div>
+      <CommandGrid commands={commands} onHover={setHoveredId} onDisabledClick={explainDisabled} />
 
       {hovered && (
-        <div className="absolute bottom-full right-0 mb-2 z-50 pointer-events-none">
+        <div className="pointer-events-none absolute bottom-[calc(100%+46px)] right-0 z-50">
           <CommandTooltip
-            icon={<GameIcon id={hovered.icon ?? hovered.id} className="h-8 w-8" />}
+            icon={<GameIcon id={hovered.icon ?? hovered.id} className="h-11 w-11" />}
             label={hovered.label}
             shortcut={hovered.shortcut}
             description={hovered.tooltip}

@@ -24,10 +24,8 @@ export interface BaseModalProps {
   backdropOpacity?: number;
   /** Additional close keys (Escape is always included) */
   closeKeys?: string[];
-  /** Close hint text shown in header */
+  /** What the close button says when pointed at */
   closeHint?: string;
-  /** Whether to show close hint (default: true) */
-  showCloseHint?: boolean;
   /** Custom class name for modal content */
   className?: string;
   /** Test ID for testing */
@@ -58,7 +56,6 @@ export const BaseModal = memo(function BaseModal({
   backdropOpacity = 0.7,
   closeKeys = [],
   closeHint,
-  showCloseHint = true,
   className = '',
   testId,
 }: BaseModalProps) {
@@ -108,30 +105,22 @@ export const BaseModal = memo(function BaseModal({
       onClick={handleBackdropClick}
     >
       <div
-        className={`bg-void-900 border border-void-600 rounded-lg shadow-xl flex flex-col ${className}`}
-        style={{
-          width,
-          maxWidth,
-          height,
-          maxHeight,
-        }}
+        className={`game-window flex flex-col ${className}`}
+        style={{ width, maxWidth, height, maxHeight }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-void-700 shrink-0">
-          <h2 className="text-xl font-bold text-white">{title}</h2>
-          <div className="flex items-center gap-2">
-            {showCloseHint && (
-              <span className="text-void-400 text-sm">{closeHint || defaultCloseHint}</span>
-            )}
-            <button
-              onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center bg-red-900/50 hover:bg-red-800 text-white rounded-sm border border-red-700 transition-colors text-xl leading-none"
-              aria-label="Close modal"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+        <div className="relative mb-4 flex shrink-0 items-center justify-center">
+          <h2 className="console-readout font-display text-lg font-semibold uppercase tracking-[0.18em]">
+            {title}
+          </h2>
+          <button
+            onClick={onClose}
+            className="absolute right-0 rounded-sm p-1 text-white/50 transition-colors hover:text-white"
+            aria-label="Close"
+            title={closeHint ?? defaultCloseHint}
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
 
         {/* Content */}

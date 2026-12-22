@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useConsoleRace } from '@/components/game/console/useConsoleRace';
 import { HUD } from '@/components/game/HUD';
 import { MatchResultDialog } from '@/components/game/MatchResultDialog';
 import { MultiplayerOverlay } from '@/components/game/MultiplayerOverlay';
@@ -21,7 +22,6 @@ function Preparing() {
 }
 
 // Dynamic import for WebGPU game canvas (Three.js)
-// Uses WebGPU with automatic WebGL fallback
 // No SSR - Three.js needs the browser
 const WebGPUGameCanvas = dynamic(
   () => import('@/components/game/WebGPUGameCanvas').then((mod) => mod.WebGPUGameCanvas),
@@ -36,6 +36,7 @@ function BlackScreen() {
 export default function GamePage() {
   const router = useRouter();
   const { gameStarted, endGame } = useGameSetupStore();
+  const race = useConsoleRace();
   const [mounted, setMounted] = useState(false);
   const routeFallback = gameStarted ? <Preparing /> : <BlackScreen />;
 
@@ -64,7 +65,10 @@ export default function GamePage() {
   }
 
   return (
-    <div className="game-container fixed inset-0 bg-black overflow-hidden">
+    <div
+      data-race={race}
+      className="game-container race-theme fixed inset-0 overflow-hidden bg-black"
+    >
       <Suspense fallback={routeFallback}>
         <WebGPUGameCanvas />
         <HUD />

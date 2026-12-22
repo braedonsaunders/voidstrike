@@ -896,6 +896,10 @@ export class WorkerGame extends GameCore {
       const { playerId } = selectable;
       if (this.isHiddenByFog(playerId, transform.x, transform.y)) continue;
 
+      // Of their own buildings, players always see what is being made
+      const hasDetails =
+        this.selectedEntityIds.has(entity.id) ||
+        (building.productionQueue.length > 0 && this.isFriendly(playerId));
       const state: BuildingRenderState = {
         id: entity.id,
         x: transform.x,
@@ -924,7 +928,7 @@ export class WorkerGame extends GameCore {
           appliedUpgrade: wall.appliedUpgrade,
           upgradeInProgress: wall.upgradeInProgress,
         },
-        details: this.selectedEntityIds.has(entity.id)
+        details: hasDetails
           ? {
               armor: health.getArmor(),
               attackDamage: building.attackDamage,

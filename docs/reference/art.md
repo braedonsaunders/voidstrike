@@ -31,6 +31,16 @@ says what is missing.
 | Tree              | 9,000 to 30,000 with leaves    |
 | Rock, debris      | 2,500 to 5,000                 |
 
+## Interface
+
+The console and the windows of a match are painted, one set per race, in `public/ui`.
+The console has openings at fixed places: `src/components/game/console/layout.ts` has
+their positions, and new paintings have to match them. It comes in three parts, of which
+only the middle one is stretched on wide screens.
+
+Orders, abilities and research have pictures in `public/icons/commands`. `GameIcon` says
+which one belongs to what, and `tests/components/icons.test.ts` whether one is missing.
+
 ## Ground textures
 
 `public/textures/ground/{biome}_color.ktx2` and `{biome}_normal.ktx2` are arrays with
@@ -46,10 +56,10 @@ Add `-linear` for the normals.
 
 ## Where everything comes from
 
-| What                         | Made with                                                    | License                   |
-| ---------------------------- | ------------------------------------------------------------ | ------------------------- |
-| Concept pictures and key art | FLUX.2 klein 4B                                              | Apache 2.0                |
-| Models, from the pictures    | Pixal3D, then finished in Blender                            | MIT                       |
-| Skeletons                    | [SkinTokens](https://github.com/VAST-AI-Research/SkinTokens) | MIT                       |
-| Motion clips                 | [NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo)          | NVIDIA Open Model License |
-| Ground scans                 | [ambientCG](https://ambientcg.com)                           | CC0                       |
+| What                                 | Made with                                                    | License                   |
+| ------------------------------------ | ------------------------------------------------------------ | ------------------------- |
+| Concept pictures, key art, interface | FLUX.2 klein 4B                                              | Apache 2.0                |
+| Models, from the pictures            | Pixal3D, then finished in Blender                            | MIT                       |
+| Skeletons                            | [SkinTokens](https://github.com/VAST-AI-Research/SkinTokens) | MIT                       |
+| Motion clips                         | [NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo)          | NVIDIA Open Model License |
+| Ground scans                         | [ambientCG](https://ambientcg.com)                           | CC0                       |

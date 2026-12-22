@@ -58,10 +58,9 @@ export function IdleWorkerButton() {
   return (
     <button
       onClick={selectNext}
-      className="game-button text-sm"
+      className="menu-button animate-pulse !px-3 !py-1.5 !text-[13px] !text-amber-200"
       title="Select the next idle worker (F1)"
     >
-      <span className="mr-1 text-yellow-400">!</span>
       {count} idle
     </button>
   );

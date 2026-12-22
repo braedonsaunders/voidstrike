@@ -21,6 +21,11 @@ export function getRingColor(ownerId: string | null): Color {
   return isSpectatorMode() || ownerId === getLocalPlayerId() ? OWN : ENEMY;
 }
 
+const _dim = new Color();
+
+/** For what the mouse only points at. Valid until the next call. */
+export const dim = (color: Color): Color => _dim.copy(color).multiplyScalar(0.45);
+
 /** Plans, cloaked units and energy barriers. */
 export const HOLOGRAM_COLOR = new Color().setRGB(0.12, 0.5, 1);
 export const INVALID_COLOR = new Color().setRGB(1, 0.08, 0.05);

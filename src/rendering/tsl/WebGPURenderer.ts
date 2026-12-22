@@ -1,5 +1,5 @@
 /**
- * Sets up three.js, on WebGPU where the browser has it and on WebGL 2 otherwise.
+ * Sets up three.js on WebGPU. Every current browser has it.
  */
 
 import * as THREE from 'three/webgpu';
@@ -29,8 +29,7 @@ export interface GpuAdapterInfo {
 
 export interface RenderContext {
   renderer: THREE.WebGPURenderer;
-  isWebGPU: boolean;
-  gpuInfo: GpuAdapterInfo | null;
+  gpuInfo: GpuAdapterInfo;
 }
 
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -47,7 +46,11 @@ function describeAdapter({ description, device, vendor, architecture }: GPUAdapt
   return { name, vendor, architecture, isIntegrated };
 }
 
-async function requestAdapter(): Promise<GPUAdapter | null> {
+/** What to do for players whose browser is too old. */
+export const NO_WEBGPU_MESSAGE =
+  'this browser has no WebGPU. Update it, or use a current Chrome, Edge, Safari or Firefox';
+
+export async function requestAdapter(): Promise<GPUAdapter | null> {
   try {
     return (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })) ?? null;
   } catch (error) {
@@ -62,20 +65,18 @@ export async function createWebGPURenderer(options: {
   onDeviceLost: (message: string) => void;
 }): Promise<RenderContext> {
   const adapter = await requestAdapter();
+  if (!adapter) throw new Error(NO_WEBGPU_MESSAGE);
   const renderer = new THREE.WebGPURenderer({
     canvas: options.canvas,
     // Smooth edges come from the temporal upscaling
     antialias: false,
     powerPreference: 'high-performance',
-    forceWebGL: adapter === null,
-    requiredLimits: adapter
-      ? Object.fromEntries(
-          WANTED_LIMITS.filter((name) => adapter.limits[name] !== undefined).map((name) => [
-            name,
-            adapter.limits[name],
-          ])
-        )
-      : {},
+    requiredLimits: Object.fromEntries(
+      WANTED_LIMITS.filter((name) => adapter.limits[name] !== undefined).map((name) => [
+        name,
+        adapter.limits[name],
+      ])
+    ),
   });
   renderer.lighting = new ClusteredLighting(MAX_LIGHTS);
   renderer.toneMapping = THREE.NoToneMapping; // The render pipeline does it
@@ -84,8 +85,7 @@ export async function createWebGPURenderer(options: {
   renderer.onDeviceLost = ({ message }) => options.onDeviceLost(message);
   await renderer.init();
 
-  const isWebGPU = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
-  const gpuInfo = isWebGPU && adapter ? describeAdapter(adapter.info) : null;
-  debugInitialization.log(`[Renderer] ${isWebGPU ? 'WebGPU' : 'WebGL 2'}`, gpuInfo);
-  return { renderer, isWebGPU, gpuInfo };
+  const gpuInfo = describeAdapter(adapter.info);
+  debugInitialization.log('[Renderer] WebGPU', gpuInfo);
+  return { renderer, gpuInfo };
 }

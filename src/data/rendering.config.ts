@@ -16,8 +16,10 @@ export const CAMERA = {
   ROTATION_SPEED: 2,
   /** Edge scroll pan speed (units per second) */
   EDGE_SCROLL_SPEED: 48,
+  /** For matches, where the console covers the lower part of the screen. */
+  CONSOLE_VIEW_SHIFT: 0.055,
   /** Pixels from screen edge to trigger scroll */
-  EDGE_SCROLL_THRESHOLD: 50,
+  EDGE_SCROLL_THRESHOLD: 16,
   /** Boundary padding for map edges */
   BOUNDARY_PADDING: 10,
   /** In degrees. Narrow like a telephoto lens, so that units keep their shape at the edges. */
@@ -62,6 +64,7 @@ export const DEFAULT_CAMERA_CONFIG = {
   edgeScrollSpeed: CAMERA.EDGE_SCROLL_SPEED,
   edgeScrollThreshold: CAMERA.EDGE_SCROLL_THRESHOLD,
   boundaryPadding: CAMERA.BOUNDARY_PADDING,
+  viewShift: 0,
 } as const;
 
 /** Cells per side of the pieces the ground is drawn in, which are culled one by one. */

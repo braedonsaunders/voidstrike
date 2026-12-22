@@ -1,7 +1,7 @@
 /**
  * useWebGPURenderer Hook
  *
- * Handles WebGPU/WebGL renderer initialization, sub-renderer creation,
+ * Handles WebGPU renderer initialization, sub-renderer creation,
  * and game loop management. Responsible for all Three.js scene setup and teardown.
  */
 
@@ -33,6 +33,9 @@ import { AudioManager } from '@/audio/AudioManager';
 import { loadGraphicsSettings, useUIStore } from '@/store/uiStore';
 import { DEFAULT_PRESET, findPreset } from '@/data/graphicsSettings';
 import { useGameStore } from '@/store/gameStore';
+import { getPortraitRect } from '../console/portraitElement';
+import { Portrait } from '@/rendering/Portrait';
+import { getPortraitSubject } from '@/rendering/portraitSubject';
 import {
   getLocalPlayerId,
   isBattleSimulatorMode,
@@ -46,6 +49,7 @@ import { DamageNumbers } from '@/rendering/DamageNumbers';
 import { setCameraRef } from '@/store/cameraStore';
 import { InputManager } from '@/engine/input';
 import { MapData } from '@/data/maps';
+import { CAMERA } from '@/data/rendering.config';
 import { Resource } from '@/engine/components/Resource';
 import { Transform } from '@/engine/components/Transform';
 import { debugInitialization, debugPerformance } from '@/utils/debugLogger';
@@ -134,6 +138,7 @@ export function useWebGPURenderer({
   // Accumulators for per-frame render metrics (triangles/drawCalls reset each frame in WebGPU)
   const framesSinceMeasureRef = useRef(0);
   const lastMeasureRef = useRef(0);
+  const portraitRef = useRef<Portrait | null>(null);
   const autoQualityRef = useRef<AutoQuality | null>(null);
   const accumulatedTrianglesRef = useRef<number>(0);
   const accumulatedDrawCallsRef = useRef<number>(0);
@@ -161,6 +166,7 @@ export function useWebGPURenderer({
     setCameraRef(null);
 
     const disposables: MutableRefObject<{ dispose: () => void } | null>[] = [
+      portraitRef,
       renderPipelineRef,
       fogOfWarRef,
       mapOverlayRef,
@@ -229,7 +235,6 @@ export function useWebGPURenderer({
 
         renderContextRef.current = renderContext;
 
-        useUIStore.getState().setRendererAPI(renderContext.isWebGPU ? 'WebGPU' : 'WebGL');
         useUIStore.getState().setGpuInfo(renderContext.gpuInfo);
 
         const renderer = renderContext.renderer;
@@ -239,7 +244,9 @@ export function useWebGPURenderer({
         const currentMap = mapRef.current;
         const mapWidth = currentMap.width;
         const mapHeight = currentMap.height;
-        const camera = new RTSCamera(1, mapWidth, mapHeight);
+        const camera = new RTSCamera(1, mapWidth, mapHeight, {
+          viewShift: CAMERA.CONSOLE_VIEW_SHIFT,
+        });
         cameraRef.current = camera;
         setCameraRef(camera);
         handleResize();
@@ -252,6 +259,8 @@ export function useWebGPURenderer({
         const environment = new EnvironmentManager(scene, renderer, currentMap, graphicsSettings);
         environmentRef.current = environment;
         const terrain = environment.terrain;
+
+        portraitRef.current = new Portrait(renderer, scene.environment);
 
         camera.setTerrainHeightFunction((x, z) => terrain.getHeightAt(x, z));
 
@@ -505,6 +514,11 @@ export function useWebGPURenderer({
       const isTimed = ++timedFrame % GPU_TIMING_INTERVAL === 0;
       if (isTimed) gpuTimer.begin();
       renderPipelineRef.current?.render();
+      const portraitWindow = getPortraitRect();
+      const portraitSubject = portraitWindow && getPortraitSubject();
+      if (portraitWindow && portraitSubject) {
+        portraitRef.current?.render(deltaSeconds, portraitSubject, portraitWindow);
+      }
       if (isTimed) {
         void gpuTimer.end().then((timing) => {
           const milliseconds = timing?.delta ?? 0;

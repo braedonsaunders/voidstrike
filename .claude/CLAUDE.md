@@ -1,7 +1,7 @@
 # Working on VOIDSTRIKE
 
-A browser RTS: Next.js 16, React 19, Three.js r188 (WebGPU and TSL, WebGL 2 as
-fallback), Tailwind 4, TypeScript 7. No server: multiplayer is peer to peer. Vercel
+A browser RTS: Next.js 16, React 19, Three.js r188 (WebGPU and TSL, no
+WebGL), Tailwind 4, TypeScript 7. No server: multiplayer is peer to peer. Vercel
 deploys `main`.
 
 ## Read first

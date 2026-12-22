@@ -151,8 +151,6 @@ export function SoundOptionsPanel() {
       onClose={toggleSoundOptions}
       minWidth={260}
       width={undefined}
-      backgroundColor="rgba(10, 10, 15, 0.95)"
-      borderColor="#3a3a4a"
       testId="sound-options-panel"
     >
       {/* Now Playing Section */}

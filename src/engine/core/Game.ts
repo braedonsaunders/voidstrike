@@ -15,7 +15,7 @@ export type { GameCommand } from './GameCommand';
 /**
  * Game - Main-thread companion to the simulation worker.
  *
- * Holds the pieces that need the DOM, WebGL or Web Audio (selection and UI
+ * Holds the pieces that need the DOM or Web Audio (selection and UI
  * sound) and forwards player commands to the worker. It never simulates: the
  * worker's WorkerGame is the only authority on game state.
  */
