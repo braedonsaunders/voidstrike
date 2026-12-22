@@ -38,7 +38,8 @@ const RECOIL_PITCH = 0.09;
 const STIFFNESS = 90;
 const DAMPING = 9;
 const BOB_HEIGHT = 0.14;
-const MOVING_SPEED = 0.05;
+/** In meters per second. Slower than this, something is only being pushed around. */
+const MOVING_SPEED = 0.35;
 const CLIP_FADE_SECONDS = 0.18;
 
 /** Below any ground, so that all of a cloaked unit is a hologram. */
