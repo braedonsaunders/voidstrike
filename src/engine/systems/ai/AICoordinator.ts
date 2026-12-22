@@ -17,6 +17,10 @@
  * This replaces the monolithic EnhancedAISystem with a modular architecture.
  */
 
+import type { TerritoryArea } from '../TerritorySystem';
+import type { TerritoryKind } from '../../components/Building';
+import { AIAbilityUser } from './AIAbilityUser';
+import { getFaction, isBase } from '@/data/factions';
 import { System } from '../../ecs/System';
 import { Entity } from '../../ecs/Entity';
 import { Transform } from '../../components/Transform';
@@ -44,6 +48,8 @@ import {
   getFactionAIConfig,
 } from '@/data/ai/aiConfig';
 import '@/data/ai/factions/dominion';
+import '@/data/ai/factions/swarm';
+import '@/data/ai/factions/synthesis';
 
 // Import subsystems
 import { AIEconomyManager } from './AIEconomyManager';
@@ -54,7 +60,7 @@ import { AIScoutingManager } from './AIScoutingManager';
 // Import AI primitives for sophisticated decision-making
 import { InfluenceMap } from '../../ai/InfluenceMap';
 import { PositionalAnalysis } from '../../ai/PositionalAnalysis';
-import { ScoutingMemory } from '../../ai/ScoutingMemory';
+import { ScoutingMemory, producesAircraft } from '../../ai/ScoutingMemory';
 import { RetreatCoordination } from '../../ai/RetreatCoordination';
 import { FormationControl } from '../../ai/FormationControl';
 
@@ -177,7 +183,6 @@ export const PERSONALITY_WEIGHTS: Record<AIPersonality, PersonalityWeights> = {
 
 /** With no way to rebuild, an army this small is not going to win. */
 const HOPELESS_ARMY_SUPPLY = 4;
-const BASE_BUILDINGS = ['headquarters', 'orbital_station', 'bastion'];
 
 export interface AIPlayer {
   playerId: string;
@@ -264,14 +269,8 @@ export interface AIPlayer {
   researchInProgress: Map<string, number>; // researchId -> buildingId
 
   // Production diversity tracking
-  /** Resources reserved for high-priority composition goal units */
-  resourceReservation: { minerals: number; plasma: number };
-  /** Count of consecutive trains of the same unit type */
-  consecutiveTrainCount: number;
-  /** Last unit type trained (for consecutive tracking) */
-  lastTrainedUnitType: string | null;
-  /** Tick when save mode was last active (prevents indefinite saving) */
-  lastSaveModeTick: number;
+  /** The unit it is waiting to be able to pay for. */
+  savingFor: { unitId: string; untilTick: number } | null;
 
   // AI Primitive instances (per-player)
   scoutingMemory: ScoutingMemory;
@@ -325,6 +324,8 @@ export class AICoordinator extends System {
   private positionalAnalysis: PositionalAnalysis;
   private positionalAnalysisInitialized: boolean = false;
 
+  private readonly abilityUser: AIAbilityUser;
+
   constructor(game: IGameInstance) {
     super(game);
 
@@ -333,6 +334,7 @@ export class AICoordinator extends System {
     this.buildOrderExecutor = new AIBuildOrderExecutor(game, this);
     this.tacticsManager = new AITacticsManager(game, this);
     this.scoutingManager = new AIScoutingManager(game, this);
+    this.abilityUser = new AIAbilityUser(game, game.world);
 
     // Initialize shared AI primitives
     this.influenceMap = new InfluenceMap(game.config.mapWidth, game.config.mapHeight, 4);
@@ -578,7 +580,6 @@ export class AICoordinator extends System {
     // Use the first AI player's config as reference (all factions share base type detection)
     const firstAI = this.aiPlayers.values().next().value;
     if (!firstAI?.config) return;
-    const baseTypes = firstAI.config.roles.baseTypes;
 
     // Scan all buildings: track per-player HQ status and building positions
     const playerHasHQ = new Map<string, boolean>();
@@ -604,7 +605,7 @@ export class AICoordinator extends System {
       playerBuildingPositions.get(ownerId)!.push({ x: transform.x, y: transform.y });
 
       // Track HQ status
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         playerHasHQ.set(ownerId, true);
       }
     }
@@ -759,7 +760,7 @@ export class AICoordinator extends System {
       minerals: 50,
       plasma: 0,
       supply: 6,
-      maxSupply: factionConfig.economy.supplyPerMainBase,
+      maxSupply: BUILDING_DEFINITIONS[factionConfig.roles.mainBase].supplyProvided ?? 0,
       workerCount: 6,
       targetWorkerCount: difficultySettings.targetWorkers,
 
@@ -802,10 +803,7 @@ export class AICoordinator extends System {
       researchInProgress: new Map(),
 
       // Production diversity tracking
-      resourceReservation: { minerals: 0, plasma: 0 },
-      consecutiveTrainCount: 0,
-      lastTrainedUnitType: null,
-      lastSaveModeTick: 0,
+      savingFor: null,
 
       // AI Primitive instances
       scoutingMemory,
@@ -896,8 +894,8 @@ export class AICoordinator extends System {
     const baseCount = this.countPlayerBases(ai);
 
     let productionBuildingsCount = 0;
-    for (const prodConfig of config.production.buildings) {
-      productionBuildingsCount += ai.buildingCounts.get(prodConfig.buildingId) || 0;
+    for (const buildingId of config.productionBuildings) {
+      productionBuildingsCount += ai.buildingCounts.get(buildingId) ?? 0;
     }
 
     let hasAntiAir = false;
@@ -918,9 +916,7 @@ export class AICoordinator extends System {
       if (intel) {
         enemyStrategy = intel.strategy.strategy;
         enemyTechLevel = intel.tech.techLevel;
-        enemyHasAirTech = intel.tech.techBuildings.some(
-          (b) => b.includes('hangar') || b.includes('starport')
-        );
+        enemyHasAirTech = intel.tech.techBuildings.some(producesAircraft);
       }
     }
 
@@ -964,11 +960,17 @@ export class AICoordinator extends System {
 
   // === Helper Methods (exposed for subsystems) ===
 
+  /** Where a player's power fields or growth are, the oldest first. */
+  public getTerritoryCenters(playerId: string, kind: TerritoryKind): TerritoryArea[] {
+    return [...this.game.territorySystem.getAreas()]
+      .filter((area) => area.kind === kind && area.playerId === playerId)
+      .sort((a, b) => a.id - b.id);
+  }
+
   public getAIBasePositions(ai: AIPlayer): Array<{ x: number; y: number }> {
     const config = ai.config;
     if (!config) return [];
 
-    const baseTypes = config.roles.baseTypes;
     const positions: Array<{ x: number; y: number }> = [];
     const buildings = this.getCachedBuildingsWithTransform();
 
@@ -979,7 +981,7 @@ export class AICoordinator extends System {
 
       if (!selectable || !building || !transform) continue;
       if (selectable.playerId !== ai.playerId) continue;
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         positions.push({ x: transform.x, y: transform.y });
       }
     }
@@ -988,9 +990,6 @@ export class AICoordinator extends System {
   }
 
   public countPlayerBases(ai: AIPlayer): number {
-    const config = ai.config!;
-    const baseTypes = config.roles.baseTypes;
-
     let count = 0;
     const buildings = this.getCachedBuildings();
     for (const entity of buildings) {
@@ -1002,7 +1001,7 @@ export class AICoordinator extends System {
       if (selectable.playerId !== ai.playerId) continue;
       if (health.isDead()) continue;
 
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         count++;
       }
     }
@@ -1010,8 +1009,6 @@ export class AICoordinator extends System {
   }
 
   public findAIBase(ai: AIPlayer): { x: number; y: number } | null {
-    const config = ai.config!;
-    const baseTypes = config.roles.baseTypes;
     const buildings = this.world.getEntitiesWith('Building', 'Transform', 'Selectable');
 
     for (const entity of buildings) {
@@ -1020,7 +1017,7 @@ export class AICoordinator extends System {
       const transform = entity.get<Transform>('Transform')!;
 
       if (selectable.playerId !== ai.playerId) continue;
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         return { x: transform.x, y: transform.y };
       }
     }
@@ -1158,7 +1155,7 @@ export class AICoordinator extends System {
       // This prevents infinite queuing by accounting for units that haven't spawned yet
       for (const item of building.productionQueue) {
         if (item.type === 'unit' && item.supplyCost > 0) {
-          queuedSupply += item.supplyCost * item.produceCount;
+          queuedSupply += item.supplyCost;
         }
       }
     }
@@ -1174,17 +1171,10 @@ export class AICoordinator extends System {
   }
 
   private updateMaxSupply(ai: AIPlayer): void {
-    const config = ai.config!;
-    const economyConfig = config.economy;
-
-    const supplyPerBase = economyConfig.supplyPerMainBase;
-    const supplyPerSupplyBuilding = economyConfig.supplyPerSupplyBuilding;
-
     // Only count COMPLETED buildings for supply calculation
     // Incomplete buildings shouldn't provide supply yet
     const buildings = this.getCachedBuildings();
-    let baseSupply = 0;
-    let supplyBuildingCount = 0;
+    let supply = 0;
 
     for (const entity of buildings) {
       const selectable = entity.get<Selectable>('Selectable');
@@ -1196,14 +1186,10 @@ export class AICoordinator extends System {
       if (health.isDead()) continue;
       if (!building.isComplete()) continue; // Only count completed buildings
 
-      if (config.roles.baseTypes.includes(building.buildingId)) {
-        baseSupply += supplyPerBase;
-      } else if (building.buildingId === config.roles.supplyBuilding) {
-        supplyBuildingCount++;
-      }
+      supply += building.supplyProvided;
     }
 
-    ai.maxSupply = Math.min(MAX_SUPPLY, baseSupply + supplyBuildingCount * supplyPerSupplyBuilding);
+    ai.maxSupply = Math.min(MAX_SUPPLY, supply);
   }
 
   // === Main Update Loop ===
@@ -1317,12 +1303,13 @@ export class AICoordinator extends System {
     if (!this.game.config.victoryConditions) return false;
     if (ai.armySupply > HOPELESS_ARMY_SUPPLY) return false;
 
-    const canTrainWorkers = BASE_BUILDINGS.some((id) => (ai.buildingCounts.get(id) ?? 0) > 0);
+    const { roles } = getFaction(ai.faction);
+    const canTrainWorkers = [...ai.buildingCounts].some(([id, count]) => count > 0 && isBase(id));
     if (ai.workerCount > 0) {
-      const { mineralCost } = BUILDING_DEFINITIONS.headquarters;
+      const { mineralCost } = BUILDING_DEFINITIONS[roles.base];
       return !canTrainWorkers && ai.minerals < mineralCost && ai.workerCount < 2;
     }
-    return !canTrainWorkers || ai.minerals < UNIT_DEFINITIONS.fabricator.mineralCost;
+    return !canTrainWorkers || ai.minerals < UNIT_DEFINITIONS[roles.worker].mineralCost;
   }
 
   private runEconomicLayer(ai: AIPlayer, _currentTick: number): void {
@@ -1334,6 +1321,8 @@ export class AICoordinator extends System {
 
     // Send idle workers to gather
     this.economyManager.distributeWorkers(ai);
+
+    if (ai.difficulty !== 'easy') this.abilityUser.useAtHome(ai.playerId);
 
     // Follow build order if still in progress
     if (ai.buildOrderIndex < ai.buildOrder.length) {

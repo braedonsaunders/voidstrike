@@ -29,7 +29,7 @@ export const CommandGrid = memo(function CommandGrid({
           onMouseLeave={() => onHover(null)}
         >
           <CommandButton
-            icon={<GameIcon id={command.id} className="h-9 w-9" />}
+            icon={<GameIcon id={command.icon ?? command.id} className="h-9 w-9" />}
             label={command.label}
             shortcut={command.shortcut}
             onClick={command.action}

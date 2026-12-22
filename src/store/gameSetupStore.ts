@@ -1,3 +1,4 @@
+import { DEFAULT_RACE } from '@/data/races';
 import { create } from 'zustand';
 import { debugInitialization } from '@/utils/debugLogger';
 import type { MapData } from '@/data/maps/MapTypes';
@@ -67,6 +68,7 @@ export interface GameSetupState {
 
   // Player slot actions
   setPlayerSlotType: (slotId: string, type: PlayerType) => void;
+  setPlayerSlotFaction: (slotId: string, faction: string) => void;
   setPlayerSlotColor: (slotId: string, colorId: string) => void;
   setPlayerSlotAIDifficulty: (slotId: string, difficulty: AIDifficulty) => void;
   setPlayerSlotName: (slotId: string, name: string) => void;
@@ -153,7 +155,7 @@ const defaultPlayerSlots: PlayerSlot[] = [
   {
     id: 'player1',
     type: 'human',
-    faction: 'dominion',
+    faction: DEFAULT_RACE,
     colorId: 'blue',
     aiDifficulty: 'medium',
     name: 'Player 1',
@@ -162,7 +164,7 @@ const defaultPlayerSlots: PlayerSlot[] = [
   {
     id: 'player2',
     type: 'ai',
-    faction: 'dominion',
+    faction: DEFAULT_RACE,
     colorId: 'red',
     aiDifficulty: 'medium',
     name: 'Player 2',
@@ -218,6 +220,13 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
   setPlayerSlotType: (slotId, type) =>
     set((state) => ({
       playerSlots: state.playerSlots.map((slot) => (slot.id === slotId ? { ...slot, type } : slot)),
+    })),
+
+  setPlayerSlotFaction: (slotId, faction) =>
+    set((state) => ({
+      playerSlots: state.playerSlots.map((slot) =>
+        slot.id === slotId ? { ...slot, faction } : slot
+      ),
     })),
 
   setPlayerSlotColor: (slotId, colorId) =>
@@ -282,7 +291,7 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
       const newSlot: PlayerSlot = {
         id: `player${playerNumber}`,
         type: 'ai',
-        faction: 'dominion',
+        faction: DEFAULT_RACE,
         colorId: availableColor,
         aiDifficulty: 'medium',
         name: `Player ${playerNumber}`,
@@ -398,7 +407,7 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
         {
           id: 'player1',
           type: 'human',
-          faction: 'dominion',
+          faction: DEFAULT_RACE,
           colorId: 'blue',
           aiDifficulty: 'medium',
           name: 'Team 1',
@@ -407,7 +416,7 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
         {
           id: 'player2',
           type: 'human',
-          faction: 'dominion',
+          faction: DEFAULT_RACE,
           colorId: 'red',
           aiDifficulty: 'medium',
           name: 'Team 2',

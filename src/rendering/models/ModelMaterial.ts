@@ -26,9 +26,11 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import type { Gait, ModelSize } from '@/data/models';
 import { getNoiseTexture } from '../effects/noiseTexture';
 import { needsMotion } from '../motion';
 import type { BakedAnimation } from './BakedAnimation';
+import { deformCreature } from './gait';
 
 /**
  * What `ModelBatch` has to provide for every instance, as groups of four values:
@@ -70,11 +72,14 @@ export interface ModelLook {
   /** Bends with the wind, in meters at a height of ten meters. */
   sway?: number;
   tint?: THREE.Color;
+  /** For creatures and living buildings. */
+  life?: { gait?: Gait; breath?: number; size: ModelSize };
 }
 
 /** Small things have to stand out from the ground they are on. */
 const BRIGHTNESS = 1.35;
 const REVEAL_COLOR = vec3(1, 0.5, 0.12);
+const SHIELD_COLOR = vec3(0.1, 0.9, 1);
 
 const uTime = uniform(0);
 const uOldTime = uniform(0);
@@ -94,11 +99,12 @@ export function updateModelTime(deltaSeconds: number): void {
  * - state x: height in the world up to which the model has been built
  * - state y: 1 for a hologram in the color given as team color
  * - state z: damage, 0-1. For a hologram, the height from which on it is shown
- * - state w: adds light, for a short flash when hit
+ * - state w: adds light, for a short flash when hit. Below 0, a shield lights up
  * - team: the owner's color, and in w how much of it to use
  */
 export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
   private sway = 0;
+  private readonly life: ModelLook['life'];
 
   constructor(
     maps: ModelMaps,
@@ -108,11 +114,12 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
     private readonly isBatched = true
   ) {
     super();
+    this.life = look.life;
     this.buildNodes(maps, look);
     if (isBatched) {
       // Only for shadows, which are drawn with another material that takes this over
       this.positionNode = Fn(() => {
-        placeInstance(animation)();
+        placeInstance(animation, look.life)();
         return positionLocal;
       }, 'vec3')();
     }
@@ -157,12 +164,16 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
       const soot = smoothstep(damage.oneMinus(), damage.oneMinus().add(0.3), grime.r)
         .mul(smoothstep(0, 0.15, damage))
         .toVar();
-      color = mix(color, color.mul(0.13), soot);
-      roughness = mix(roughness, float(0.95), soot);
+      // Creatures bleed instead of burning
+      const isAlive = look.life !== undefined;
+      const wound = isAlive ? vec3(0.055, 0.008, 0.012) : color.mul(0.13);
+      color = mix(color, wound, soot);
+      roughness = mix(roughness, float(isAlive ? 0.25 : 0.95), soot);
       metalness = metalness.mul(soot.oneMinus());
       const embers = smoothstep(0.72, 0.9, grime.g)
         .mul(soot)
-        .mul(smoothstep(0.45, 0.9, damage));
+        .mul(smoothstep(0.45, 0.9, damage))
+        .mul(isAlive ? 0 : 1);
       light = light.add(vec3(1, 0.22, 0.04).mul(embers).mul(3));
 
       const front = state.x.sub(positionWorld.y);
@@ -178,7 +189,8 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
       const scan = positionWorld.y.mul(9).sub(uTime.mul(1.6)).sin().mul(0.5).add(0.5);
       const hologram = team.rgb.mul(rim.mul(2.4).add(scan.mul(0.25)).add(0.12));
       color = mix(color, vec3(0.01), isGhost);
-      light = mix(light, hologram, isGhost).add(state.w.mul(0.6));
+      const shield = SHIELD_COLOR.mul(rim.mul(5).add(0.5)).mul(state.w.negate().max(0));
+      light = mix(light, hologram, isGhost).add(state.w.max(0).mul(0.6)).add(shield);
 
       // Scattered holes instead of transparency, which the temporal filter smooths over
       const cover = mix(float(1), rim.mul(0.75).add(0.22), isGhost);
@@ -207,7 +219,7 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
 
   public override setupPosition(builder: THREE.NodeBuilder): THREE.Node<'vec3'> {
     if (this.isBatched) {
-      placeInstance(this.animation)();
+      placeInstance(this.animation, this.life)();
       return positionLocal;
     }
     const position = super.setupPosition(builder) as THREE.Node<'vec3'>;
@@ -242,13 +254,15 @@ const transform = ([x, y, z]: Rows, vector: THREE.Node<'vec4'>): THREE.Node<'vec
   vec3(dot(x, vector), dot(y, vector), dot(z, vector));
 
 /** Poses a vertex and puts it where its instance is, now and in the previous frame. */
-function placeInstance(animation: BakedAnimation | null) {
+function placeInstance(animation: BakedAnimation | null, life: ModelLook['life']) {
   return Fn((builder: THREE.NodeBuilder) => {
     const vertex = vec4(positionLocal, 1).toVar();
     const direction = vec4(normalLocal, 0).toVar();
     const place: Rows = [slot('aRow0'), slot('aRow1'), slot('aRow2')];
     const pose = animation && getPose(animation, slot('aPlay'));
-    const posed = pose ? vec4(transform(pose, vertex), 1).toVar() : vertex;
+    const posed = pose
+      ? vec4(transform(pose, vertex), 1).toVar()
+      : live(vertex, slot('aPlay'), uTime, life);
     const turned = pose ? vec4(transform(pose, direction), 0) : direction;
     positionLocal.assign(transform(place, posed));
     normalLocal.assign(transform(place, turned).normalize());
@@ -256,9 +270,27 @@ function placeInstance(animation: BakedAnimation | null) {
     if (!needsMotion(builder)) return;
     const oldPlace: Rows = [slot('aOldRow0'), slot('aOldRow1'), slot('aOldRow2')];
     const oldPose = animation && getPose(animation, slot('aOldPlay'));
-    const oldPosed = oldPose ? vec4(transform(oldPose, vertex), 1) : vertex;
+    const oldPosed = oldPose
+      ? vec4(transform(oldPose, vertex), 1)
+      : live(vertex, slot('aOldPlay'), uOldTime, life);
     positionPrevious.assign(transform(oldPlace, oldPosed));
   }, 'void');
+}
+
+/** Moves something that lives without having a skeleton. */
+function live(
+  vertex: THREE.Node<'vec4'>,
+  play: THREE.Node<'vec4'>,
+  time: THREE.Node<'float'>,
+  life: ModelLook['life']
+): THREE.Node<'vec4'> {
+  if (life?.gait) return vec4(deformCreature(vertex.xyz, play, life.gait, life.size), 1);
+  if (!life?.breath) return vertex;
+  const share = positionGeometry.y.div(life.size.height);
+  // Each one at its own pace, and never all of it at once
+  const phase = time.mul(1.5).add(slot('aRow0').w).sub(share.mul(2.5));
+  const swell = phase.sin().mul(life.breath).mul(share).add(1);
+  return vec4(vertex.x.mul(swell), vertex.y, vertex.z.mul(swell), 1);
 }
 
 /**

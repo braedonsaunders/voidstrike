@@ -20,14 +20,7 @@ import '@/data/ai/factions/dominion';
 function createTestState(overrides: Partial<AIStateSnapshot> = {}): AIStateSnapshot {
   const defaultConfig: Partial<FactionAIConfig> = {
     economy: {
-      optimalWorkersPerMineral: 2,
-      optimalWorkersPerGas: 3,
       optimalWorkersPerBase: 22,
-      supplyPerMainBase: 15,
-      supplyPerSupplyBuilding: 8,
-      supplyBuildBuffer: 4,
-      expansionMineralThreshold: 400,
-      saturationExpansionRatio: 0.8,
     },
     difficultyConfig: {
       easy: { targetWorkers: 40 },
@@ -559,21 +552,11 @@ describe('dominion scouting-reactive macro rules', () => {
     expect(rule!.action.targetId).toBe('garrison');
   });
 
-  it('has counter_tech_aggression rule', () => {
+  it('has counter_air_tech rule', () => {
     const config = getFactionAIConfig('dominion');
     expect(config).toBeDefined();
 
-    const rule = config!.macroRules.find((r) => r.id === 'counter_tech_aggression');
-    expect(rule).toBeDefined();
-    expect(rule!.conditions.some((c) => c.type === 'enemyStrategy')).toBe(true);
-    expect(rule!.action.type).toBe('attack');
-  });
-
-  it('has counter_air_tech_preemptive rule', () => {
-    const config = getFactionAIConfig('dominion');
-    expect(config).toBeDefined();
-
-    const rule = config!.macroRules.find((r) => r.id === 'counter_air_tech_preemptive');
+    const rule = config!.macroRules.find((r) => r.id === 'counter_air_tech');
     expect(rule).toBeDefined();
     expect(rule!.conditions.some((c) => c.type === 'enemyHasAirTech')).toBe(true);
     expect(rule!.action.type).toBe('train');
@@ -592,7 +575,7 @@ describe('dominion scouting-reactive macro rules', () => {
     expect(evaluateRule(rule!, state)).toBe(true);
   });
 
-  it('counter_air_tech_preemptive activates with enemy air tech', () => {
+  it('counter_air_tech activates with enemy air tech', () => {
     const state = createTestState({
       enemyHasAirTech: true,
       hasAntiAir: false,
@@ -600,7 +583,7 @@ describe('dominion scouting-reactive macro rules', () => {
       buildingCounts: new Map([['infantry_bay', 1]]),
     });
     const config = getFactionAIConfig('dominion');
-    const rule = config!.macroRules.find((r) => r.id === 'counter_air_tech_preemptive');
+    const rule = config!.macroRules.find((r) => r.id === 'counter_air_tech');
     expect(rule).toBeDefined();
     expect(evaluateRule(rule!, state)).toBe(true);
   });

@@ -5,6 +5,8 @@ import { memo, useMemo, useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { buildTechCategories, TechCategory, UpgradeChain, formatEffect } from '@/data/tech-tree';
 import { RESEARCH_DEFINITIONS, type ResearchDefinition } from '@/data/research/dominion';
+import { DEFAULT_RACE, RACES } from '@/data/races';
+import { useGameSetupStore } from '@/store/gameSetupStore';
 import { BaseModal } from './BaseModal';
 import { GameIcon } from '@/components/ui/GameIcon';
 
@@ -354,13 +356,21 @@ export function TechTreePanel() {
   const handleClose = () => setShowTechTree(false);
 
   // Research is loaded with the match, so this has to wait until the panel opens
-  const categories = useMemo(() => (showTechTree ? buildTechCategories() : []), [showTechTree]);
-  const leftCategories = categories.slice(0, 4);
-  const rightCategories = categories.slice(4);
+  const race = useGameSetupStore(
+    ({ playerSlots, localPlayerId }) =>
+      playerSlots.find(({ id }) => id === localPlayerId)?.faction ?? DEFAULT_RACE
+  );
+  const categories = useMemo(
+    () => (showTechTree ? buildTechCategories(race) : []),
+    [showTechTree, race]
+  );
+  const middle = Math.ceil(categories.length / 2);
+  const leftCategories = categories.slice(0, middle);
+  const rightCategories = categories.slice(middle);
 
   return (
     <BaseModal
-      title="Tech Tree - Dominion"
+      title={`Tech Tree - ${RACES.find(({ id }) => id === race)?.name}`}
       isOpen={showTechTree}
       onClose={handleClose}
       width="1100px"

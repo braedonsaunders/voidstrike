@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { isExtractor } from '@/data/factions';
 import type { MapData } from '@/data/maps';
+import type { TerritoryKind } from '@/engine/components/Building';
 import { RENDER_ORDER } from '@/data/rendering.config';
 import { ModelBatches } from './models/ModelBatch';
 import { getModelLevel } from './models/ModelLibrary';
@@ -36,6 +38,7 @@ export class BuildingPlacementPreview {
   private queued: readonly Placement[] = [];
   private isValid = false;
   private isOnGeyser: (x: number, y: number) => boolean = () => false;
+  private isCovered: (kind: TerritoryKind, x: number, y: number) => boolean = () => true;
   private isFree: (x: number, y: number, width: number, height: number) => boolean = () => true;
 
   constructor(
@@ -63,6 +66,10 @@ export class BuildingPlacementPreview {
     check: (centerX: number, centerY: number, width: number, height: number) => boolean
   ): void {
     this.isFree = check;
+  }
+
+  public setTerritoryCheck(check: (kind: TerritoryKind, x: number, y: number) => boolean): void {
+    this.isCovered = check;
   }
 
   public startPlacement(buildingType: string): void {
@@ -107,7 +114,9 @@ export class BuildingPlacementPreview {
     if (!this.buildingType || !definition) return;
     const { x, y } = this.position;
     const { width, height } = definition;
-    const needsGeyser = this.buildingType === 'extractor';
+    const needsGeyser = isExtractor(this.buildingType);
+    const hasTerritory =
+      !definition.needsTerritory || this.isCovered(definition.needsTerritory, x, y);
 
     let count = 0;
     let isLevel = true;
@@ -116,11 +125,11 @@ export class BuildingPlacementPreview {
         const tileX = x - width / 2 + column + 0.5;
         const tileY = y - height / 2 + row + 0.5;
         const isUsable = needsGeyser || this.isGround(tileX, tileY);
-        isLevel &&= isUsable;
+        isLevel &&= isUsable && hasTerritory;
         _position.set(tileX, this.getHeightAt(tileX, tileY) + TILE_LIFT, tileY);
         _matrix.compose(_position, FLAT, _scale.setScalar(TILE_SIZE));
         this.tiles.setMatrixAt(count, _matrix);
-        this.tiles.setColorAt(count, isUsable ? HOLOGRAM_COLOR : INVALID_COLOR);
+        this.tiles.setColorAt(count, isUsable && hasTerritory ? HOLOGRAM_COLOR : INVALID_COLOR);
         count++;
       }
     }

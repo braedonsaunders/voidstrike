@@ -29,6 +29,8 @@ export type PeerMessage =
   | { type: 'pong'; id: number }
   /** The host's slowest link, so guests can allow for the second hop of a relay. */
   | { type: 'relayLatency'; rtt: number }
+  /** A guest wants to play something else. */
+  | { type: 'chooseRace'; race: string }
   /** A map made by the host, sent once before the lobby refers to it. */
   | { type: 'customMap'; map: MapJson }
   | { type: 'lobbyState'; state: LobbyState; slotId: string }

@@ -9,6 +9,7 @@ import {
   PlayerSlot,
   TeamNumber,
 } from '@/store/gameSetupStore';
+import { RACES } from '@/data/races';
 import { SELECT_CLASS } from './styles';
 import { hexToCSS } from './utils';
 
@@ -19,6 +20,7 @@ interface PlayerSlotRowProps {
   onTypeChange: (type: PlayerType) => void;
   onColorChange: (colorId: string) => void;
   onDifficultyChange: (difficulty: AIDifficulty) => void;
+  onRaceChange: (race: string) => void;
   onTeamChange: (team: TeamNumber) => void;
   onRemove: () => void;
   canRemove: boolean;
@@ -34,6 +36,7 @@ export function PlayerSlotRow({
   onTypeChange,
   onColorChange,
   onDifficultyChange,
+  onRaceChange,
   onTeamChange,
   onRemove,
   canRemove,
@@ -44,6 +47,8 @@ export function PlayerSlotRow({
   const { isGuest } = slot;
   const isFixed = Boolean(isGuest) || isReadOnly;
   const label = `Player ${index + 1}`;
+  const race = RACES.find(({ id }) => id === slot.faction);
+  const isYou = isLocalPlayer || (slot.type === 'human' && !isGuest && !isReadOnly);
 
   return (
     <div className="space-y-2">
@@ -70,6 +75,22 @@ export function PlayerSlotRow({
             <option value="ai">Computer</option>
             {index > 0 && <option value="open">Open</option>}
             {index > 0 && <option value="closed">Closed</option>}
+          </select>
+        )}
+        {isActive && (
+          <select
+            value={slot.faction}
+            disabled={isFixed && !isLocalPlayer}
+            aria-label={`${label} race`}
+            title={race?.description}
+            onChange={(event) => onRaceChange(event.target.value)}
+            className={SELECT_CLASS}
+          >
+            {RACES.map(({ id, name, description }) => (
+              <option key={id} value={id} title={description}>
+                {name}
+              </option>
+            ))}
           </select>
         )}
         {slot.type === 'ai' && (
@@ -133,6 +154,7 @@ export function PlayerSlotRow({
           })}
         </div>
       )}
+      {isYou && <p className="pl-3.5 text-xs text-white/60">{race?.description}</p>}
     </div>
   );
 }

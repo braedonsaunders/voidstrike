@@ -71,6 +71,8 @@ export interface UnitDefinition {
   plasmaCost: number;
   buildTime: number; // seconds
   supplyCost: number;
+  /** Buildings that must stand before it can be trained. */
+  requirements?: string[];
   speed: number;
   sightRange: number;
   attackRange: number;
@@ -108,6 +110,20 @@ export interface UnitDefinition {
   healRate?: number;
   healEnergyCost?: number;
   canRepair?: boolean;
+  // Energy shield and healing by itself, per second
+  maxShield?: number;
+  shieldRegeneration?: number;
+  regeneration?: number;
+  /** Hatches several at once, for one price. */
+  broodSize?: number;
+  /** The computer keeps it at its base. */
+  staysHome?: boolean;
+  /** Dies with its attack. */
+  isSuicidal?: boolean;
+  /** Moves faster on the Swarm's growth. */
+  likesGrowth?: boolean;
+  /** Can only hide while standing still, buried in the ground. */
+  burrows?: boolean;
   // Biological flag (for abilities like Snipe)
   isBiological?: boolean;
   isMechanical?: boolean;

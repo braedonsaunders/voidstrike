@@ -12,6 +12,9 @@ export type BuildingState =
   | 'landing';
 export type AddonType = 'research_module' | 'production_module' | null;
 
+/** Ground claimed around a building: energy for the Synthesis, living matter for the Swarm. */
+export type TerritoryKind = 'power' | 'growth';
+
 export interface BuildingDefinition {
   id: string;
   name: string;
@@ -55,6 +58,20 @@ export interface BuildingDefinition {
   startingEnergy?: number;
   // Building upgrades (e.g., CC -> Orbital/Planetary)
   canUpgradeTo?: string[];
+  /** Workers bring resources here, and losing the last one reveals the player. */
+  isBase?: boolean;
+  /** Stands on a plasma geyser and lets workers use it. */
+  isExtractor?: boolean;
+  // Energy shield and healing by itself, per second
+  maxShield?: number;
+  shieldRegeneration?: number;
+  regeneration?: number;
+  /** Ground it claims once it is complete. */
+  territory?: { kind: TerritoryKind; radius: number };
+  /** Can only be placed on such ground. Buildings that need power stop working without it. */
+  needsTerritory?: TerritoryKind;
+  /** Units appear at the rally point if it is in a power field. */
+  warpsUnits?: boolean;
   // Naval placement requirements
   requiresWaterAdjacent?: boolean; // Must be placed on coastline (half on land, half on water)
   requiresDeepWater?: boolean; // Must be placed in deep water
@@ -137,6 +154,8 @@ export class Building extends Component {
 
   /** Whether Extra Supplies have already been dropped on this building. */
   public hasBonusSupply: boolean = false;
+  /** Game time until which production runs faster. */
+  public boostedUntil: number = 0;
   /** Game time at which a deployed structure expires, or null for ordinary ones. */
   public expiresAt: number | null = null;
 

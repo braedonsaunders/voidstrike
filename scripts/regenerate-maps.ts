@@ -609,6 +609,8 @@ for (const blueprint of [
   const mapData = generateMap(blueprint);
   const file = path.join(OUTPUT_DIR, `${blueprint.meta.id}.json`);
   fs.writeFileSync(file, `${JSON.stringify(mapDataToJson(mapData))}\n`);
-  console.log(`${blueprint.meta.id}: ${mapData.expansions.length} bases, ${mapData.ramps.length} ramps`);
+  console.log(
+    `${blueprint.meta.id}: ${mapData.expansions.length} bases, ${mapData.ramps.length} ramps`
+  );
 }
 console.log('Run "npm run validate-maps" to check the result.');

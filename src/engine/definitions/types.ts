@@ -81,11 +81,27 @@ export interface WallUpgradeDefinition {
 /**
  * Faction manifest - describes a faction's content
  */
+/** How buildings come to be: built by hand, warped in, or grown out of the worker itself. */
+export type ConstructionStyle = 'manual' | 'warp' | 'morph';
+
+export interface FactionRoles {
+  worker: string;
+  /** The building every player starts with. */
+  base: string;
+  supply: string;
+  extractor: string;
+}
+
 export interface FactionManifest {
   id: string;
   name: string;
   description: string;
   color: string; // hex color for faction UI
+  roles: FactionRoles;
+  construction: ConstructionStyle;
+  /** What workers can build, as two pages of the command card. */
+  buildMenu: { basic: string[]; advanced: string[] };
+  hasWalls?: boolean;
   icon?: string;
   // Paths relative to faction directory
   unitsFile: string;

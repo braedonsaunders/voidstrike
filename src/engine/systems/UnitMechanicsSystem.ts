@@ -704,7 +704,7 @@ export class UnitMechanicsSystem extends System {
       this.processBoarding(entity, unit);
 
       // Update cloak energy drain
-      if (unit.isCloaked && !unit.isSubmerged) {
+      if (unit.isCloaked && !unit.isSubmerged && unit.cloakEnergyCost > 0) {
         const ability = entity.get<Ability>('Ability');
         if (ability) {
           ability.energy -= unit.cloakEnergyCost * dt;

@@ -9,6 +9,7 @@ import {
 import { WALL_UPGRADE_DEFINITIONS, type WallUpgradeType } from '@/data/buildings/walls';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import { getTrainingSupply } from '@/engine/economy/training';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
 import { getAttackTypeText } from '@/utils/attackType';
@@ -149,34 +150,40 @@ function getTrainingCommands(
   const { buildingId } = building;
   const advanced = new Set(RESEARCH_MODULE_UNITS[buildingId] ?? []);
   const doubled = new Set(PRODUCTION_MODULE_UNITS[buildingId] ?? []);
+  const completed = getCompletedBuildings();
 
   return [...new Set([...building.canProduce, ...advanced])].flatMap((unitId) => {
     const definition = UNIT_DEFINITIONS[unitId];
     if (!definition) return [];
 
     const needsModule = advanced.has(unitId) && !building.hasTechLab();
-    const hasSupply = context.supply + definition.supplyCost <= context.maxSupply;
+    const missing = (definition.requirements ?? []).filter((id) => !completed.has(id));
+    const supply = getTrainingSupply(definition);
+    const hasSupply = context.supply + supply <= context.maxSupply;
     const notes = needsModule
       ? ' (Requires: Research Module)'
-      : !hasSupply
-        ? ' (Need more supply)'
-        : building.hasReactor() && doubled.has(unitId)
-          ? ' (Trains two at a time)'
-          : '';
+      : missing.length > 0
+        ? ` (Requires: ${missing.map((id) => BUILDING_DEFINITIONS[id].name).join(', ')})`
+        : !hasSupply
+          ? ' (Need more supply)'
+          : building.hasReactor() && doubled.has(unitId)
+            ? ' (Trains two at a time)'
+            : '';
 
     return [
       {
         id: `train_${unitId}`,
         label: definition.name,
         shortcut: definition.name.charAt(0),
-        isDisabled: needsModule || !hasSupply || !canAfford(context, definition),
+        isDisabled:
+          needsModule || missing.length > 0 || !hasSupply || !canAfford(context, definition),
         action: () =>
           issueCommand({ type: 'TRAIN', entityIds: context.selectedIds, unitType: unitId }),
         tooltip: `${definition.description ?? definition.name} [${getAttackTypeText(definition)}]${notes}`,
         cost: {
           minerals: definition.mineralCost,
           plasma: definition.plasmaCost,
-          supply: definition.supplyCost,
+          supply,
         },
       },
     ];

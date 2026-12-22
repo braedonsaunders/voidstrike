@@ -13,6 +13,7 @@
  * - Cover low-health units
  */
 
+import { isBase } from '@/data/factions';
 import { Entity } from '../ecs/Entity';
 import { World } from '../ecs/World';
 import { Transform } from '../components/Transform';
@@ -362,12 +363,7 @@ export class RetreatCoordination {
       if (selectable.playerId !== playerId) continue;
       if (health.isDead()) continue;
 
-      // Main base building types
-      if (
-        ['headquarters', 'orbital_station', 'command_center', 'nexus', 'hatchery'].includes(
-          building.buildingId
-        )
-      ) {
+      if (isBase(building.buildingId)) {
         return { x: transform.x, y: transform.y };
       }
     }

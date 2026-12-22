@@ -15,6 +15,8 @@
  * - Tech tree reconstruction from observed buildings
  */
 
+import { isFighter } from './isFighter';
+import { isBase } from '@/data/factions';
 import { Transform } from '../../components/Transform';
 import { Unit } from '../../components/Unit';
 import { Building } from '../../components/Building';
@@ -62,7 +64,7 @@ export class AIScoutingManager {
       if (selectable.playerId !== ai.playerId) continue;
       if (health.isDead()) continue;
       if (!unit.isFlying) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
       if (unit.state !== 'idle') continue;
 
       return entity.id;
@@ -195,8 +197,6 @@ export class AIScoutingManager {
    * Called periodically to track enemy composition and locations.
    */
   public updateEnemyIntel(ai: AIPlayer): void {
-    const config = ai.config!;
-    const baseTypes = config.roles.baseTypes;
     const currentTick = this.game.getCurrentTick();
     const scoutingMemory = ai.scoutingMemory;
 
@@ -244,7 +244,7 @@ export class AIScoutingManager {
 
       visibleEnemyIds.add(entity.id);
 
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         enemyBaseCount++;
         lastKnownEnemyBase = { x: transform.x, y: transform.y };
       }

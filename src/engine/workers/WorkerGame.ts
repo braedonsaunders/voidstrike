@@ -10,6 +10,8 @@
  * may depend on wall-clock time, the local player, load order or async results.
  */
 
+import type { TerritoryArea } from '../systems/TerritorySystem';
+import { getFaction } from '@/data/factions';
 import { GameCore, type GameConfig } from '../core/GameCore';
 import { PerformanceMonitor } from '../core/PerformanceMonitor';
 import type { SystemDefinition } from '../core/SystemRegistry';
@@ -285,6 +287,11 @@ export class WorkerGame extends GameCore {
         name: 'BuildingPlacementSystem',
         dependencies: [] as string[],
         factory: () => new BuildingPlacementSystem(this as IGameInstance),
+      },
+      {
+        name: 'TerritorySystem',
+        dependencies: ['BuildingPlacementSystem'],
+        factory: () => this.territorySystem,
       },
       {
         name: 'PathfindingSystem',
@@ -763,10 +770,17 @@ export class WorkerGame extends GameCore {
         resources: this.collectResourceRenderState(),
         projectiles: this.collectProjectileRenderState(),
         watchTowers: this.visionSystem.getWatchTowers(),
+        territory: this.collectTerritory(),
         fog: !this.config.fogOfWar ? null : hasNewFog ? this.visionSystem.copyGrid() : undefined,
         playerResources: this.playerResources,
       },
     });
+  }
+
+  private collectTerritory(): TerritoryArea[] {
+    return [...this.territorySystem.getAreas()]
+      .filter(({ playerId, x, y }) => !this.isHiddenByFog(playerId, x, y))
+      .map((area) => ({ ...area }));
   }
 
   private collectUnitRenderState(): UnitRenderState[] {
@@ -1097,10 +1111,11 @@ export class WorkerGame extends GameCore {
         supply: 0,
         maxSupply: 0,
       });
-      this.spawnBase(slot.id, spawn.x, spawn.y);
+      this.spawnBase(slot.id, slot.faction, spawn.x, spawn.y);
       if (slot.type === 'ai') this.registerAI(slot);
     }
 
+    this.territorySystem.finishGrowth();
     this.visionSystem.initializeMap(mapData.watchTowers);
     this.visionSystem.recompute();
     this.eventBus.emit('game:entitiesSpawned', { mapName: mapData.name });
@@ -1120,9 +1135,10 @@ export class WorkerGame extends GameCore {
       );
   }
 
-  private spawnBase(playerId: string, x: number, y: number): void {
+  private spawnBase(playerId: string, faction: string, x: number, y: number): void {
+    const { roles } = getFaction(faction);
     this.eventBus.emit('building:spawn', {
-      buildingType: 'headquarters',
+      buildingType: roles.base,
       x,
       y,
       playerId,
@@ -1131,7 +1147,7 @@ export class WorkerGame extends GameCore {
 
     for (const { dx, dy } of STARTING_WORKER_OFFSETS) {
       this.eventBus.emit('unit:spawn', {
-        unitType: 'fabricator',
+        unitType: roles.worker,
         x: x + dx,
         y: y + dy,
         playerId,
@@ -1139,14 +1155,10 @@ export class WorkerGame extends GameCore {
       });
     }
 
-    const headquarters = this.world
+    const base = this.world
       .getEntitiesWith('Building', 'Selectable', 'Transform')
       .find((entity) => entity.get<Selectable>('Selectable')!.playerId === playerId)!;
-    setDefaultRally(
-      this.world,
-      headquarters.get<Building>('Building')!,
-      headquarters.get<Transform>('Transform')!
-    );
+    setDefaultRally(this.world, base.get<Building>('Building')!, base.get<Transform>('Transform')!);
   }
 
   // ============================================================================

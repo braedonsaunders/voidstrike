@@ -1,3 +1,4 @@
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { describe, it, expect, vi } from 'vitest';
 import {
   BUILDING_RESEARCH_MAP,
@@ -10,13 +11,13 @@ import { RESEARCH_DEFINITIONS, type UpgradeEffect } from '@/data/research/domini
 describe('Tech Tree', () => {
   describe('buildTechCategories', () => {
     it('returns array of categories', () => {
-      const categories = buildTechCategories();
+      const categories = buildTechCategories('dominion');
       expect(Array.isArray(categories)).toBe(true);
       expect(categories.length).toBeGreaterThan(0);
     });
 
     it('each category has required properties', () => {
-      const categories = buildTechCategories();
+      const categories = buildTechCategories('dominion');
       for (const category of categories) {
         expect(category.id).toBeTruthy();
         expect(category.name).toBeTruthy();
@@ -28,16 +29,17 @@ describe('Tech Tree', () => {
     });
 
     it('creates categories from BUILDING_RESEARCH_MAP', () => {
-      const categories = buildTechCategories();
+      const categories = buildTechCategories('dominion');
       const categoryIds = categories.map((c) => c.id);
 
       for (const buildingId of Object.keys(BUILDING_RESEARCH_MAP)) {
-        expect(categoryIds).toContain(buildingId);
+        const isOwn = BUILDING_DEFINITIONS[buildingId].faction === 'dominion';
+        expect(categoryIds.includes(buildingId), buildingId).toBe(isOwn);
       }
     });
 
     it('groups upgrades by building', () => {
-      const categories = buildTechCategories();
+      const categories = buildTechCategories('dominion');
 
       for (const category of categories) {
         const expectedResearchIds = BUILDING_RESEARCH_MAP[category.buildingId];
@@ -53,7 +55,7 @@ describe('Tech Tree', () => {
     });
 
     it('builds upgrade chains from level 1 upgrades', () => {
-      const categories = buildTechCategories();
+      const categories = buildTechCategories('dominion');
 
       for (const category of categories) {
         for (const chain of category.upgradeChains) {
@@ -208,7 +210,7 @@ describe('Tech Tree', () => {
         'detection',
       ];
 
-      for (const category of buildTechCategories()) {
+      for (const category of buildTechCategories('dominion')) {
         for (const chain of category.upgradeChains) {
           expect(validTypes).toContain(chain.effectType);
         }
@@ -216,7 +218,7 @@ describe('Tech Tree', () => {
     });
 
     it('chain names are derived from first level', () => {
-      for (const category of buildTechCategories()) {
+      for (const category of buildTechCategories('dominion')) {
         for (const chain of category.upgradeChains) {
           if (chain.levels.length > 0) {
             // Name should be similar to first level name (minus "Level X")
@@ -230,14 +232,14 @@ describe('Tech Tree', () => {
 
   describe('category properties', () => {
     it('tech_center has infantry upgrades', () => {
-      const techCenter = buildTechCategories().find((c) => c.id === 'tech_center');
+      const techCenter = buildTechCategories('dominion').find((c) => c.id === 'tech_center');
       if (techCenter) {
         expect(techCenter.name).toContain('Infantry');
       }
     });
 
     it('arsenal has vehicle/ship upgrades', () => {
-      const arsenal = buildTechCategories().find((c) => c.id === 'arsenal');
+      const arsenal = buildTechCategories('dominion').find((c) => c.id === 'arsenal');
       if (arsenal) {
         expect(arsenal.name).toContain('Vehicle');
       }

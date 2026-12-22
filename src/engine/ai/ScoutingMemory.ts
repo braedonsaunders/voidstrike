@@ -10,6 +10,8 @@
  * Allows AI to make strategic decisions based on gathered intelligence.
  */
 
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { isBase, isExtractor } from '@/data/factions';
 import { World } from '../ecs/World';
 import { Transform } from '../components/Transform';
 import { Building } from '../components/Building';
@@ -141,16 +143,29 @@ export interface EnemyIntel {
   intelFreshness: number; // 0-1, how recent the intel is
 }
 
-/**
- * Tech tree relationships for inference
- */
-const TECH_TREE: Record<string, { requires: string[]; enables: string[] }> = {
-  // Dominion tech tree
-  infantry_bay: { requires: [], enables: ['trooper', 'breacher', 'vanguard'] },
-  forge: { requires: ['infantry_bay'], enables: ['scorcher', 'devastator', 'colossus'] },
-  hangar: { requires: ['forge'], enables: ['valkyrie', 'specter', 'lifter'] },
-  research_module: { requires: [], enables: ['breacher', 'devastator', 'operative'] },
-};
+/** Whether a building trains something that fights. */
+function producesArmy(buildingId: string): boolean {
+  const { canProduce = [] } = BUILDING_DEFINITIONS[buildingId] ?? {};
+  return canProduce.some((id) => !UNIT_DEFINITIONS[id].isWorker) && !isBase(buildingId);
+}
+
+/** Whether a building trains armed aircraft. */
+export function producesAircraft(buildingId: string): boolean {
+  const { canProduce = [] } = BUILDING_DEFINITIONS[buildingId] ?? {};
+  return canProduce.some(isWarplane);
+}
+
+function isWarplane(unitId: string): boolean {
+  const definition = UNIT_DEFINITIONS[unitId];
+  return definition?.isFlying === true && definition.attackDamage > 0;
+}
+
+/** How many production buildings in a row lead up to this one, up to three. */
+function getTechLevel(buildingId: string): number {
+  const { requirements = [] } = BUILDING_DEFINITIONS[buildingId] ?? {};
+  const before = Math.max(0, ...requirements.map(getTechLevel));
+  return Math.min(3, before + (producesArmy(buildingId) ? 1 : 0));
+}
 
 /**
  * Scouting Memory - Tracks and infers enemy strategy
@@ -322,17 +337,7 @@ export class ScoutingMemory {
     building: Building,
     currentTick: number
   ): void {
-    // Main base building types
-    const baseTypes = [
-      'headquarters',
-      'orbital_station',
-      'bastion',
-      'nexus',
-      'hatchery',
-      'command_center',
-    ];
-
-    if (!baseTypes.includes(building.buildingId)) return;
+    if (!isBase(building.buildingId)) return;
 
     // Check if this is near an existing known base
     for (const base of intel.bases) {
@@ -398,25 +403,12 @@ export class ScoutingMemory {
     for (const building of intel.buildings.values()) {
       if (!building.confirmed) continue;
 
-      const techInfo = TECH_TREE[building.buildingId];
-      if (techInfo) {
-        intel.tech.techBuildings.push(building.buildingId);
-
-        // Add enabled units to possible
-        for (const unitId of techInfo.enables) {
-          if (!intel.tech.possibleUnits.includes(unitId)) {
-            intel.tech.possibleUnits.push(unitId);
-          }
-        }
+      if (!producesArmy(building.buildingId)) continue;
+      intel.tech.techBuildings.push(building.buildingId);
+      for (const unitId of BUILDING_DEFINITIONS[building.buildingId].canProduce ?? []) {
+        if (!intel.tech.possibleUnits.includes(unitId)) intel.tech.possibleUnits.push(unitId);
       }
-
-      // Determine tech level
-      if (building.buildingId === 'forge') {
-        intel.tech.techLevel = Math.max(intel.tech.techLevel, 2);
-      }
-      if (building.buildingId === 'hangar') {
-        intel.tech.techLevel = Math.max(intel.tech.techLevel, 3);
-      }
+      intel.tech.techLevel = Math.max(intel.tech.techLevel, getTechLevel(building.buildingId));
     }
   }
 
@@ -426,27 +418,20 @@ export class ScoutingMemory {
   private updateEstimates(intel: EnemyIntel): void {
     // Estimate workers from bases and buildings
     let estimatedWorkers = 0;
-    let _productionBuildings = 0;
 
     for (const building of intel.buildings.values()) {
       if (!building.confirmed) continue;
 
       // Count command centers for worker estimate
-      if (['headquarters', 'orbital_station', 'nexus', 'hatchery'].includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         estimatedWorkers += 16; // Assume ~16 workers per base
-      }
-
-      // Count production buildings
-      if (['infantry_bay', 'forge', 'hangar'].includes(building.buildingId)) {
-        _productionBuildings++;
       }
     }
 
     // Adjust for observed workers
-    const workerTypes =
-      intel.unitTypes.get('fabricator') ||
-      intel.unitTypes.get('probe') ||
-      intel.unitTypes.get('drone');
+    const workerTypes = [...intel.unitTypes.values()].find(
+      ({ unitId }) => UNIT_DEFINITIONS[unitId]?.isWorker
+    );
     if (workerTypes && workerTypes.confidence > 0.5) {
       estimatedWorkers = workerTypes.lastCount;
     }
@@ -489,15 +474,13 @@ export class ScoutingMemory {
       const hasEarlyGas =
         intel.buildings.size > 0 &&
         Array.from(intel.buildings.values()).some(
-          (b) => b.buildingId === 'extractor' && b.firstSeenTick < 1200
+          (b) => isExtractor(b.buildingId) && b.firstSeenTick < 1200
         );
       const hasTechBuildings = intel.tech.techBuildings.length > 0;
-      const hasAirTech = intel.tech.techBuildings.includes('hangar');
+      const hasAirTech = intel.tech.techBuildings.some(producesAircraft);
       const lowWorkers = intel.estimatedWorkers < 12;
       const highWorkers = intel.estimatedWorkers > 20;
-      const hasAirUnits = intel.tech.confirmedUnits.some((u) =>
-        ['valkyrie', 'specter', 'lifter', 'phoenix', 'void_ray'].includes(u)
-      );
+      const hasAirUnits = intel.tech.confirmedUnits.some(isWarplane);
 
       // Check for rush
       if (lowWorkers && !hasExpansion && intel.estimatedArmySupply > 8) {
@@ -703,10 +686,8 @@ export class ScoutingMemory {
 
     return (
       intel.strategy.strategy === 'air_transition' ||
-      intel.tech.techBuildings.includes('hangar') ||
-      intel.tech.confirmedUnits.some((u) =>
-        ['valkyrie', 'specter', 'phoenix', 'void_ray', 'mutalisk'].includes(u)
-      )
+      intel.tech.techBuildings.some(producesAircraft) ||
+      intel.tech.confirmedUnits.some(isWarplane)
     );
   }
 

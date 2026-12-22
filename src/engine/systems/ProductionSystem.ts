@@ -1,20 +1,21 @@
+import { canTrain, getTrainingSupply } from '@/engine/economy/training';
+import { findMissingBuilding } from '../economy/requirements';
 import { System } from '../ecs/System';
 import { Transform } from '../components/Transform';
 import { Building, ProductionQueueItem } from '../components/Building';
 import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
-import { Ability, DOMINION_ABILITIES } from '../components/Ability';
+import { Ability } from '../components/Ability';
 import type { IGameInstance } from '../core/IGameInstance';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
-import {
-  BUILDING_DEFINITIONS,
-  RESEARCH_MODULE_UNITS,
-  PRODUCTION_MODULE_UNITS,
-} from '@/data/buildings/dominion';
+import { BUILDING_DEFINITIONS, PRODUCTION_MODULE_UNITS } from '@/data/buildings/dominion';
 import { debugProduction, debugSpawning } from '@/utils/debugLogger';
 import { EnhancedAISystem } from './EnhancedAISystem';
 import { validateEntityAlive } from '@/utils/EntityValidator';
+
+/** How much faster production runs with a boost. */
+const BOOST_FACTOR = 1.6;
 
 export class ProductionSystem extends System {
   public readonly name = 'ProductionSystem';
@@ -161,14 +162,7 @@ export class ProductionSystem extends System {
       const building = entity.get<Building>('Building');
       if (!building || !building.isComplete()) continue;
 
-      // Check if building can produce this unit:
-      // 1. Unit is in canProduce (basic units), OR
-      // 2. Unit is in RESEARCH_MODULE_UNITS for this building type AND building has tech lab
-      const canProduceBasic = building.canProduce.includes(unitType);
-      const techGatedUnits = RESEARCH_MODULE_UNITS[building.buildingId] || [];
-      const canProduceTechGated = techGatedUnits.includes(unitType) && building.hasTechLab();
-
-      if (!canProduceBasic && !canProduceTechGated) continue;
+      if (!canTrain(building, unitType)) continue;
 
       // Track building with shortest queue
       if (building.productionQueue.length < shortestQueueLength) {
@@ -183,6 +177,12 @@ export class ProductionSystem extends System {
     // Determine if building owner is AI
     const ownerPlayerId = bestBuilding.selectable?.playerId;
     if (!ownerPlayerId) return;
+    const missing = findMissingBuilding(this.world, ownerPlayerId, unitDef.requirements);
+    if (missing) {
+      const message = `Requires ${BUILDING_DEFINITIONS[missing]?.name ?? missing}`;
+      this.game.eventBus.emit('ui:error', { message, playerId: ownerPlayerId });
+      return;
+    }
     const isOwnerAI = ownerPlayerId ? this.isAIPlayer(ownerPlayerId) : false;
 
     // FIX: AI players have already deducted resources via EnhancedAISystem
@@ -240,7 +240,7 @@ export class ProductionSystem extends System {
       'unit',
       unitType,
       unitDef.buildTime,
-      unitDef.supplyCost * produceCount,
+      getTrainingSupply(unitDef) * produceCount,
       produceCount
     );
 
@@ -399,7 +399,11 @@ export class ProductionSystem extends System {
       }
 
       // Update production
-      const completed = building.updateProduction(dt);
+      if (building.productionQueue.length === 0) continue;
+      const ownerId = entity.get<Selectable>('Selectable')?.playerId ?? '';
+      if (!this.game.territorySystem.isSupplied(building, transform, ownerId)) continue;
+      const isBoosted = this.game.getGameTime() < building.boostedUntil;
+      const completed = building.updateProduction(isBoosted ? dt * BOOST_FACTOR : dt);
       if (completed) {
         this.handleProductionComplete(entity.id, building, transform, completed);
         // Note: Supply for the next item (if any) will be allocated on the next update() tick
@@ -433,15 +437,17 @@ export class ProductionSystem extends System {
       // Uses a rotating index so units fan out instead of stacking.
       const spawnCount = this.buildingSpawnCounter.get(buildingId) ?? 0;
 
-      // Spawn multiple units if produceCount > 1 (reactor bonus)
-      for (let i = 0; i < item.produceCount; i++) {
+      const count = item.produceCount * (UNIT_DEFINITIONS[item.id]?.broodSize ?? 1);
+      const warp = this.getWarpPoint(building, ownerPlayerId);
+
+      for (let i = 0; i < count; i++) {
         // Alternate perpendicular spread: units fan out along Y axis to avoid
         // piling up at the same point when many units spawn in quick succession
         const spawnIndex = spawnCount + i;
         const side = spawnIndex % 2 === 0 ? 1 : -1;
         const tier = Math.floor(spawnIndex / 2);
-        const spawnX = baseSpawnX + tier * 0.8;
-        const spawnY = baseSpawnY + side * (tier + 1) * 1.2;
+        const spawnX = (warp?.x ?? baseSpawnX) + tier * 0.8;
+        const spawnY = (warp?.y ?? baseSpawnY) + side * (tier + 1) * 1.2;
 
         // Diagnostic: log when units are spawned (helps debug AI production issues)
         debugSpawning.log(
@@ -454,16 +460,21 @@ export class ProductionSystem extends System {
           y: spawnY,
           playerId: ownerPlayerId,
           // Pass rally point coordinates so unit walks there after spawn
-          rallyX: building.rallyX,
-          rallyY: building.rallyY,
+          rallyX: warp ? null : building.rallyX,
+          rallyY: warp ? null : building.rallyY,
           // Pass rally target for auto-gather (workers rallied to resources)
           rallyTargetId: building.rallyTargetId,
         });
+        if (warp)
+          this.game.eventBus.emit('ability:effect', {
+            type: 'warp_in',
+            position: { x: spawnX, y: spawnY },
+          });
       }
 
       // Update spawn counter for this building, reset after 10 to prevent
       // spawn positions from drifting too far from the building
-      const nextCount = (spawnCount + item.produceCount) % 10;
+      const nextCount = (spawnCount + count) % 10;
       this.buildingSpawnCounter.set(buildingId, nextCount);
 
       this.game.eventBus.emit('production:complete', {
@@ -492,6 +503,17 @@ export class ProductionSystem extends System {
         }
       }
     }
+  }
+
+  /** Where a warp gate puts its units, if its rally point is within a power field. */
+  private getWarpPoint(
+    { buildingId, rallyX, rallyY }: Building,
+    playerId: string | undefined
+  ): { x: number; y: number } | null {
+    if (!BUILDING_DEFINITIONS[buildingId]?.warpsUnits) return null;
+    if (rallyX === null || rallyY === null || !playerId) return null;
+    const isPowered = this.game.territorySystem.isCovered('power', rallyX, rallyY, playerId);
+    return isPowered ? { x: rallyX, y: rallyY } : null;
   }
 
   private handleBuildingUpgradeComplete(
@@ -528,16 +550,8 @@ export class ProductionSystem extends System {
         health.current = Math.round(newDef.maxHealth * healthPercent);
       }
 
-      if (newDef.abilities) {
-        const maxEnergy = newDef.maxEnergy ?? 0;
-        const ability = new Ability(
-          maxEnergy,
-          newDef.energyRegen ?? 0,
-          newDef.abilities.flatMap((id) => DOMINION_ABILITIES[id] ?? [])
-        );
-        ability.energy = newDef.startingEnergy ?? maxEnergy;
-        entity.add(ability);
-      }
+      const ability = Ability.for(newDef);
+      if (ability) entity.add(ability);
     }
 
     this.game.eventBus.emit('building:upgraded', {

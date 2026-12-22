@@ -10,6 +10,8 @@ import { Tooltip } from '@/components/ui/Tooltip';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import type { IEntity } from '@/engine/ecs/IWorldProvider';
+import { isCovered } from '@/engine/systems/TerritorySystem';
 import { GameIcon } from '@/components/ui/GameIcon';
 
 interface ProductionQueueItem {
@@ -30,7 +32,17 @@ const BUILDING_STATE_LABELS: Record<string, string> = {
   lifting: 'Taking off',
   flying: 'Flying',
   landing: 'Landing',
+  unpowered: 'No power. Build a Conduit nearby',
 };
+
+function hasPower(entity: IEntity, buildingId: string): boolean {
+  if (BUILDING_DEFINITIONS[buildingId]?.needsTerritory !== 'power') return true;
+  const position = entity.get<{ x: number; y: number }>('Transform');
+  const owner = entity.get<{ playerId: string }>('Selectable')?.playerId;
+  if (!position || !owner) return true;
+  const areas = getRenderStateAdapter().getTerritory();
+  return isCovered(areas, 'power', position.x, position.y, owner);
+}
 
 interface SelectedEntityInfo {
   id: number;
@@ -184,7 +196,9 @@ export const SelectionPanel = memo(function SelectionPanel() {
             type: 'building',
             health: health.current,
             maxHealth: health.max,
-            state: building.state,
+            shield: health.shield,
+            maxShield: health.maxShield,
+            state: hasPower(entity, building.buildingId) ? building.state : 'unpowered',
             buildingId: building.buildingId,
             armor: health.armor,
             productionQueue: queue,

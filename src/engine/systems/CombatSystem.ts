@@ -1,3 +1,5 @@
+import { isExtractor } from '@/data/factions';
+import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { System } from '../ecs/System';
 import { Transform } from '../components/Transform';
 import { Unit } from '../components/Unit';
@@ -1010,7 +1012,7 @@ export class CombatSystem extends System {
 
         // PERF: If this is an extractor, restore the plasma geyser visibility
         // Uses O(1) reverse lookup via linkedResourceId instead of O(n) scan
-        if (buildingComp.buildingId === 'extractor') {
+        if (isExtractor(buildingComp.buildingId)) {
           if (buildingComp.linkedResourceId !== null) {
             const resourceEntity = this.world.getEntity(buildingComp.linkedResourceId);
             if (resourceEntity) {
@@ -1499,6 +1501,10 @@ export class CombatSystem extends System {
 
     // Check for under attack alert
     this.checkUnderAttackAlert(targetId, targetTransform, gameTime);
+
+    if (UNIT_DEFINITIONS[attacker.unitId]?.isSuicidal) {
+      attackerEntity?.get<Health>('Health')?.applyDamageRaw(Infinity, gameTime);
+    }
   }
 
   /** Passive abilities that trigger when a unit lands an attack. */

@@ -1,0 +1,45 @@
+{
+  "id": "swarm",
+  "name": "Swarm",
+  "description": "A hive that devours worlds. Cheap, fast and many, on living ground that carries them forward.",
+  "color": "#B6E03A",
+  "roles": {
+    "worker": "grub",
+    "base": "hive",
+    "supply": "warren",
+    "extractor": "gullet"
+  },
+  "construction": "morph",
+  "buildMenu": {
+    "basic": [
+      "warren",
+      "gullet",
+      "spawning_pit",
+      "hive",
+      "evolution_den",
+      "thornspire"
+    ],
+    "advanced": [
+      "bone_forge",
+      "aerie"
+    ]
+  },
+  "unitsFile": "units.json",
+  "buildingsFile": "buildings.json",
+  "researchFile": "research.json",
+  "abilitiesFile": "abilities.json",
+  "unitTypes": {
+    "grub": "infantry",
+    "ripper": "infantry",
+    "spitter": "infantry",
+    "bloater": "infantry",
+    "stalker": "infantry",
+    "ravager": "vehicle",
+    "behemoth": "vehicle",
+    "matriarch": "infantry",
+    "drifter": "ship",
+    "gnat": "ship",
+    "sporecaster": "ship",
+    "hivelord": "ship"
+  }
+}

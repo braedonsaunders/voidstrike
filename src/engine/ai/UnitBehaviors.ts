@@ -9,6 +9,7 @@
  * - Ability usage
  */
 
+import { isBase } from '@/data/factions';
 import {
   BehaviorNode,
   BehaviorContext,
@@ -895,11 +896,7 @@ export function createWorkerGatheringTree(): BehaviorNode {
         const buildingSelectable = building.get<Selectable>('Selectable')!;
 
         if (buildingSelectable.playerId !== data.selectable.playerId) continue;
-        if (
-          buildingComp.buildingId !== 'command_center' &&
-          buildingComp.buildingId !== 'headquarters'
-        )
-          continue;
+        if (!isBase(buildingComp.buildingId)) continue;
 
         const transform = building.get<Transform>('Transform')!;
         const dist = distance(data.transform.x, data.transform.y, transform.x, transform.y);

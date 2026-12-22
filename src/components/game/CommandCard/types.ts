@@ -3,6 +3,8 @@
  */
 export interface CommandButtonData {
   id: string;
+  /** Shows the picture of something else than the ID says. */
+  icon?: string;
   label: string;
   shortcut: string;
   action: () => void;

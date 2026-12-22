@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { getAltitude, getModelRadius, getModelSize } from '@/data/models';
+import { getAltitude, getModelRadius, getModelSize, MODELS } from '@/data/models';
 import { RENDER_ORDER } from '@/data/rendering.config';
 import type { Health } from '@/engine/components/Health';
 import type { Selectable } from '@/engine/components/Selectable';
@@ -11,8 +11,9 @@ import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { getPlayerColor } from '@/store/gameSetupStore';
 import type { EntityOverlays } from './EntityOverlays';
 import { FrustumCuller } from './FrustumCuller';
-import { getHealthColor, getRingColor, HOLOGRAM_COLOR } from './overlayColors';
+import { getHealthColor, getRingColor, HOLOGRAM_COLOR, SHIELD_COLOR } from './overlayColors';
 import { ClipPlayer } from './models/BakedAnimation';
+import { GaitPlayer } from './models/gait';
 import { LodSelector } from './models/LodSelector';
 import { ModelBatches } from './models/ModelBatch';
 import { getModel, getModelLevel } from './models/ModelLibrary';
@@ -36,6 +37,10 @@ const NOWHERE = -1000;
 const WRECK_SECONDS = 4;
 const SINK_SECONDS = 1.2;
 const HEALTH_BAR_GAP = 0.35;
+const SHIELD_BAR_GAP = 0.17;
+/** Dead creatures collapse this fast, to this share of their height. */
+const COLLAPSE_SECONDS = 0.35;
+const COLLAPSED = 0.4;
 /** Hits light a unit up for this long. */
 const FLASH_SECONDS = 0.12;
 
@@ -56,8 +61,11 @@ interface UnitView {
   /** The direction that is up for the unit. */
   up: THREE.Vector3;
   player: ClipPlayer | null;
+  gait: GaitPlayer | null;
   color: THREE.Color;
   health: number;
+  shield: number;
+  /** Below 0 if a shield took the hit. */
   flash: number;
   /** Where it was drawn last. */
   matrix: THREE.Matrix4;
@@ -149,6 +157,7 @@ export class UnitRenderer {
       const player = animation ? new ClipPlayer(animation) : null;
       player?.play(CLIPS.idle);
       player?.shift((entityId * 0.618) % 1);
+      const gait = MODELS[unit.unitId]?.gait;
       view = {
         unitId: unit.unitId,
         heading: rotation,
@@ -156,7 +165,9 @@ export class UnitRenderer {
         up: Y_AXIS.clone(),
         player,
         color: new THREE.Color(getPlayerColor(ownerId)),
-        health: Infinity,
+        gait: gait ? new GaitPlayer(gait, (entityId * 0.618) % 1) : null,
+        health: 0,
+        shield: 0,
         flash: 0,
         matrix: new THREE.Matrix4(),
         seenAt: this.frame,
@@ -181,7 +192,7 @@ export class UnitRenderer {
     const view = this.getView(entityId, unit, transform.rotation, ownerId);
     const { x, y } = transform;
     const ground = this.terrain.getHeightAt(x, y);
-    const altitude = unit.isFlying ? getAltitude(unit.unitId) : 0;
+    const altitude = unit.isFlying ? getAltitude(unit.unitId) : (MODELS[unit.unitId]?.hover ?? 0);
     const height = ground + altitude;
     const size = getModelSize(unit.unitId);
 
@@ -194,13 +205,20 @@ export class UnitRenderer {
     const speed = velocity ? Math.hypot(velocity.x, velocity.y) : 0;
     this.lean(view, unit, x, y, size.length, turn / Math.max(deltaSeconds, 0.001), deltaSeconds);
     if (view.player) this.animate(view, unit, speed, size.height, deltaSeconds);
+    view.gait?.update(deltaSeconds, speed, unit.state === 'attacking' ? unit.attackSpeed : 0);
 
     const share = health ? health.current / health.max : 1;
-    if (share < view.health - 0.0001 && view.health !== Infinity) view.flash = 1;
+    const shield = health?.maxShield ? health.shield / health.maxShield : 0;
+    if (share < view.health - 0.0001) view.flash = 1;
+    else if (shield < view.shield - 0.0001) view.flash = -1;
     view.health = share;
-    view.flash = Math.max(0, view.flash - deltaSeconds / FLASH_SECONDS);
+    view.shield = shield;
+    view.flash -=
+      Math.sign(view.flash) * Math.min(Math.abs(view.flash), deltaSeconds / FLASH_SECONDS);
 
-    const bob = altitude ? Math.sin(this.time * 1.3 + entityId * 1.7) * BOB_HEIGHT : 0;
+    const bob = altitude
+      ? Math.sin(this.time * 1.3 + entityId * 1.7) * Math.min(BOB_HEIGHT, altitude * 0.4)
+      : 0;
     _position.set(x, height + bob, y);
     _facing.setFromAxisAngle(Y_AXIS, view.heading);
     _lean.setFromUnitVectors(Y_AXIS, view.up);
@@ -213,7 +231,7 @@ export class UnitRenderer {
       ghostFrom: unit.isCloaked ? NOWHERE : undefined,
       damage: Math.max(0, 0.75 - share),
       flash: view.flash,
-      player: view.player ?? undefined,
+      player: view.player ?? view.gait ?? undefined,
       id: entityId,
     });
 
@@ -227,10 +245,14 @@ export class UnitRenderer {
         getRingColor(ownerId)
       );
     }
-    if (share < 1 || selectable?.isSelected) {
+    const isShieldDown = shield < 1 && (health?.maxShield ?? 0) > 0;
+    if (share < 1 || isShieldDown || selectable?.isSelected) {
       const width = THREE.MathUtils.clamp(radius * 1.7, 1, 4);
       const top = height + size.height + HEALTH_BAR_GAP;
       this.overlays.addBar(x, top, y, width, share, getHealthColor(share));
+      if (health?.maxShield) {
+        this.overlays.addBar(x, top + SHIELD_BAR_GAP, y, width, shield, SHIELD_COLOR);
+      }
     }
   }
 
@@ -306,12 +328,18 @@ export class UnitRenderer {
 
       const sunk = Math.max(0, (age - (WRECK_SECONDS - SINK_SECONDS)) / SINK_SECONDS);
       _matrix.copy(view.matrix);
+      if (view.gait) {
+        const collapse = Math.min(1, age / COLLAPSE_SECONDS);
+        _scale.set(1, 1 - (1 - COLLAPSED) * collapse, 1);
+        _matrix.scale(_scale);
+        _scale.setScalar(1);
+      }
       _matrix.elements[13] -= sunk * sunk * getModelSize(view.unitId).height;
       const level = this.lods.select(camera, entityId, _position.x, _position.y, _position.z);
       this.batches.add(`${view.unitId}/${level}`, getModelLevel(view.unitId, level), _matrix, {
         color: view.color,
-        damage: view.player ? 0.3 : 1,
-        player: view.player ?? undefined,
+        damage: view.player ? 0.3 : view.gait ? 0.6 : 1,
+        player: view.player ?? view.gait ?? undefined,
         id: entityId,
       });
     }

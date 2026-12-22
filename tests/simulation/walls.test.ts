@@ -61,6 +61,7 @@ describe('walls', () => {
     }
     const resident = yard.spawnUnit('trooper', 'player1', 0, 0);
     const intruder = yard.spawnUnit('fabricator', 'player2', 0, 12);
+    resident.get<Unit>('Unit')!.canAttackGround = false;
     yard.seconds(1);
 
     yard.order('player2', {

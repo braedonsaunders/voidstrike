@@ -9,6 +9,7 @@
  * - Keyboard shortcuts
  */
 
+import { isExtractor } from '@/data/factions';
 import type {
   InputHandler,
   InputState,
@@ -466,7 +467,7 @@ export class GameplayInputHandler implements InputHandler {
     if (target.has('Resource')) return target.id;
 
     const building = target.get<Building>('Building');
-    if (building?.buildingId !== 'extractor' || !building.isComplete()) return null;
+    if (!building || !isExtractor(building.buildingId) || !building.isComplete()) return null;
     if (target.get<Selectable>('Selectable')?.playerId !== playerId) return null;
     const { x, y } = target.get<Transform>('Transform')!;
     const geyser = world.getEntitiesWith('Resource').find((entity) => {

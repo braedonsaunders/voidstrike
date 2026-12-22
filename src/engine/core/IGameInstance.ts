@@ -8,6 +8,7 @@
  * This eliminates the need for 'this as any' casts in GameCore and GameWorker.
  */
 
+import type { TerritorySystem } from '../systems/TerritorySystem';
 import type { World } from '../ecs/World';
 import type { EventBus } from './EventBus';
 import type { GameConfig, TerrainCell } from './GameCore';
@@ -46,6 +47,9 @@ export interface IGameInstance {
 
   /** Pathfinding system for path queries and navmesh access */
   readonly pathfindingSystem: PathfindingSystem;
+
+  /** Power fields and growth */
+  readonly territorySystem: TerritorySystem;
 
   /** Projectile system for spawning projectiles */
   readonly projectileSystem: ProjectileSystem;

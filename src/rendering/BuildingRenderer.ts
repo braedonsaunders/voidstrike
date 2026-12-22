@@ -1,11 +1,16 @@
 import * as THREE from 'three/webgpu';
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { getFaction } from '@/data/factions';
 import { getModelSize } from '@/data/models';
 import { RENDER_ORDER } from '@/data/rendering.config';
 import type { Building } from '@/engine/components/Building';
 import type { Health } from '@/engine/components/Health';
+import type { ConstructionStyle } from '@/engine/definitions/types';
 import type { Selectable } from '@/engine/components/Selectable';
 import type { Transform } from '@/engine/components/Transform';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
+import { isCovered } from '@/engine/systems/TerritorySystem';
+import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import type { WallRenderState } from '@/engine/workers/types';
 import { getLocalPlayerId, getPlayerColor } from '@/store/gameSetupStore';
 import type { Particles } from './effects/Particles';
@@ -20,6 +25,7 @@ import {
   getRingColor,
   HOLOGRAM_COLOR,
   PROGRESS_COLOR,
+  SHIELD_COLOR,
 } from './overlayColors';
 import type { Terrain } from './Terrain';
 
@@ -36,6 +42,14 @@ const BURNING_SHARE = 0.4;
 const GATE_HEIGHT = 1.5;
 const BAR_GAP = 0.5;
 const SECOND_BAR_GAP = 0.28;
+const SHIELD_BAR_GAP = 0.17;
+/** Without power, little is left of the owner's color. */
+const UNPOWERED_TEAM_AMOUNT = 0.15;
+/** Living buildings are this large when they start to grow. */
+const SPROUT_SIZE = 0.25;
+const LIGHT_COLOR = new THREE.Color(0x38f0d8);
+const ACID_COLOR = new THREE.Color(0xa8f020);
+const FLESH_COLOR = new THREE.Color(0x3a0c14);
 
 const HOLOGRAM_FROM_GROUND = -1000;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -59,6 +73,8 @@ interface Site {
   base: number;
   modelHeight: number;
   color: THREE.Color;
+  style: ConstructionStyle;
+  hasPower: boolean;
 }
 
 /** Draws all buildings, from their first plans until they burn. */
@@ -106,9 +122,12 @@ export class BuildingRenderer {
         base: ground + lift * FLYING_HEIGHT - sunk,
         modelHeight,
         color: this.getColor(ownerId),
+        style: getStyle(building.buildingId),
+        hasPower: hasPower(building.buildingId, x, y, ownerId),
       };
       const health = entity.get<Health>('Health');
       const share = health ? health.current / health.max : 1;
+      const shield = health?.maxShield ? health.shield / health.maxShield : null;
       const wall = entity.get<WallRenderState>('Wall');
 
       this.drawModel(site, share, camera);
@@ -119,7 +138,7 @@ export class BuildingRenderer {
       } else if (building.state === 'constructing' && !wall) {
         this.emitWork(site);
       }
-      this.drawOverlays(site, share, selectable?.isSelected ?? false, ownerId);
+      this.drawOverlays(site, share, shield, selectable?.isSelected ?? false, ownerId);
     }
     this.batches.end();
   }
@@ -156,8 +175,14 @@ export class BuildingRenderer {
     if (isFinished(building)) {
       this.batches.add(key, level, matrix, {
         color,
+        teamAmount: site.hasPower ? 1 : UNPOWERED_TEAM_AMOUNT,
         damage: THREE.MathUtils.clamp((SMOKING_SHARE - healthShare) * 1.3, 0, 0.85),
       });
+      return;
+    }
+    if (site.style === 'morph') {
+      const size = THREE.MathUtils.lerp(SPROUT_SIZE, 1, buildProgress);
+      this.batches.add(key, level, this.place(site, size), { color });
       return;
     }
     // What is still missing is shown as a plan
@@ -217,8 +242,22 @@ export class BuildingRenderer {
 
   /** Welding sparks where the building grows, dust at its foot. */
   private emitWork(site: Site): void {
-    const { building, ground, modelHeight } = site;
+    const { building, ground, modelHeight, style } = site;
     const front = ground + building.buildProgress * modelHeight;
+    if (style === 'warp') {
+      if (!this.isDue(16)) return;
+      const point = this.getPointOn(site, 0.9, front);
+      this.particles.emit('energy', point, 1, { color: LIGHT_COLOR, scale: 0.7 });
+      this.particles.emit('spark', point, 1, { color: LIGHT_COLOR, scale: 0.4 });
+      return;
+    }
+    if (style === 'morph') {
+      if (!this.isDue(6)) return;
+      const point = this.getPointOn(site, 0.6, ground + 0.3);
+      this.particles.emit('drop', point, 3, { color: ACID_COLOR, scale: 0.8 });
+      this.particles.emit('debris', point, 1, { color: FLESH_COLOR, scale: 0.4 });
+      return;
+    }
     if (this.isDue(7)) {
       const point = this.getPointOn(site, 0.85, front);
       this.particles.emit('flash', point, 1, { scale: 0.35 });
@@ -236,6 +275,14 @@ export class BuildingRenderer {
     const roof = site.base + site.modelHeight * 0.75;
     const area = Math.sqrt(site.building.width * site.building.height);
     const severity = 1 - healthShare / SMOKING_SHARE;
+    if (site.style === 'morph') {
+      // It bleeds instead of burning
+      if (this.isDue(area * 5 * severity)) {
+        const wound = this.getPointOn(site, 0.7, roof);
+        this.particles.emit('drop', wound, 3, { color: ACID_COLOR });
+      }
+      return;
+    }
     if (this.isDue(area * (1.5 + severity * 3))) {
       this.particles.emit('smoke', this.getPointOn(site, 0.6, roof), 1, { scale: 1.1 });
     }
@@ -263,6 +310,7 @@ export class BuildingRenderer {
   private drawOverlays(
     site: Site,
     healthShare: number,
+    shieldShare: number | null,
     isSelected: boolean,
     ownerId: string
   ): void {
@@ -274,21 +322,43 @@ export class BuildingRenderer {
     const width = Math.min(longerSide, 5);
     const top = base + modelHeight + BAR_GAP;
     const isDone = isFinished(building);
-    if (isDone && (healthShare < 1 || isSelected)) {
+    const isHurt = healthShare < 1 || (shieldShare ?? 1) < 1;
+    if (isDone && (isHurt || isSelected)) {
       this.overlays.addBar(x, top, y, width, healthShare, getHealthColor(healthShare));
+      if (shieldShare !== null) {
+        this.overlays.addBar(x, top + SHIELD_BAR_GAP, y, width, shieldShare, SHIELD_COLOR);
+      }
     }
     if (ownerId !== getLocalPlayerId()) return;
     if (!isDone) {
       this.overlays.addBar(x, top, y, width, building.buildProgress, CONSTRUCTION_COLOR);
     } else if (building.productionQueue.length > 0) {
       const { progress } = building.productionQueue[0];
-      this.overlays.addBar(x, top + SECOND_BAR_GAP, y, width, progress, PROGRESS_COLOR);
+      this.overlays.addBar(
+        x,
+        top + SECOND_BAR_GAP + (shieldShare === null ? 0 : SHIELD_BAR_GAP),
+        y,
+        width,
+        progress,
+        PROGRESS_COLOR
+      );
     }
   }
 
   public dispose(): void {
     this.batches.dispose();
   }
+}
+
+function getStyle(buildingId: string): ConstructionStyle {
+  const faction = BUILDING_DEFINITIONS[buildingId]?.faction;
+  return faction ? getFaction(faction).construction : 'manual';
+}
+
+function hasPower(buildingId: string, x: number, y: number, ownerId: string): boolean {
+  if (BUILDING_DEFINITIONS[buildingId]?.needsTerritory !== 'power') return true;
+  const areas = RenderStateWorldAdapter.getInstance().getTerritory();
+  return isCovered(areas, 'power', x, y, ownerId);
 }
 
 function isInMotion({ state }: Building): boolean {

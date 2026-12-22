@@ -16,6 +16,8 @@
  * Uses the data-driven FactionAIConfig for all production decisions.
  */
 
+import { findMissingBuilding } from '../../economy/requirements';
+import { isBase } from '@/data/factions';
 import { Transform } from '../../components/Transform';
 import { Unit } from '../../components/Unit';
 import { Building } from '../../components/Building';
@@ -26,6 +28,7 @@ import { Ability, DOMINION_ABILITIES } from '../../components/Ability';
 import { Resource } from '../../components/Resource';
 import type { IGameInstance } from '../../core/IGameInstance';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import { canTrain, getTrainingSupply } from '@/engine/economy/training';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { debugAI } from '@/utils/debugLogger';
@@ -33,12 +36,13 @@ import type { AICoordinator, AIPlayer } from './AICoordinator';
 import { AIEconomyManager } from './AIEconomyManager';
 import {
   type MacroAction,
+  type MacroRule,
   type AIStateSnapshot,
   type CompositionGoal,
   evaluateRule,
 } from '@/data/ai/aiConfig';
 import type { BuildOrderStep } from '@/data/ai/buildOrders';
-import { getCounterRecommendation, analyzeThreatGaps } from '../AIMicroSystem';
+import { analyzeThreatGaps } from '../AIMicroSystem';
 import {
   deterministicDistance as distance,
   deterministicMagnitude,
@@ -54,6 +58,16 @@ const MINING_LANE_CLEARANCE = 6;
 
 /** Space kept free in front of ramps. */
 const RAMP_CLEARANCE = 4;
+
+/** How far from a base to look for a building site. */
+const MAX_BASE_RADIUS = 40;
+/** Room between buildings that have to share a power field or a patch of growth. */
+const TIGHT_SPACING = 2;
+
+/** Units waiting in line would only tie up minerals. */
+const MAX_QUEUE = 2;
+/** How long to wait for the money for a unit. */
+const MAX_SAVING_TICKS = 200;
 
 /** Workers per base at which the AI starts saving for another one. */
 const EXPANSION_WORKERS = 16;
@@ -178,7 +192,7 @@ export class AIBuildOrderExecutor {
           }
           return;
         }
-        if (ai.supply + unitDef.supplyCost > ai.maxSupply) {
+        if (ai.supply + getTrainingSupply(unitDef) > ai.maxSupply) {
           if (shouldLog) {
             debugAI.log(
               `[AIBuildOrder] ${ai.playerId}: Waiting for supply for ${step.id} (${ai.supply}+${unitDef.supplyCost} > ${ai.maxSupply})`
@@ -274,7 +288,7 @@ export class AIBuildOrderExecutor {
         }
         continue;
       }
-      if (!building.canProduce.includes(unitType)) {
+      if (!canTrain(building, unitType)) {
         if (shouldLog) {
           debugAI.log(
             `[AIBuildOrder] Building ${entity.id} (${building.buildingId}) can't produce ${unitType}, canProduce=[${building.canProduce.join(',')}]`
@@ -359,132 +373,70 @@ export class AIBuildOrderExecutor {
       return;
     }
 
-    // Fix #1: Update resource reservation for high-priority composition units
-    this.updateResourceReservation(ai);
+    this.trainUnits(ai, sortedRules, snapshot);
+  }
 
-    // Fix #2: Check if we should save resources for an expensive unit
-    const saveCheck = this.shouldSaveForExpensiveUnit(ai);
-    if (saveCheck.saving) {
-      ai.lastSaveModeTick = ai.lastSaveModeTick || currentTick;
-      // In save mode: skip all unit production to accumulate resources
-      debugAI.log(
-        `[AIBuildOrder] ${ai.playerId}: Skipping production to save for ${saveCheck.targetUnit}`
-      );
-      return;
-    } else {
-      // Reset save mode timer when not saving
-      ai.lastSaveModeTick = 0;
-    }
-
-    // Pass 2: Collect all eligible train rules and score them for composition-aware production
-    interface ScoredTrainOption {
-      ruleId: string;
-      unitId: string;
-      score: number;
-      rule: (typeof sortedRules)[0];
-      affordable: boolean;
-    }
-    const trainCandidates: ScoredTrainOption[] = [];
-
-    for (const rule of sortedRules) {
-      if (rule.action.type !== 'train') continue;
-      if (rule.difficulties && !rule.difficulties.includes(ai.difficulty)) continue;
-
-      const lastExecution = ai.macroRuleCooldowns.get(rule.id) || 0;
-      if (currentTick - lastExecution < rule.cooldownTicks) continue;
-
+  /**
+   * Train the unit the army needs most. Rather than spend everything on whatever is
+   * cheap, wait a while for the one that was chosen.
+   */
+  private trainUnits(ai: AIPlayer, rules: MacroRule[], snapshot: AIStateSnapshot): void {
+    const { currentTick } = snapshot;
+    const candidates: { unitId: string; ruleId: string; score: number }[] = [];
+    const add = (unitId: string, ruleId: string, weight: number): void => {
+      const score = this.scoreUnitForProduction(ai, unitId, weight);
+      if (score > 0) candidates.push({ unitId, ruleId, score });
+    };
+    for (const rule of rules) {
+      const { id, action, priority, cooldownTicks } = rule;
+      if (action.type !== 'train') continue;
+      if (currentTick - (ai.macroRuleCooldowns.get(id) ?? 0) < cooldownTicks) continue;
       if (!evaluateRule(rule, snapshot)) continue;
-
-      // Score single-target train rules
-      if (rule.action.targetId) {
-        const score = this.scoreUnitForProduction(ai, rule.action.targetId, rule.priority);
-        if (score > 0) {
-          // Fix #1: Check affordability against reservation-aware budget
-          const affordable = this.canAffordUnitWithReservation(ai, rule.action.targetId);
-          trainCandidates.push({
-            ruleId: rule.id,
-            unitId: rule.action.targetId,
-            score,
-            rule,
-            affordable,
-          });
-        }
-      }
-
-      // Score weighted-option train rules
-      if (rule.action.options) {
-        for (const option of rule.action.options) {
-          const score = this.scoreUnitForProduction(
-            ai,
-            option.id,
-            option.weight * (rule.priority / 40)
-          );
-          if (score > 0) {
-            const affordable = this.canAffordUnitWithReservation(ai, option.id);
-            trainCandidates.push({
-              ruleId: rule.id,
-              unitId: option.id,
-              score,
-              rule,
-              affordable,
-            });
-          }
-        }
-      }
+      if (action.targetId) add(action.targetId, id, priority);
+      for (const option of action.options ?? [])
+        add(option.id, id, option.weight * (priority / 40));
     }
 
-    // Select best affordable candidate with slight randomness for variety
-    if (trainCandidates.length > 0) {
-      // Only consider affordable candidates for actual training
-      const affordableCandidates = trainCandidates.filter((c) => c.affordable);
-
-      if (affordableCandidates.length > 0) {
-        affordableCandidates.sort((a, b) => b.score - a.score);
-
-        // Pick from top candidates with weighted random (top 3)
-        const topN = Math.min(3, affordableCandidates.length);
-        const topCandidates = affordableCandidates.slice(0, topN);
-        const totalScore = topCandidates.reduce((sum, c) => sum + c.score, 0);
-        let roll = this.coordinator.getRandom(ai.playerId).next() * totalScore;
-
-        let selected = topCandidates[0];
-        for (const candidate of topCandidates) {
-          roll -= candidate.score;
-          if (roll <= 0) {
-            selected = candidate;
-            break;
-          }
-        }
-
-        const success = this.tryTrainUnit(ai, selected.unitId);
-        if (success) {
-          ai.macroRuleCooldowns.set(selected.ruleId, currentTick);
-
-          // Fix #3: Track consecutive production for cooldown system
-          if (ai.lastTrainedUnitType === selected.unitId) {
-            ai.consecutiveTrainCount++;
-          } else {
-            ai.consecutiveTrainCount = 1;
-            ai.lastTrainedUnitType = selected.unitId;
-          }
-        }
-      }
+    const train = ({ unitId, ruleId }: { unitId: string; ruleId: string }): void => {
+      if (this.tryTrainUnit(ai, unitId)) ai.macroRuleCooldowns.set(ruleId, currentTick);
+    };
+    // Everything else depends on workers
+    const { worker } = ai.config!.roles;
+    const workers = candidates.find(({ unitId }) => unitId === worker);
+    if (workers && this.canAffordUnit(ai, worker)) {
+      train(workers);
+      return;
     }
+
+    const wanted = candidates.find(({ unitId }) => unitId === ai.savingFor?.unitId);
+    if (wanted && currentTick < ai.savingFor!.untilTick) {
+      if (!this.canAffordUnit(ai, wanted.unitId)) return;
+      train(wanted);
+      ai.savingFor = null;
+      return;
+    }
+    const hasGivenUp = ai.savingFor !== null;
+    ai.savingFor = null;
+
+    const best = candidates
+      .filter(({ unitId }) => unitId !== worker)
+      .filter(({ unitId }) => !hasGivenUp || this.canAffordUnit(ai, unitId))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+    let roll =
+      this.coordinator.getRandom(ai.playerId).next() * best.reduce((sum, c) => sum + c.score, 0);
+    const chosen = best.find(({ score }) => (roll -= score) <= 0) ?? best[0];
+    if (!chosen) return;
+    if (this.canAffordUnit(ai, chosen.unitId)) train(chosen);
+    else ai.savingFor = { unitId: chosen.unitId, untilTick: currentTick + MAX_SAVING_TICKS };
   }
 
   private handleCounterBuilding(ai: AIPlayer, snapshot: AIStateSnapshot): void {
-    const recommendation = getCounterRecommendation(this.world, ai.playerId, ai.buildingCounts);
-
     // Check for urgent anti-air needs
     const threatGaps = analyzeThreatGaps(this.world, ai.playerId);
     if (threatGaps.uncounterableAirThreats > 0 && !snapshot.hasAntiAir) {
       // Prioritize anti-air production
-      for (const rec of recommendation.unitsToBuild) {
-        if (rec.priority >= 10) {
-          this.tryTrainUnit(ai, rec.unitId);
-          break;
-        }
-      }
+      ai.config!.roles.antiAir.some((unitId) => this.tryTrainUnit(ai, unitId));
     }
   }
 
@@ -683,16 +635,12 @@ export class AIBuildOrderExecutor {
     // Determine if this building produces units (needs spawn corridor clearance)
     const buildingDef = buildingType ? BUILDING_DEFINITIONS[buildingType] : undefined;
     const isProductionBuilding = (buildingDef?.canProduce?.length ?? 0) > 0;
+    const needed = buildingDef?.needsTerritory;
+    const isCovered = ({ x, y }: { x: number; y: number }): boolean =>
+      !needed || this.game.territorySystem.isCovered(needed, x, y, playerId);
 
-    // Check if this is a defensive building that should be placed near chokes
-    const defensiveBuildings = [
-      'bunker',
-      'turret',
-      'missile_turret',
-      'siege_turret',
-      'photon_cannon',
-    ];
-    const isDefensiveBuilding = buildingType && defensiveBuildings.includes(buildingType);
+    // Defenses belong near chokes
+    const isDefensiveBuilding = (buildingDef?.attackDamage ?? 0) > 0 || buildingDef?.isBunker;
 
     if (isDefensiveBuilding) {
       // Try to place near a choke point for strategic defense
@@ -712,6 +660,7 @@ export class AIBuildOrderExecutor {
               y: Math.round(choke.y + deterministicSin(theta) * offset),
             };
 
+            if (!isCovered(pos)) continue;
             if (
               !this.game.isValidBuildingPlacement(
                 pos.x,
@@ -744,51 +693,55 @@ export class AIBuildOrderExecutor {
       }
     }
 
-    // Default placement: expanding rings around base
-    const offsets: Array<{ x: number; y: number }> = [];
-
-    for (let radius = 5; radius <= 40; radius += 2) {
-      const angleCount = radius <= 12 ? 8 : radius <= 24 ? 12 : 16;
-      for (let angle = 0; angle < angleCount; angle++) {
-        const theta =
-          (angle * Math.PI * 2) / angleCount + this.coordinator.getRandom(playerId).next() * 0.3;
-        const x = Math.round(deterministicCos(theta) * radius);
-        const y = Math.round(deterministicSin(theta) * radius);
-        offsets.push({ x, y });
-      }
-    }
-
-    // Shuffle in chunks for variety while preferring closer positions
-    const chunkSize = 24;
+    // Buildings that depend on an area can only go where the race already has one
+    const centers = needed
+      ? this.coordinator.getTerritoryCenters(playerId, needed)
+      : [{ ...basePos, radius: MAX_BASE_RADIUS }];
+    const spacing = needed ? TIGHT_SPACING : AI_BUILDING_SPACING;
     const random = this.coordinator.getRandom(playerId);
-    for (let chunkStart = 0; chunkStart < offsets.length; chunkStart += chunkSize) {
-      const chunkEnd = Math.min(chunkStart + chunkSize, offsets.length);
-      for (let i = chunkEnd - 1; i > chunkStart; i--) {
-        const j = chunkStart + Math.floor(random.next() * (i - chunkStart + 1));
-        [offsets[i], offsets[j]] = [offsets[j], offsets[i]];
+
+    for (const center of centers) {
+      const offsets: Array<{ x: number; y: number }> = [];
+      const step = needed ? 1.5 : 2;
+      for (let radius = needed ? 3 : 5; radius <= center.radius; radius += step) {
+        const angleCount = radius <= 12 ? 8 : radius <= 24 ? 12 : 16;
+        for (let angle = 0; angle < angleCount; angle++) {
+          const theta = (angle * Math.PI * 2) / angleCount + random.next() * 0.3;
+          const x = Math.round(deterministicCos(theta) * radius);
+          const y = Math.round(deterministicSin(theta) * radius);
+          offsets.push({ x, y });
+        }
+      }
+
+      // Shuffle in chunks for variety while preferring closer positions
+      const chunkSize = 24;
+      for (let chunkStart = 0; chunkStart < offsets.length; chunkStart += chunkSize) {
+        const chunkEnd = Math.min(chunkStart + chunkSize, offsets.length);
+        for (let i = chunkEnd - 1; i > chunkStart; i--) {
+          const j = chunkStart + Math.floor(random.next() * (i - chunkStart + 1));
+          [offsets[i], offsets[j]] = [offsets[j], offsets[i]];
+        }
+      }
+
+      for (const offset of offsets) {
+        // Snap to grid to match handleBuildingPlace snapping
+        const pos = { x: Math.round(center.x + offset.x), y: Math.round(center.y + offset.y) };
+        if (!isCovered(pos)) continue;
+        if (
+          this.game.isValidBuildingPlacement(pos.x, pos.y, width, height, excludeEntityId, true) &&
+          this.hasAdequateBuildingSpacing(
+            pos.x,
+            pos.y,
+            width,
+            height,
+            spacing,
+            isProductionBuilding
+          )
+        ) {
+          return pos;
+        }
       }
     }
-
-    for (const offset of offsets) {
-      // Snap to grid to match handleBuildingPlace snapping
-      const pos = { x: Math.round(basePos.x + offset.x), y: Math.round(basePos.y + offset.y) };
-      if (!this.game.isValidBuildingPlacement(pos.x, pos.y, width, height, excludeEntityId, true)) {
-        continue;
-      }
-      if (
-        this.hasAdequateBuildingSpacing(
-          pos.x,
-          pos.y,
-          width,
-          height,
-          AI_BUILDING_SPACING,
-          isProductionBuilding
-        )
-      ) {
-        return pos;
-      }
-    }
-
     return null;
   }
 
@@ -914,7 +867,8 @@ export class AIBuildOrderExecutor {
     }
 
     // Find a building that can have an addon
-    for (const entity of buildings) {
+    // The newest first: that is where the most expensive units come from
+    for (const entity of [...buildings].reverse()) {
       const selectable = entity.get<Selectable>('Selectable')!;
       const building = entity.get<Building>('Building')!;
 
@@ -964,7 +918,7 @@ export class AIBuildOrderExecutor {
       }
       return false;
     }
-    if (ai.supply + unitDef.supplyCost > ai.maxSupply) {
+    if (ai.supply + getTrainingSupply(unitDef) > ai.maxSupply) {
       if (shouldLog) {
         debugAI.warn(
           `[AIBuildOrder] ${ai.playerId}: SUPPLY BLOCKED for ${unitType} (${ai.supply}+${unitDef.supplyCost} > ${ai.maxSupply})`
@@ -973,51 +927,13 @@ export class AIBuildOrderExecutor {
       return false;
     }
 
-    const requiresResearchModule = this.unitRequiresResearchModule(unitType);
-
-    const buildings = this.world.getEntitiesWith('Building', 'Selectable');
-    let foundProducer = false;
-    for (const entity of buildings) {
-      const selectable = entity.get<Selectable>('Selectable')!;
-      const building = entity.get<Building>('Building')!;
-
-      if (selectable.playerId !== ai.playerId) continue;
-      if (!building.isComplete()) continue;
-      if (!building.canProduce.includes(unitType)) continue;
-
-      foundProducer = true;
-
-      if (building.productionQueue.length >= 3) continue;
-
-      if (requiresResearchModule) {
-        if (!building.hasAddon() || !building.hasTechLab()) {
-          continue;
-        }
-      }
-
-      ai.minerals -= unitDef.mineralCost;
-      ai.plasma -= unitDef.plasmaCost;
-      ai.supply += unitDef.supplyCost; // Track supply used
-      building.addToProductionQueue('unit', unitType, unitDef.buildTime, unitDef.supplyCost);
-
-      debugAI.log(
-        `[AIBuildOrder] ${ai.playerId}: Queued ${unitType} at ${building.buildingId} (minerals: ${Math.floor(ai.minerals)}, supply: ${ai.supply}/${ai.maxSupply})`
-      );
-      return true;
-    }
-
-    if (shouldLog) {
-      if (!foundProducer) {
-        debugAI.warn(
-          `[AIBuildOrder] ${ai.playerId}: tryTrainUnit failed - no production building for ${unitType}. Buildings checked: ${buildings.length}`
-        );
-      } else {
-        debugAI.log(
-          `[AIBuildOrder] ${ai.playerId}: tryTrainUnit - all ${unitType} producers busy or missing tech lab`
-        );
-      }
-    }
-    return false;
+    const building = this.findProducer(ai, unitType);
+    if (!building) return false;
+    ai.minerals -= unitDef.mineralCost;
+    ai.plasma -= unitDef.plasmaCost;
+    ai.supply += getTrainingSupply(unitDef);
+    building.addToProductionQueue('unit', unitType, unitDef.buildTime, getTrainingSupply(unitDef));
+    return true;
   }
 
   /**
@@ -1031,293 +947,45 @@ export class AIBuildOrderExecutor {
     if (ai.minerals < unitDef.mineralCost || ai.plasma < unitDef.plasmaCost) {
       return false;
     }
-    if (ai.supply + unitDef.supplyCost > ai.maxSupply) {
+    if (ai.supply + getTrainingSupply(unitDef) > ai.maxSupply) {
       return false;
     }
     return true;
   }
 
-  /**
-   * Check if the AI has the buildings and tech to produce a unit type.
-   * Prevents scoring units we can't actually build yet.
-   */
-  private canProduceUnit(ai: AIPlayer, unitType: string): boolean {
-    const requiresResearchModule = this.unitRequiresResearchModule(unitType);
+  /** The building with the least to do that can train a unit, if there is one with room. */
+  private findProducer(ai: AIPlayer, unitType: string): Building | null {
+    const { requirements } = UNIT_DEFINITIONS[unitType];
+    if (findMissingBuilding(this.world, ai.playerId, requirements)) return null;
 
-    const buildings = this.world.getEntitiesWith('Building', 'Selectable');
-    for (const entity of buildings) {
-      const selectable = entity.get<Selectable>('Selectable')!;
+    let best: { building: Building; load: number } | null = null;
+    for (const entity of this.world.getEntitiesWith('Building', 'Selectable')) {
+      if (entity.get<Selectable>('Selectable')!.playerId !== ai.playerId) continue;
       const building = entity.get<Building>('Building')!;
-
-      if (selectable.playerId !== ai.playerId) continue;
-      if (!building.isComplete()) continue;
-      if (!building.canProduce.includes(unitType)) continue;
-
-      if (requiresResearchModule) {
-        if (!building.hasAddon() || !building.hasTechLab()) {
-          continue;
-        }
-      }
-
-      return true;
+      if (!building.isComplete() || !canTrain(building, unitType)) continue;
+      // Buildings with a Research Module are kept free for the units that need one
+      const isWasteful = building.hasTechLab() && building.canProduce.includes(unitType);
+      const load = building.productionQueue.length + (isWasteful ? 1 : 0);
+      if (load < MAX_QUEUE && (!best || load < best.load)) best = { building, load };
     }
-
-    return false;
+    return best?.building ?? null;
   }
 
-  /**
-   * Score a unit type for production using composition-aware utility scoring.
-   * Higher score = more desirable to build right now.
-   *
-   * Factors:
-   * - diversityMultiplier: units under-represented vs composition goals get boosted
-   * - techAvailability: 0 if we can't produce (no building/addon)
-   * - affordability: reduced score if can't afford (not hard 0), enabling save-up behavior
-   * - productionCooldown: penalty for building the same cheap unit repeatedly
-   */
-  private scoreUnitForProduction(ai: AIPlayer, unitId: string, baseWeight: number): number {
-    // Hard block: can't produce what we don't have buildings for
-    if (!this.canProduceUnit(ai, unitId)) return 0;
-
+  /** How much a unit is wanted right now: more the fewer there are compared to the plan. */
+  private scoreUnitForProduction(ai: AIPlayer, unitId: string, weight: number): number {
+    if (!this.findProducer(ai, unitId)) return 0;
     const currentTick = this.game.getCurrentTick();
-    const goals = this.getCompositionGoals(ai);
-    const unitDef = UNIT_DEFINITIONS[unitId];
-    if (!unitDef) return 0;
+    const goal = this.getCompositionGoals(ai).find(
+      ({ timeRange: [from, to] }) => currentTick >= from && currentTick < to
+    );
+    const total = [...ai.armyComposition.values()].reduce((sum, count) => sum + count, 0);
+    if (!goal || total === 0) return weight;
 
-    // --- Affordability scoring (Fix #4: score adjustment for unaffordable units) ---
-    // Instead of returning 0, calculate how close we are to affording this unit.
-    // This allows expensive units to signal "save up for me" to the macro system.
-    let affordabilityMultiplier = 1.0;
-    const canAfford = this.canAffordUnit(ai, unitId);
-
-    if (!canAfford) {
-      // Calculate affordability ratio: how close are we to affording this?
-      const mineralRatio =
-        unitDef.mineralCost > 0 ? Math.min(1.0, ai.minerals / unitDef.mineralCost) : 1.0;
-      const plasmaRatio =
-        unitDef.plasmaCost > 0 ? Math.min(1.0, ai.plasma / unitDef.plasmaCost) : 1.0;
-      // Use the minimum of the two ratios (bottleneck resource)
-      const affordRatio = Math.min(mineralRatio, plasmaRatio);
-
-      // Scale: 0% affordable = 0.05x, 100% affordable = 0.5x
-      // This gives unaffordable units a reduced but non-zero score
-      affordabilityMultiplier = 0.05 + affordRatio * 0.45;
-    }
-
-    // --- Composition diversity scoring ---
-    let targetComposition: Record<string, number> | null = null;
-    for (const goal of goals) {
-      if (currentTick >= goal.timeRange[0] && currentTick < goal.timeRange[1]) {
-        targetComposition = goal.composition;
-        break;
-      }
-    }
-
-    let diversityMultiplier = 1.0;
-
-    if (targetComposition && ai.armySupply > 0) {
-      const totalArmyUnits = Array.from(ai.armyComposition.values()).reduce((a, b) => a + b, 0);
-
-      if (totalArmyUnits > 0) {
-        const currentCount = ai.armyComposition.get(unitId) || 0;
-        const currentPercent = (currentCount / totalArmyUnits) * 100;
-        const targetPercent = targetComposition[unitId] || 0;
-
-        if (targetPercent > 0) {
-          const ratio = currentPercent / targetPercent;
-          if (ratio < 0.5) {
-            diversityMultiplier = 2.5;
-          } else if (ratio < 1.0) {
-            diversityMultiplier = 1.0 + (1.0 - ratio) * 1.5;
-          } else if (ratio > 2.0) {
-            diversityMultiplier = 0.3;
-          } else if (ratio > 1.0) {
-            diversityMultiplier = 1.0 - (ratio - 1.0) * 0.35;
-          }
-        } else {
-          // Unit not in composition goal for this phase
-          diversityMultiplier = 0.5;
-        }
-      }
-    }
-
-    // --- Production cooldown penalty (Fix #3: prevent spamming one unit type) ---
-    let cooldownMultiplier = 1.0;
-    if (ai.lastTrainedUnitType === unitId && ai.consecutiveTrainCount >= 3) {
-      // After 3+ consecutive builds of the same unit, progressively reduce score
-      // 3 consecutive: 0.4x, 4: 0.25x, 5+: 0.15x
-      const excess = ai.consecutiveTrainCount - 2;
-      cooldownMultiplier = Math.max(0.15, 0.6 / excess);
-    }
-
-    return baseWeight * diversityMultiplier * affordabilityMultiplier * cooldownMultiplier;
-  }
-
-  /**
-   * Calculate resource reservation for the highest-priority composition goal unit
-   * that we can produce but can't yet afford. Reserves a fraction of income toward it.
-   * (Fix #1: Resource reservation)
-   */
-  private updateResourceReservation(ai: AIPlayer): void {
-    const currentTick = this.game.getCurrentTick();
-    const goals = this.getCompositionGoals(ai);
-
-    // Only reserve in mid/late game when we have real composition goals
-    let targetComposition: Record<string, number> | null = null;
-    for (const goal of goals) {
-      if (currentTick >= goal.timeRange[0] && currentTick < goal.timeRange[1]) {
-        targetComposition = goal.composition;
-        break;
-      }
-    }
-
-    if (!targetComposition) {
-      ai.resourceReservation = { minerals: 0, plasma: 0 };
-      return;
-    }
-
-    // Find the most under-represented producible but unaffordable unit
-    const totalArmyUnits = Array.from(ai.armyComposition.values()).reduce((a, b) => a + b, 0);
-    let bestReserveTarget: { unitId: string; deficit: number } | null = null;
-
-    for (const [unitId, targetPct] of Object.entries(targetComposition)) {
-      if (targetPct <= 0) continue;
-      if (!this.canProduceUnit(ai, unitId)) continue;
-      if (this.canAffordUnit(ai, unitId)) continue;
-
-      const unitDef = UNIT_DEFINITIONS[unitId];
-      if (!unitDef) continue;
-
-      // How under-represented is this unit?
-      const currentCount = ai.armyComposition.get(unitId) || 0;
-      const currentPct = totalArmyUnits > 0 ? (currentCount / totalArmyUnits) * 100 : 0;
-      const deficit = targetPct - currentPct;
-
-      if (deficit > 0 && (!bestReserveTarget || deficit > bestReserveTarget.deficit)) {
-        bestReserveTarget = { unitId, deficit };
-      }
-    }
-
-    if (bestReserveTarget) {
-      const unitDef = UNIT_DEFINITIONS[bestReserveTarget.unitId]!;
-      // Reserve 40% of the unit's cost to prevent cheap units from consuming everything
-      ai.resourceReservation = {
-        minerals: unitDef.mineralCost * 0.4,
-        plasma: unitDef.plasmaCost * 0.4,
-      };
-    } else {
-      ai.resourceReservation = { minerals: 0, plasma: 0 };
-    }
-  }
-
-  /**
-   * Check if the AI can afford a unit after accounting for resource reservations.
-   * Cheap units must compete with reservation budget, expensive units ignore it.
-   * (Fix #1: Resource reservation enforcement)
-   */
-  private canAffordUnitWithReservation(ai: AIPlayer, unitType: string): boolean {
-    const unitDef = UNIT_DEFINITIONS[unitType];
-    if (!unitDef) return false;
-
-    // Expensive units (cost > reservation) bypass reservation entirely
-    // This prevents the reservation from blocking the unit it's saving for
-    if (
-      unitDef.mineralCost >= ai.resourceReservation.minerals * 2 ||
-      unitDef.plasmaCost >= ai.resourceReservation.plasma * 2
-    ) {
-      return this.canAffordUnit(ai, unitType);
-    }
-
-    // Cheap units must be affordable even with reservation set aside
-    const availableMinerals = ai.minerals - ai.resourceReservation.minerals;
-    const availablePlasma = ai.plasma - ai.resourceReservation.plasma;
-
-    if (availableMinerals < unitDef.mineralCost || availablePlasma < unitDef.plasmaCost) {
-      return false;
-    }
-    if (ai.supply + unitDef.supplyCost > ai.maxSupply) {
-      return false;
-    }
-    return true;
-  }
-
-  /**
-   * Determine if the AI should enter save mode: skip cheap production to save
-   * for a high-value unit that's almost affordable.
-   * (Fix #2: Savings threshold)
-   */
-  private shouldSaveForExpensiveUnit(ai: AIPlayer): { saving: boolean; targetUnit: string | null } {
-    const currentTick = this.game.getCurrentTick();
-    const goals = this.getCompositionGoals(ai);
-
-    // Don't save if army is critically small (need units to survive)
-    let minArmySupply = 6;
-    for (const goal of goals) {
-      if (currentTick >= goal.timeRange[0] && currentTick < goal.timeRange[1]) {
-        minArmySupply = goal.minArmySupply;
-        break;
-      }
-    }
-    if (ai.armySupply < minArmySupply) {
-      return { saving: false, targetUnit: null };
-    }
-
-    // Don't save for too long (max 200 ticks = 10 seconds of saving)
-    if (ai.lastSaveModeTick > 0 && currentTick - ai.lastSaveModeTick > 200) {
-      return { saving: false, targetUnit: null };
-    }
-
-    // Find the highest-scoring unaffordable unit we're close to affording
-    let targetComposition: Record<string, number> | null = null;
-    for (const goal of goals) {
-      if (currentTick >= goal.timeRange[0] && currentTick < goal.timeRange[1]) {
-        targetComposition = goal.composition;
-        break;
-      }
-    }
-    if (!targetComposition) return { saving: false, targetUnit: null };
-
-    const totalArmyUnits = Array.from(ai.armyComposition.values()).reduce((a, b) => a + b, 0);
-
-    for (const [unitId, targetPct] of Object.entries(targetComposition)) {
-      if (targetPct <= 0) continue;
-      if (!this.canProduceUnit(ai, unitId)) continue;
-      if (this.canAffordUnit(ai, unitId)) continue;
-
-      const unitDef = UNIT_DEFINITIONS[unitId];
-      if (!unitDef) continue;
-
-      // Check if this unit is under-represented
-      const currentCount = ai.armyComposition.get(unitId) || 0;
-      const currentPct = totalArmyUnits > 0 ? (currentCount / totalArmyUnits) * 100 : 0;
-      if (currentPct >= targetPct) continue;
-
-      // Calculate how close we are to affording it (savings threshold = 70%)
-      const mineralRatio = unitDef.mineralCost > 0 ? ai.minerals / unitDef.mineralCost : 1.0;
-      const plasmaRatio = unitDef.plasmaCost > 0 ? ai.plasma / unitDef.plasmaCost : 1.0;
-      const affordRatio = Math.min(mineralRatio, plasmaRatio);
-
-      if (affordRatio >= 0.7) {
-        debugAI.log(
-          `[AIBuildOrder] ${ai.playerId}: Save mode - ${(affordRatio * 100).toFixed(0)}% toward ${unitId} (${Math.floor(ai.minerals)}M/${Math.floor(ai.plasma)}G of ${unitDef.mineralCost}M/${unitDef.plasmaCost}G)`
-        );
-        return { saving: true, targetUnit: unitId };
-      }
-    }
-
-    return { saving: false, targetUnit: null };
-  }
-
-  /**
-   * Check if a unit type requires a research module addon.
-   */
-  private unitRequiresResearchModule(unitType: string): boolean {
-    const unitDef = UNIT_DEFINITIONS[unitType];
-    if (!unitDef) return false;
-
-    // Units that require research module (tech lab)
-    const techUnits = ['operative', 'inferno', 'colossus', 'devastator', 'dreadnought'];
-    return techUnits.includes(unitType);
+    const target = goal.composition[unitId] ?? 0;
+    if (target === 0) return weight * 0.3;
+    const share = ((ai.armyComposition.get(unitId) ?? 0) / total) * 100;
+    // Twice as wanted when there are none, half as much at twice the share
+    return weight * Math.max(0.2, 2 - 0.75 * (share / target));
   }
 
   /**
@@ -1641,7 +1309,7 @@ export class AIBuildOrderExecutor {
 
           if (selectable.playerId !== ai.playerId) continue;
           if (health.isDead()) continue;
-          if (building.buildingId !== 'supply_cache') continue;
+          if (building.buildingId !== ai.config!.roles.supplyBuilding) continue;
           if (building.state !== 'constructing') continue;
 
           return { entityId: entity.id };
@@ -1786,7 +1454,7 @@ export class AIBuildOrderExecutor {
       const selectable = entity.get<Selectable>('Selectable')!;
       if (building.state === 'destroyed') continue;
       const { x, y } = entity.get<Transform>('Transform')!;
-      if (ai.config!.roles.baseTypes.includes(building.buildingId)) occupied.push({ x, y });
+      if (isBase(building.buildingId)) occupied.push({ x, y });
       if (isEnemy(ai.playerId, ai.teamId, selectable.playerId, selectable.teamId)) {
         enemies.push({ x, y });
       }

@@ -10,6 +10,7 @@
  * the last two so that movement is smooth at any frame rate.
  */
 
+import type { TerritoryArea } from '../systems/TerritorySystem';
 import type {
   AbilityRenderState,
   BuildingRenderState,
@@ -762,6 +763,11 @@ export class RenderStateWorldAdapter implements IWorldProvider {
   /** Call once before drawing, so everything in a frame is drawn at the same moment. */
   public beginFrame(now: number = performance.now()): void {
     frame.blend = Math.min(1, Math.max(0, (now - this.stateArrivedAt) / this.stateIntervalMs));
+  }
+
+  /** Power fields and growth that this player can see. */
+  public getTerritory(): readonly TerritoryArea[] {
+    return this.state?.territory ?? [];
   }
 
   // ==================== ENTITIES ====================

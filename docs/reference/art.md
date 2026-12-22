@@ -10,8 +10,10 @@ One GLB per thing at `public/models/{kind}/{id}.glb`, compressed with
 - Color texture: where the alpha channel is dark, the owner's color replaces the paint.
 - Normal texture.
 - Surface texture: glow in red, roughness in green, metalness in blue.
-- Soldiers and mechs have a skeleton with the clips `idle`, `walk`, `run`, `shoot` or
-  `work`, and `death`.
+- Soldiers and mechs have a skeleton with the clips `idle`, `walk`, `run`, `shoot`,
+  `attack` or `work`, and `death`.
+- Creatures have none. `gait` in `src/data/models.ts` says where their legs, wings,
+  tentacles and tails are, and the graphics card moves them.
 
 Add the thing to `src/data/models.ts`, its measured size to `src/data/modelSizes.json`
 and a picture for buttons to `public/icons/{id}.webp`. `tests/rendering/models.test.ts`
@@ -21,6 +23,7 @@ says what is missing.
 | ----------------- | ------------------------------ |
 | Soldier           | 9,000 to 11,000                |
 | Vehicle, aircraft | 8,000 to 12,000                |
+| Creature          | 7,000 to 13,000                |
 | Capital ship      | 16,000                         |
 | Building          | 7,000 to 16,000                |
 | Tree              | 9,000 to 12,000                |

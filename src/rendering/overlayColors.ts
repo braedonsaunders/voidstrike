@@ -7,6 +7,7 @@ const NEUTRAL = new Color(0xffd84a);
 const HEALTHY = new Color(0x3be05a);
 const HURT = new Color(0xffc02a);
 const CRITICAL = new Color(0xff3020);
+export const SHIELD_COLOR = new Color(0x40e0ff);
 export const PROGRESS_COLOR = new Color(0x4ab4ff);
 export const CONSTRUCTION_COLOR = new Color(0xffa030);
 

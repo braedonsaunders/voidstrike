@@ -1134,6 +1134,11 @@ export class Terrain {
     this.ground.setOverlay(picture, strength);
   }
 
+  /** How deep within living growth, in red, and within a power field, in green. */
+  public setTerritory(picture: THREE.Texture | null): void {
+    this.ground.setTerritory(picture);
+  }
+
   public dispose(): void {
     // Dispose all chunk geometries
     for (const geometry of this.chunkGeometries) {

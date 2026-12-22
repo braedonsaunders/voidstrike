@@ -200,11 +200,63 @@ function sampleFromSides(layer: Layer, size: number): Sample {
   };
 }
 
+interface Growth {
+  share: THREE.Node<'float'>;
+  color: Vec3Node;
+  light: Vec3Node;
+  roughness: THREE.Node<'float'>;
+  bump: Vec3Node;
+}
+
+const POWER_COLOR = vec3(0.08, 0.75, 0.65);
+
+/** Wet flesh with thick veins, which creeps forward in fingers. */
+function getGrowth(depth: THREE.Node<'float'>): Growth {
+  const { xz } = positionWorld;
+  const near = texture(getNoiseTexture(), xz.div(13)).toVar();
+  const wide = texture(getNoiseTexture(), xz.div(29).add(near.ba.mul(0.05))).toVar();
+  // The finger pattern is strongest at the edge and leaves no holes further in
+  const reach = depth.mul(1.7).add(wide.g.sub(0.5).mul(1.1)).add(near.r.sub(0.5).mul(0.45));
+  const share = smoothstep(0.3, 0.42, reach)
+    .mul(smoothstep(0, 0.06, depth))
+    .toVar();
+  const vein = smoothstep(0.05, 0, abs(wide.r.sub(0.5))).toVar();
+  const fine = smoothstep(0.06, 0, abs(near.g.sub(0.5))).toVar();
+  const flesh = mix(vec3(0.03, 0.011, 0.02), vec3(0.105, 0.03, 0.046), near.b);
+  const color = mix(
+    mix(flesh, vec3(0.2, 0.075, 0.07), fine.mul(0.5)),
+    vec3(0.24, 0.1, 0.085),
+    vein.mul(0.8)
+  );
+  const rim = smoothstep(0.3, 0.42, reach).mul(smoothstep(0.75, 0.42, reach));
+  const beat = time.mul(1.2).sub(depth.mul(4)).add(wide.a.mul(9)).sin().mul(0.5).add(0.5);
+  return {
+    share,
+    color: color.mul(rim.mul(0.7).add(1)),
+    light: vec3(0.32, 0.5, 0.04).mul(vein.mul(vein)).mul(beat).mul(share).mul(0.28),
+    roughness: mix(float(0.62), float(0.3), near.r),
+    bump: vec3(near.r.sub(near.b), 0, near.g.sub(near.a)).mul(0.55),
+  };
+}
+
+/** A bright line around a power field, and a faint glow within it. */
+function getPower(depth: THREE.Node<'float'>): Vec3Node {
+  const line = smoothstep(0.12, 0.36, depth).mul(smoothstep(0.62, 0.38, depth));
+  const grid = max(
+    smoothstep(0.46, 0.5, abs(positionWorld.x.fract().sub(0.5))),
+    smoothstep(0.46, 0.5, abs(positionWorld.z.fract().sub(0.5)))
+  );
+  const inside = smoothstep(0.2, 0.6, depth).mul(grid.mul(0.13).add(0.035));
+  return POWER_COLOR.mul(line.mul(0.7).add(inside));
+}
+
 export class TSLTerrainMaterial {
   public readonly material = new THREE.MeshStandardNodeMaterial();
   private readonly overlayTexture = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   private readonly overlay = texture(this.overlayTexture);
   private readonly uOverlayStrength = uniform(0);
+  private readonly territory = texture(this.overlayTexture);
+  private readonly uHasTerritory = uniform(0);
 
   constructor(
     biome: BiomeType,
@@ -275,7 +327,11 @@ export class TSLTerrainMaterial {
       isPlatform
     ).toVar();
 
-    this.overlay.uvNode = positionWorld.xz.div(vec2(mapWidth, mapHeight));
+    const place = positionWorld.xz.div(vec2(mapWidth, mapHeight));
+    this.overlay.uvNode = place;
+    this.territory.uvNode = place;
+    const growth = getGrowth(this.territory.r.mul(this.uHasTerritory));
+    const power = getPower(this.territory.g.mul(this.uHasTerritory));
     const overlayShare = this.overlay.a.mul(this.uOverlayStrength).toVar();
     const lit = mix(color, metal.color.rgb, isPlatform).mul(attribute<'vec3'>('color', 'vec3'));
     // Glows a little, to be read in the shade too
@@ -285,7 +341,7 @@ export class TSLTerrainMaterial {
     const billows = texture(getNoiseTexture(), drift).r;
     const mist = vec3(r, g, b).mul(deep.mul(deep)).mul(billows.mul(billows).mul(1.7).add(0.15));
     this.material.colorNode = mix(
-      lit.mul(deep.mul(0.96).oneMinus()),
+      mix(lit, growth.color, growth.share).mul(deep.mul(0.96).oneMinus()),
       this.overlay.rgb.mul(0.4),
       overlayShare
     );
@@ -294,16 +350,32 @@ export class TSLTerrainMaterial {
     const embers = vec3(red, green, blue)
       .mul(gaps.mul(bare).mul(isLevel).mul(isPlatform.oneMinus()).mul(trodden.oneMinus()))
       .mul(billows.mul(5));
-    this.material.emissiveNode = this.overlay.rgb.mul(overlayShare).mul(0.25).add(mist).add(embers);
-    this.material.roughnessNode = surface.a;
-    this.material.metalnessNode = isPlatform.mul(0.7);
-    this.material.normalNode = transformDirection(cameraViewMatrix, normalize(surface.xyz));
+    this.material.emissiveNode = this.overlay.rgb
+      .mul(overlayShare)
+      .mul(0.25)
+      .add(mist)
+      .add(embers.mul(growth.share.oneMinus()))
+      .add(growth.light)
+      .add(power);
+    this.material.roughnessNode = mix(surface.a, growth.roughness, growth.share);
+    this.material.metalnessNode = isPlatform.mul(0.7).mul(growth.share.oneMinus());
+    const normal = mix(
+      surface.xyz,
+      normalWorldGeometry.add(surface.xyz.mul(0.35)).add(growth.bump),
+      growth.share
+    );
+    this.material.normalNode = transformDirection(cameraViewMatrix, normalize(normal));
   }
 
   /** Paints a picture of the whole map onto the ground. */
   public setOverlay(picture: THREE.Texture | null, strength = 1): void {
     this.overlay.value = picture ?? this.overlayTexture;
     this.uOverlayStrength.value = picture ? strength : 0;
+  }
+
+  public setTerritory(picture: THREE.Texture | null): void {
+    this.territory.value = picture ?? this.overlayTexture;
+    this.uHasTerritory.value = picture ? 1 : 0;
   }
 
   public dispose(): void {

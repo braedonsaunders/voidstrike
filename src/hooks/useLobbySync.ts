@@ -50,6 +50,8 @@ export interface LobbySyncState {
   joinLobby: (code: string, playerName: string) => Promise<void>;
   leaveLobby: () => void;
   kickGuest: (pubkey: string) => void;
+  /** For guests, who have to ask the host. */
+  chooseRace: (race: string) => void;
 }
 
 /** The settings a guest needs to load the same match as the host. */
@@ -76,7 +78,7 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
   const router = useRouter();
   const setup = useGameSetupStore();
   const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar } = setup;
-  const { fillOpenSlotWithGuest, removeGuest } = setup;
+  const { fillOpenSlotWithGuest, removeGuest, setPlayerSlotFaction } = setup;
   const { isHost, lobbyStatus, lobbyCode, lobbyError, guests } = useMultiplayerStore();
 
   const [received, setReceived] = useState<{ state: LobbyState; slotId: string } | null>(null);
@@ -87,6 +89,7 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
     lobbySession.setCallbacks({
       onGuestJoin: fillOpenSlotWithGuest,
       onGuestLeave: removeGuest,
+      onGuestRace: setPlayerSlotFaction,
       onLobbyState: (state, slotId) => setReceived({ state, slotId }),
       onCustomMap: useCustomMaps.getState().receive,
       onGameStart: (state, slotId) => {
@@ -104,7 +107,7 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
       },
     });
     return () => lobbySession.setCallbacks(null);
-  }, [fillOpenSlotWithGuest, removeGuest, router]);
+  }, [fillOpenSlotWithGuest, removeGuest, setPlayerSlotFaction, router]);
 
   // Publish a lobby only while someone could actually join it
   const needsLobby = shouldEnableLobbyNetworking(playerSlots, isPublicLobby);
@@ -129,7 +132,8 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
   );
 
   useEffect(() => {
-    if (lobbyStatus === 'hosting') lobbySession.sendLobbyState(getLobbyState(), getCustomMap(selectedMapId));
+    if (lobbyStatus === 'hosting')
+      lobbySession.sendLobbyState(getLobbyState(), getCustomMap(selectedMapId));
   }, [lobbyStatus, guests, playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar]);
 
   useEffect(() => {
@@ -161,6 +165,7 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
   }, []);
   const leaveLobby = useCallback(() => lobbySession.leave(), []);
   const kickGuest = useCallback((pubkey: string) => lobbySession.kick(pubkey), []);
+  const chooseRace = useCallback((race: string) => lobbySession.chooseRace(race), []);
 
   const shown = isGuestMode && received ? received.state : getLobbyStateFrom(setup);
 
@@ -190,6 +195,7 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
     joinLobby,
     leaveLobby,
     kickGuest,
+    chooseRace,
   };
 }
 

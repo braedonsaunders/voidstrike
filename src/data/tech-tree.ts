@@ -58,10 +58,11 @@ function getUpgradeShortName(name: string): string {
 /**
  * Build all tech categories dynamically from data
  */
-export function buildTechCategories(): TechCategory[] {
+export function buildTechCategories(faction: string): TechCategory[] {
   const categories: TechCategory[] = [];
 
   for (const [buildingId, researchIds] of Object.entries(BUILDING_RESEARCH_MAP)) {
+    if (BUILDING_DEFINITIONS[buildingId]?.faction !== faction) continue;
     const upgrades: ResearchDefinition[] = [];
     const chains: UpgradeChain[] = [];
     const processedChainStarts = new Set<string>();
@@ -117,6 +118,10 @@ const CATEGORY_NAMES: Record<string, string> = {
   power_core: 'Capital Ship Tech',
   research_module: 'Unit Abilities',
   ops_center: 'Covert Operations',
+  archive: 'Army Upgrades',
+  reliquary: 'Psionic Abilities',
+  starforge: 'Aircraft Upgrades',
+  evolution_den: 'Mutations',
 };
 
 function getBuildingName(buildingId: string): string {

@@ -136,6 +136,9 @@ class DefinitionRegistryClass {
         name: data.manifest?.name || factionId,
         description: data.manifest?.description || '',
         color: data.manifest?.color || '#ffffff',
+        roles: data.manifest?.roles ?? { worker: '', base: '', supply: '', extractor: '' },
+        construction: data.manifest?.construction ?? 'manual',
+        buildMenu: data.manifest?.buildMenu ?? { basic: [], advanced: [] },
         unitsFile: 'units.json',
         buildingsFile: 'buildings.json',
         researchFile: 'research.json',
@@ -268,6 +271,18 @@ class DefinitionRegistryClass {
    */
   public getFaction(factionId: string): FactionData | undefined {
     return this.factions.get(factionId);
+  }
+
+  /** Every race that can be chosen. */
+  public getManifests(): FactionManifest[] {
+    return [...this.factions.values()].map(({ manifest }) => manifest);
+  }
+
+  /** The description of a race, or of the first one if there is none by this name. */
+  public getManifest(factionId: string): FactionManifest {
+    const faction = this.factions.get(factionId) ?? this.factions.values().next().value;
+    if (!faction) throw new Error('No factions have been loaded');
+    return faction.manifest;
   }
 
   /**
@@ -566,27 +581,6 @@ class DefinitionRegistryClass {
       generateFormationPositions: formations.generateFormationPositions,
     };
   }
-
-  /**
-   * Get AI build order configuration.
-   * @see @/data/ai/buildOrders.ts
-   * @see @/data/ai/aiConfig.ts
-   */
-  public getAIConfig() {
-    const buildOrders = require('@/data/ai/buildOrders');
-    const aiConfig = require('@/data/ai/aiConfig');
-    // Get the default faction's difficulty config (dominion)
-    const factionConfig = aiConfig.getFactionAIConfig('dominion');
-    return {
-      difficultyConfig: factionConfig?.difficultyConfig ?? {},
-      buildOrders: buildOrders.FACTION_BUILD_ORDERS,
-      unitCompositions: buildOrders.FACTION_UNIT_COMPOSITIONS,
-      getBuildOrders: buildOrders.getBuildOrders,
-      selectUnitToBuild: buildOrders.selectUnitToBuild,
-      getFactionAIConfig: aiConfig.getFactionAIConfig,
-    };
-  }
-
 }
 
 // Export singleton instance

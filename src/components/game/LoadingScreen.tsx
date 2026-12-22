@@ -21,7 +21,11 @@ const TIPS = [
   'Units on high ground see farther than units below them.',
   'Two workers per mineral patch is ideal. More of them only get in each other’s way.',
   'Watch towers show the area around them to whoever stands next to them.',
-  'Damaged buildings can be repaired by fabricators.',
+  'Fabricators of the Dominion can repair buildings and vehicles.',
+  'Buildings of the Synthesis stop working when the Conduits around them fall.',
+  'Set the rally point of a Gateway in any power field, and its warriors appear right there.',
+  'Matriarchs of the Swarm plant Tendrils, which spread the living ground creatures run faster on.',
+  'Bloaters burst when they attack. Send them where enemies stand close together.',
   'Attack-move makes an army fight whatever it meets on the way.',
 ];
 
