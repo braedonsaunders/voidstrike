@@ -102,6 +102,108 @@
           "total": 734
         }
       ]
+    },
+    {
+      "at": "2026-12-22T07:22:51.026Z",
+      "sha": "bb910efde4ed6eff9663074eee7cbccc5f978f25",
+      "pr": null,
+      "actor": "braedonsaunders",
+      "files": 498,
+      "functions": 3507,
+      "loc": 176880,
+      "languages": 12,
+      "topLanguages": [
+        {
+          "ext": "ts",
+          "pct": 78,
+          "lines": 138836
+        },
+        {
+          "ext": "json",
+          "pct": 9,
+          "lines": 15316
+        },
+        {
+          "ext": "tsx",
+          "pct": 8,
+          "lines": 14719
+        },
+        {
+          "ext": "md",
+          "pct": 2,
+          "lines": 4293
+        },
+        {
+          "ext": "py",
+          "pct": 1,
+          "lines": 1869
+        }
+      ],
+      "dead": 116,
+      "deadPct": 3.3,
+      "circular": 1,
+      "godObjects": 1,
+      "avgCoupling": 8.7,
+      "securityIssues": 10,
+      "patterns": 8,
+      "duplicates": 21,
+      "layerViolations": 633,
+      "connections": 4349,
+      "avgFnLines": 15.6,
+      "longestFn": 16,
+      "testFiles": 83,
+      "testRatio": 16.7,
+      "topFolders": [
+        {
+          "name": "src",
+          "count": 357
+        },
+        {
+          "name": "tests",
+          "count": 86
+        },
+        {
+          "name": "public",
+          "count": 21
+        },
+        {
+          "name": "root",
+          "count": 14
+        },
+        {
+          "name": "docs",
+          "count": 14
+        }
+      ],
+      "folders": 5,
+      "grade": "F",
+      "score": 57,
+      "topBlast": {
+        "path": "src/engine/workers/RenderStateAdapter.ts",
+        "direct": 228,
+        "transitive": 417,
+        "total": 645
+      },
+      "fragility": [
+        {
+          "path": "src/engine/workers/RenderStateAdapter.ts",
+          "direct": 228,
+          "transitive": 417,
+          "total": 645
+        },
+        {
+          "path": "src/types/three-webgpu.d.ts",
+          "direct": 207,
+          "transitive": 418,
+          "total": 625
+        },
+        {
+          "path": "src/engine/ecs/World.ts",
+          "direct": 200,
+          "transitive": 415,
+          "total": 615
+        }
+      ]
     }
   ]
 }
