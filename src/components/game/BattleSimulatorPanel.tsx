@@ -1,385 +1,274 @@
 'use client';
 
-import { useState, useEffect, useCallback, memo } from 'react';
-import { Game } from '@/engine/core/Game';
-import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import { memo, useEffect, useState } from 'react';
 import { DefinitionRegistry } from '@/engine/definitions/DefinitionRegistry';
-import { useGameSetupStore, PLAYER_COLORS } from '@/store/gameSetupStore';
+import AssetManager from '@/assets/AssetManager';
+import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
+import { getPlayerColor, useGameSetupStore } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
-import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
-import { getWorkerBridge } from '@/engine/workers';
-import type { GameCommand } from '@/engine/core/GameCommand';
+import { Game } from '@/engine/core/Game';
 
-type SpawnTeam = 'player1' | 'player2';
-type SpawnQuantity = 1 | 5 | 10 | 20;
+const TEAMS = ['player1', 'player2'] as const;
+type Team = (typeof TEAMS)[number];
 
-const SPAWN_QUANTITIES: SpawnQuantity[] = [1, 5, 10, 20];
+const QUANTITIES = [1, 5, 10, 20] as const;
+const SUMMARY_INTERVAL_MS = 300;
+const ORDER_INTERVAL_MS = 1000;
+
+interface ArmySummary {
+  count: number;
+  supply: number;
+}
+
+const EMPTY_ARMY: ArmySummary = { count: 0, supply: 0 };
+
+const teamColor = (team: Team): string => `#${getPlayerColor(team).toString(16).padStart(6, '0')}`;
+
+function getUnitIds(team?: Team): number[] {
+  return getRenderStateAdapter()
+    .getEntitiesWith('Unit')
+    .filter((entity) => !team || entity.get<{ playerId: string }>('Unit')?.playerId === team)
+    .map(({ id }) => id);
+}
+
+function summarizeArmies(): Record<Team, ArmySummary> {
+  const armies = { player1: { ...EMPTY_ARMY }, player2: { ...EMPTY_ARMY } };
+  for (const entity of getRenderStateAdapter().getEntitiesWith('Unit')) {
+    const unit = entity.get<{ playerId: string; supplyCost: number; state: string }>('Unit');
+    const army = armies[unit?.playerId as Team];
+    if (!unit || !army || unit.state === 'dead') continue;
+    army.count++;
+    army.supply += unit.supplyCost;
+  }
+  return armies;
+}
+
+/** Place a square of units centered on a point. */
+function spawnGroup(unitType: string, team: Team, count: number, x: number, y: number): void {
+  const bridge = getWorkerBridge();
+  const columns = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / columns);
+  const spacing = AssetManager.getCachedVisualRadius(unitType, 0.6) * 2 + 0.5;
+  for (let i = 0; i < count; i++) {
+    bridge?.spawnUnit(
+      unitType,
+      x + ((i % columns) - (columns - 1) / 2) * spacing,
+      y + (Math.floor(i / columns) - (rows - 1) / 2) * spacing,
+      team
+    );
+  }
+}
+
+interface Fighter {
+  id: number;
+  x: number;
+  y: number;
+  unit: {
+    playerId: string;
+    state: string;
+    isFlying: boolean;
+    canAttackAir: boolean;
+    canAttackGround: boolean;
+  };
+}
+
+/** Send everyone who is standing around at the nearest enemy they can hurt. */
+function orderAttack(teams: readonly Team[]): void {
+  const fighters = getRenderStateAdapter()
+    .getEntitiesWith('Unit')
+    .flatMap((entity): Fighter[] => {
+      const unit = entity.get<Fighter['unit']>('Unit');
+      const position = entity.get<{ x: number; y: number }>('Transform');
+      if (!unit || !position || unit.state === 'dead') return [];
+      return [{ id: entity.id, x: position.x, y: position.y, unit }];
+    });
+
+  for (const team of teams) {
+    const squads = new Map<Fighter, number[]>();
+    for (const { id, x, y, unit } of fighters) {
+      if (unit.playerId !== team || unit.state !== 'idle') continue;
+      let nearest: Fighter | null = null;
+      let nearestDistance = Infinity;
+      for (const enemy of fighters) {
+        if (enemy.unit.playerId === team) continue;
+        if (!(enemy.unit.isFlying ? unit.canAttackAir : unit.canAttackGround)) continue;
+        const distance = Math.hypot(enemy.x - x, enemy.y - y);
+        if (distance >= nearestDistance) continue;
+        nearest = enemy;
+        nearestDistance = distance;
+      }
+      if (nearest) squads.set(nearest, [...(squads.get(nearest) ?? []), id]);
+    }
+    for (const [target, entityIds] of squads) {
+      getWorkerBridge()?.issueCommand({
+        tick: 0,
+        playerId: team,
+        type: 'ATTACK_MOVE',
+        entityIds,
+        targetPosition: { x: target.x, y: target.y },
+      });
+    }
+  }
+}
+
+/** Orders and selection apply to whichever team is being controlled. */
+function takeControl(team: Team): void {
+  useGameSetupStore.getState().setLocalPlayerId(team);
+  Game.getInstanceSync()?.selectionSystem.setPlayerId(team);
+  const unitIds = getUnitIds(team);
+  useGameStore.getState().selectUnits(unitIds);
+  getWorkerBridge()?.setSelection(unitIds, team);
+}
 
 export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
-  const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
-  const [selectedTeam, setSelectedTeam] = useState<SpawnTeam>('player1');
-  const [spawnQuantity, setSpawnQuantity] = useState<SpawnQuantity>(1);
-  const [isPaused, setIsPaused] = useState(true);
-  const playerSlots = useGameSetupStore((state) => state.playerSlots);
+  const unitType = useGameStore((state) => state.simulatorUnit);
+  const setUnitType = useGameStore((state) => state.setSimulatorUnit);
+  const isPaused = useGameStore((state) => state.isPaused);
+  const [team, setTeam] = useState<Team>('player1');
+  const [quantity, setQuantity] = useState<number>(5);
+  const [isFighting, setIsFighting] = useState(false);
+  const [commandedTeam, setCommandedTeam] = useState<Team | null>(null);
+  const [armies, setArmies] = useState(() => ({ player1: EMPTY_ARMY, player2: EMPTY_ARMY }));
 
-  const team1Color = PLAYER_COLORS.find((c) => c.id === playerSlots[0]?.colorId);
-  const team2Color = PLAYER_COLORS.find((c) => c.id === playerSlots[1]?.colorId);
-
-  // Pause game after countdown completes so user can place units
-  // We need to wait for the countdown to complete before pausing,
-  // otherwise the game start will override our pause
   useEffect(() => {
-    const game = Game.getInstance();
-
-    const handleCountdownComplete = () => {
-      // Small delay to ensure start() has been processed
-      setTimeout(() => {
-        const bridge = getWorkerBridge();
-        if (bridge) {
-          bridge.pause();
-        }
-      }, 50);
-    };
-
-    const unsubscribe = game.eventBus.on('game:countdownComplete', handleCountdownComplete);
-    return () => {
-      unsubscribe();
-    };
+    const interval = setInterval(() => setArmies(summarizeArmies()), SUMMARY_INTERVAL_MS);
+    return () => clearInterval(interval);
   }, []);
 
-  // Listen for map clicks when a unit is selected
   useEffect(() => {
-    if (!selectedUnit) return;
+    if (!unitType) return;
+    // Mouse input is published on the main-thread game's bus
+    return Game.getInstanceSync()?.eventBus.on<{ worldX: number; worldY: number }>(
+      'simulator:spawn',
+      ({ worldX, worldY }) => spawnGroup(unitType, team, quantity, worldX, worldY)
+    );
+  }, [unitType, team, quantity]);
 
-    const game = Game.getInstance();
-    const bridge = getWorkerBridge();
+  useEffect(() => {
+    if (!isFighting || isPaused) return;
+    const order = (): void => orderAttack(TEAMS.filter((id) => id !== commandedTeam));
+    order();
+    const interval = setInterval(order, ORDER_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [isFighting, isPaused, commandedTeam]);
 
-    const handleSpawnClick = (data: { worldX: number; worldY: number }) => {
-      if (!bridge) {
-        console.warn('[BattleSimulator] No worker bridge available for spawning');
-        return;
-      }
+  const fight = (): void => {
+    setUnitType(null);
+    setIsFighting(true);
+    useGameStore.setState({ isPaused: false });
+  };
 
-      const spacing = 2;
-      const cols = Math.ceil(Math.sqrt(spawnQuantity));
-      const rows = Math.ceil(spawnQuantity / cols);
-      const offsetX = ((cols - 1) * spacing) / 2;
-      const offsetY = ((rows - 1) * spacing) / 2;
-
-      let spawned = 0;
-      for (let row = 0; row < rows && spawned < spawnQuantity; row++) {
-        for (let col = 0; col < cols && spawned < spawnQuantity; col++) {
-          const x = data.worldX - offsetX + col * spacing;
-          const y = data.worldY - offsetY + row * spacing;
-
-          // Send spawn request to worker via bridge
-          bridge.spawnUnit(selectedUnit, x, y, selectedTeam);
-          spawned++;
-        }
-      }
-    };
-
-    const unsubscribe = game.eventBus.on('simulator:spawn', handleSpawnClick);
-    return () => {
-      unsubscribe();
-    };
-  }, [selectedUnit, selectedTeam, spawnQuantity]);
-
-  const handleFight = useCallback(() => {
-    const bridge = getWorkerBridge();
-    const worldAdapter = RenderStateWorldAdapter.getInstance();
-
-    if (!worldAdapter || !bridge) {
-      return;
-    }
-
-    // Register both players as AI-controlled so the AI takes over and fights
-    const player1Faction = playerSlots[0]?.faction ?? 'dominion';
-    const player2Faction = playerSlots[1]?.faction ?? 'dominion';
-    bridge.registerAI('player1', player1Faction, 'medium');
-    bridge.registerAI('player2', player2Faction, 'medium');
-
-    const currentTick = bridge.currentTick;
-
-    // Collect units by team and compute team center positions
-    const player1Units: number[] = [];
-    const player2Units: number[] = [];
-    let p1SumX = 0,
-      p1SumY = 0,
-      p1Count = 0;
-    let p2SumX = 0,
-      p2SumY = 0,
-      p2Count = 0;
-
-    const entities = worldAdapter.getEntitiesWith('Unit', 'Selectable', 'Transform', 'Health');
-
-    for (const entity of entities) {
-      const selectable = entity.get<{ playerId: string }>('Selectable');
-      const unit = entity.get<{ isWorker: boolean }>('Unit');
-      const transform = entity.get<{ x: number; y: number }>('Transform');
-      const health = entity.get<{ isDead: () => boolean }>('Health');
-
-      if (!selectable || !unit || !transform || !health) continue;
-      if (health.isDead()) continue;
-      if (unit.isWorker) continue;
-
-      if (selectable.playerId === 'player1') {
-        player1Units.push(entity.id);
-        p1SumX += transform.x;
-        p1SumY += transform.y;
-        p1Count++;
-      } else if (selectable.playerId === 'player2') {
-        player2Units.push(entity.id);
-        p2SumX += transform.x;
-        p2SumY += transform.y;
-        p2Count++;
-      }
-    }
-
-    const player1Center = p1Count > 0 ? { x: p1SumX / p1Count, y: p1SumY / p1Count } : null;
-    const player2Center = p2Count > 0 ? { x: p2SumX / p2Count, y: p2SumY / p2Count } : null;
-
-    // Issue attack-move commands to each team toward the enemy center
-    // ATTACK_MOVE routes to MovementOrchestrator which handles both pathfinding and combat
-    if (player1Units.length > 0 && player2Center) {
-      const command: GameCommand = {
-        tick: currentTick,
-        playerId: 'player1',
-        type: 'ATTACK_MOVE',
-        entityIds: player1Units,
-        targetPosition: player2Center,
-      };
-      bridge.issueCommand(command);
-    }
-
-    if (player2Units.length > 0 && player1Center) {
-      const command: GameCommand = {
-        tick: currentTick,
-        playerId: 'player2',
-        type: 'ATTACK_MOVE',
-        entityIds: player2Units,
-        targetPosition: player1Center,
-      };
-      bridge.issueCommand(command);
-    }
-
-    bridge.resume();
-    setIsPaused(false);
-    setSelectedUnit(null);
-  }, [playerSlots]);
-
-  const handlePauseToggle = useCallback(() => {
-    const bridge = getWorkerBridge();
-    if (!bridge) {
-      console.warn('[BattleSimulator] No worker bridge available');
-      return;
-    }
-
-    if (isPaused) {
-      bridge.resume();
-    } else {
-      bridge.pause();
-    }
-    setIsPaused(!isPaused);
-  }, [isPaused]);
-
-  const handleClearAll = useCallback(() => {
-    const worldAdapter = RenderStateWorldAdapter.getInstance();
-    const bridge = getWorkerBridge();
-
-    // Clear selection first
+  const clear = (): void => {
+    setIsFighting(false);
     useGameStore.getState().selectUnits([]);
-    if (bridge) {
-      bridge.setSelection([], 'player1');
-    }
-
-    // Get all unit entity IDs and request worker to destroy them
-    if (worldAdapter && bridge) {
-      const entities = worldAdapter.getEntitiesWith('Unit', 'Selectable');
-
-      // Send destroy command for each entity to worker
-      for (const entity of entities) {
-        bridge.destroyEntity(entity.id);
-      }
-    }
-  }, []);
-
-  const handleSelectTeam = useCallback((team: 'player1' | 'player2') => {
-    const worldAdapter = RenderStateWorldAdapter.getInstance();
-    if (!worldAdapter) return;
-
-    const entities = worldAdapter.getEntitiesWith('Unit', 'Selectable');
-    const teamUnits: number[] = [];
-
-    for (const entity of entities) {
-      const selectable = entity.get<{ playerId: string }>('Selectable');
-      if (selectable?.playerId === team) {
-        teamUnits.push(entity.id);
-      }
-    }
-
-    useGameStore.getState().selectUnits(teamUnits);
-
-    // Sync selection to worker
     const bridge = getWorkerBridge();
-    if (bridge) {
-      bridge.setSelection(teamUnits, team);
-    }
+    for (const id of getUnitIds()) bridge?.destroyEntity(id);
+  };
 
-    setSelectedUnit(null);
-  }, []);
-
-  const combatUnits = Object.values(DefinitionRegistry.getAllUnits()).filter((u) => !u.isWorker);
+  const units = Object.values(DefinitionRegistry.getAllUnits()).filter(({ isWorker }) => !isWorker);
+  const canFight = armies.player1.count > 0 && armies.player2.count > 0;
 
   return (
-    <div className="absolute top-12 left-2 w-64 bg-void-950/95 border border-void-700 rounded-lg shadow-xl pointer-events-auto">
-      {/* Header */}
+    <div className="absolute top-12 left-2 w-64 max-h-[calc(100vh-18rem)] flex flex-col bg-void-950/95 border border-void-700 rounded-lg shadow-xl pointer-events-auto">
       <div className="px-3 py-2 border-b border-void-800 flex items-center justify-between">
         <h3 className="font-display text-sm text-white">Battle Simulator</h3>
         <div className="flex gap-1">
           <button
-            onClick={handlePauseToggle}
-            className={`px-2 py-1 text-xs rounded transition-colors ${
-              isPaused
-                ? 'bg-green-600 hover:bg-green-500 text-white'
-                : 'bg-yellow-600 hover:bg-yellow-500 text-white'
+            onClick={() => useGameStore.getState().togglePause()}
+            className={`px-2 py-1 text-xs rounded transition-colors text-white ${
+              isPaused ? 'bg-green-700 hover:bg-green-600' : 'bg-yellow-700 hover:bg-yellow-600'
             }`}
           >
             {isPaused ? 'Play' : 'Pause'}
           </button>
           <button
-            onClick={handleClearAll}
-            className="px-2 py-1 text-xs bg-red-600 hover:bg-red-500 text-white rounded transition-colors"
+            onClick={clear}
+            className="px-2 py-1 text-xs bg-red-700 hover:bg-red-600 text-white rounded transition-colors"
           >
             Clear
           </button>
         </div>
       </div>
 
-      {/* Fight Button */}
-      <div className="px-3 py-2 border-b border-void-800">
+      <div className="px-3 py-2 border-b border-void-800 grid grid-cols-2 gap-2">
+        {TEAMS.map((id, index) => (
+          <button
+            key={id}
+            onClick={() => setTeam(id)}
+            aria-pressed={team === id}
+            className={`px-2 py-1.5 rounded text-xs text-white text-left border-l-4 bg-void-800 transition-all ${
+              team === id ? 'ring-1 ring-white' : 'opacity-60 hover:opacity-90'
+            }`}
+            style={{ borderLeftColor: teamColor(id) }}
+          >
+            <div className="font-medium">Team {index + 1}</div>
+            <div className="text-[10px] text-void-300">
+              {armies[id].count} units, {armies[id].supply} supply
+            </div>
+          </button>
+        ))}
         <button
-          onClick={handleFight}
-          className="w-full px-4 py-2 text-sm font-bold bg-orange-600 hover:bg-orange-500 text-white rounded transition-colors"
+          onClick={fight}
+          disabled={!canFight}
+          className="col-span-2 px-4 py-2 text-sm font-bold bg-orange-700 hover:bg-orange-600 text-white rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          FIGHT!
+          Fight
+        </button>
+        <button
+          onClick={() => {
+            setUnitType(null);
+            setCommandedTeam(commandedTeam === team ? null : team);
+            if (commandedTeam !== team) takeControl(team);
+          }}
+          className="col-span-2 px-2 py-1 text-xs bg-void-800 hover:bg-void-700 text-void-200 rounded transition-colors"
+        >
+          {commandedTeam === team ? 'Let this team fight on its own' : 'Command this team yourself'}
         </button>
       </div>
 
-      {/* Control Team Buttons */}
-      <div className="px-3 py-2 border-b border-void-800">
-        <div className="text-void-400 text-xs mb-1.5">Control team:</div>
-        <div className="flex gap-2">
+      <div className="px-3 py-2 border-b border-void-800 flex items-center gap-1">
+        <span className="text-void-400 text-xs mr-1">Place</span>
+        {QUANTITIES.map((count) => (
           <button
-            onClick={() => handleSelectTeam('player1')}
-            className="flex-1 px-2 py-1.5 rounded text-xs font-medium transition-all hover:opacity-80"
-            style={{
-              backgroundColor: `#${(team1Color?.hex ?? 0x4080ff).toString(16).padStart(6, '0')}`,
-            }}
-          >
-            Select All
-          </button>
-          <button
-            onClick={() => handleSelectTeam('player2')}
-            className="flex-1 px-2 py-1.5 rounded text-xs font-medium transition-all hover:opacity-80"
-            style={{
-              backgroundColor: `#${(team2Color?.hex ?? 0xff4040).toString(16).padStart(6, '0')}`,
-            }}
-          >
-            Select All
-          </button>
-        </div>
-      </div>
-
-      {/* Team Selector */}
-      <div className="px-3 py-2 border-b border-void-800">
-        <div className="text-void-400 text-xs mb-1.5">Spawn for:</div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setSelectedTeam('player1')}
-            className={`flex-1 px-2 py-1.5 rounded text-xs font-medium transition-all ${
-              selectedTeam === 'player1' ? 'ring-2 ring-white' : 'opacity-60 hover:opacity-80'
+            key={count}
+            onClick={() => setQuantity(count)}
+            aria-pressed={quantity === count}
+            className={`flex-1 px-2 py-1 rounded text-xs transition-all ${
+              quantity === count
+                ? 'bg-void-600 text-white'
+                : 'bg-void-800/50 text-void-400 hover:bg-void-700 hover:text-white'
             }`}
-            style={{
-              backgroundColor: `#${(team1Color?.hex ?? 0x4080ff).toString(16).padStart(6, '0')}`,
-            }}
           >
-            Team 1
+            {count}
           </button>
+        ))}
+      </div>
+
+      <div className="px-2 py-2 overflow-y-auto min-h-0 grid grid-cols-2 gap-1">
+        {units.map(({ id, name, isFlying, isNaval, maxHealth }) => (
           <button
-            onClick={() => setSelectedTeam('player2')}
-            className={`flex-1 px-2 py-1.5 rounded text-xs font-medium transition-all ${
-              selectedTeam === 'player2' ? 'ring-2 ring-white' : 'opacity-60 hover:opacity-80'
+            key={id}
+            onClick={() => setUnitType(unitType === id ? null : id)}
+            aria-pressed={unitType === id}
+            className={`px-2 py-1.5 text-left rounded text-xs transition-all ${
+              unitType === id
+                ? 'bg-void-600 text-white ring-1 ring-void-400'
+                : 'bg-void-800/50 text-void-300 hover:bg-void-700 hover:text-white'
             }`}
-            style={{
-              backgroundColor: `#${(team2Color?.hex ?? 0xff4040).toString(16).padStart(6, '0')}`,
-            }}
           >
-            Team 2
+            <div className="font-medium truncate">{name}</div>
+            <div className="text-[10px] text-void-400">
+              {isFlying ? 'Air' : isNaval ? 'Naval' : 'Ground'}, {maxHealth} HP
+            </div>
           </button>
-        </div>
+        ))}
       </div>
 
-      {/* Quantity Selector */}
-      <div className="px-3 py-2 border-b border-void-800">
-        <div className="text-void-400 text-xs mb-1.5">Quantity:</div>
-        <div className="flex gap-1">
-          {SPAWN_QUANTITIES.map((qty) => (
-            <button
-              key={qty}
-              onClick={() => setSpawnQuantity(qty)}
-              className={`flex-1 px-2 py-1 rounded text-xs font-medium transition-all ${
-                spawnQuantity === qty
-                  ? 'bg-void-600 text-white'
-                  : 'bg-void-800/50 text-void-400 hover:bg-void-700 hover:text-white'
-              }`}
-            >
-              {qty}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Unit List */}
-      <div className="px-2 py-2 max-h-64 overflow-y-auto">
-        <div className="text-void-400 text-xs mb-1.5 px-1 flex justify-between items-center">
-          <span>
-            {selectedUnit
-              ? `Click map to spawn ${spawnQuantity}x ${UNIT_DEFINITIONS[selectedUnit]?.name}`
-              : 'Select a unit:'}
-          </span>
-          {selectedUnit && (
-            <button
-              onClick={() => setSelectedUnit(null)}
-              className="text-void-500 hover:text-white text-[10px] underline"
-            >
-              Deselect
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-2 gap-1">
-          {combatUnits.map((unit) => (
-            <button
-              key={unit.id}
-              onClick={() => setSelectedUnit(selectedUnit === unit.id ? null : unit.id)}
-              className={`px-2 py-1.5 text-left rounded text-xs transition-all ${
-                selectedUnit === unit.id
-                  ? 'bg-void-600 text-white ring-1 ring-void-400'
-                  : 'bg-void-800/50 text-void-300 hover:bg-void-700 hover:text-white'
-              }`}
-            >
-              <div className="font-medium truncate">{unit.name}</div>
-              <div className="text-[10px] text-void-500">
-                {unit.isNaval ? 'Naval' : unit.isFlying ? 'Air' : 'Ground'} • {unit.maxHealth}HP
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Instructions */}
-      <div className="px-3 py-2 border-t border-void-800 text-void-500 text-[10px]">
-        Place units on each side, then click FIGHT!
+      <div className="px-3 py-2 border-t border-void-800 text-void-400 text-[10px]">
+        {unitType
+          ? `Click the map to place ${quantity} ${UNIT_DEFINITIONS[unitType]?.name} for Team ${TEAMS.indexOf(team) + 1}`
+          : 'Pick a unit, place it for each team, then start the fight'}
       </div>
     </div>
   );

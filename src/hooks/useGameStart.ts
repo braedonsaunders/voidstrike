@@ -1,14 +1,14 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Game } from '@/engine/core/Game';
+import { lobbySession } from '@/engine/network/lobby/LobbySession';
 import { useGameSetupStore } from '@/store/gameSetupStore';
+import { getLobbyState } from './useLobbySync';
 
 export interface UseGameStartOptions {
   guestSlotCount: number;
   connectedGuestCount: number;
-  sendGameStart: () => number;
 }
 
 export interface UseGameStartReturn {
@@ -16,44 +16,35 @@ export interface UseGameStartReturn {
   handleStartGame: () => void;
 }
 
-/**
- * Hook to handle game start validation and execution.
- * Validates guest connections and sends game start signal before navigating.
- */
+/** Starts the match for everyone once every guest is connected. */
 export function useGameStart({
   guestSlotCount,
   connectedGuestCount,
-  sendGameStart,
 }: UseGameStartOptions): UseGameStartReturn {
   const router = useRouter();
   const [startGameError, setStartGameError] = useState<string | null>(null);
-  const startGame = useGameSetupStore((state) => state.startGame);
 
   const handleStartGame = useCallback(() => {
-    // If we have guest slots, make sure they're actually connected
-    if (guestSlotCount > 0 && connectedGuestCount < guestSlotCount) {
-      setStartGameError(`Waiting for ${guestSlotCount - connectedGuestCount} player(s) to connect...`);
+    const missing = guestSlotCount - connectedGuestCount;
+    if (missing > 0) {
+      setStartGameError(`Waiting for ${missing} player(s) to connect...`);
       return;
     }
 
-    // Reset any existing game instance to ensure fresh multiplayer state
-    Game.resetInstance();
-
-    // Send game start signal to all connected guests
-    if (guestSlotCount > 0) {
-      const notified = sendGameStart();
-      if (notified < guestSlotCount) {
-        setStartGameError(`Failed to notify all players. Only ${notified}/${guestSlotCount} connected.`);
-        return;
-      }
+    // Slots nobody took stay empty in the match
+    useGameSetupStore.setState(({ playerSlots }) => ({
+      playerSlots: playerSlots.filter(({ type }) => type === 'human' || type === 'ai'),
+    }));
+    if (guestSlotCount > 0 && !lobbySession.startMatch(getLobbyState())) {
+      setStartGameError('A player lost their connection. Try again.');
+      return;
     }
+    // Nobody else is playing, so the open lobby has served its purpose
+    if (guestSlotCount === 0) lobbySession.leave();
 
-    startGame();
+    useGameSetupStore.getState().startGame();
     router.push('/game');
-  }, [guestSlotCount, connectedGuestCount, sendGameStart, startGame, router]);
+  }, [guestSlotCount, connectedGuestCount, router]);
 
-  return {
-    startGameError,
-    handleStartGame,
-  };
+  return { startGameError, handleStartGame };
 }

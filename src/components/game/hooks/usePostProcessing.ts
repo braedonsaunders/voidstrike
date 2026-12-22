@@ -101,14 +101,6 @@ export function usePostProcessing({
           volumetricFogQuality: settings.volumetricFogQuality,
           volumetricFogDensity: settings.volumetricFogDensity,
           volumetricFogScattering: settings.volumetricFogScattering,
-          fogOfWarQuality: settings.fogOfWarQuality,
-          fogOfWarEdgeBlur: settings.fogOfWarEdgeBlur,
-          fogOfWarDesaturation: settings.fogOfWarDesaturation,
-          fogOfWarExploredDarkness: settings.fogOfWarExploredDarkness,
-          fogOfWarUnexploredDarkness: settings.fogOfWarUnexploredDarkness,
-          fogOfWarCloudSpeed: settings.fogOfWarCloudSpeed,
-          fogOfWarRimIntensity: settings.fogOfWarRimIntensity,
-          fogOfWarHeightInfluence: settings.fogOfWarHeightInfluence,
         });
       }
 
@@ -141,14 +133,6 @@ export function usePostProcessing({
                 volumetricFogEnabled: false,
                 // Keep fog of war enabled with current settings
                 fogOfWarEnabled: true,
-                fogOfWarQuality: settings.fogOfWarQuality,
-                fogOfWarEdgeBlur: settings.fogOfWarEdgeBlur,
-                fogOfWarDesaturation: settings.fogOfWarDesaturation,
-                fogOfWarExploredDarkness: settings.fogOfWarExploredDarkness,
-                fogOfWarUnexploredDarkness: settings.fogOfWarUnexploredDarkness,
-                fogOfWarCloudSpeed: settings.fogOfWarCloudSpeed,
-                fogOfWarRimIntensity: settings.fogOfWarRimIntensity,
-                fogOfWarHeightInfluence: settings.fogOfWarHeightInfluence,
               }
             );
             renderPipelineRef.current.setFogOfWarMapDimensions(mapRef.current.width, mapRef.current.height);
@@ -191,14 +175,6 @@ export function usePostProcessing({
               volumetricFogDensity: settings.volumetricFogDensity,
               volumetricFogScattering: settings.volumetricFogScattering,
               fogOfWarEnabled: useGameSetupStore.getState().fogOfWar && !isSpectatorMode(),
-              fogOfWarQuality: settings.fogOfWarQuality,
-              fogOfWarEdgeBlur: settings.fogOfWarEdgeBlur,
-              fogOfWarDesaturation: settings.fogOfWarDesaturation,
-              fogOfWarExploredDarkness: settings.fogOfWarExploredDarkness,
-              fogOfWarUnexploredDarkness: settings.fogOfWarUnexploredDarkness,
-              fogOfWarCloudSpeed: settings.fogOfWarCloudSpeed,
-              fogOfWarRimIntensity: settings.fogOfWarRimIntensity,
-              fogOfWarHeightInfluence: settings.fogOfWarHeightInfluence,
             }
           );
 
@@ -256,12 +232,10 @@ export function usePostProcessing({
         }
 
         // Update emissive decorations
-        if (settings.emissiveDecorationsEnabled !== prevSettings.emissiveDecorationsEnabled) {
-          environmentRef.current.setEmissiveDecorationsEnabled(settings.emissiveDecorationsEnabled);
-        }
-        if (settings.emissiveIntensityMultiplier !== prevSettings.emissiveIntensityMultiplier) {
-          environmentRef.current.setEmissiveIntensityMultiplier(settings.emissiveIntensityMultiplier);
-        }
+        environmentRef.current.setDecorationGlow(
+          settings.emissiveDecorationsEnabled,
+          settings.emissiveIntensityMultiplier
+        );
 
         // Update water settings
         if (settings.waterEnabled !== prevSettings.waterEnabled) {

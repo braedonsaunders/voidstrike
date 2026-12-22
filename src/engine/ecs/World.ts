@@ -93,8 +93,8 @@ export class World {
     }
 
     // Remove from spatial grids
-    this.unitGrid.remove(index);
-    this.buildingGrid.remove(index);
+    this.unitGrid.remove(id);
+    this.buildingGrid.remove(id);
 
     // Remove from archetype (uses full EntityId for archetype tracking)
     this.removeEntityFromArchetype(entity.id);
@@ -186,19 +186,6 @@ export class World {
 
     // Validate: entity exists, not destroyed, and generation matches
     if (!entity || entity.isDestroyed() || entity.id !== id) {
-      return undefined;
-    }
-    return entity;
-  }
-
-  /**
-   * Get entity by INDEX only (for SpatialGrid query results)
-   * Use this when you have an index from SpatialGrid queries.
-   * Does NOT validate generation - the entity at this index may have been recycled.
-   */
-  public getEntityByIndex(index: number): Entity | undefined {
-    const entity = this.entities.get(index);
-    if (!entity || entity.isDestroyed()) {
       return undefined;
     }
     return entity;

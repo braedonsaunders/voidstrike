@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useEffect, useCallback, ReactNode } from 'react';
+import React, { memo, useEffect, useCallback, useRef, ReactNode } from 'react';
 
 export interface BaseModalProps {
   /** Modal title displayed in header */
@@ -61,19 +61,23 @@ export const BaseModal = memo(function BaseModal({
   className = '',
   testId,
 }: BaseModalProps) {
-  // Handle keyboard shortcuts to close
+  const latest = useRef({ onClose, closeKeys });
+  useEffect(() => {
+    latest.current = { onClose, closeKeys };
+  });
+
+  // Listens before the game does, so that keys pressed here never reach it
   useEffect(() => {
     if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || closeKeys.includes(e.key)) {
-        onClose();
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      event.stopImmediatePropagation();
+      if (event.key === 'Escape' || latest.current.closeKeys.includes(event.key)) {
+        latest.current.onClose();
       }
     };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, closeKeys]);
+    document.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => document.removeEventListener('keydown', handleKeyDown, { capture: true });
+  }, [isOpen]);
 
   // Handle backdrop click
   const handleBackdropClick = useCallback(
@@ -94,6 +98,9 @@ export const BaseModal = memo(function BaseModal({
   return (
     <div
       data-testid={testId}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
       className="fixed inset-0 z-50 flex items-center justify-center pointer-events-auto"
       style={{ backgroundColor: `rgba(0, 0, 0, ${backdropOpacity})` }}
       onClick={handleBackdropClick}
@@ -113,7 +120,7 @@ export const BaseModal = memo(function BaseModal({
           <h2 className="text-xl font-bold text-white">{title}</h2>
           <div className="flex items-center gap-2">
             {showCloseHint && (
-              <span className="text-void-500 text-sm">
+              <span className="text-void-400 text-sm">
                 {closeHint || defaultCloseHint}
               </span>
             )}

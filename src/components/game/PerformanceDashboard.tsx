@@ -419,21 +419,6 @@ export const PerformanceDashboard = memo(function PerformanceDashboard({
               </span>
             </div>
           </div>
-          {/* GPU Pipeline Status */}
-          <div style={{ display: 'flex', gap: '8px', fontSize: '9px' }}>
-            <div>
-              <span style={{ color: '#666' }}>Culling: </span>
-              <span style={{ color: renderMetrics.gpuCullingActive ? '#22c55e' : '#666' }}>
-                {renderMetrics.gpuCullingActive ? 'GPU' : 'CPU'}
-              </span>
-            </div>
-            <div>
-              <span style={{ color: '#666' }}>Indirect: </span>
-              <span style={{ color: renderMetrics.gpuIndirectActive ? '#22c55e' : '#666' }}>
-                {renderMetrics.gpuIndirectActive ? 'ON' : 'OFF'}
-              </span>
-            </div>
-          </div>
         </div>
       )}
 

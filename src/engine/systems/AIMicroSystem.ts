@@ -1,11 +1,11 @@
 import { System } from '../ecs/System';
-import { World } from '../ecs/World';
 import { Transform } from '../components/Transform';
 import { Unit } from '../components/Unit';
 import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
 import { Building } from '../components/Building';
 import type { IGameInstance } from '../core/IGameInstance';
+import { AIAbilityUser } from './ai/AIAbilityUser';
 import type { GameCommand } from '../core/GameCommand';
 import { clamp } from '@/utils/math';
 import { deterministicDistance as distance } from '@/utils/DeterministicMath';
@@ -15,7 +15,6 @@ import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 // Import data-driven AI configuration for micro behavior
 import { DOMINION_AI_CONFIG } from '@/data/ai/factions/dominion';
 // Import AI Worker Manager for off-thread micro decisions
-import { AIWorkerManager, MicroDecision } from '../ai/AIWorkerManager';
 
 // Configuration - now uses data-driven config where available
 // PERF: Increased from 5 to 8 ticks (400ms at 20 TPS) to reduce behavior tree evaluation frequency
@@ -24,6 +23,9 @@ const KITE_COOLDOWN_TICKS = 10; // Will be per-unit from config.micro.unitBehavi
 const THREAT_ASSESSMENT_INTERVAL = DOMINION_AI_CONFIG.micro.global.threatUpdateInterval;
 const FOCUS_FIRE_THRESHOLD = DOMINION_AI_CONFIG.micro.global.focusFireThreshold;
 const TRANSFORM_DECISION_INTERVAL = 20; // Update transform decision every 20 ticks (1 second at 20 TPS)
+/** A deployed Devastator can hit targets this far away. */
+const DEPLOYED_RANGE = 13;
+const ABILITY_DECISION_INTERVAL = 20;
 const TRANSFORM_SCAN_RANGE = 15; // Range to scan for potential targets when deciding to transform
 const AIR_DISENGAGE_HEALTH_PCT = 0.3; // Air units flee below 30% health
 const AIR_HIT_AND_RUN_INTERVAL = 15; // Ticks between hit-and-run repositions
@@ -64,40 +66,22 @@ export class AIMicroSystem extends System {
 
   private unitStates: Map<number, UnitMicroState> = new Map();
   private aiPlayerIds: Set<string> = new Set();
+  private abilityUser: AIAbilityUser | null = null;
 
   // Queue for delayed commands (replaces setTimeout)
   private pendingCommands: DelayedCommand[] = [];
-
-  // Web Worker for off-thread micro decisions
-  private workerManager: AIWorkerManager;
-  private useWorker: boolean = true; // Can be disabled for debugging or multiplayer
 
   constructor(game: IGameInstance) {
     super(game);
     this.setupEventListeners();
     // PERF: Set game instance for cache tick tracking
     setAnalysisCacheGameInstance(game);
-    // Initialize worker manager
-    this.workerManager = AIWorkerManager.getInstance(game);
-
-    // MULTIPLAYER: Disable worker in multiplayer for deterministic AI execution
-    // Worker execution timing varies between clients, causing desync
-    if (game.isInMultiplayerMode()) {
-      this.useWorker = false;
-    }
-  }
-
-  public init(world: World): void {
-    super.init(world);
-    // Set world reference in worker manager
-    this.workerManager.setWorld(world);
   }
 
   private setupEventListeners(): void {
     // Track which players are AI-controlled
     this.game.eventBus.on('ai:registered', (data: { playerId: string }) => {
       this.aiPlayerIds.add(data.playerId);
-      this.workerManager.registerAIPlayer(data.playerId);
     });
 
     // Clean up when units die or are destroyed to prevent memory leaks
@@ -126,7 +110,6 @@ export class AIMicroSystem extends System {
 
   public registerAIPlayer(playerId: string): void {
     this.aiPlayerIds.add(playerId);
-    this.workerManager.registerAIPlayer(playerId);
   }
 
   /**
@@ -169,236 +152,13 @@ export class AIMicroSystem extends System {
     // Only update micro at intervals to reduce CPU load
     if (currentTick % MICRO_UPDATE_INTERVAL !== 0) return;
 
-    // Try to use worker for micro decisions
-    if (this.useWorker && this.workerManager.isWorkerReady()) {
-      this.updateWithWorker(deltaTime, currentTick);
-    } else {
-      // Fallback to main thread
-      this.updateMainThread(deltaTime, currentTick);
-    }
+    this.updateMicro(deltaTime, currentTick);
   }
 
   /**
-   * Update micro AI using worker (non-blocking)
+   * Run combat micro for every AI-controlled army unit.
    */
-  private updateWithWorker(deltaTime: number, currentTick: number): void {
-    // Request micro decisions for each AI player
-    for (const playerId of this.aiPlayerIds) {
-      // Fire-and-forget request (non-blocking)
-      this.workerManager.requestMicroDecisionsAsync(playerId);
-
-      // Get cached decisions (may be from previous tick)
-      const decisions = this.workerManager.getCachedMicroDecisions(playerId);
-      if (decisions) {
-        this.applyWorkerDecisions(playerId, decisions, currentTick);
-      }
-    }
-
-    // Still need to run behavior trees for state management (reduced scope)
-    // Worker handles: kiting, focus fire, retreat, transform
-    // Main thread handles: behavior tree state, unit state tracking
-    this.updateBehaviorTreeStates(deltaTime, currentTick);
-  }
-
-  /**
-   * Apply micro decisions from worker
-   */
-  private applyWorkerDecisions(
-    playerId: string,
-    decisions: MicroDecision[],
-    currentTick: number
-  ): void {
-    for (const decision of decisions) {
-      if (decision.action === 'none') continue;
-
-      const entity = this.world.getEntity(decision.unitId);
-      if (!entity) continue;
-
-      const unit = entity.get<Unit>('Unit');
-      if (!unit) continue;
-
-      // Get or create micro state for tracking
-      let state = this.unitStates.get(decision.unitId);
-      if (!state) {
-        const behaviorType = this.selectBehaviorType(unit);
-        const tree = createBehaviorTree(behaviorType);
-        const selectable = entity.get<Selectable>('Selectable');
-        const playerBlackboard = globalBlackboard.getScope(`player_${selectable?.playerId}`);
-
-        state = {
-          behaviorTree: new BehaviorTreeRunner(tree, playerBlackboard),
-          lastKiteTick: 0,
-          lastThreatAssessment: currentTick,
-          lastTransformDecision: 0,
-          threatScore: decision.threatScore,
-          primaryTarget: decision.targetId ?? null,
-          retreating: false,
-          retreatEndTick: null,
-          lastHitAndRunTick: 0,
-        };
-        this.unitStates.set(decision.unitId, state);
-      }
-
-      // Update threat info from worker
-      state.threatScore = decision.threatScore;
-      state.primaryTarget = decision.targetId ?? null;
-      state.lastThreatAssessment = currentTick;
-
-      switch (decision.action) {
-        case 'attack':
-          if (decision.targetId !== undefined) {
-            const command: GameCommand = {
-              tick: currentTick,
-              playerId,
-              type: 'ATTACK',
-              entityIds: [decision.unitId],
-              targetEntityId: decision.targetId,
-            };
-            this.game.issueAICommand(command);
-          }
-          break;
-
-        case 'kite':
-          if (decision.targetPosition && currentTick - state.lastKiteTick > KITE_COOLDOWN_TICKS) {
-            // Save target and assault state before kiting
-            const savedTargetId = decision.targetId;
-            const savedAssaultDest = unit.assaultDestination;
-            const wasInAssaultMode = unit.isInAssaultMode;
-
-            const moveCommand: GameCommand = {
-              tick: currentTick,
-              playerId,
-              type: 'MOVE',
-              entityIds: [decision.unitId],
-              targetPosition: decision.targetPosition,
-            };
-            this.game.issueAICommand(moveCommand);
-            state.lastKiteTick = currentTick;
-
-            // Restore assault mode - kiting is a micro action, not a deliberate disengage
-            if (wasInAssaultMode) {
-              unit.isInAssaultMode = true;
-              unit.assaultDestination = savedAssaultDest;
-            }
-
-            // Re-target after kiting (5 ticks delay)
-            if (savedTargetId !== undefined) {
-              const retargetCommand: GameCommand = {
-                tick: currentTick + 5,
-                playerId,
-                type: 'ATTACK',
-                entityIds: [decision.unitId],
-                targetEntityId: savedTargetId,
-              };
-              this.pendingCommands.push({
-                executeTick: currentTick + 5,
-                command: retargetCommand,
-              });
-            }
-          }
-          break;
-
-        case 'retreat':
-          if (!state.retreating && decision.targetPosition) {
-            const savedAssaultDest = unit.assaultDestination;
-            const wasInAssaultMode = unit.isInAssaultMode;
-
-            const command: GameCommand = {
-              tick: currentTick,
-              playerId,
-              type: 'MOVE',
-              entityIds: [decision.unitId],
-              targetPosition: decision.targetPosition,
-            };
-            this.game.issueAICommand(command);
-            state.retreating = true;
-            state.retreatEndTick = currentTick + 40; // 2 seconds
-
-            // Restore assault mode - retreat is temporary, unit should re-engage after
-            if (wasInAssaultMode) {
-              unit.isInAssaultMode = true;
-              unit.assaultDestination = savedAssaultDest;
-            }
-          }
-          break;
-
-        case 'transform':
-          if (decision.targetMode) {
-            state.lastTransformDecision = currentTick;
-            const command: GameCommand = {
-              tick: currentTick,
-              playerId,
-              type: 'TRANSFORM',
-              entityIds: [decision.unitId],
-              targetMode: decision.targetMode,
-            };
-            this.game.issueAICommand(command);
-          }
-          break;
-      }
-    }
-  }
-
-  /**
-   * Update behavior tree states (reduced scope when using worker)
-   */
-  private updateBehaviorTreeStates(deltaTime: number, _currentTick: number): void {
-    const entities = this.world.getEntitiesWith('Unit', 'Transform', 'Selectable', 'Health');
-
-    for (const entity of entities) {
-      const selectable = entity.get<Selectable>('Selectable');
-      const unit = entity.get<Unit>('Unit');
-      const health = entity.get<Health>('Health');
-      if (!selectable || !unit || !health) continue;
-
-      // Only process AI-controlled units
-      if (!this.aiPlayerIds.has(selectable.playerId)) continue;
-
-      // Skip dead units and workers
-      if (health.isDead()) continue;
-      if (unit.isWorker) continue;
-
-      // Process units in combat-related states
-      // RTS-STYLE: Also process idle units in assault mode - they need micro to find targets
-      // NOTE: 'moving' state is NOT included - pure move commands should not trigger auto-attack
-      // This matches SC2 behavior where move commands ignore enemies
-      const canProcessUnit =
-        unit.state === 'attacking' ||
-        unit.state === 'attackmoving' ||
-        (unit.canTransform && unit.state === 'idle') ||
-        (unit.isInAssaultMode && unit.state === 'idle');
-      if (!canProcessUnit) continue;
-
-      // Get or create micro state
-      let state = this.unitStates.get(entity.id);
-      if (!state) {
-        const behaviorType = this.selectBehaviorType(unit);
-        const tree = createBehaviorTree(behaviorType);
-        const playerBlackboard = globalBlackboard.getScope(`player_${selectable.playerId}`);
-
-        state = {
-          behaviorTree: new BehaviorTreeRunner(tree, playerBlackboard),
-          lastKiteTick: 0,
-          lastThreatAssessment: 0,
-          lastTransformDecision: 0,
-          threatScore: 0,
-          primaryTarget: null,
-          retreating: false,
-          retreatEndTick: null,
-          lastHitAndRunTick: 0,
-        };
-        this.unitStates.set(entity.id, state);
-      }
-
-      // Run behavior tree for state management only (worker handles actions)
-      state.behaviorTree.tick(entity.id, this.world, this.game, deltaTime);
-    }
-  }
-
-  /**
-   * Main thread fallback for micro AI
-   */
-  private updateMainThread(deltaTime: number, currentTick: number): void {
+  private updateMicro(deltaTime: number, currentTick: number): void {
     const entities = this.world.getEntitiesWith('Unit', 'Transform', 'Selectable', 'Health');
 
     for (const entity of entities) {
@@ -481,6 +241,15 @@ export class AIMicroSystem extends System {
       // Air unit micro: disengage, hit-and-run
       if (unit.isFlying && unit.attackDamage > 0) {
         this.handleAirMicro(entity.id, selectable.playerId, unit, state, currentTick);
+      }
+
+      const isFighting = unit.state === 'attacking' || unit.state === 'attackmoving';
+      if (
+        isFighting &&
+        (currentTick + entity.id) % ABILITY_DECISION_INTERVAL < MICRO_UPDATE_INTERVAL
+      ) {
+        this.abilityUser ??= new AIAbilityUser(this.game, this.world);
+        this.abilityUser.tryUseAbility(entity, selectable.playerId);
       }
 
       // Focus fire logic
@@ -680,8 +449,7 @@ export class AIMicroSystem extends System {
     for (const nearbyId of nearbyUnits) {
       if (nearbyId === entityId) continue;
 
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const nearbyEntity = this.world.getEntityByIndex(nearbyId);
+      const nearbyEntity = this.world.getEntity(nearbyId);
       if (!nearbyEntity) continue;
 
       const nearbyUnit = nearbyEntity.get<Unit>('Unit');
@@ -836,8 +604,7 @@ export class AIMicroSystem extends System {
     for (const nearbyId of nearbyUnits) {
       if (nearbyId === entityId) continue;
 
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const nearbyEntity = this.world.getEntityByIndex(nearbyId);
+      const nearbyEntity = this.world.getEntity(nearbyId);
       if (!nearbyEntity) continue;
 
       const nearbyUnit = nearbyEntity.get<Unit>('Unit');
@@ -889,8 +656,26 @@ export class AIMicroSystem extends System {
         shouldTransform = true;
         targetMode = 'scorcher';
       }
-    } else {
-      // Valkyrie and other air transformers: air/ground mode decision
+    } else if (unit.unitId === 'devastator') {
+      const isDeployed = currentMode.id === 'siege';
+      const canDeploy = this.game.statePort.hasResearch(playerId, 'bombardment_systems');
+      const target =
+        unit.targetEntityId === null
+          ? undefined
+          : this.world.getEntity(unit.targetEntityId)?.get<Transform>('Transform');
+      const isTargetInReach =
+        target !== undefined &&
+        distance(transform.x, transform.y, target.x, target.y) <= DEPLOYED_RANGE;
+
+      if (!isDeployed && canDeploy && isTargetInReach && nearbyGroundEnemies >= 2) {
+        shouldTransform = true;
+        targetMode = 'siege';
+      } else if (isDeployed && nearbyGroundEnemies === 0 && !isTargetInReach) {
+        shouldTransform = true;
+        targetMode = 'tank';
+      }
+    } else if (unit.unitId === 'valkyrie') {
+      // Air transformers: air/ground mode decision
       const isInFighterMode = currentMode.isFlying === true;
       const isInAssaultMode = !isInFighterMode;
 

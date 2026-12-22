@@ -323,7 +323,7 @@ export default function Home() {
             <p className="text-void-300/70 text-xl md:text-2xl max-w-2xl mx-auto font-light leading-relaxed tracking-wide">
               Command your forces. Dominate the void.
             </p>
-            <p className="text-void-500/50 text-sm mt-3 tracking-widest uppercase">
+            <p className="text-void-400/50 text-sm mt-3 tracking-widest uppercase">
               Zero downloads required
             </p>
           </div>
@@ -396,14 +396,14 @@ export default function Home() {
                 startBattleSimulator();
                 router.push('/game');
               }}
-              className="text-void-500/60 text-sm tracking-wider hover:text-void-400 transition-colors duration-300"
+              className="text-void-400/60 text-sm tracking-wider hover:text-void-400 transition-colors duration-300"
             >
               Battle Simulator
             </button>
-            <span className="text-void-600/40">|</span>
+            <span className="text-void-400/40">|</span>
             <button
               onClick={() => router.push('/game/setup/editor?new=true')}
-              className="text-void-500/60 text-sm tracking-wider hover:text-void-400 transition-colors duration-300"
+              className="text-void-400/60 text-sm tracking-wider hover:text-void-400 transition-colors duration-300"
             >
               Map Editor
             </button>
@@ -421,18 +421,18 @@ export default function Home() {
         >
           <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-8 text-white/30 text-xs tracking-wider">
             <span className="flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-void-500/50" />3 Unique Factions
+              <span className="w-1.5 h-1.5 rounded-full bg-void-500/50" />5 Maps + Editor
             </span>
             <span className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-void-500/50" />
-              70+ Units & Buildings
+              19 Units, 20+ Structures
             </span>
             <span className="flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-void-500/50" />5 AI Difficulty Levels
+              <span className="w-1.5 h-1.5 rounded-full bg-void-500/50" />4 AI Difficulty Levels
             </span>
             <span className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-void-500/50" />
-              Multiplayer Ready
+              Peer-to-Peer Multiplayer
             </span>
           </div>
 

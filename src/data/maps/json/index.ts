@@ -21,7 +21,6 @@ import battleArenaJson from './battle_arena.json';
 import contestedFrontierJson from './contested_frontier.json';
 import crystalCavernsJson from './crystal_caverns.json';
 import scorchedBasinJson from './scorched_basin.json';
-import test6pFlatJson from './test_6p_flat.json';
 import titansColosseumJson from './titans_colosseum.json';
 import voidAssaultJson from './void_assault.json';
 
@@ -31,7 +30,6 @@ const MAP_JSON_FILES: MapJson[] = [
   contestedFrontierJson as MapJson,
   crystalCavernsJson as MapJson,
   scorchedBasinJson as MapJson,
-  test6pFlatJson as MapJson,
   titansColosseumJson as MapJson,
   voidAssaultJson as MapJson,
 ];

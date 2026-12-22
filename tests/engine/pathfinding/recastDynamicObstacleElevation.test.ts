@@ -1,10 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { getMapById } from '@/data/maps';
-import {
-  generateWalkableNavmeshGeometry,
-  sampleNavMeshHeightMap,
-} from '@/data/maps/navmesh/generateWalkableNavmeshGeometry';
+import { getSimulationTerrain } from '@/data/maps/simulationMap';
 import { RecastNavigation } from '@/engine/pathfinding/RecastNavigation';
 
 function maxLateralDeviation(path: Array<{ x: number; y: number }>, expectedY: number): number {
@@ -26,25 +23,8 @@ describe('Recast dynamic obstacle elevation', () => {
     const map = getMapById('crystal_caverns');
     expect(map).toBeDefined();
 
-    const geometry = generateWalkableNavmeshGeometry({
-      terrain: map!.terrain,
-      width: map!.width,
-      height: map!.height,
-      ramps: map!.ramps,
-    });
-
     const recast = RecastNavigation.getInstance();
-    recast.setTerrainHeightProvider((x, z) => {
-      return sampleNavMeshHeightMap(geometry.navMeshHeightMap, map!.width, map!.height, x, z);
-    });
-
-    const generated = await recast.generateFromGeometry(
-      geometry.positions,
-      geometry.indices,
-      map!.width,
-      map!.height
-    );
-    expect(generated).toBe(true);
+    await recast.loadTerrain(getSimulationTerrain(map!));
 
     const start = { x: 39, y: 39 };
     const end = { x: 59, y: 39 };

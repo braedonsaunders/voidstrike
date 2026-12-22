@@ -8,6 +8,8 @@ export class Health extends Component {
   public current: number;
   public max: number;
   public armor: number;
+  /** Temporary change to armor from buffs and debuffs. */
+  public armorModifier: number = 0;
   public armorType: ArmorType;
   public regeneration: number; // HP per second
 
@@ -17,6 +19,8 @@ export class Health extends Component {
   public shieldRegeneration: number;
   public shieldRegenDelay: number; // Seconds before regen starts
   private lastDamageTime: number;
+  /** Player who dealt the most recent damage, credited with the kill. */
+  public lastAttacker: string | null = null;
 
   // Debug: invincibility for god mode
   public isInvincible: boolean = false;
@@ -43,42 +47,29 @@ export class Health extends Component {
     this.lastDamageTime = 0;
   }
 
-  public takeDamage(amount: number, gameTime: number): number {
-    // God mode - no damage
-    if (this.isInvincible) return 0;
+  /** Armor after temporary effects. */
+  public getArmor(): number {
+    return Math.max(0, this.armor + this.armorModifier);
+  }
 
-    this.lastDamageTime = gameTime;
-
-    // Apply armor reduction
-    const reducedDamage = Math.max(1, amount - this.armor);
-
-    // Damage shield first
-    if (this.shield > 0) {
-      if (this.shield >= reducedDamage) {
-        this.shield -= reducedDamage;
-        return reducedDamage;
-      } else {
-        const overflow = reducedDamage - this.shield;
-        this.shield = 0;
-        this.current -= overflow;
-      }
-    } else {
-      this.current -= reducedDamage;
-    }
-
-    this.current = Math.max(0, this.current);
-    return reducedDamage;
+  public takeDamage(amount: number, gameTime: number, attacker: string | null = null): number {
+    return this.applyDamageRaw(amount - this.getArmor(), gameTime, attacker);
   }
 
   /**
    * Apply damage directly without armor reduction.
    * Used when damage has already been calculated with armor factored in (e.g., projectile impacts).
    */
-  public applyDamageRaw(amount: number, gameTime: number): number {
+  public applyDamageRaw(
+    amount: number,
+    gameTime: number,
+    attacker: string | null = null
+  ): number {
     // God mode - no damage
     if (this.isInvincible) return 0;
 
     this.lastDamageTime = gameTime;
+    if (attacker !== null) this.lastAttacker = attacker;
 
     const damage = Math.max(1, amount);
 
@@ -118,10 +109,7 @@ export class Health extends Component {
       this.shield < this.maxShield &&
       gameTime - this.lastDamageTime >= this.shieldRegenDelay
     ) {
-      this.shield = Math.min(
-        this.maxShield,
-        this.shield + this.shieldRegeneration * deltaTime
-      );
+      this.shield = Math.min(this.maxShield, this.shield + this.shieldRegeneration * deltaTime);
     }
   }
 

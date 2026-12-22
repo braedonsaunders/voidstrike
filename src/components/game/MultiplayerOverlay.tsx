@@ -1,444 +1,159 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { RECONNECT_WINDOW_MS, lobbySession } from '@/engine/network/lobby/LobbySession';
+import { useGameSetupStore } from '@/store/gameSetupStore';
+import { useGameStore } from '@/store/gameStore';
 import {
+  getConnectionQuality,
   useMultiplayerStore,
-  ConnectionStatus,
-  ConnectionQuality,
-  LatencyStats,
+  type ConnectionQuality,
 } from '@/store/multiplayerStore';
 
-/**
- * MultiplayerOverlay - Shows connection status, network pause, and desync notifications
- *
- * This overlay handles:
- * - "Waiting for player..." when connection is lost
- * - Reconnection attempt progress
- * - Desync notification (game ending)
- * - Connection failed state
- */
+/** Brief hiccups resolve on their own and are not worth covering the screen for. */
+const SHOW_WAITING_AFTER_MS = 1500;
+
+/** Give a player this long to come back before offering to go on without them. */
+const OFFER_DROP_AFTER_MS = 10_000;
+
+const QUALITY_COLORS: Record<ConnectionQuality, string> = {
+  excellent: 'text-green-400',
+  good: 'text-lime-400',
+  poor: 'text-yellow-400',
+  critical: 'text-red-400',
+};
+
+function returnToMenu(): void {
+  window.location.href = '/';
+}
+
+function useNow(isActive: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!isActive) return;
+    const interval = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(interval);
+  }, [isActive]);
+  return now;
+}
+
+function Dialog({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70">
+      <div
+        role="alertdialog"
+        aria-label={title}
+        className="bg-void-900 border border-void-700 rounded-lg p-8 max-w-md text-center shadow-2xl"
+      >
+        <h2 className="text-xl font-display text-white mb-3">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Explains why a networked match is not moving, and what can be done about it. */
 export function MultiplayerOverlay() {
   const {
     isMultiplayer,
-    isNetworkPaused,
-    networkPauseReason,
-    networkPauseStartTime,
+    isHost,
     connectionStatus,
-    desyncState,
+    waitingFor,
+    waitingSince,
+    disconnectedPlayers,
     desyncTick,
-    reconnectAttempts,
-    maxReconnectAttempts,
+    hasHostLeft,
   } = useMultiplayerStore();
-
-  const [elapsedTime, setElapsedTime] = useState(0);
-  const [showDesyncDetails, setShowDesyncDetails] = useState(false);
-
-  // Update elapsed time during network pause
-  useEffect(() => {
-    if (!isNetworkPaused || !networkPauseStartTime) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional reset when not paused
-      setElapsedTime(0);
-      return;
-    }
-
-    const interval = setInterval(() => {
-      setElapsedTime(Math.floor((Date.now() - networkPauseStartTime) / 1000));
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [isNetworkPaused, networkPauseStartTime]);
-
-  // Don't render if not in multiplayer
-  if (!isMultiplayer) {
-    return null;
-  }
-
-  // Desync overlay - game cannot continue
-  if (desyncState === 'desynced') {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80">
-        <div className="bg-void-900 border border-red-500/50 rounded-lg p-8 max-w-md text-center shadow-2xl">
-          <div className="text-red-500 text-6xl mb-4">!</div>
-          <h2 className="text-2xl font-display text-red-400 mb-4">Game Desynchronized</h2>
-          <p className="text-void-300 mb-6">
-            The game state has diverged between players at tick {desyncTick}.
-            This can happen due to a bug or network issues. The game cannot continue.
-          </p>
-
-          <div className="flex flex-col gap-3">
-            <button
-              onClick={() => setShowDesyncDetails(!showDesyncDetails)}
-              className="text-void-400 text-sm hover:text-void-300 underline"
-            >
-              {showDesyncDetails ? 'Hide Details' : 'Show Technical Details'}
-            </button>
-
-            {showDesyncDetails && (
-              <div className="bg-void-950 rounded p-3 text-left text-xs text-void-400 font-mono">
-                <div>Desync Tick: {desyncTick}</div>
-                <div>Connection Status: {connectionStatus}</div>
-                <div className="mt-2 text-void-500">
-                  In a deterministic RTS, both clients must have identical game state.
-                  When checksums don&apos;t match, the games have diverged and cannot recover.
-                </div>
-              </div>
-            )}
-
-            <button
-              onClick={() => {
-                // Navigate back to menu
-                window.location.href = '/';
-              }}
-              className="game-button-primary px-6 py-3 font-display"
-            >
-              Return to Menu
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Network pause overlay - waiting for connection
-  if (isNetworkPaused) {
-    const isFailed = connectionStatus === 'failed';
-
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70">
-        <div className="bg-void-900 border border-void-700 rounded-lg p-8 max-w-md text-center shadow-2xl">
-          {isFailed ? (
-            <>
-              <div className="text-red-500 text-5xl mb-4">!</div>
-              <h2 className="text-xl font-display text-red-400 mb-4">Connection Lost</h2>
-              <p className="text-void-300 mb-6">
-                Unable to reconnect to the other player after {maxReconnectAttempts} attempts.
-              </p>
-              <button
-                onClick={() => {
-                  window.location.href = '/';
-                }}
-                className="game-button-primary px-6 py-3 font-display"
-              >
-                Return to Menu
-              </button>
-            </>
-          ) : (
-            <>
-              {/* Spinning loader */}
-              <div className="w-16 h-16 mx-auto mb-6 border-4 border-void-600 border-t-void-400 rounded-full animate-spin" />
-
-              <h2 className="text-xl font-display text-white mb-2">Waiting for Player</h2>
-              <p className="text-void-400 mb-4">{networkPauseReason}</p>
-
-              {elapsedTime > 0 && (
-                <p className="text-void-500 text-sm mb-4">
-                  Waiting for {elapsedTime}s...
-                </p>
-              )}
-
-              {reconnectAttempts > 0 && (
-                <div className="flex items-center justify-center gap-2 text-void-500 text-sm">
-                  <span>Attempt {reconnectAttempts}/{maxReconnectAttempts}</span>
-                  <div className="flex gap-1">
-                    {Array.from({ length: maxReconnectAttempts }).map((_, i) => (
-                      <div
-                        key={i}
-                        className={`w-2 h-2 rounded-full ${
-                          i < reconnectAttempts ? 'bg-void-400' : 'bg-void-700'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <button
-                onClick={() => {
-                  window.location.href = '/';
-                }}
-                className="mt-6 text-void-400 text-sm hover:text-void-300 underline"
-              >
-                Leave Game
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // Connection status indicator (small, non-blocking)
-  if (connectionStatus === 'connected') {
-    return null; // Don't show anything when connected
-  }
-
-  // Show small connecting indicator
-  if (connectionStatus === 'connecting') {
-    return (
-      <div className="fixed top-4 right-4 z-40 flex items-center gap-2 bg-void-900/90 border border-void-700 rounded-lg px-4 py-2">
-        <div className="w-3 h-3 border-2 border-void-500 border-t-void-300 rounded-full animate-spin" />
-        <span className="text-void-300 text-sm">Connecting...</span>
-      </div>
-    );
-  }
-
-  return null;
-}
-
-/**
- * ConnectionStatusIndicator - Small indicator for in-game HUD
- * Shows connection quality/status without blocking gameplay
- */
-export function ConnectionStatusIndicator() {
-  const {
-    isMultiplayer,
-    connectionStatus,
-    connectionQuality: _connectionQuality,
-    latencyStats: _latencyStats,
-  } = useMultiplayerStore();
+  const playerSlots = useGameSetupStore((state) => state.playerSlots);
+  const hasStarted = useGameStore((state) => state.gameTime > 0);
+  const [isDismissed, setIsDismissed] = useState(false);
+  const now = useNow(waitingSince !== null);
 
   if (!isMultiplayer) return null;
 
-  const getStatusColor = (status: ConnectionStatus) => {
-    switch (status) {
-      case 'connected':
-        return 'bg-green-500';
-      case 'connecting':
-      case 'reconnecting':
-        return 'bg-yellow-500 animate-pulse';
-      case 'waiting':
-        return 'bg-orange-500 animate-pulse';
-      case 'disconnected':
-      case 'failed':
-        return 'bg-red-500';
-      default:
-        return 'bg-gray-500';
-    }
-  };
-
-  const getStatusText = (status: ConnectionStatus) => {
-    switch (status) {
-      case 'connected':
-        return 'Online';
-      case 'connecting':
-        return 'Connecting';
-      case 'reconnecting':
-        return 'Reconnecting';
-      case 'waiting':
-        return 'Waiting';
-      case 'disconnected':
-        return 'Offline';
-      case 'failed':
-        return 'Failed';
-      default:
-        return status;
-    }
-  };
-
-  return (
-    <div className="flex items-center gap-1.5" title={`Multiplayer: ${getStatusText(connectionStatus)}`}>
-      <div className={`w-2 h-2 rounded-full ${getStatusColor(connectionStatus)}`} />
-      <span className="text-xs text-void-400">{getStatusText(connectionStatus)}</span>
-    </div>
-  );
-}
-
-/**
- * ConnectionQualityIndicator - Shows detailed latency and connection quality
- * For use in HUD or settings overlay
- */
-export function ConnectionQualityIndicator({ showDetails = false }: { showDetails?: boolean }) {
-  const {
-    isMultiplayer,
-    connectionStatus,
-    connectionQuality,
-  } = useMultiplayerStore();
-
-  // Update latency display periodically
-  const [displayStats, setDisplayStats] = useState<LatencyStats | null>(null);
-
-  useEffect(() => {
-    if (!isMultiplayer || connectionStatus !== 'connected') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional reset when disconnected
-      setDisplayStats(null);
-      return;
-    }
-
-    // Update every 500ms
-    const interval = setInterval(() => {
-      setDisplayStats(useMultiplayerStore.getState().latencyStats);
-    }, 500);
-
-    return () => clearInterval(interval);
-  }, [isMultiplayer, connectionStatus]);
-
-  if (!isMultiplayer) return null;
-
-  const getQualityColor = (quality: ConnectionQuality) => {
-    switch (quality) {
-      case 'excellent':
-        return 'text-green-400';
-      case 'good':
-        return 'text-lime-400';
-      case 'poor':
-        return 'text-yellow-400';
-      case 'critical':
-        return 'text-red-400';
-      default:
-        return 'text-void-400';
-    }
-  };
-
-  const getQualityIcon = (quality: ConnectionQuality) => {
-    switch (quality) {
-      case 'excellent':
-        return '▓▓▓▓'; // 4 bars
-      case 'good':
-        return '▓▓▓░'; // 3 bars
-      case 'poor':
-        return '▓▓░░'; // 2 bars
-      case 'critical':
-        return '▓░░░'; // 1 bar
-      default:
-        return '░░░░';
-    }
-  };
-
-  if (connectionStatus !== 'connected' || !displayStats) {
+  if (desyncTick !== null) {
     return (
-      <div className="flex items-center gap-2 text-void-500 text-xs">
-        <span className="font-mono">---</span>
-        <span>ms</span>
-      </div>
+      <Dialog title="The match went out of sync">
+        <p className="text-void-300 mb-6">
+          Your game no longer matches the other player&apos;s, so it cannot continue. This is a bug
+          in the game, not something either of you did.
+        </p>
+        <button onClick={returnToMenu} className="game-button-primary px-6 py-3 font-display">
+          Return to Menu
+        </button>
+      </Dialog>
     );
   }
 
-  return (
-    <div className="flex items-center gap-2">
-      {/* Signal bars */}
-      <span className={`font-mono text-xs ${getQualityColor(connectionQuality)}`}>
-        {getQualityIcon(connectionQuality)}
-      </span>
-
-      {/* Latency */}
-      <span className={`font-mono text-xs ${getQualityColor(connectionQuality)}`}>
-        {Math.round(displayStats.averageRTT)}ms
-      </span>
-
-      {/* Extended details */}
-      {showDetails && (
-        <div className="flex items-center gap-3 text-void-500 text-xs">
-          <span title="Jitter">±{Math.round(displayStats.jitter)}ms</span>
-          <span title="Min/Max RTT">
-            {Math.round(displayStats.minRTT === Infinity ? 0 : displayStats.minRTT)}-
-            {Math.round(displayStats.maxRTT)}ms
-          </span>
-          {displayStats.packetsSent > 0 && (
-            <span title="Packet loss">
-              {((displayStats.packetsLost / displayStats.packetsSent) * 100).toFixed(1)}% loss
-            </span>
-          )}
+  if (hasHostLeft && !isDismissed) {
+    return (
+      <Dialog title="The host left the match">
+        <p className="text-void-300 mb-6">
+          The other players were connected through the host and are gone too.
+        </p>
+        <div className="flex justify-center gap-3">
+          <button onClick={() => setIsDismissed(true)} className="game-button px-6 py-3">
+            Keep Playing
+          </button>
+          <button onClick={returnToMenu} className="game-button-primary px-6 py-3 font-display">
+            Return to Menu
+          </button>
         </div>
-      )}
-    </div>
+      </Dialog>
+    );
+  }
+
+  const waitedMs = waitingSince === null ? 0 : now - waitingSince;
+  if (waitingFor.length === 0 || waitedMs < SHOW_WAITING_AFTER_MS) return null;
+
+  const names = waitingFor
+    .map((id) => playerSlots.find((slot) => slot.id === id)?.name ?? id)
+    .join(', ');
+  const isReconnecting =
+    connectionStatus === 'reconnecting' || waitingFor.some((id) => disconnectedPlayers.includes(id));
+  const secondsLeft = Math.max(0, Math.ceil((RECONNECT_WINDOW_MS - waitedMs) / 1000));
+
+  return (
+    <Dialog title={hasStarted ? 'Waiting for connection' : 'Waiting for players'}>
+      <div className="w-12 h-12 mx-auto mb-5 border-4 border-void-600 border-t-void-400 rounded-full animate-spin" />
+      <p className="text-void-300 mb-5">
+        {connectionStatus === 'reconnecting'
+          ? `You lost your connection. Reconnecting... (${secondsLeft}s)`
+          : isReconnecting
+            ? `${names} lost their connection. Waiting for them to return... (${secondsLeft}s)`
+            : hasStarted
+              ? `${names} is not responding.`
+              : `${names} is still loading.`}
+      </p>
+      <div className="flex justify-center gap-3">
+        {isHost && waitedMs > OFFER_DROP_AFTER_MS && (
+          <button
+            onClick={() => waitingFor.forEach((id) => lobbySession.dropPlayer(id))}
+            className="game-button px-4 py-2"
+          >
+            Continue Without Them
+          </button>
+        )}
+        <button onClick={returnToMenu} className="game-button px-4 py-2">
+          Leave Match
+        </button>
+      </div>
+    </Dialog>
   );
 }
 
-/**
- * LatencyGraph - Visual representation of latency over time
- * For use in debug overlay or network settings
- */
-export function LatencyDisplay() {
-  const {
-    isMultiplayer,
-    connectionStatus,
-    connectionQuality,
-  } = useMultiplayerStore();
+/** Ping readout for the HUD. */
+export function ConnectionIndicator() {
+  const { isMultiplayer, connectionStatus, latencyMs, jitterMs } = useMultiplayerStore();
+  if (!isMultiplayer || connectionStatus !== 'connected') return null;
 
-  const [stats, setStats] = useState<LatencyStats | null>(null);
-
-  useEffect(() => {
-    if (!isMultiplayer || connectionStatus !== 'connected') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional reset when disconnected
-      setStats(null);
-      return;
-    }
-
-    const interval = setInterval(() => {
-      setStats(useMultiplayerStore.getState().latencyStats);
-    }, 250);
-
-    return () => clearInterval(interval);
-  }, [isMultiplayer, connectionStatus]);
-
-  if (!isMultiplayer || connectionStatus !== 'connected' || !stats) {
-    return null;
-  }
-
-  const getQualityLabel = (quality: ConnectionQuality) => {
-    switch (quality) {
-      case 'excellent':
-        return 'Excellent';
-      case 'good':
-        return 'Good';
-      case 'poor':
-        return 'Poor';
-      case 'critical':
-        return 'Critical';
-      default:
-        return 'Unknown';
-    }
-  };
-
-  const getQualityBgColor = (quality: ConnectionQuality) => {
-    switch (quality) {
-      case 'excellent':
-        return 'bg-green-500/20 border-green-500/50';
-      case 'good':
-        return 'bg-lime-500/20 border-lime-500/50';
-      case 'poor':
-        return 'bg-yellow-500/20 border-yellow-500/50';
-      case 'critical':
-        return 'bg-red-500/20 border-red-500/50';
-      default:
-        return 'bg-void-500/20 border-void-500/50';
-    }
-  };
-
+  const quality = getConnectionQuality(latencyMs, jitterMs);
   return (
-    <div className={`rounded-lg border p-3 ${getQualityBgColor(connectionQuality)}`}>
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-void-300 text-sm font-medium">Network Quality</span>
-        <span className="text-sm font-bold">{getQualityLabel(connectionQuality)}</span>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="flex justify-between">
-          <span className="text-void-500">Ping:</span>
-          <span className="font-mono">{Math.round(stats.averageRTT)}ms</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-void-500">Jitter:</span>
-          <span className="font-mono">±{Math.round(stats.jitter)}ms</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-void-500">Min:</span>
-          <span className="font-mono">{Math.round(stats.minRTT === Infinity ? 0 : stats.minRTT)}ms</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-void-500">Max:</span>
-          <span className="font-mono">{Math.round(stats.maxRTT)}ms</span>
-        </div>
-        <div className="flex justify-between col-span-2">
-          <span className="text-void-500">Packet Loss:</span>
-          <span className="font-mono">
-            {stats.packetsSent > 0
-              ? `${((stats.packetsLost / stats.packetsSent) * 100).toFixed(1)}%`
-              : '0%'}
-            {' '}({stats.packetsLost}/{stats.packetsSent})
-          </span>
-        </div>
-      </div>
-    </div>
+    <span
+      className={`font-mono text-xs ${QUALITY_COLORS[quality]}`}
+      title={`Connection: ${quality} (jitter ${Math.round(jitterMs)} ms)`}
+    >
+      {Math.round(latencyMs)} ms
+    </span>
   );
 }

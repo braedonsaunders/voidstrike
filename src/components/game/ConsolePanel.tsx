@@ -148,6 +148,11 @@ export const ConsolePanel = memo(function ConsolePanel() {
       if (!engine) return;
 
       switch (e.key) {
+        case '`':
+          e.preventDefault();
+          useUIStore.getState().toggleConsole();
+          break;
+
         case 'Enter': {
           e.preventDefault();
           if (selectedSuggestion >= 0 && suggestions[selectedSuggestion]) {

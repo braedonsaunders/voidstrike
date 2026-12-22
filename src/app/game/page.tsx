@@ -4,9 +4,10 @@ import dynamic from 'next/dynamic';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { HUD } from '@/components/game/HUD';
+import { MatchResultDialog } from '@/components/game/MatchResultDialog';
 import { MultiplayerOverlay } from '@/components/game/MultiplayerOverlay';
 import { useGameSetupStore } from '@/store/gameSetupStore';
-import { useMultiplayerStore } from '@/store/multiplayerStore';
+import { lobbySession } from '@/engine/network/lobby/LobbySession';
 import { GameLoadingFallback } from './GameLoadingFallback';
 import { registerGamePageUnmount } from './gamePageLifecycle';
 
@@ -43,7 +44,7 @@ export default function GamePage() {
     }
 
     return registerGamePageUnmount(() => {
-      useMultiplayerStore.getState().reset();
+      lobbySession.leave();
       endGame();
     });
   }, [gameStarted, router, endGame]);
@@ -58,6 +59,7 @@ export default function GamePage() {
       <Suspense fallback={routeFallback}>
         <WebGPUGameCanvas />
         <HUD />
+        <MatchResultDialog />
         <MultiplayerOverlay />
       </Suspense>
     </div>

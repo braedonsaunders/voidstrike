@@ -137,6 +137,8 @@ export interface UnitDiedEventData {
   unitType: string;
   /** Owner player ID */
   playerId?: string;
+  /** Player credited with the kill */
+  killedBy?: string | null;
   /** Faction of the unit */
   faction?: string;
 }
@@ -176,6 +178,8 @@ export interface BuildingDestroyedEventData {
   entityId: number;
   /** Owner player ID */
   playerId: string;
+  /** Player credited with destroying it */
+  destroyedBy?: string | null;
   /** Building type ID */
   buildingType: string;
   /** Position */
@@ -239,8 +243,9 @@ export interface UpgradeCompleteEventData {
 
 /** Data for research:complete event */
 export interface ResearchCompleteEventData {
-  /** Research ID */
-  researchId: string;
+  upgradeId: string;
+  /** Display name */
+  researchName: string;
   /** Owner player ID */
   playerId: string;
 }
@@ -251,18 +256,11 @@ export interface ResearchCompleteEventData {
 
 /** Data for ability:used event */
 export interface AbilityUsedEventData {
-  /** Ability ID */
   abilityId: string;
-  /** Caster entity ID */
   casterId: number;
-  /** Caster unit type */
-  casterType: string;
-  /** Cast position */
-  position: { x: number; y: number };
-  /** Target entity ID (for targeted abilities) */
-  targetId?: number;
-  /** Target position (for ground-targeted abilities) */
-  targetPosition?: { x: number; y: number };
+  casterPos?: { x: number; y: number };
+  targetEntityId?: number;
+  targetPos?: { x: number; y: number };
 }
 
 // ============================================================================
@@ -524,14 +522,6 @@ export interface PathfindingRequestEventData {
 // PLAYER DAMAGE EVENT (UI overlay)
 // ============================================================================
 
-/** Data for player:damage event */
-export interface PlayerDamageEventData {
-  /** Damage amount */
-  damage: number;
-  /** Damage position */
-  position: { x: number; y: number };
-}
-
 // ============================================================================
 // GAME EVENT MAP (for type-safe EventBus)
 // ============================================================================
@@ -609,5 +599,4 @@ export interface GameEventMap {
   'pathfinding:request': PathfindingRequestEventData;
 
   // Player damage
-  'player:damage': PlayerDamageEventData;
 }

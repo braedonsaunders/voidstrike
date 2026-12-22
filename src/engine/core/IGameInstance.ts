@@ -16,11 +16,8 @@ import type { GameStatePort } from './GameStatePort';
 import type { VisionSystem } from '../systems/VisionSystem';
 import type { PathfindingSystem } from '../systems/PathfindingSystem';
 import type { ProjectileSystem } from '../systems/ProjectileSystem';
-import type { ChecksumSystem } from '../systems/ChecksumSystem';
 import type { GameStateSystem } from '../systems/GameStateSystem';
-import type { SaveLoadSystem } from '../systems/SaveLoadSystem';
 import type { AIMicroSystem } from '../systems/AIMicroSystem';
-import type { AudioSystem } from '../systems/AudioSystem';
 
 /**
  * Core game instance interface implemented by Game, GameCore, and WorkerGame.
@@ -57,16 +54,9 @@ export interface IGameInstance {
   readonly gameStateSystem: GameStateSystem;
 
   /** Save/load system for game state serialization */
-  readonly saveLoadSystem: SaveLoadSystem;
 
   /** AI micro system for unit control behaviors */
   readonly aiMicroSystem: AIMicroSystem;
-
-  /** Checksum system for multiplayer determinism (null in single player) */
-  readonly checksumSystem: ChecksumSystem | null;
-
-  /** Audio system for sound effects (main thread only, null in worker) */
-  readonly audioSystem: AudioSystem | null;
 
   /**
    * State port for resource/selection management.
@@ -91,6 +81,9 @@ export interface IGameInstance {
   /** Get team ID for a player (0 = FFA, 1-4 = team alliance) */
   getPlayerTeam(playerId: string): number;
 
+  /** IDs of every player taking part in the match */
+  getPlayerIds(): string[];
+
   // ============================================================================
   // TERRAIN METHODS
   // ============================================================================
@@ -104,8 +97,8 @@ export interface IGameInstance {
   /** Get the full terrain grid (read-only) */
   getTerrainGrid(): TerrainCell[][] | null;
 
-  /** Get decoration collision data */
-  getDecorationCollisions(): Array<{ x: number; z: number; radius: number }>;
+  /** Where a base belongs at each resource cluster on the map */
+  getBaseLocations(): ReadonlyArray<{ x: number; y: number }>;
 
   // ============================================================================
   // BUILDING PLACEMENT VALIDATION
@@ -151,29 +144,4 @@ export interface IGameInstance {
    * Process a command via the event bus dispatcher.
    */
   processCommand(command: GameCommand): void;
-
-  // ============================================================================
-  // GAME LOOP CONTROL (main-thread only, optional)
-  // ============================================================================
-
-  /**
-   * Pause the game loop.
-   * Only available on main thread (Game class).
-   * @returns void
-   */
-  pause?(): void;
-
-  /**
-   * Resume the game loop.
-   * Only available on main thread (Game class).
-   * @returns void
-   */
-  resume?(): void;
-
-  /**
-   * Stop the game completely.
-   * Only available on main thread (Game class).
-   * @returns void
-   */
-  stop?(): void;
 }

@@ -19,6 +19,19 @@ export interface AbilityDefinition {
   duration?: number;
   aoeRadius?: number;
   buffId?: string;
+  /** Research that unlocks this ability, either for every unit or per unit type. */
+  requiresResearch?: string | Record<string, string>;
+  /** Passive abilities take effect on their own and cannot be cast. */
+  isPassive?: boolean;
+}
+
+/** Research a caster needs before it can use an ability, if any. */
+export function getRequiredResearch(
+  definition: Pick<AbilityDefinition, 'requiresResearch'>,
+  casterType: string
+): string | undefined {
+  const { requiresResearch } = definition;
+  return typeof requiresResearch === 'object' ? requiresResearch[casterType] : requiresResearch;
 }
 
 export interface AbilityState {
@@ -35,11 +48,7 @@ export class Ability extends Component {
   public maxEnergy: number;
   public energyRegen: number; // per second
 
-  constructor(
-    maxEnergy: number = 0,
-    energyRegen: number = 0,
-    abilities: AbilityDefinition[] = []
-  ) {
+  constructor(maxEnergy: number = 0, energyRegen: number = 0, abilities: AbilityDefinition[] = []) {
     super();
     this.energy = maxEnergy;
     this.maxEnergy = maxEnergy;
@@ -70,10 +79,7 @@ export class Ability extends Component {
     const ability = this.abilities.get(abilityId);
     if (!ability) return false;
 
-    return (
-      ability.currentCooldown <= 0 &&
-      this.energy >= ability.definition.energyCost
-    );
+    return ability.currentCooldown <= 0 && this.energy >= ability.definition.energyCost;
   }
 
   public useAbility(abilityId: string): boolean {

@@ -22,6 +22,8 @@ interface PlayerSlotRowProps {
   onRemove: () => void;
   canRemove: boolean;
   isLocalPlayer: boolean;
+  /** In someone else's lobby only the host changes settings. */
+  isReadOnly: boolean;
 }
 
 export function PlayerSlotRow({
@@ -36,6 +38,7 @@ export function PlayerSlotRow({
   onRemove,
   canRemove,
   isLocalPlayer,
+  isReadOnly,
 }: PlayerSlotRowProps) {
   const selectedColor = PLAYER_COLORS.find(c => c.id === slot.colorId);
   const isActive = slot.type === 'human' || slot.type === 'ai';
@@ -58,14 +61,16 @@ export function PlayerSlotRow({
           ) : (
             <select
               value={slot.type}
+              disabled={isReadOnly}
+              aria-label={`Slot ${index + 1} type`}
               onChange={(e) => onTypeChange(e.target.value as PlayerType)}
               className="bg-void-800 border border-void-700 rounded px-2 py-1 text-white text-xs
                          focus:outline-none focus:border-void-500 cursor-pointer min-w-[70px]"
             >
-              <option value="human">Human</option>
+              {(index === 0 || slot.type === 'human') && <option value="human">Human</option>}
               <option value="ai">AI</option>
-              <option value="open">Open</option>
-              <option value="closed">Closed</option>
+              {index > 0 && <option value="open">Open</option>}
+              {index > 0 && <option value="closed">Closed</option>}
             </select>
           )
         ) : (
@@ -79,7 +84,7 @@ export function PlayerSlotRow({
           <select
             value={slot.team}
             onChange={(e) => onTeamChange(Number(e.target.value) as TeamNumber)}
-            disabled={isGuest}
+            disabled={isGuest || isReadOnly}
             className="bg-void-800 border border-void-700 rounded px-2 py-1 text-white text-xs
                        focus:outline-none focus:border-void-500 cursor-pointer min-w-[65px]
                        disabled:opacity-50 disabled:cursor-not-allowed"
@@ -96,7 +101,7 @@ export function PlayerSlotRow({
           <select
             value={slot.faction}
             onChange={(e) => onFactionChange(e.target.value)}
-            disabled={isGuest}
+            disabled={isGuest || isReadOnly}
             className="bg-void-800 border border-void-700 rounded px-2 py-1 text-white text-xs
                        focus:outline-none focus:border-void-500 cursor-pointer min-w-[80px]
                        disabled:opacity-50 disabled:cursor-not-allowed"
@@ -109,6 +114,7 @@ export function PlayerSlotRow({
         {slot.type === 'ai' && !isGuest && (
           <select
             value={slot.aiDifficulty}
+            disabled={isReadOnly}
             onChange={(e) => onDifficultyChange(e.target.value as AIDifficulty)}
             className="bg-void-800 border border-void-700 rounded px-2 py-1 text-white text-xs
                        focus:outline-none focus:border-void-500 cursor-pointer min-w-[65px]"
@@ -122,7 +128,7 @@ export function PlayerSlotRow({
 
         {/* Open slot indicator */}
         {slot.type === 'open' && (
-          <span className="text-void-500 text-xs italic">Waiting for player...</span>
+          <span className="text-void-400 text-xs italic">Waiting for player...</span>
         )}
 
       {/* Color selector (only for active players) */}
@@ -133,9 +139,9 @@ export function PlayerSlotRow({
             return (
               <button
                 key={color.id}
-                onClick={() => !isUsed && !isGuest && onColorChange(color.id)}
+                onClick={() => !isUsed && !isGuest && !isReadOnly && onColorChange(color.id)}
                 title={color.name}
-                disabled={isUsed || isGuest}
+                disabled={isUsed || isGuest || isReadOnly}
                 className={`w-4 h-4 rounded-full transition-all duration-200
                   ${slot.colorId === color.id
                     ? 'ring-2 ring-white scale-110'
@@ -154,7 +160,7 @@ export function PlayerSlotRow({
       {canRemove && !isLocalPlayer && (
         <button
           onClick={onRemove}
-          className="w-5 h-5 flex items-center justify-center text-void-500 hover:text-red-400
+          className="w-5 h-5 flex items-center justify-center text-void-400 hover:text-red-400
                      hover:bg-red-900/30 rounded transition-colors text-xs flex-shrink-0"
           title={isGuest ? 'Kick player' : 'Remove player'}
         >

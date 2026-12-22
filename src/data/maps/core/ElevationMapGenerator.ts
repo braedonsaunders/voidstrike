@@ -6,9 +6,7 @@
  * 2. Auto-generates cliffs at elevation boundaries
  * 3. Creates ramp corridors for walkable elevation changes
  * 4. Generates resources for bases
- * 5. Validates connectivity via ConnectivityAnalyzer
- * 6. Auto-fixes issues via ConnectivityFixer
- * 7. Generates decorations from rules
+ * 5. Generates decorations from rules
  */
 
 import {
@@ -27,14 +25,13 @@ import {
   MapDecoration,
   Expansion,
   SpawnPoint,
-  WatchTower,
   Ramp,
-  DestructibleRock,
   TerrainType,
   TerrainFeature,
   DIR,
   createBaseResources,
   MINERAL_DISTANCE_NATURAL,
+  TERRAIN_FEATURE_CONFIG,
 } from '../MapTypes';
 
 import { SeededRandom, distance } from '../../../utils/math';
@@ -43,12 +40,6 @@ import {
   calculateMinRampLength,
   MAX_RAMP_ELEVATION_PER_CELL,
 } from '@/data/pathfinding.config';
-
-// Connectivity system imports
-import { analyzeConnectivity, getConnectivitySummary } from './ConnectivityAnalyzer';
-import { validateConnectivity } from './ConnectivityValidator';
-import { autoFixConnectivity as fixConnectivity } from './ConnectivityFixer';
-import type { ConnectivityResult } from './ConnectivityGraph';
 
 // ============================================================================
 // INTERNAL GRID TYPES
@@ -626,33 +617,113 @@ function getResourceDirection(dir: BaseLocation['mineralDirection']): number {
   }
 }
 
-/**
- * Generate expansions with resources from base locations
- */
-function generateExpansions(bases: BaseLocation[]): Expansion[] {
-  return bases.map((base) => {
-    const direction = getResourceDirection(base.mineralDirection);
-    const isNatural = base.type === 'natural';
-    const mineralDistance = isNatural ? MINERAL_DISTANCE_NATURAL : 7;
+/** Radius around a base that must stay open for its buildings and workers. */
+const BASE_SITE_RADIUS = 11;
 
-    const resources = createBaseResources(
-      base.x,
-      base.y,
-      direction,
-      1500,
-      2250,
-      base.isGold ?? false,
-      mineralDistance
-    );
+/**
+ * Remove ground clutter (forest, mud, roads) from base sites. Decorative paint
+ * often overlaps them and would make the base unbuildable.
+ */
+function clearBaseSites(terrain: MapCell[][], bases: BaseLocation[]): void {
+  for (const base of bases) {
+    for (let dy = -BASE_SITE_RADIUS; dy <= BASE_SITE_RADIUS; dy++) {
+      for (let dx = -BASE_SITE_RADIUS; dx <= BASE_SITE_RADIUS; dx++) {
+        if (dx * dx + dy * dy > BASE_SITE_RADIUS * BASE_SITE_RADIUS) continue;
+        const cell = terrain[base.y + dy]?.[base.x + dx];
+        if (!cell || cell.terrain === 'ramp' || cell.terrain === 'unwalkable') continue;
+        if (!TERRAIN_FEATURE_CONFIG[cell.feature].walkable) continue;
+        cell.terrain = 'ground';
+        cell.feature = 'none';
+      }
+    }
+  }
+}
+
+/** Mineral lines keep at least this far from ramps so traffic can pass. */
+const RESOURCE_RAMP_CLEARANCE = 4;
+
+/**
+ * How well a base's resources would fit when placed in a direction. Resources
+ * must sit on level, open ground; among valid directions, more distance to the
+ * nearest ramp is better up to the wanted clearance.
+ */
+function scoreResourcePlacement(
+  base: BaseLocation,
+  resources: ReturnType<typeof createBaseResources>,
+  terrain: MapCell[][],
+  grid: GenerationGrid
+): number {
+  const elevation = terrain[Math.floor(base.y)][Math.floor(base.x)].elevation;
+  let score = RESOURCE_RAMP_CLEARANCE;
+
+  for (const { x, y } of [...resources.minerals, ...resources.plasma]) {
+    const cellX = Math.floor(x);
+    const cellY = Math.floor(y);
+    const cell = terrain[cellY]?.[cellX];
+    const isOpen =
+      cell !== undefined &&
+      cell.terrain !== 'unwalkable' &&
+      cell.elevation === elevation &&
+      TERRAIN_FEATURE_CONFIG[cell.feature].walkable;
+    if (!isOpen) {
+      score -= 100;
+      continue;
+    }
+
+    for (let dy = -RESOURCE_RAMP_CLEARANCE; dy <= RESOURCE_RAMP_CLEARANCE; dy++) {
+      for (let dx = -RESOURCE_RAMP_CLEARANCE; dx <= RESOURCE_RAMP_CLEARANCE; dx++) {
+        if (grid.ramps[cellY + dy]?.[cellX + dx]) {
+          score = Math.min(score, Math.max(Math.abs(dx), Math.abs(dy)));
+        }
+      }
+    }
+  }
+  return score;
+}
+
+/**
+ * Generate expansions with resources from base locations.
+ *
+ * The blueprint's mineral direction is used when it fits. Otherwise the resources
+ * are turned to the closest direction with the best fit, so they never land on a
+ * ramp, in a cliff or inside a chasm.
+ */
+function generateExpansions(
+  bases: BaseLocation[],
+  terrain: MapCell[][],
+  grid: GenerationGrid
+): Expansion[] {
+  return bases.map((base) => {
+    const isNatural = base.type === 'natural';
+    const preferred = getResourceDirection(base.mineralDirection);
+
+    let resources: ReturnType<typeof createBaseResources> | null = null;
+    let bestScore = -Infinity;
+    for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const candidate = createBaseResources(
+        base.x,
+        base.y,
+        preferred + (turn * Math.PI) / 4,
+        1500,
+        2250,
+        base.isGold ?? false,
+        isNatural ? MINERAL_DISTANCE_NATURAL : 7
+      );
+      const score = scoreResourcePlacement(base, candidate, terrain, grid);
+      if (score > bestScore) {
+        resources = candidate;
+        bestScore = score;
+      }
+    }
 
     return {
       name: `${base.type.charAt(0).toUpperCase() + base.type.slice(1)} ${base.playerSlot ? `P${base.playerSlot}` : ''}`.trim(),
       x: base.x,
       y: base.y,
-      minerals: resources.minerals,
-      plasma: resources.plasma,
+      minerals: resources!.minerals,
+      plasma: resources!.plasma,
       isMain: base.type === 'main',
-      isNatural: base.type === 'natural',
+      isNatural,
     };
   });
 }
@@ -789,12 +860,14 @@ function generateDecorations(
     return false;
   };
 
-  // Helper to check if position is on a ramp
+  // Decorations block movement, so keep ramps and their approaches clear
   const isOnRamp = (x: number, y: number): boolean => {
     const px = Math.floor(x);
     const py = Math.floor(y);
-    if (px >= 0 && px < width && py >= 0 && py < height) {
-      return grid.ramps[py][px];
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        if (grid.ramps[py + dy]?.[px + dx]) return true;
+      }
     }
     return false;
   };
@@ -1042,105 +1115,19 @@ function generateDecorations(
 // GENERATION OPTIONS
 // ============================================================================
 
-/** Options for map generation */
-export interface GenerateMapOptions {
-  /** Enable/disable connectivity validation (default: true) */
-  validate?: boolean;
-
-  /** Auto-fix connectivity issues (default: true) */
-  autoFix?: boolean;
-
-  /** Log to console (default: true in dev, false in prod) */
-  verbose?: boolean;
-}
-
-/** Result of map generation including connectivity info */
-export interface GenerateMapResult {
-  /** The generated map data */
-  mapData: MapData;
-
-  /** Connectivity validation result (if validation enabled) */
-  connectivity?: ConnectivityResult;
-
-  /** Whether auto-fix was applied */
-  autoFixed: boolean;
-
-  /** Messages from the generation process */
-  messages: string[];
-}
-
-// ============================================================================
-// MAIN GENERATION FUNCTION
-// ============================================================================
-
-/**
- * Generate MapData from a MapBlueprint
- *
- * @param blueprint - The map definition
- * @param options - Optional generation settings
- * @returns MapData (or GenerateMapResult if options.returnResult is true)
- */
-export function generateMap(blueprint: MapBlueprint, options?: GenerateMapOptions): MapData {
-  const result = generateMapWithResult(blueprint, options);
-  return result.mapData;
-}
-
-/**
- * Generate MapData from a MapBlueprint with full result including connectivity info.
- *
- * Use this when you need access to connectivity validation results.
- */
-export function generateMapWithResult(
-  blueprint: MapBlueprint,
-  options?: GenerateMapOptions
-): GenerateMapResult {
-  const opts: Required<GenerateMapOptions> = {
-    validate: options?.validate ?? false,  // Disabled by default - expensive for static generation
-    autoFix: options?.autoFix ?? true,
-    verbose: options?.verbose ?? false,
-  };
-
-  const messages: string[] = [];
-  const { meta, canvas, paint, bases, watchTowers, destructibles, decorationRules } = blueprint;
+/** Generate a map from its blueprint. */
+export function generateMap(blueprint: MapBlueprint): MapData {
+  const { meta, canvas, paint, bases, watchTowers, decorationRules } = blueprint;
   const { width, height, biome } = canvas;
   const theme = BIOME_THEMES[biome];
   const seed = decorationRules?.seed ?? Date.now();
 
-  // Create generation grids
   const grid = createGrids(width, height, ELEVATION.LOW);
-
-  // Execute paint commands
   executePaintCommands(grid, paint);
-
-  // Generate terrain from grids
   const terrain = generateTerrain(grid, seed);
+  clearBaseSites(terrain, bases);
 
-  // Generate expansions and spawns
-  const expansions = generateExpansions(bases);
-  const spawns = generateSpawns(bases);
-
-  // Extract ramps
-  const ramps = extractRamps(grid);
-
-  // Convert watch towers
-  const towers: WatchTower[] = (watchTowers ?? []).map((wt) => ({
-    x: wt.x,
-    y: wt.y,
-    radius: wt.vision,
-  }));
-
-  // Convert destructibles
-  const rocks: DestructibleRock[] = (destructibles ?? []).map((d) => ({
-    x: d.x,
-    y: d.y,
-    health: d.health,
-  }));
-
-  // Generate decorations
-  const decorations = generateDecorations(blueprint, grid, terrain, bases, seed);
-
-  // Build MapData
-  const mapData: MapData = {
+  return {
     id: meta.id,
     name: meta.name,
     author: meta.author ?? 'Unknown',
@@ -1150,12 +1137,11 @@ export function generateMapWithResult(
     height,
     terrain,
 
-    spawns,
-    expansions,
-    watchTowers: towers,
-    ramps,
-    destructibles: rocks,
-    decorations,
+    spawns: generateSpawns(bases),
+    expansions: generateExpansions(bases, terrain, grid),
+    watchTowers: (watchTowers ?? []).map(({ x, y, vision }) => ({ x, y, radius: vision })),
+    ramps: extractRamps(grid),
+    decorations: generateDecorations(blueprint, grid, terrain, bases, seed),
 
     playerCount: meta.players as 2 | 4 | 6 | 8,
     maxPlayers: meta.players,
@@ -1164,64 +1150,5 @@ export function generateMapWithResult(
     biome,
     fogNear: theme.fogNear,
     fogFar: theme.fogFar,
-  };
-
-  // Connectivity validation
-  let connectivity: ConnectivityResult | undefined;
-  let autoFixed = false;
-
-  if (opts.validate) {
-    // Analyze connectivity using new system
-    const graph = analyzeConnectivity(mapData);
-    connectivity = validateConnectivity(graph);
-
-    if (opts.verbose) {
-      messages.push(getConnectivitySummary(graph));
-    }
-
-    if (!connectivity.valid) {
-      messages.push(`[ElevationMapGenerator] ${meta.id}: Connectivity issues detected`);
-      for (const issue of connectivity.issues) {
-        messages.push(`[ElevationMapGenerator]   ${issue.severity.toUpperCase()}: ${issue.message}`);
-      }
-
-      if (opts.autoFix) {
-        messages.push(`[ElevationMapGenerator] ${meta.id}: Attempting auto-fix`);
-        const fixResult = fixConnectivity(mapData);
-        autoFixed = fixResult.rampsAdded > 0;
-
-        if (fixResult.rampsAdded > 0) {
-          messages.push(`[ElevationMapGenerator] ${meta.id}: Added ${fixResult.rampsAdded} ramps to fix connectivity`);
-
-          // Re-validate
-          const reGraph = analyzeConnectivity(mapData);
-          connectivity = validateConnectivity(reGraph);
-
-          if (connectivity.valid) {
-            messages.push(`[ElevationMapGenerator] ${meta.id}: Connectivity fixed successfully`);
-          } else {
-            messages.push(`[ElevationMapGenerator] ${meta.id}: Some issues remain after auto-fix`);
-          }
-        } else {
-          messages.push(`[ElevationMapGenerator] ${meta.id}: No automatic fixes available`);
-        }
-      }
-    } else {
-      messages.push(`[ElevationMapGenerator] ${meta.id}: Connectivity validated with ${connectivity.stats.connectedPairs} connected pairs`);
-    }
-
-    // Log messages if verbose
-    if (opts.verbose) {
-      for (const msg of messages) {
-        debugTerrain.log(msg);
-      }
-    }
-  }
-
-  return {
-    mapData,
-    connectivity,
-    autoFixed,
-    messages,
   };
 }

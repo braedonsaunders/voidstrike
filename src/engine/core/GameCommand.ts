@@ -53,7 +53,7 @@ export type GameCommandType =
   | 'BUILD_WALL'
   | 'ADDON_LIFT'
   | 'ADDON_LAND'
-  | 'HEARTBEAT'; // Lockstep sync - no-op command to acknowledge tick
+  | 'SURRENDER';
 
 /**
  * Game command structure for all player actions
@@ -120,9 +120,6 @@ export interface GameCommand {
   /** Whether shift was held (for command queuing) */
   queue?: boolean;
 
-  // Security
-  /** Cryptographic signature for multiplayer command verification */
-  signature?: string;
 }
 
 /**
@@ -167,7 +164,7 @@ const COMMAND_EVENTS: Record<GameCommandType, string> = {
   BUILD_WALL: 'wall:place_line',
   ADDON_LIFT: 'addon:lift',
   ADDON_LAND: 'addon:land',
-  HEARTBEAT: 'command:heartbeat', // No-op for lockstep sync
+  SURRENDER: 'player:surrender',
 };
 
 /**
@@ -401,7 +398,6 @@ export function dispatchCommand(eventBus: EventBus, command: GameCommand): void 
     case 'SUPPLY_DEPOT_LOWER':
       eventBus.emit(COMMAND_EVENTS.SUPPLY_DEPOT_LOWER, {
         buildingId: command.entityIds[0],
-        lower: true,
         playerId: command.playerId,
       });
       break;
@@ -417,12 +413,9 @@ export function dispatchCommand(eventBus: EventBus, command: GameCommand): void 
 
     case 'BUILD_WALL':
       eventBus.emit(COMMAND_EVENTS.BUILD_WALL, {
-        positions: (command.wallSegments ?? []).map((segment) => ({
-          x: segment.x,
-          y: segment.y,
-          valid: true,
-        })),
+        positions: command.wallSegments ?? [],
         buildingType: command.buildingType ?? 'wall_segment',
+        workerIds: command.entityIds,
         playerId: command.playerId,
       });
       break;
@@ -442,107 +435,8 @@ export function dispatchCommand(eventBus: EventBus, command: GameCommand): void 
       });
       break;
 
-    case 'HEARTBEAT':
-      // No-op command for lockstep sync - just acknowledges player is alive for this tick
-      // The command:received event already fired at the start of dispatchCommand
+    case 'SURRENDER':
+      eventBus.emit(COMMAND_EVENTS.SURRENDER, { playerId: command.playerId });
       break;
-  }
-}
-
-/**
- * Configuration for command queue management
- */
-export interface CommandQueueConfig {
-  /** Number of ticks to delay command execution (for lockstep sync) */
-  commandDelayTicks: number;
-}
-
-/**
- * Command queue for managing lockstep multiplayer command execution.
- *
- * Commands are queued for future ticks to allow network synchronization
- * before execution. Both local and remote commands are queued and
- * processed in deterministic order.
- */
-export class CommandQueue {
-  private commandMap: Map<number, GameCommand[]> = new Map();
-  private readonly commandDelayTicks: number;
-
-  constructor(config: CommandQueueConfig) {
-    this.commandDelayTicks = config.commandDelayTicks;
-  }
-
-  /**
-   * Queue a command for execution at a specific tick
-   */
-  enqueue(command: GameCommand): void {
-    const tick = command.tick;
-    if (!this.commandMap.has(tick)) {
-      this.commandMap.set(tick, []);
-    }
-    this.commandMap.get(tick)!.push(command);
-  }
-
-  /**
-   * Get commands scheduled for a specific tick, sorted deterministically
-   */
-  getCommandsForTick(tick: number): GameCommand[] {
-    const commands = this.commandMap.get(tick);
-    if (!commands) return [];
-
-    // Sort by player ID for deterministic ordering across all clients
-    // Secondary sort by type and entityIds for complete determinism
-    commands.sort((a, b) => {
-      if (a.playerId !== b.playerId) {
-        return a.playerId.localeCompare(b.playerId);
-      }
-      if (a.type !== b.type) {
-        return a.type.localeCompare(b.type);
-      }
-      return (a.entityIds[0] ?? 0) - (b.entityIds[0] ?? 0);
-    });
-
-    return commands;
-  }
-
-  /**
-   * Remove commands for a specific tick after processing
-   */
-  clearTick(tick: number): void {
-    this.commandMap.delete(tick);
-  }
-
-  /**
-   * Get all ticks that have stale (past) commands
-   */
-  getStaleTicks(currentTick: number): number[] {
-    const staleTicks: number[] = [];
-    for (const tick of this.commandMap.keys()) {
-      if (tick < currentTick) {
-        staleTicks.push(tick);
-      }
-    }
-    return staleTicks;
-  }
-
-  /**
-   * Calculate the execution tick for a new command
-   */
-  getExecutionTick(currentTick: number): number {
-    return currentTick + this.commandDelayTicks;
-  }
-
-  /**
-   * Clear all queued commands
-   */
-  clear(): void {
-    this.commandMap.clear();
-  }
-
-  /**
-   * Get the number of queued ticks
-   */
-  get size(): number {
-    return this.commandMap.size;
   }
 }

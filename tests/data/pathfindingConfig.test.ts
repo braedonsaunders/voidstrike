@@ -17,17 +17,17 @@ import {
   RAMP_SMOOTHING_MAX_CARDINAL,
   RAMP_SMOOTHING_MAX_DIAGONAL,
   RAMP_SMOOTHING_PASSES,
-  CROWD_MAX_AGENTS,
-  CROWD_MAX_AGENT_RADIUS,
   DEFAULT_AGENT_RADIUS,
   MAX_RAMP_ELEVATION_PER_CELL,
   NAVMESH_CONFIG,
   SOLO_NAVMESH_CONFIG,
-  CROWD_CONFIG,
   elevationToHeight,
   calculateMinRampLength,
   validateRampConstraints,
   calculateExtendedRampEndpoint,
+  WALKABLE_CLIMB_VOXELS,
+  WALKABLE_HEIGHT_VOXELS,
+  WALKABLE_RADIUS_VOXELS,
 } from '@/data/pathfinding.config';
 
 describe('Pathfinding Config', () => {
@@ -113,18 +113,10 @@ describe('Pathfinding Config', () => {
     });
   });
 
-  describe('crowd simulation constants', () => {
-    it('defines max agents for large-scale RTS', () => {
-      expect(CROWD_MAX_AGENTS).toBeGreaterThanOrEqual(1000);
-    });
-
-    it('defines max agent radius', () => {
-      expect(CROWD_MAX_AGENT_RADIUS).toBeGreaterThan(0);
-    });
+  describe('agent constants', () => {
 
     it('defines default agent radius', () => {
       expect(DEFAULT_AGENT_RADIUS).toBeGreaterThan(0);
-      expect(DEFAULT_AGENT_RADIUS).toBeLessThanOrEqual(CROWD_MAX_AGENT_RADIUS);
     });
   });
 
@@ -140,9 +132,9 @@ describe('Pathfinding Config', () => {
         expect(NAVMESH_CONFIG).toHaveProperty('cs', NAVMESH_CELL_SIZE);
         expect(NAVMESH_CONFIG).toHaveProperty('ch', NAVMESH_CELL_HEIGHT);
         expect(NAVMESH_CONFIG).toHaveProperty('walkableSlopeAngle', WALKABLE_SLOPE_ANGLE);
-        expect(NAVMESH_CONFIG).toHaveProperty('walkableHeight', WALKABLE_HEIGHT);
-        expect(NAVMESH_CONFIG).toHaveProperty('walkableClimb', WALKABLE_CLIMB);
-        expect(NAVMESH_CONFIG).toHaveProperty('walkableRadius', WALKABLE_RADIUS);
+        expect(NAVMESH_CONFIG).toHaveProperty('walkableHeight', WALKABLE_HEIGHT_VOXELS);
+        expect(NAVMESH_CONFIG).toHaveProperty('walkableClimb', WALKABLE_CLIMB_VOXELS);
+        expect(NAVMESH_CONFIG).toHaveProperty('walkableRadius', WALKABLE_RADIUS_VOXELS);
         expect(NAVMESH_CONFIG).toHaveProperty('maxSimplificationError', MAX_SIMPLIFICATION_ERROR);
         expect(NAVMESH_CONFIG).toHaveProperty('tileSize', TILE_SIZE);
         expect(NAVMESH_CONFIG).toHaveProperty('expectedLayersPerTile', EXPECTED_LAYERS_PER_TILE);
@@ -167,12 +159,6 @@ describe('Pathfinding Config', () => {
       });
     });
 
-    describe('CROWD_CONFIG', () => {
-      it('contains crowd simulation properties', () => {
-        expect(CROWD_CONFIG).toHaveProperty('maxAgents', CROWD_MAX_AGENTS);
-        expect(CROWD_CONFIG).toHaveProperty('maxAgentRadius', CROWD_MAX_AGENT_RADIUS);
-      });
-    });
   });
 
   describe('elevationToHeight', () => {
@@ -346,8 +332,5 @@ describe('Pathfinding Config', () => {
       expect(MAX_SIMPLIFICATION_ERROR).toBeGreaterThanOrEqual(NAVMESH_CELL_SIZE);
     });
 
-    it('crowd max agent radius exceeds default radius', () => {
-      expect(CROWD_MAX_AGENT_RADIUS).toBeGreaterThanOrEqual(DEFAULT_AGENT_RADIUS);
-    });
   });
 });

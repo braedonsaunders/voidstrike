@@ -4,6 +4,7 @@
  * Provides combat targeting and attack capabilities for units.
  */
 
+import type { NavPoint } from '../../pathfinding/NavMeshSurface';
 import type { Constructor, DamageType, UnitDefinition, UnitState } from './types';
 
 /**
@@ -37,10 +38,11 @@ export interface CombatBase {
   isHoldingPosition: boolean;
   isNaval: boolean;
   // Path properties from UnitCore - needed for holdPosition to clear stale paths
-  path: Array<{ x: number; y: number }>;
+  path: NavPoint[];
   pathIndex: number;
   // CommandQueue properties - accessed dynamically (optional for type safety)
   commandQueue?: unknown[];
+  getEffectiveAttackSpeed?(): number;
   patrolPoints?: unknown[];
   assaultDestination?: { x: number; y: number } | null;
   isInAssaultMode?: boolean;
@@ -113,8 +115,8 @@ export function CombatMixin<TBase extends Constructor<CombatBase>>(Base: TBase) 
      * Check if unit can attack based on cooldown
      */
     public canAttack(gameTime: number): boolean {
-      const timeSinceLastAttack = gameTime - this.lastAttackTime;
-      return timeSinceLastAttack >= 1 / this.attackSpeed;
+      const attackSpeed = this.getEffectiveAttackSpeed?.() ?? this.attackSpeed;
+      return attackSpeed > 0 && gameTime - this.lastAttackTime >= 1 / attackSpeed;
     }
 
     /**

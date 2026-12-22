@@ -5,7 +5,13 @@
  * Examples: siege tanks, flying/ground hybrids
  */
 
-import type { Constructor, TransformMode, UnitDefinition, UnitState } from './types';
+import type {
+  Constructor,
+  MovementDomain,
+  TransformMode,
+  UnitDefinition,
+  UnitState,
+} from './types';
 
 /**
  * Interface for transform-related properties
@@ -33,6 +39,16 @@ export interface TransformBase {
   attackSpeed?: number;
   splashRadius?: number;
   sightRange?: number;
+  projectileType?: string;
+  isNaval?: boolean;
+  movementDomain?: MovementDomain;
+  upgrades?: {
+    damage: number;
+    range: number;
+    attackSpeed: number;
+    speed: number;
+    transformSpeed: number;
+  };
   isFlying?: boolean;
   canAttackGround?: boolean;
   canAttackAir?: boolean;
@@ -89,7 +105,8 @@ export function TransformMixin<TBase extends Constructor<TransformBase>>(Base: T
         return false;
       }
 
-      this.transformProgress += deltaTime / mode.transformTime;
+      this.transformProgress +=
+        (deltaTime / mode.transformTime) * (this.upgrades?.transformSpeed ?? 1);
 
       if (this.transformProgress >= 1) {
         this.completeTransform();
@@ -110,14 +127,21 @@ export function TransformMixin<TBase extends Constructor<TransformBase>>(Base: T
 
       // Apply new mode stats (properties exist at runtime via mixin chain)
       this.currentMode = this.transformTargetMode;
-      if (this.speed !== undefined) this.speed = mode.speed;
-      if (this.maxSpeed !== undefined) this.maxSpeed = mode.speed;
-      if (this.attackRange !== undefined) this.attackRange = mode.attackRange;
-      if (this.attackDamage !== undefined) this.attackDamage = mode.attackDamage;
-      if (this.attackSpeed !== undefined) this.attackSpeed = mode.attackSpeed;
+      const { damage = 0, range = 0, attackSpeed = 1, speed = 1 } = this.upgrades ?? {};
+      if (this.speed !== undefined) this.speed = mode.speed * speed;
+      if (this.maxSpeed !== undefined) this.maxSpeed = mode.speed * speed;
+      if (this.attackRange !== undefined) this.attackRange = mode.attackRange + range;
+      if (this.attackDamage !== undefined) this.attackDamage = mode.attackDamage + damage;
+      if (this.attackSpeed !== undefined) this.attackSpeed = mode.attackSpeed * attackSpeed;
+      if (mode.projectileType && this.projectileType !== undefined) {
+        this.projectileType = mode.projectileType;
+      }
       if (this.splashRadius !== undefined) this.splashRadius = mode.splashRadius ?? 0;
       if (this.sightRange !== undefined) this.sightRange = mode.sightRange;
-      if (this.isFlying !== undefined) this.isFlying = mode.isFlying ?? false;
+      if (this.isFlying !== undefined) {
+        this.isFlying = mode.isFlying ?? false;
+        if (!this.isNaval) this.movementDomain = this.isFlying ? 'air' : 'ground';
+      }
 
       // Apply targeting restrictions from mode (default: can attack ground if has damage)
       const hasDamage = mode.attackDamage > 0;
@@ -129,6 +153,14 @@ export function TransformMixin<TBase extends Constructor<TransformBase>>(Base: T
       this.transformTargetMode = null;
       this.transformProgress = 0;
       this.state = 'idle';
+    }
+
+    /**
+     * Mode an ability toggle switches to
+     */
+    public getNextMode(): TransformMode | undefined {
+      const index = this.transformModes.findIndex((m) => m.id === this.currentMode);
+      return this.transformModes[(index + 1) % this.transformModes.length];
     }
 
     /**

@@ -13,6 +13,7 @@ import {
   quantize,
   QUANT_DAMAGE,
   deterministicMagnitude,
+  deterministicAtan2,
 } from '@/utils/DeterministicMath';
 import { getDamageMultiplier, COMBAT_CONFIG } from '@/data/combat/combat';
 import AssetManager from '@/assets/AssetManager';
@@ -52,14 +53,10 @@ const missEventPayload = {
   reason: 'high_ground',
 };
 
-const playerDamagePayload = {
-  damage: 0,
-  position: { x: 0, y: 0 },
-};
-
 const underAttackPayload = {
   playerId: '',
   position: { x: 0, y: 0 },
+  isBuilding: false,
   time: 0,
 };
 
@@ -70,6 +67,10 @@ const underAttackPayload = {
 // 120 ticks = ~6 seconds at 20 ticks/sec - gives units adequate time to find targets during
 // large engagements where back-line units need to path through allies to reach enemies
 const ASSAULT_IDLE_TIMEOUT = 120;
+
+/** How long and how strongly Concussive Shells slow a target. */
+const CONCUSSIVE_SLOW_SECONDS = 1.07;
+const CONCUSSIVE_SLOW_RATIO = 0.5;
 
 export class CombatSystem extends System {
   public readonly name = 'CombatSystem';
@@ -558,7 +559,7 @@ export class CombatSystem extends System {
             if (targetEntity) {
               const targetTransform = targetEntity.get<Transform>('Transform');
               if (targetTransform) {
-                transform.rotation = Math.atan2(
+                transform.rotation = deterministicAtan2(
                   -(targetTransform.y - transform.y),
                   targetTransform.x - transform.x
                 );
@@ -571,7 +572,7 @@ export class CombatSystem extends System {
           // Set initial rotation to face target direction
           // Note: Y is negated for Three.js coordinate system
           if (transform) {
-            transform.rotation = Math.atan2(
+            transform.rotation = deterministicAtan2(
               -(command.targetPosition.y - transform.y),
               command.targetPosition.x - transform.x
             );
@@ -638,6 +639,7 @@ export class CombatSystem extends System {
             isPlayerUnit: selectable?.playerId === this.game.config.playerId,
             isFlying: unit.isFlying,
             playerId: selectable?.playerId,
+            killedBy: health.lastAttacker,
             unitType: unit.unitId,
           });
         }
@@ -655,6 +657,10 @@ export class CombatSystem extends System {
       const unit = attacker.get<Unit>('Unit');
       const health = attacker.get<Health>('Health');
       if (!transform || !unit || !health || health.isDead()) continue;
+      if (unit.state === 'loaded' || unit.state === 'transforming' || unit.isDisabled()) continue;
+
+      // Units that cannot move, such as a deployed Devastator, only engage what they can reach
+      const isStationary = unit.isHoldingPosition || !unit.canMoveInCurrentMode();
 
       // Auto-acquire targets for units that need them
       // Moving units check attack range only (don't chase at sight range during move orders)
@@ -665,7 +671,8 @@ export class CombatSystem extends System {
           unit.state === 'patrolling' ||
           unit.state === 'attackmoving' ||
           unit.state === 'attacking' ||
-          unit.state === 'moving' || // All moving units check for immediate threats
+          // A move order means move: only units that can shoot on the go look for targets
+          (unit.state === 'moving' && unit.canAttackWhileMoving) ||
           unit.isHoldingPosition ||
           unit.isInAssaultMode); // RTS-STYLE: Assault mode units always scan
 
@@ -692,7 +699,7 @@ export class CombatSystem extends System {
         let target: number | null = null;
 
         // RTS-STYLE: Assault mode units always search at sight range, no throttling
-        if (unit.isInAssaultMode && unit.state === 'idle') {
+        if (unit.isInAssaultMode && unit.state === 'idle' && !isStationary) {
           // Aggressive sight-range search for assault mode units
           target = this.findBestTargetSpatial(attacker.id, transform, unit);
           // Track idle time for assault mode units
@@ -708,6 +715,8 @@ export class CombatSystem extends System {
               `[CombatSystem] Unit ${attacker.id} cleared assault mode after ${ASSAULT_IDLE_TIMEOUT} ticks idle`
             );
           }
+        } else if (isStationary) {
+          target = this.findImmediateAttackTarget(attacker.id, transform, unit, currentTick);
         } else if (unit.state === 'attackmoving') {
           // Attack-moving units use aggressive sight-range search
           // This ensures ALL units in an attack group find targets, not just front line
@@ -716,7 +725,7 @@ export class CombatSystem extends System {
           // Units near friendly combat use aggressive sight-range search
           // This enables "join nearby combat" - all units engage, not just front line
           target = this.findBestTargetSpatial(attacker.id, transform, unit);
-        } else if (unit.state === 'idle' && !unit.isHoldingPosition) {
+        } else if (unit.state === 'idle') {
           // Idle units in combat zones use sight-range search to find enemies
           // This prevents the "blind zone" between attackRange (5-6) and sightRange (24-30)
           // where units can see enemies but won't engage them
@@ -726,14 +735,11 @@ export class CombatSystem extends System {
           // Don't chase at sight range — that would disrupt movement orders.
           // This prevents units from walking right past enemies in their face.
           target = this.findImmediateAttackTarget(attacker.id, transform, unit, currentTick);
-        } else if (unit.isHoldingPosition) {
-          // Holding position units only attack within attack range
-          target = this.findImmediateAttackTarget(attacker.id, transform, unit, currentTick);
         }
 
         // If no immediate target found, use throttled search within sight range
         // (skip for moving/holding units — they only react to immediate threats)
-        if (target === null && !unit.isHoldingPosition && unit.state !== 'moving') {
+        if (target === null && !isStationary && unit.state !== 'moving') {
           target = this.getTargetThrottled(attacker.id, transform, unit, currentTick);
         }
 
@@ -929,8 +935,11 @@ export class CombatSystem extends System {
         const canAttackThisTarget = targetBuilding
           ? unit.canAttackGround // Buildings are ground targets
           : unit.canAttackTarget(targetIsFlying, targetIsNaval);
+        const ownerId = attacker.get<Selectable>('Selectable')?.playerId ?? '';
+        const canSeeTarget = targetUnit?.isVisibleTo(ownerId) ?? true;
+        const isInaccessible = targetUnit?.state === 'loaded' || !canSeeTarget;
 
-        if (!canAttackThisTarget) {
+        if (!canAttackThisTarget || isInaccessible) {
           // Cannot attack this target type - clear and find new target
           if (isAttackingWhileMoving) {
             // Attack-while-moving units just clear target and keep moving
@@ -1001,6 +1010,9 @@ export class CombatSystem extends System {
               gameTime
             );
           }
+        } else if (isStationary && !isAttackingWhileMoving) {
+          unit.targetEntityId = null;
+          unit.state = 'idle';
         }
         // If not in range, MovementSystem will handle moving toward target
       }
@@ -1088,6 +1100,7 @@ export class CombatSystem extends System {
         this.game.eventBus.emit('building:destroyed', {
           entityId: building.id,
           playerId: selectable.playerId,
+          destroyedBy: health.lastAttacker,
           buildingType: buildingComp.buildingId,
           position: { x: transform.x, y: transform.y },
           width: buildingComp.width,
@@ -1164,8 +1177,7 @@ export class CombatSystem extends System {
       );
 
       for (const entityId of nearbyBuildingIds) {
-        // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-        const entity = this.world.getEntityByIndex(entityId);
+        const entity = this.world.getEntity(entityId);
         if (!validateEntityAlive(entity, entityId, 'CombatSystem:checkCombatZone:buildings'))
           continue;
 
@@ -1370,9 +1382,11 @@ export class CombatSystem extends System {
   ): void {
     attacker.lastAttackTime = gameTime;
 
-    // High ground miss chance check (using data-driven config)
+    // Shooting up a cliff can miss. Flyers have no high ground
+    const target = this.world.getEntity(targetId)?.get<Unit>('Unit');
+    const isAirInvolved = attacker.isFlying || target?.isFlying;
     const heightDifference = targetTransform.z - attackerTransform.z;
-    if (heightDifference > COMBAT_CONFIG.highGroundThreshold) {
+    if (!isAirInvolved && heightDifference > COMBAT_CONFIG.highGroundThreshold) {
       // DETERMINISM: Use integer-based hash for miss chance instead of floating-point Math.sin
       // This ensures identical results across all platforms/browsers
       const tick = this.game.getCurrentTick();
@@ -1400,10 +1414,14 @@ export class CombatSystem extends System {
     const multiplier = getDamageMultiplier(attacker.damageType, targetHealth.armorType);
 
     // Psionic damage ignores armor
-    const armorReduction = attacker.damageType === 'psionic' ? 0 : targetHealth.armor;
+    const armorReduction = attacker.damageType === 'psionic' ? 0 : targetHealth.getArmor();
 
     // Use deterministic damage calculation with quantization
-    const finalDamage = deterministicDamage(attacker.attackDamage, multiplier, armorReduction);
+    const finalDamage = deterministicDamage(
+      attacker.getEffectiveDamage(),
+      multiplier,
+      armorReduction
+    );
 
     // Get target info for events and projectile
     const targetEntity = this.world.getEntity(targetId);
@@ -1420,7 +1438,7 @@ export class CombatSystem extends System {
     // Check if this is an instant weapon (melee, beam) or projectile-based
     if (isInstantProjectile(projectileTypeId)) {
       // INSTANT DAMAGE: Apply damage immediately (melee, beams, etc.)
-      targetHealth.takeDamage(finalDamage, gameTime);
+      targetHealth.applyDamageRaw(finalDamage, gameTime, attackerSelectable?.playerId);
 
       // Emit attack event with full damage info
       attackEventPayload.attackerId = attacker.unitId;
@@ -1451,14 +1469,6 @@ export class CombatSystem extends System {
         targetPlayerId: targetSelectable?.playerId,
         isKillingBlow: targetHealth && targetHealth.current <= 0,
       });
-
-      // Emit player:damage for Phaser overlay effects
-      if (targetSelectable?.playerId === this.game.config.playerId) {
-        playerDamagePayload.damage = finalDamage;
-        playerDamagePayload.position.x = targetTransform.x;
-        playerDamagePayload.position.y = targetTransform.y;
-        this.game.eventBus.emit('player:damage', playerDamagePayload);
-      }
 
       // Apply splash damage immediately for instant weapons
       if (attacker.splashRadius > 0) {
@@ -1491,7 +1501,7 @@ export class CombatSystem extends System {
         targetZ: targetTransform.z + targetZ,
         projectileType,
         damage: finalDamage,
-        rawDamage: attacker.attackDamage, // Base damage for splash calculations
+        rawDamage: attacker.getEffectiveDamage(), // Base damage for splash calculations
         damageType: attacker.damageType,
         splashRadius: attacker.splashRadius,
         splashFalloff: 0.5,
@@ -1521,8 +1531,21 @@ export class CombatSystem extends System {
       this.game.eventBus.emit('combat:attack', attackEventPayload);
     }
 
+    if (targetUnit && attackerSelectable) {
+      this.applyOnHitEffects(attacker, attackerSelectable.playerId, targetUnit);
+    }
+
     // Check for under attack alert
     this.checkUnderAttackAlert(targetId, targetTransform, gameTime);
+  }
+
+  /** Passive abilities that trigger when a unit lands an attack. */
+  private applyOnHitEffects(attacker: Unit, playerId: string, target: Unit): void {
+    if (attacker.unitId !== 'breacher' || target.isFlying) return;
+    if (!this.game.statePort.hasResearch(playerId, 'concussive_shells')) return;
+    target.applyBuff('concussive_shells', CONCUSSIVE_SLOW_SECONDS, {
+      moveSpeedBonus: -CONCUSSIVE_SLOW_RATIO,
+    });
   }
 
   /**
@@ -1554,8 +1577,7 @@ export class CombatSystem extends System {
     for (const entityId of nearbyUnitIds) {
       if (entityId === attackerId) continue;
 
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const entity = this.world.getEntityByIndex(entityId);
+      const entity = this.world.getEntity(entityId);
       if (!validateEntityAlive(entity, entityId, 'CombatSystem:applySplashDamage:units')) continue;
 
       const transform = entity.get<Transform>('Transform');
@@ -1592,7 +1614,7 @@ export class CombatSystem extends System {
           Math.floor((qBaseDamage * qFalloff) / (QUANT_DAMAGE * QUANT_DAMAGE))
         );
 
-        health.takeDamage(splashDamage, gameTime);
+        health.takeDamage(splashDamage, gameTime, attackerSelectable.playerId);
 
         // Emit splash damage event - PERF: Use pooled payload
         splashEventPayload.position.x = transform.x;
@@ -1613,8 +1635,7 @@ export class CombatSystem extends System {
     );
 
     for (const entityId of nearbyBuildingIds) {
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const entity = this.world.getEntityByIndex(entityId);
+      const entity = this.world.getEntity(entityId);
       if (!validateEntityAlive(entity, entityId, 'CombatSystem:applySplashDamage:buildings'))
         continue;
 
@@ -1649,7 +1670,7 @@ export class CombatSystem extends System {
         const falloff = 1 - (distance / attacker.splashRadius) * 0.5;
         const splashDamage = Math.max(1, Math.floor(baseDamage * falloff));
 
-        health.takeDamage(splashDamage, gameTime);
+        health.takeDamage(splashDamage, gameTime, attackerSelectable.playerId);
 
         // PERF: Use pooled payload
         splashEventPayload.position.x = transform.x;
@@ -1686,6 +1707,7 @@ export class CombatSystem extends System {
     underAttackPayload.playerId = playerId;
     underAttackPayload.position.x = targetTransform.x;
     underAttackPayload.position.y = targetTransform.y;
+    underAttackPayload.isBuilding = targetEntity!.has('Building');
     underAttackPayload.time = gameTime;
     this.game.eventBus.emit('alert:underAttack', underAttackPayload);
   }

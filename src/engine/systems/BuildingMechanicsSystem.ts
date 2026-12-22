@@ -1,5 +1,4 @@
 import { System } from '../ecs/System';
-import { Entity } from '../ecs/Entity';
 import type { IGameInstance } from '../core/IGameInstance';
 import { Transform } from '../components/Transform';
 import { Building } from '../components/Building';
@@ -11,6 +10,7 @@ import {
   PRODUCTION_MODULE_UNITS,
 } from '@/data/buildings/dominion';
 import { findBuildingTarget } from '../combat/TargetAcquisition';
+import { fireFromStructure } from '../combat/structureFire';
 import { EnhancedAISystem } from './EnhancedAISystem';
 import { validateEntityAlive } from '@/utils/EntityValidator';
 import { deterministicDistance as distance, deterministicSqrt } from '@/utils/DeterministicMath';
@@ -186,11 +186,13 @@ export class BuildingMechanicsSystem extends System {
 
     if (!building || !transform) return;
 
-    // Check if landing spot is valid
+    const x = Math.round(command.position.x);
+    const y = Math.round(command.position.y);
+
     if (
-      !this.isValidLandingSpot(
-        command.position.x,
-        command.position.y,
+      !this.game.isValidBuildingPlacement(
+        x,
+        y,
         building.width,
         building.height,
         command.buildingId
@@ -204,12 +206,12 @@ export class BuildingMechanicsSystem extends System {
     }
 
     // Set landing target - building will fly there first, then land when it arrives
-    building.setPendingLanding(command.position.x, command.position.y);
-    building.setFlyingTarget(command.position.x, command.position.y);
+    building.setPendingLanding(x, y);
+    building.setFlyingTarget(x, y);
 
     this.game.eventBus.emit('building:landingQueued', {
       buildingId: command.buildingId,
-      position: command.position,
+      position: { x, y },
     });
   }
 
@@ -354,10 +356,6 @@ export class BuildingMechanicsSystem extends System {
 
       const aiPlayer = this.getAISystem()?.getAIPlayer(selectable.playerId);
 
-      if (building.isComplete() && building.supplyProvided > 0 && !aiPlayer) {
-        this.game.statePort.addMaxSupply(-building.supplyProvided, selectable.playerId);
-      }
-
       if (refundMinerals > 0 || refundPlasma > 0) {
         if (aiPlayer) {
           aiPlayer.minerals += refundMinerals;
@@ -387,57 +385,6 @@ export class BuildingMechanicsSystem extends System {
     }
   }
 
-  private isValidLandingSpot(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    excludeId: number
-  ): boolean {
-    return this.isValidBuildingSpot(x, y, width, height, excludeId);
-  }
-
-  private isValidBuildingSpot(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    excludeId: number
-  ): boolean {
-    const config = this.game.config;
-    if (x < 0 || y < 0 || x + width > config.mapWidth || y + height > config.mapHeight) {
-      return false;
-    }
-
-    const buildings = this.world.getEntitiesWith('Building', 'Transform');
-    for (const entity of buildings) {
-      if (entity.id === excludeId) continue;
-
-      const transform = entity.get<Transform>('Transform')!;
-      const building = entity.get<Building>('Building')!;
-
-      // Skip flying buildings (includes lifting, flying, and landing states)
-      if (
-        building.isFlying ||
-        building.state === 'lifting' ||
-        building.state === 'flying' ||
-        building.state === 'landing'
-      )
-        continue;
-
-      if (
-        x < transform.x + building.width + 1 &&
-        x + width > transform.x - 1 &&
-        y < transform.y + building.height + 1 &&
-        y + height > transform.y - 1
-      ) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
   public update(deltaTime: number): void {
     const dt = deltaTime / 1000;
     const gameTime = this.game.getGameTime();
@@ -452,6 +399,10 @@ export class BuildingMechanicsSystem extends System {
       if (!building || !transform || !selectable) continue;
 
       if (health?.isDead()) continue;
+      if (building.expiresAt !== null && gameTime >= building.expiresAt && health) {
+        health.current = 0;
+        continue;
+      }
 
       // Update lift/land animations
       if (building.state === 'lifting') {
@@ -499,6 +450,7 @@ export class BuildingMechanicsSystem extends System {
               // Snap to exact landing position
               transform.x = landX;
               transform.y = landY;
+              transform.z = this.game.getTerrainHeightAt(landX, landY);
 
               if (building.startLanding(landX, landY)) {
                 this.game.eventBus.emit('building:landingStart', {
@@ -620,36 +572,30 @@ export class BuildingMechanicsSystem extends System {
     if (!building.canAttack(gameTime)) return;
     if (building.state !== 'complete') return;
 
-    // Find enemies in range
-    const target = this.findBestTarget(transform, selectable.playerId, building.attackRange);
+    const target = findBuildingTarget(this.world, {
+      transform,
+      playerId: selectable.playerId,
+      teamId: selectable.teamId,
+      attackRange: building.attackRange + building.width / 2,
+    });
     if (!target) return;
 
-    const targetHealth = target.entity.get<Health>('Health')!;
-    const targetTransform = target.entity.get<Transform>('Transform')!;
-
-    // Apply damage
-    targetHealth.takeDamage(building.attackDamage, gameTime);
     building.lastAttackTime = gameTime;
-
-    this.game.eventBus.emit('combat:attack', {
-      attackerId: buildingId,
-      attackerPos: { x: transform.x, y: transform.y },
-      targetPos: { x: targetTransform.x, y: targetTransform.y },
-      damage: building.attackDamage,
-      fromBuilding: true,
-    });
-  }
-
-  /**
-   * Find best target using spatial grid for O(nearby) instead of O(all entities).
-   * Uses the shared TargetAcquisition utility with priority-based scoring.
-   */
-  private findBestTarget(
-    transform: Transform,
-    playerId: string,
-    range: number
-  ): { entity: Entity; distance: number } | null {
-    return findBuildingTarget(this.world, transform, playerId, range);
+    fireFromStructure(
+      this.game,
+      {
+        structureId: buildingId,
+        weaponOwnerType: building.buildingId,
+        playerId: selectable.playerId,
+        faction: building.faction,
+        damage: building.attackDamage,
+        damageType: 'normal',
+        projectileType: building.projectileType,
+        splashRadius: building.splashRadius,
+      },
+      transform,
+      target
+    );
   }
 
   // Check if a unit can be produced with current addon

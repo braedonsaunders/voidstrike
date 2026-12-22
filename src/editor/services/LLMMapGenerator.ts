@@ -12,7 +12,8 @@ import type {
   DecorationStyle,
   ResourceDirection,
 } from '@/data/maps/core/ElevationMap';
-import { generateMapWithResult } from '@/data/maps/core/ElevationMapGenerator';
+import { generateMap } from '@/data/maps/core/ElevationMapGenerator';
+import { repairMap } from '@/data/maps/repair';
 import type { MapData } from '@/data/maps/MapTypes';
 import {
   createBaseResources,
@@ -29,7 +30,7 @@ export type LLMProvider = 'claude' | 'openai' | 'gemini';
 export interface LLMConfig {
   provider: LLMProvider;
   apiKey: string;
-  model?: string;
+  model: string;
 }
 
 export interface MapGenerationSettings {
@@ -43,27 +44,12 @@ export interface MapGenerationSettings {
   borderStyle: 'rocks' | 'crystals' | 'trees' | 'mixed' | 'none';
 }
 
-export interface GenerationResult {
-  success: boolean;
-  mapData?: MapData;
-  blueprint?: MapBlueprint;
-  error?: string;
-  rawResponse?: unknown;
-}
-
 // Map sizes in cells
 const MAP_SIZES: Record<MapGenerationSettings['mapSize'], { width: number; height: number }> = {
   small: { width: 128, height: 128 },
   medium: { width: 192, height: 192 },
   large: { width: 320, height: 320 },
   huge: { width: 512, height: 512 },
-};
-
-// Default models per provider
-const DEFAULT_MODELS: Record<LLMProvider, string> = {
-  claude: 'claude-sonnet-4-20250514',
-  openai: 'gpt-4o',
-  gemini: 'gemini-2.0-flash',
 };
 
 // ============================================================================
@@ -278,20 +264,6 @@ const MAP_BLUEPRINT_SCHEMA = {
         },
       },
     },
-    destructibles: {
-      type: 'array',
-      description: 'Breakable rocks that block paths until destroyed',
-      items: {
-        type: 'object',
-        required: ['x', 'y', 'health'],
-        properties: {
-          x: { type: 'number' },
-          y: { type: 'number' },
-          health: { type: 'number', description: 'Health points (500-2000 typical)' },
-          size: { type: 'string', enum: ['small', 'medium', 'large'] },
-        },
-      },
-    },
     decorationRules: {
       type: 'object',
       description: 'Procedural decoration generation rules',
@@ -359,7 +331,7 @@ const MAP_BLUEPRINT_SCHEMA = {
             enum: [
               'rocks_small', 'rocks_large', 'rock_single', 'crystal_formation',
               'tree_dead', 'tree_alien', 'tree_pine_tall', 'tree_palm', 'tree_mushroom',
-              'bush', 'grass_clump', 'debris', 'ruined_wall', 'escape_pod',
+              'shrub', 'debris', 'ruined_wall', 'alien_tower',
             ],
           },
           x: { type: 'number' },
@@ -474,20 +446,6 @@ const GEMINI_SCHEMA = {
         },
       },
     },
-    destructibles: {
-      type: 'array',
-      description: 'Breakable rocks',
-      items: {
-        type: 'object',
-        required: ['x', 'y', 'health'],
-        properties: {
-          x: { type: 'number' },
-          y: { type: 'number' },
-          health: { type: 'integer', description: 'Health (500-2000)' },
-          size: { type: 'string', enum: ['small', 'medium', 'large'] },
-        },
-      },
-    },
     decorationRules: {
       type: 'object',
       description: 'Procedural decoration rules',
@@ -561,7 +519,6 @@ const SYSTEM_PROMPT = `You are an expert RTS map designer creating professional 
 
 ### Strategic Features
 - Watch towers: Place at contested locations for vision control
-- Destructible rocks: Block shortcuts, force early aggression to open paths
 - Forests: Block vision, create ambush opportunities
 - Void areas: Impassable chasms for visual drama
 
@@ -580,188 +537,176 @@ IMPORTANT:
 - Ensure every main base has a ramp to its natural
 - Create symmetric or rotationally symmetric layouts for fairness
 - Include decorationRules with appropriate border style and density
-- Place watch towers at strategic neutral locations
-- Consider destructible rocks to create alternate paths`;
+- Place watch towers at strategic neutral locations`;
 
 // ============================================================================
 // PROVIDER IMPLEMENTATIONS
 // ============================================================================
 
-interface ToolCallResult {
-  blueprint: MapBlueprint;
+const TOOL_NAME = 'generate_map_blueprint';
+const TOOL_DESCRIPTION = 'Generate a complete RTS map blueprint with terrain, bases, and decorations';
+/** Room for a detailed blueprint after any thinking. */
+const MAX_OUTPUT_TOKENS = 32_000;
+
+const PREFERRED_CLAUDE_MODEL = 'claude-opus-5-5';
+
+function getClaudeHeaders(apiKey: string): Record<string, string> {
+  return {
+    'x-api-key': apiKey,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
 }
 
-/**
- * Call Claude API with tool use
- */
-async function callClaude(config: LLMConfig, settings: MapGenerationSettings): Promise<ToolCallResult> {
-  const model = config.model || DEFAULT_MODELS.claude;
-  const size = MAP_SIZES[settings.mapSize];
-
-  const userPrompt = buildUserPrompt(settings, size);
-
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': config.apiKey,
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 8192,
-      system: SYSTEM_PROMPT,
-      tools: [
-        {
-          name: 'generate_map_blueprint',
-          description: 'Generate a complete RTS map blueprint with terrain, bases, and decorations',
-          input_schema: MAP_BLUEPRINT_SCHEMA,
-        },
-      ],
-      tool_choice: { type: 'tool', name: 'generate_map_blueprint' },
-      messages: [{ role: 'user', content: userPrompt }],
-    }),
+async function request<T>(url: string, headers: Record<string, string>, body?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { ...headers, ...(body !== undefined && { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
-
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Claude API error: ${response.status} - ${error}`);
+  const data = await response.json().catch(() => null);
+  if (response.ok) return data as T;
+  if (response.status === 401 || response.status === 403) {
+    throw new Error('The provider did not accept this API key.');
   }
-
-  const data = await response.json();
-
-  // Extract tool use from response
-  const toolUse = data.content?.find((block: { type: string }) => block.type === 'tool_use');
-  if (!toolUse || toolUse.name !== 'generate_map_blueprint') {
-    throw new Error('Claude did not return expected tool call');
-  }
-
-  return { blueprint: toolUse.input as MapBlueprint };
+  throw new Error(data?.error?.message ?? `The provider answered with error ${response.status}.`);
 }
 
 /**
- * Call OpenAI API with function calling
+ * The models an API key can use, best default first. Asking the provider means
+ * the list never goes out of date.
  */
-async function callOpenAI(config: LLMConfig, settings: MapGenerationSettings): Promise<ToolCallResult> {
-  const model = config.model || DEFAULT_MODELS.openai;
-  const size = MAP_SIZES[settings.mapSize];
+export async function listModels(provider: LLMProvider, apiKey: string): Promise<string[]> {
+  switch (provider) {
+    case 'claude': {
+      const { data } = await request<{ data: Array<{ id: string }> }>(
+        'https://api.anthropic.com/v1/models?limit=100',
+        getClaudeHeaders(apiKey)
+      );
+      const ids = data.map(({ id }) => id);
+      return ids.includes(PREFERRED_CLAUDE_MODEL)
+        ? [PREFERRED_CLAUDE_MODEL, ...ids.filter((id) => id !== PREFERRED_CLAUDE_MODEL)]
+        : ids;
+    }
+    case 'openai': {
+      const { data } = await request<{ data: Array<{ id: string; created: number }> }>(
+        'https://api.openai.com/v1/models',
+        { Authorization: `Bearer ${apiKey}` }
+      );
+      return data
+        .filter(({ id }) => id.startsWith('gpt-'))
+        .filter(({ id }) => !/audio|realtime|image|tts|transcribe|search|codex|instruct/.test(id))
+        .sort((a, b) => b.created - a.created)
+        .map(({ id }) => id);
+    }
+    case 'gemini': {
+      const { models } = await request<{
+        models: Array<{ name: string; supportedGenerationMethods?: string[] }>;
+      }>('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+        'x-goog-api-key': apiKey,
+      });
+      return models
+        .filter(({ supportedGenerationMethods }) =>
+          supportedGenerationMethods?.includes('generateContent')
+        )
+        .map(({ name }) => name.replace('models/', ''))
+        .filter((name) => name.startsWith('gemini') && !/image|tts|audio|live/.test(name))
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    }
+  }
+}
 
-  const userPrompt = buildUserPrompt(settings, size);
+async function callClaude({ apiKey, model }: LLMConfig, prompt: string): Promise<MapBlueprint> {
+  const response = await request<{
+    stop_reason: string;
+    content: Array<{ type: string; name?: string; input?: unknown }>;
+  }>('https://api.anthropic.com/v1/messages', getClaudeHeaders(apiKey), {
+    model,
+    max_tokens: MAX_OUTPUT_TOKENS,
+    system: SYSTEM_PROMPT,
+    tools: [
+      { name: TOOL_NAME, description: TOOL_DESCRIPTION, input_schema: MAP_BLUEPRINT_SCHEMA },
+    ],
+    // Current models reject a forced tool, so the prompt asks for it instead
+    tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+    messages: [
+      { role: 'user', content: `${prompt}\n\nAnswer with one call to the ${TOOL_NAME} tool.` },
+    ],
+  });
+  if (response.stop_reason === 'refusal') throw new Error('Claude declined to make this map.');
+  if (response.stop_reason === 'max_tokens') throw new Error('The map got too long. Try a smaller one.');
+  const call = response.content.find(({ type, name }) => type === 'tool_use' && name === TOOL_NAME);
+  if (!call) throw new Error('Claude did not return a map. Try again.');
+  return call.input as MapBlueprint;
+}
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.apiKey}`,
-    },
-    body: JSON.stringify({
+async function callOpenAI({ apiKey, model }: LLMConfig, prompt: string): Promise<MapBlueprint> {
+  const response = await request<{
+    choices?: Array<{
+      message?: { tool_calls?: Array<{ function?: { name: string; arguments: string } }> };
+    }>;
+  }>(
+    'https://api.openai.com/v1/chat/completions',
+    { Authorization: `Bearer ${apiKey}` },
+    {
       model,
-      max_tokens: 8192,
+      max_completion_tokens: MAX_OUTPUT_TOKENS,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: userPrompt },
+        { role: 'user', content: prompt },
       ],
       tools: [
         {
           type: 'function',
           function: {
-            name: 'generate_map_blueprint',
-            description: 'Generate a complete RTS map blueprint with terrain, bases, and decorations',
+            name: TOOL_NAME,
+            description: TOOL_DESCRIPTION,
             parameters: MAP_BLUEPRINT_SCHEMA,
           },
         },
       ],
-      tool_choice: { type: 'function', function: { name: 'generate_map_blueprint' } },
-    }),
-  });
-
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`OpenAI API error: ${response.status} - ${error}`);
-  }
-
-  const data = await response.json();
-
-  // Extract function call from response
-  const toolCall = data.choices?.[0]?.message?.tool_calls?.[0];
-  if (!toolCall || toolCall.function?.name !== 'generate_map_blueprint') {
-    throw new Error('OpenAI did not return expected function call');
-  }
-
-  const blueprint = JSON.parse(toolCall.function.arguments);
-  return { blueprint };
-}
-
-/**
- * Call Gemini API with function calling
- */
-async function callGemini(config: LLMConfig, settings: MapGenerationSettings): Promise<ToolCallResult> {
-  const model = config.model || DEFAULT_MODELS.gemini;
-  const size = MAP_SIZES[settings.mapSize];
-
-  const userPrompt = buildUserPrompt(settings, size);
-
-  // Gemini uses a different API structure
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.apiKey}`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_PROMPT }],
-        },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: userPrompt }],
-          },
-        ],
-        tools: [
-          {
-            functionDeclarations: [
-              {
-                name: 'generate_map_blueprint',
-                description: 'Generate a complete RTS map blueprint with terrain, bases, and decorations',
-                parameters: GEMINI_SCHEMA,
-              },
-            ],
-          },
-        ],
-        toolConfig: {
-          functionCallingConfig: {
-            mode: 'ANY',
-            allowedFunctionNames: ['generate_map_blueprint'],
-          },
-        },
-        generationConfig: {
-          maxOutputTokens: 8192,
-        },
-      }),
+      tool_choice: { type: 'function', function: { name: TOOL_NAME } },
     }
   );
-
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Gemini API error: ${response.status} - ${error}`);
-  }
-
-  const data = await response.json();
-
-  // Extract function call from Gemini response
-  const functionCall = data.candidates?.[0]?.content?.parts?.find(
-    (part: { functionCall?: unknown }) => part.functionCall
-  )?.functionCall;
-
-  if (!functionCall || functionCall.name !== 'generate_map_blueprint') {
-    throw new Error('Gemini did not return expected function call');
-  }
-
-  return { blueprint: functionCall.args as MapBlueprint };
+  const call = response.choices?.[0]?.message?.tool_calls?.[0]?.function;
+  if (call?.name !== TOOL_NAME) throw new Error('OpenAI did not return a map. Try again.');
+  return JSON.parse(call.arguments) as MapBlueprint;
 }
+
+async function callGemini({ apiKey, model }: LLMConfig, prompt: string): Promise<MapBlueprint> {
+  const response = await request<{
+    candidates?: Array<{
+      content?: { parts?: Array<{ functionCall?: { name: string; args: unknown } }> };
+    }>;
+  }>(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    { 'x-goog-api-key': apiKey },
+    {
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      tools: [
+        {
+          functionDeclarations: [
+            { name: TOOL_NAME, description: TOOL_DESCRIPTION, parameters: GEMINI_SCHEMA },
+          ],
+        },
+      ],
+      toolConfig: {
+        functionCallingConfig: { mode: 'ANY', allowedFunctionNames: [TOOL_NAME] },
+      },
+      generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
+    }
+  );
+  const call = response.candidates?.[0]?.content?.parts?.find(({ functionCall }) => functionCall)
+    ?.functionCall;
+  if (call?.name !== TOOL_NAME) throw new Error('Gemini did not return a map. Try again.');
+  return call.args as MapBlueprint;
+}
+
+const PROVIDERS: Record<
+  LLMProvider,
+  (config: LLMConfig, prompt: string) => Promise<MapBlueprint>
+> = { claude: callClaude, openai: callOpenAI, gemini: callGemini };
 
 // ============================================================================
 // PROMPT BUILDING
@@ -857,7 +802,6 @@ function buildUserPrompt(settings: MapGenerationSettings, size: { width: number;
     '   - Natural to third base area (required)',
     '   - Third to center/contested areas',
     '4. Add watch towers at strategic neutral locations',
-    '5. Consider destructible rocks for alternate paths',
     '6. Ensure natural flow from main → natural → third → center',
     '',
     '**Map Variety**:',
@@ -874,66 +818,26 @@ function buildUserPrompt(settings: MapGenerationSettings, size: { width: number;
 // MAIN GENERATION FUNCTION
 // ============================================================================
 
-/**
- * Generate a map using the specified LLM provider
- */
+/** Describe a map to a language model and build what it comes up with. */
 export async function generateMapWithLLM(
   config: LLMConfig,
   settings: MapGenerationSettings
-): Promise<GenerationResult> {
-  try {
-    // Call the appropriate provider
-    let result: ToolCallResult;
+): Promise<MapData> {
+  const prompt = buildUserPrompt(settings, MAP_SIZES[settings.mapSize]);
+  const blueprint = await PROVIDERS[config.provider](config, prompt);
+  return buildMap(blueprint, settings);
+}
 
-    switch (config.provider) {
-      case 'claude':
-        result = await callClaude(config, settings);
-        break;
-      case 'openai':
-        result = await callOpenAI(config, settings);
-        break;
-      case 'gemini':
-        result = await callGemini(config, settings);
-        break;
-      default:
-        throw new Error(`Unknown provider: ${config.provider}`);
-    }
-
-    // Validate and fix the blueprint
-    const blueprint = validateAndFixBlueprint(result.blueprint, settings);
-
-    // Generate the full map data with connectivity validation and auto-fix
-    const mapResult = generateMapWithResult(blueprint, {
-      validate: true,
-      autoFix: true,
-      verbose: true,
-    });
-
-    // Log connectivity messages
-    for (const msg of mapResult.messages) {
-      debugInitialization.log(msg);
-    }
-
-    // Warn if connectivity issues remain after auto-fix
-    if (mapResult.connectivity && !mapResult.connectivity.valid) {
-      debugInitialization.warn(
-        `[LLMMapGenerator] Map has connectivity issues that could not be auto-fixed. ` +
-        `${mapResult.connectivity.issues.length} issues remain.`
-      );
-    }
-
-    return {
-      success: true,
-      mapData: mapResult.mapData,
-      blueprint,
-    };
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error occurred',
-      rawResponse: error,
-    };
-  }
+/** Models get details wrong, so the result is corrected until it is playable. */
+export async function buildMap(
+  blueprint: MapBlueprint,
+  settings: MapGenerationSettings
+): Promise<MapData> {
+  const { map, changes } = await repairMap(
+    generateMap(validateAndFixBlueprint(blueprint, settings))
+  );
+  if (changes.length > 0) debugInitialization.log('[LLMMapGenerator] Repaired:', changes);
+  return map;
 }
 
 // Elevation constants for base generation
@@ -1796,56 +1700,4 @@ export function getStoredApiKey(provider: LLMProvider): string | null {
     return sessionStorage.getItem(`${API_KEY_STORAGE_PREFIX}${provider}`);
   }
   return null;
-}
-
-/**
- * Clear stored API key
- */
-export function clearApiKey(provider: LLMProvider): void {
-  if (typeof window !== 'undefined') {
-    sessionStorage.removeItem(`${API_KEY_STORAGE_PREFIX}${provider}`);
-  }
-}
-
-/**
- * Test API key validity with a minimal request
- */
-export async function testApiKey(provider: LLMProvider, apiKey: string): Promise<boolean> {
-  try {
-    switch (provider) {
-      case 'claude': {
-        const response = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-            'anthropic-dangerous-direct-browser-access': 'true',
-          },
-          body: JSON.stringify({
-            model: 'claude-sonnet-4-20250514',
-            max_tokens: 1,
-            messages: [{ role: 'user', content: 'Hi' }],
-          }),
-        });
-        return response.ok || response.status === 400; // 400 = valid key but bad request
-      }
-      case 'openai': {
-        const response = await fetch('https://api.openai.com/v1/models', {
-          headers: { 'Authorization': `Bearer ${apiKey}` },
-        });
-        return response.ok;
-      }
-      case 'gemini': {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`
-        );
-        return response.ok;
-      }
-      default:
-        return false;
-    }
-  } catch {
-    return false;
-  }
 }

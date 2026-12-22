@@ -1,7 +1,7 @@
 /**
  * Movement System - RTS-Style Clumping & Formations
  *
- * Handles unit movement using Recast's DetourCrowd for collision avoidance.
+ * Moves units along navmesh paths, with steering forces for local spacing.
  * Implements RTS-style "magic box" detection for clump vs formation behavior:
  * - Target OUTSIDE selection bounding box → units converge to same point (clump)
  * - Target INSIDE bounding box → units preserve relative spacing (formation nudge)
@@ -10,7 +10,7 @@
  *
  * This system is a thin wrapper around the modular movement subsystems:
  * - FlockingBehavior: Boids-style steering (separation, cohesion, alignment)
- * - PathfindingMovement: A-star/navmesh pathfinding and crowd simulation
+ * - PathfindingMovement: Path requests and terrain-constrained movement
  * - FormationMovement: Magic box detection and group formations
  * - MovementOrchestrator: Main coordinator that ties everything together
  */

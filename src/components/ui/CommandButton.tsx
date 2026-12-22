@@ -70,7 +70,7 @@ function CommandButtonInner({
       </span>
 
       {/* Hotkey badge */}
-      <span className="absolute bottom-0 right-0.5 text-[7px] text-void-500 font-mono">
+      <span className="absolute bottom-0 right-0.5 text-[7px] text-void-400 font-mono">
         {shortcut}
       </span>
 

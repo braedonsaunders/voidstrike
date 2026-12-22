@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { IWorldProvider, IEntity } from '@/engine/ecs/IWorldProvider';
+import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { Transform } from '@/engine/components/Transform';
 import { Resource, OPTIMAL_WORKERS_PER_MINERAL, OPTIMAL_WORKERS_PER_PLASMA } from '@/engine/components/Resource';
 import { Unit } from '@/engine/components/Unit';
@@ -10,91 +10,9 @@ import { useUIStore } from '@/store/uiStore';
 import { debugMesh } from '@/utils/debugLogger';
 import { distance } from '@/utils/math';
 import { scheduleGeometryDisposal } from './shared';
+import { cloneGeometryForGPU } from './utils/geometryUtils';
 // NOTE: Resources don't move, so we don't use velocity tracking (AAA optimization)
 // Velocity node returns zero for meshes without velocity attributes
-
-/**
- * Clone geometry with completely fresh GPU buffers for WebGPU.
- * Creates new TypedArrays for all attributes and index to ensure zero shared state
- * with the source geometry. This prevents "setIndexBuffer" crashes when source
- * geometry is disposed while clones are still being rendered.
- * Also ensures required attributes (like UVs) exist to prevent "Vertex buffer slot" errors.
- */
-function cloneGeometryForGPU(source: THREE.BufferGeometry): THREE.BufferGeometry {
-  const cloned = new THREE.BufferGeometry();
-
-  // Copy all attributes with fresh TypedArrays (no shared references)
-  // Skip color attributes - AI models bake AO into vertex colors causing artifacts
-  for (const name of Object.keys(source.attributes)) {
-    if (name === 'color' || name.match(/^_?color_?\d+$/i)) {
-      continue; // Skip vertex colors entirely
-    }
-    const srcAttr = source.attributes[name];
-    // Create a completely new TypedArray by slicing (creates a copy)
-    const newArray = srcAttr.array.slice(0);
-    const newAttr = new THREE.BufferAttribute(newArray, srcAttr.itemSize, srcAttr.normalized);
-    newAttr.needsUpdate = true;
-    cloned.setAttribute(name, newAttr);
-  }
-
-  // Copy index with fresh TypedArray if present
-  if (source.index) {
-    const srcIndex = source.index;
-    const newIndexArray = srcIndex.array.slice(0);
-    const newIndex = new THREE.BufferAttribute(newIndexArray, srcIndex.itemSize, srcIndex.normalized);
-    newIndex.needsUpdate = true;
-    cloned.setIndex(newIndex);
-  }
-
-  // Copy morph attributes if present
-  if (source.morphAttributes) {
-    for (const attrName of Object.keys(source.morphAttributes)) {
-      const srcMorphArray = source.morphAttributes[attrName];
-      cloned.morphAttributes[attrName] = srcMorphArray.map(srcAttr => {
-        const newArray = srcAttr.array.slice(0);
-        const newAttr = new THREE.BufferAttribute(newArray, srcAttr.itemSize, srcAttr.normalized);
-        newAttr.needsUpdate = true;
-        return newAttr;
-      });
-    }
-  }
-
-  // Copy bounding volumes if computed
-  if (source.boundingBox) {
-    cloned.boundingBox = source.boundingBox.clone();
-  }
-  if (source.boundingSphere) {
-    cloned.boundingSphere = source.boundingSphere.clone();
-  }
-
-  // Copy groups
-  for (const group of source.groups) {
-    cloned.addGroup(group.start, group.count, group.materialIndex);
-  }
-
-  // Ensure UV coordinates exist - required by many shaders (slot 1)
-  // Some models from Tripo/Meshy AI lack UVs, causing "Vertex buffer slot 1" errors
-  if (!cloned.attributes.uv && cloned.attributes.position) {
-    const posCount = cloned.attributes.position.count;
-    const uvArray = new Float32Array(posCount * 2);
-    // Generate basic UV coords based on position (simple projection)
-    const pos = cloned.attributes.position;
-    for (let i = 0; i < posCount; i++) {
-      uvArray[i * 2] = pos.getX(i) * 0.5 + 0.5;
-      uvArray[i * 2 + 1] = pos.getZ(i) * 0.5 + 0.5;
-    }
-    cloned.setAttribute('uv', new THREE.BufferAttribute(uvArray, 2));
-  }
-
-  // Ensure normal coordinates exist - required for proper lighting and SSAO
-  // Some models from Tripo/Meshy AI lack normals, causing GTAO to reconstruct
-  // normals from depth gradients which creates visible triangular artifacts
-  if (!cloned.attributes.normal && cloned.attributes.position) {
-    cloned.computeVertexNormals();
-  }
-
-  return cloned;
-}
 
 interface InstancedResourceGroup {
   mesh: THREE.InstancedMesh;
@@ -192,9 +110,6 @@ export class ResourceRenderer {
   private readonly _workerCountCache: Map<number, number> = new Map();
 
   // PERF: Cached and sorted entity list - only rebuild when entity set changes
-  private _cachedSortedEntities: { id: number; entity: IEntity }[] = [];
-  private _lastEntityCount: number = -1;
-  private _lastEntityIdSum: number = 0; // Checksum to detect entity changes
 
   constructor(scene: THREE.Scene, world: IWorldProvider, terrain?: Terrain) {
     this.scene = scene;
@@ -281,7 +196,7 @@ export class ResourceRenderer {
           // Clone geometry with proper GPU buffer initialization.
           // This avoids sharing disposal lifecycle with asset cache and
           // ensures required attributes (UVs) exist for WebGPU shaders.
-          geometry = cloneGeometryForGPU(child.geometry);
+          geometry = cloneGeometryForGPU(child.geometry, { recomputeNormals: false });
           material = child.material;
           // Get world quaternion to extract X/Z rotations that stand the model upright
           child.getWorldQuaternion(tempQuat);
@@ -629,25 +544,7 @@ export class ResourceRenderer {
     // PERF: Update frustum for culling
     this.updateFrustum();
 
-    // Get entities and check if we need to rebuild sorted cache
-    const rawEntities = this.world.getEntitiesWith('Transform', 'Resource');
-    const entityCount = rawEntities.length;
-
-    // PERF: Compute simple checksum of entity IDs to detect changes
-    // Sum of IDs changes when any entity is added/removed (even with same count)
-    let entityIdSum = 0;
-    for (let i = 0; i < rawEntities.length; i++) {
-      entityIdSum += rawEntities[i].id;
-    }
-
-    // Rebuild when count OR composition changes
-    // TAA requires stable ID-based ordering for velocity tracking
-    if (entityCount !== this._lastEntityCount || entityIdSum !== this._lastEntityIdSum) {
-      this._cachedSortedEntities = [...rawEntities].map(e => ({ id: e.id, entity: e })).sort((a, b) => a.id - b.id);
-      this._lastEntityCount = entityCount;
-      this._lastEntityIdSum = entityIdSum;
-    }
-    const entities = this._cachedSortedEntities.map(e => e.entity);
+    const entities = this.world.getEntitiesWith('Transform', 'Resource');
 
     // Reset instance counts
     // PERF: Use .length = 0 instead of = [] to avoid GC pressure from allocating new arrays every frame
@@ -702,7 +599,7 @@ export class ResourceRenderer {
       }
 
       // Skip plasma geysers that have a refinery built on them
-      if (resource.resourceType === 'plasma' && resource.hasRefinery()) {
+      if (resource.resourceType === 'plasma' && resource.hasExtractor()) {
         continue;
       }
 

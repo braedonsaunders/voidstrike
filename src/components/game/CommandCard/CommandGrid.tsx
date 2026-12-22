@@ -1,89 +1,48 @@
 'use client';
 
-import { memo, useCallback } from 'react';
-import { getWorkerBridge } from '@/engine/workers';
+import { memo } from 'react';
 import { CommandButton } from '@/components/ui/CommandButton';
 import { EmptySlot } from '@/components/ui/EmptySlot';
 import { getCommandIcon } from '@/utils/commandIcons';
-import { getDisabledCommandFeedback } from './getDisabledCommandFeedback';
-import { CommandButtonData } from './types';
+import { COMMAND_SLOTS } from './constants';
+import type { CommandButtonData } from './types';
 
 interface CommandGridProps {
   commands: CommandButtonData[];
-  minerals: number;
-  plasma: number;
-  supply: number;
-  maxSupply: number;
-  hoveredCmd: string | null;
-  setHoveredCmd: (id: string | null) => void;
+  onHover: (id: string | null) => void;
+  onDisabledClick: (command: CommandButtonData) => void;
 }
 
-/**
- * Grid layout for command buttons (4 columns, 3 rows).
- */
-function CommandGridInner({
+/** Command buttons in four columns and three rows. */
+export const CommandGrid = memo(function CommandGrid({
   commands,
-  minerals,
-  plasma,
-  supply,
-  maxSupply,
-  hoveredCmd: _hoveredCmd,
-  setHoveredCmd,
+  onHover,
+  onDisabledClick,
 }: CommandGridProps) {
-  // Handle clicks on disabled buttons to play resource alerts
-  const handleDisabledClick = useCallback(
-    (cmd: CommandButtonData) => {
-      if (!cmd.isDisabled) return;
-
-      const bridge = getWorkerBridge();
-      if (!bridge) return;
-
-      const feedback = getDisabledCommandFeedback(cmd, {
-        minerals,
-        plasma,
-        supply,
-        maxSupply,
-      });
-
-      if (feedback.audioEvent) {
-        bridge.eventBus.emit(feedback.audioEvent, {});
-      }
-
-      if (feedback.uiError) {
-        bridge.eventBus.emit('ui:error', { message: feedback.uiError });
-      }
-    },
-    [minerals, plasma, supply, maxSupply]
-  );
-
   return (
     <div className="grid grid-cols-4 gap-1.5">
-      {commands.map((cmd) => (
+      {commands.map((command) => (
         <div
-          key={cmd.id}
+          key={command.id}
           className="relative"
-          onMouseEnter={() => setHoveredCmd(cmd.id)}
-          onMouseLeave={() => setHoveredCmd(null)}
+          onMouseEnter={() => onHover(command.id)}
+          onMouseLeave={() => onHover(null)}
         >
           <CommandButton
-            icon={getCommandIcon(cmd.id)}
-            label={cmd.label}
-            shortcut={cmd.shortcut}
-            onClick={cmd.action}
-            onDisabledClick={() => handleDisabledClick(cmd)}
-            isDisabled={cmd.isDisabled}
-            hasCost={!!cmd.cost}
-            isBackButton={cmd.id === 'back'}
+            icon={getCommandIcon(command.id)}
+            label={command.label}
+            shortcut={command.shortcut}
+            onClick={command.action}
+            onDisabledClick={() => onDisabledClick(command)}
+            isDisabled={command.isDisabled}
+            hasCost={command.cost !== undefined}
+            isBackButton={command.id === 'back'}
           />
         </div>
       ))}
-
-      {/* Empty slots */}
-      {Array.from({ length: Math.max(0, 12 - commands.length) }).map((_, i) => (
-        <EmptySlot key={`empty-${i}`} />
+      {Array.from({ length: COMMAND_SLOTS - commands.length }, (_, index) => (
+        <EmptySlot key={`empty-${index}`} />
       ))}
     </div>
   );
-}
-
-export const CommandGrid = memo(CommandGridInner);
+});

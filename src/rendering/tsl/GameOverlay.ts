@@ -38,6 +38,7 @@ import { Resource } from '@/engine/components/Resource';
 import { GameOverlayType } from '@/store/uiStore';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { getRecastNavigation } from '@/engine/pathfinding/RecastNavigation';
+import { getSimulationTerrain } from '@/data/maps/simulationMap';
 import {
   computeMapHash,
   getOverlayCache,
@@ -682,11 +683,8 @@ export class TSLGameOverlayManager {
     const startTime = performance.now();
 
     const recast = getRecastNavigation();
-    if (!recast.isReady()) {
-      debugPathfinding.warn('[NavmeshOverlay] Recast not ready');
-      this.navmeshIsComputing = false;
-      return;
-    }
+    // The simulation's navigation lives in the worker, so build a copy to look at
+    if (!recast.isReady()) await recast.loadTerrain(getSimulationTerrain(this.mapData));
 
     const { width, height, terrain } = this.mapData;
     const totalCells = width * height;

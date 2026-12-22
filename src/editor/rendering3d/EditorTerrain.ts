@@ -1,492 +1,257 @@
 /**
- * EditorTerrain - High-performance 3D terrain mesh for the map editor
+ * EditorTerrain - The ground of the map being edited.
  *
- * Performance optimizations:
- * - Pre-allocated typed arrays (no GC pressure)
- * - In-place buffer updates (no geometry recreation)
- * - Simplified material (MeshLambertMaterial)
- * - Chunked partial updates
+ * Heights live in the mesh and colors in a texture with one pixel per cell, so
+ * an edit only touches the rows that changed. The grid and the cells a tool is
+ * about to change are drawn by the shader on top.
  */
 
 import * as THREE from 'three';
-import type { EditorMapData, EditorCell } from '../config/EditorConfig';
-import { CliffMesh } from './CliffMesh';
-import { GuardrailMesh } from './GuardrailMesh';
-import { EditorWater } from './EditorWater';
-import { clamp } from '@/utils/math';
+import { ELEVATION_TO_HEIGHT_FACTOR } from '@/data/pathfinding.config';
+import { getTerrainPalette, writeCellColor } from '@/rendering/terrainColors';
+import type { EditorMapData } from '../config/EditorConfig';
+import type { Point } from '../tools/terrain';
 
-// Height scale factor (matches game terrain)
-const HEIGHT_SCALE = 0.04;
-
-// Editor biome colors (matches game biomes) - pre-computed RGB values
-const BIOME_COLORS: Record<string, { ground: [number, number, number][]; cliff: [number, number, number] }> = {
-  grassland: {
-    ground: [[0.227, 0.420, 0.208], [0.290, 0.545, 0.271], [0.176, 0.353, 0.157]],
-    cliff: [0.353, 0.353, 0.353],
-  },
-  desert: {
-    ground: [[0.769, 0.639, 0.353], [0.831, 0.702, 0.416], [0.706, 0.576, 0.290]],
-    cliff: [0.545, 0.420, 0.290],
-  },
-  frozen: {
-    ground: [[0.784, 0.847, 0.910], [0.878, 0.941, 1.0], [0.627, 0.722, 0.784]],
-    cliff: [0.471, 0.533, 0.627],
-  },
-  volcanic: {
-    ground: [[0.165, 0.165, 0.165], [0.227, 0.227, 0.227], [0.102, 0.102, 0.102]],
-    cliff: [0.227, 0.188, 0.188],
-  },
-  void: {
-    ground: [[0.102, 0.063, 0.188], [0.165, 0.125, 0.251], [0.063, 0.031, 0.125]],
-    cliff: [0.165, 0.125, 0.251],
-  },
-  jungle: {
-    ground: [[0.165, 0.290, 0.145], [0.227, 0.353, 0.208], [0.102, 0.227, 0.082]],
-    cliff: [0.290, 0.353, 0.290],
-  },
-};
-
-// Feature color multipliers (RGB)
-const FEATURE_COLORS: Record<string, [number, number, number]> = {
-  none: [1, 1, 1],
-  water_shallow: [0.4, 0.6, 0.9],
-  water_deep: [0.2, 0.3, 0.7],
-  forest_light: [0.5, 0.7, 0.4],
-  forest_dense: [0.3, 0.5, 0.2],
-  mud: [0.5, 0.4, 0.25],
-  road: [0.7, 0.65, 0.55],
-  void: [0.15, 0.1, 0.25],
-  cliff: [0.45, 0.4, 0.35],
-};
-
-export interface EditorTerrainConfig {
-  cellSize?: number;
-}
+const RAY_STEP = 0.5;
+const HIGHLIGHT_OPACITY = 0.55;
+const GRID_OPACITY = 0.1;
 
 export class EditorTerrain {
-  public mesh: THREE.Mesh;
-  public mapData: EditorMapData | null = null;
+  public readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
 
-  // Platform terrain rendering
-  private cliffMesh: CliffMesh;
-  private guardrailMesh: GuardrailMesh;
-  private waterMesh: EditorWater;
-  private showGuardrails: boolean = true;
+  private map: EditorMapData | null = null;
+  private heights = new Float32Array(0);
+  private colors: THREE.DataTexture | null = null;
+  private highlight: THREE.DataTexture | null = null;
+  private highlighted: number[] = [];
 
-  private cellSize: number;
-  private geometry: THREE.BufferGeometry;
-  private material: THREE.MeshLambertMaterial;
+  private readonly uniforms = {
+    uHighlight: { value: null as THREE.Texture | null },
+    uHighlightColor: { value: new THREE.Color(0x9f75ff) },
+    uGridOpacity: { value: GRID_OPACITY },
+    uMapSize: { value: new THREE.Vector2(1, 1) },
+  };
 
-  // Pre-allocated buffers
-  private positions: Float32Array | null = null;
-  private colors: Float32Array | null = null;
-  private normals: Float32Array | null = null;
-
-  // Heightmap for raycasting (pre-allocated)
-  private heightMap: Float32Array;
-  private gridWidth: number = 0;
-  private gridHeight: number = 0;
-
-  // Current biome colors
-  private currentBiome: string = 'grassland';
-
-  // Dirty region tracking for partial updates
-  private dirtyMinX: number = Infinity;
-  private dirtyMaxX: number = -Infinity;
-  private dirtyMinY: number = Infinity;
-  private dirtyMaxY: number = -Infinity;
-  private isDirty: boolean = false;
-
-  constructor(config: EditorTerrainConfig = {}) {
-    this.cellSize = config.cellSize ?? 1;
-    this.heightMap = new Float32Array(0);
-
-    // Create empty geometry
-    this.geometry = new THREE.BufferGeometry();
-
-    // Use Lambert material - faster than Standard
-    this.material = new THREE.MeshLambertMaterial({
-      vertexColors: true,
-      side: THREE.FrontSide,
-    });
-
-    this.mesh = new THREE.Mesh(this.geometry, this.material);
-    this.mesh.rotation.x = -Math.PI / 2;
-    this.mesh.frustumCulled = false; // Always render (editor viewport)
-
-    // Create platform terrain meshes (cliff faces and guardrails)
-    this.cliffMesh = new CliffMesh({ cellSize: this.cellSize });
-    this.guardrailMesh = new GuardrailMesh({ cellSize: this.cellSize });
-    this.waterMesh = new EditorWater();
-
-    // Add as children (inherits rotation)
-    this.mesh.add(this.cliffMesh.mesh);
-    this.mesh.add(this.guardrailMesh.mesh);
-    this.mesh.add(this.waterMesh.group);
-
-    // Counter-rotate water mesh to cancel parent terrain rotation.
-    // EditorWater creates geometry in world space (Y = height), but as a child of
-    // the terrain mesh (rotated -90 around X), it needs compensation.
-    this.waterMesh.group.rotation.x = Math.PI / 2;
+  constructor() {
+    const material = new THREE.MeshLambertMaterial();
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.uniforms);
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform sampler2D uHighlight;
+          uniform vec3 uHighlightColor;
+          uniform float uGridOpacity;
+          uniform vec2 uMapSize;`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec2 cell = vMapUv * uMapSize;
+          vec2 edge = min(fract(cell), 1.0 - fract(cell)) / fwidth(cell);
+          // Fades out before the lines would run together
+          float spacing = 1.0 / max(fwidth(cell).x, fwidth(cell).y);
+          float line = (1.0 - min(min(edge.x, edge.y), 1.0)) * smoothstep(3.0, 10.0, spacing);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), line * uGridOpacity);
+          diffuseColor.rgb = mix(
+            diffuseColor.rgb,
+            uHighlightColor,
+            texture2D(uHighlight, vMapUv).r * ${HIGHLIGHT_OPACITY}
+          );`
+        );
+    };
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+    this.mesh.frustumCulled = false;
   }
 
-  /**
-   * Load map data and build terrain
-   */
-  public loadMap(mapData: EditorMapData): void {
-    this.mapData = mapData;
-    this.currentBiome = mapData.biomeId;
-    this.gridWidth = mapData.width + 1;
-    this.gridHeight = mapData.height + 1;
-
-    const vertexCount = this.gridWidth * this.gridHeight;
-
-    // Allocate buffers
-    this.positions = new Float32Array(vertexCount * 3);
-    this.colors = new Float32Array(vertexCount * 3);
-    this.normals = new Float32Array(vertexCount * 3);
-    this.heightMap = new Float32Array(vertexCount);
-
-    // Build indices (never changes)
-    const indexCount = mapData.width * mapData.height * 6;
-    const indices = new Uint32Array(indexCount);
-    let idx = 0;
-
-    for (let y = 0; y < mapData.height; y++) {
-      for (let x = 0; x < mapData.width; x++) {
-        const tl = y * this.gridWidth + x;
-        const tr = tl + 1;
-        const bl = tl + this.gridWidth;
-        const br = bl + 1;
-
-        indices[idx++] = tl;
-        indices[idx++] = bl;
-        indices[idx++] = tr;
-        indices[idx++] = tr;
-        indices[idx++] = bl;
-        indices[idx++] = br;
-      }
+  /** Show a map, updating only what differs from the one shown before. */
+  public setMap(map: EditorMapData): void {
+    const previous = this.map;
+    this.map = map;
+    if (previous?.width !== map.width || previous?.height !== map.height) {
+      this.allocate(map);
+      this.updateRows(0, map.height - 1);
+      return;
     }
-
-    // Set up geometry with buffers
-    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
-    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
-    this.geometry.setAttribute('normal', new THREE.BufferAttribute(this.normals, 3));
-    this.geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-
-    // Build all vertices
-    this.rebuildAllVertices();
-
-    // Build platform terrain meshes (cliffs and guardrails)
-    this.cliffMesh.buildFromMapData(mapData);
-    this.guardrailMesh.buildFromMapData(mapData);
-    this.guardrailMesh.setVisible(this.showGuardrails);
-
-    // Build water meshes
-    this.waterMesh.buildFromEditorData(mapData.terrain, mapData.width, mapData.height);
+    const isRepainted = previous.biomeId !== map.biomeId;
+    let first = Infinity;
+    let last = -1;
+    for (let y = 0; y < map.height; y++) {
+      if (!isRepainted && previous.terrain[y] === map.terrain[y]) continue;
+      first = Math.min(first, y);
+      last = y;
+    }
+    if (last >= 0) this.updateRows(first, last);
   }
 
-  /**
-   * Mark cells as dirty for partial updates
-   */
-  public markCellsDirty(cells: Array<{ x: number; y: number }>): void {
+  public setGridVisible(isVisible: boolean): void {
+    this.uniforms.uGridOpacity.value = isVisible ? GRID_OPACITY : 0;
+  }
+
+  /** Mark the cells a tool is about to change. */
+  public setHighlight(cells: readonly Point[], color = 0x9f75ff): void {
+    if (!this.highlight || !this.map) return;
+    const pixels = this.highlight.image.data as Uint8Array;
+    if (cells.length === 0 && this.highlighted.length === 0) return;
+    for (const index of this.highlighted) pixels[index] = 0;
+    this.highlighted = [];
     for (const { x, y } of cells) {
-      // Expand dirty region (include neighboring vertices)
-      this.dirtyMinX = Math.min(this.dirtyMinX, clamp(x - 1, 0, this.gridWidth - 1));
-      this.dirtyMaxX = Math.max(this.dirtyMaxX, clamp(x + 2, 0, this.gridWidth - 1));
-      this.dirtyMinY = Math.min(this.dirtyMinY, clamp(y - 1, 0, this.gridHeight - 1));
-      this.dirtyMaxY = Math.max(this.dirtyMaxY, clamp(y + 2, 0, this.gridHeight - 1));
+      if (x < 0 || y < 0 || x >= this.map.width || y >= this.map.height) continue;
+      const index = y * this.map.width + x;
+      pixels[index] = 255;
+      this.highlighted.push(index);
     }
-    this.isDirty = true;
+    this.uniforms.uHighlightColor.value.set(color);
+    this.highlight.needsUpdate = true;
   }
 
-  /**
-   * Apply cell updates directly to internal state.
-   * This is called synchronously during painting to ensure the mesh
-   * reflects updates immediately, before React state propagates.
-   */
-  public applyCellUpdates(updates: Array<{ x: number; y: number; cell: Partial<EditorCell> }>): void {
-    if (!this.mapData) return;
+  public getHeightAt(x: number, y: number): number {
+    if (!this.map) return 0;
+    const { width, height } = this.map;
+    const cellX = Math.min(width - 1, Math.max(0, Math.floor(x)));
+    const cellY = Math.min(height - 1, Math.max(0, Math.floor(y)));
+    const fractionX = Math.min(1, Math.max(0, x - cellX));
+    const fractionY = Math.min(1, Math.max(0, y - cellY));
+    const index = cellY * (width + 1) + cellX;
+    const top = this.heights[index] * (1 - fractionX) + this.heights[index + 1] * fractionX;
+    const below = index + width + 1;
+    const bottom = this.heights[below] * (1 - fractionX) + this.heights[below + 1] * fractionX;
+    return top * (1 - fractionY) + bottom * fractionY;
+  }
 
-    // Apply updates directly to mapData
-    for (const { x, y, cell } of updates) {
-      if (y >= 0 && y < this.mapData.height && x >= 0 && x < this.mapData.width) {
-        const existingCell = this.mapData.terrain[y][x];
-        this.mapData.terrain[y][x] = { ...existingCell, ...cell };
+  /** Where a ray meets the ground of the map, or null when it misses. */
+  public raycast({ origin, direction }: THREE.Ray): THREE.Vector3 | null {
+    if (!this.map || direction.y >= 0) return null;
+    const { width, height } = this.map;
+    const highest = 255 * ELEVATION_TO_HEIGHT_FACTOR;
+    const start = Math.max(0, (highest - origin.y) / direction.y);
+    const end = -origin.y / direction.y;
+
+    const point = new THREE.Vector3();
+    for (let distance = start; distance <= end + RAY_STEP; distance += RAY_STEP) {
+      point.copy(origin).addScaledVector(direction, distance);
+      const isInside = point.x >= 0 && point.z >= 0 && point.x < width && point.z < height;
+      if (!isInside || point.y > this.getHeightAt(point.x, point.z)) continue;
+      // Halve the last step until the point sits on the surface
+      let step = RAY_STEP;
+      for (let i = 0; i < 6; i++) {
+        step /= 2;
+        const isBelow = point.y <= this.getHeightAt(point.x, point.z);
+        point.addScaledVector(direction, isBelow ? -step : step);
       }
+      return point;
     }
+    return null;
   }
 
-  /**
-   * Update dirty region (call after painting)
-   */
-  public updateDirtyChunks(): void {
-    if (!this.isDirty || !this.mapData || !this.positions || !this.colors) return;
-
-    const biome = BIOME_COLORS[this.currentBiome] || BIOME_COLORS.grassland;
-    const { terrain, width, height } = this.mapData;
-
-    // Update only dirty vertices
-    for (let y = this.dirtyMinY; y <= this.dirtyMaxY; y++) {
-      for (let x = this.dirtyMinX; x <= this.dirtyMaxX; x++) {
-        this.updateVertex(x, y, terrain, width, height, biome);
-      }
-    }
-
-    // Update normals for dirty region
-    this.updateNormalsInRegion(this.dirtyMinX, this.dirtyMaxX, this.dirtyMinY, this.dirtyMaxY);
-
-    // Mark buffers as needing update
-    const posAttr = this.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const colorAttr = this.geometry.getAttribute('color') as THREE.BufferAttribute;
-    const normalAttr = this.geometry.getAttribute('normal') as THREE.BufferAttribute;
-
-    posAttr.needsUpdate = true;
-    colorAttr.needsUpdate = true;
-    normalAttr.needsUpdate = true;
-
-    // Update platform meshes in dirty region
-    if (this.mapData) {
-      this.cliffMesh.updateRegion(
-        this.mapData,
-        this.dirtyMinX,
-        this.dirtyMinY,
-        this.dirtyMaxX,
-        this.dirtyMaxY
-      );
-      this.guardrailMesh.updateRegion(
-        this.mapData,
-        this.dirtyMinX,
-        this.dirtyMinY,
-        this.dirtyMaxX,
-        this.dirtyMaxY
-      );
-      // Rebuild water meshes (water regions can span large areas, so full rebuild)
-      this.waterMesh.buildFromEditorData(this.mapData.terrain, this.mapData.width, this.mapData.height);
-    }
-
-    // Reset dirty tracking
-    this.dirtyMinX = Infinity;
-    this.dirtyMaxX = -Infinity;
-    this.dirtyMinY = Infinity;
-    this.dirtyMaxY = -Infinity;
-    this.isDirty = false;
-  }
-
-  /**
-   * Force full terrain rebuild
-   */
-  public forceUpdate(): void {
-    if (this.mapData) {
-      this.rebuildAllVertices();
-      this.cliffMesh.buildFromMapData(this.mapData);
-      this.guardrailMesh.buildFromMapData(this.mapData);
-      this.waterMesh.buildFromEditorData(this.mapData.terrain, this.mapData.width, this.mapData.height);
-    }
-  }
-
-  /**
-   * Update water animation
-   */
-  public update(deltaTime: number): void {
-    this.waterMesh.update(deltaTime);
-  }
-
-  /**
-   * Set guardrail visibility
-   */
-  public setGuardrailsVisible(visible: boolean): void {
-    this.showGuardrails = visible;
-    this.guardrailMesh.setVisible(visible);
-  }
-
-  /**
-   * Get guardrail visibility
-   */
-  public getGuardrailsVisible(): boolean {
-    return this.showGuardrails;
-  }
-
-  /**
-   * Get terrain height at world position (bilinear interpolation)
-   */
-  public getHeightAt(x: number, z: number): number {
-    if (!this.mapData || this.heightMap.length === 0) return 0;
-
-    const gridX = x / this.cellSize;
-    const gridZ = z / this.cellSize;
-
-    const x0 = Math.floor(gridX);
-    const z0 = Math.floor(gridZ);
-
-    if (x0 < 0 || x0 >= this.gridWidth - 1 || z0 < 0 || z0 >= this.gridHeight - 1) {
-      return 0;
-    }
-
-    const fx = gridX - x0;
-    const fz = gridZ - z0;
-
-    const idx00 = z0 * this.gridWidth + x0;
-    const h00 = this.heightMap[idx00];
-    const h10 = this.heightMap[idx00 + 1];
-    const h01 = this.heightMap[idx00 + this.gridWidth];
-    const h11 = this.heightMap[idx00 + this.gridWidth + 1];
-
-    return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
-  }
-
-  /**
-   * Change biome and update colors
-   */
-  public setBiome(biomeId: string): void {
-    if (this.currentBiome === biomeId) return;
-    this.currentBiome = biomeId;
-    if (this.mapData) {
-      this.mapData.biomeId = biomeId;
-      this.rebuildAllVertices();
-    }
-  }
-
-  /**
-   * Dispose of resources
-   */
   public dispose(): void {
-    this.geometry.dispose();
-    this.material.dispose();
-    this.cliffMesh.dispose();
-    this.guardrailMesh.dispose();
-    this.waterMesh.dispose();
-    this.positions = null;
-    this.colors = null;
-    this.normals = null;
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.colors?.dispose();
+    this.highlight?.dispose();
   }
 
-  /**
-   * Rebuild all vertices (full update)
-   */
-  private rebuildAllVertices(): void {
-    if (!this.mapData || !this.positions || !this.colors || !this.normals) return;
-
-    const { terrain, width, height } = this.mapData;
-    const biome = BIOME_COLORS[this.currentBiome] || BIOME_COLORS.grassland;
-
-    // Update all vertices
+  private allocate({ width, height }: EditorMapData): void {
+    const columns = width + 1;
+    const vertexCount = columns * (height + 1);
+    this.heights = new Float32Array(vertexCount);
+    const positions = new Float32Array(vertexCount * 3);
+    const uvs = new Float32Array(vertexCount * 2);
     for (let y = 0; y <= height; y++) {
       for (let x = 0; x <= width; x++) {
-        this.updateVertex(x, y, terrain, width, height, biome);
+        const index = y * columns + x;
+        positions[index * 3] = x;
+        positions[index * 3 + 2] = y;
+        uvs[index * 2] = x / width;
+        uvs[index * 2 + 1] = y / height;
+      }
+    }
+    const indices = new Uint32Array(width * height * 6);
+    let next = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const topLeft = y * columns + x;
+        const bottomLeft = topLeft + columns;
+        indices.set(
+          [topLeft, bottomLeft, topLeft + 1, topLeft + 1, bottomLeft, bottomLeft + 1],
+          next
+        );
+        next += 6;
       }
     }
 
-    // Calculate all normals
-    this.updateNormalsInRegion(0, this.gridWidth - 1, 0, this.gridHeight - 1);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = geometry;
 
-    // Mark all buffers as needing update
-    const posAttr = this.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const colorAttr = this.geometry.getAttribute('color') as THREE.BufferAttribute;
-    const normalAttr = this.geometry.getAttribute('normal') as THREE.BufferAttribute;
+    this.colors?.dispose();
+    this.colors = new THREE.DataTexture(new Uint8Array(width * height * 4), width, height);
+    this.colors.colorSpace = THREE.SRGBColorSpace;
+    this.colors.magFilter = THREE.NearestFilter;
+    this.colors.minFilter = THREE.LinearFilter;
+    this.mesh.material.map = this.colors;
+    this.mesh.material.needsUpdate = true;
 
-    if (posAttr) posAttr.needsUpdate = true;
-    if (colorAttr) colorAttr.needsUpdate = true;
-    if (normalAttr) normalAttr.needsUpdate = true;
-
-    this.geometry.computeBoundingSphere();
-  }
-
-  /**
-   * Update a single vertex
-   */
-  private updateVertex(
-    x: number,
-    y: number,
-    terrain: EditorCell[][],
-    width: number,
-    height: number,
-    biome: { ground: [number, number, number][]; cliff: [number, number, number] }
-  ): void {
-    if (!this.positions || !this.colors) return;
-
-    const idx = y * this.gridWidth + x;
-    const idx3 = idx * 3;
-
-    // Sample terrain cell
-    const cx = Math.min(Math.max(0, x), width - 1);
-    const cy = Math.min(Math.max(0, y), height - 1);
-    const cell = terrain[cy]?.[cx] || { elevation: 128, feature: 'none', walkable: true };
-
-    // Calculate height
-    const h = cell.elevation * HEIGHT_SCALE;
-    this.heightMap[idx] = h;
-
-    // Position
-    this.positions[idx3] = x * this.cellSize;
-    this.positions[idx3 + 1] = -y * this.cellSize;
-    this.positions[idx3 + 2] = h;
-
-    // Color
-    const elevIdx = Math.min(
-      Math.floor((cell.elevation / 255) * biome.ground.length),
-      biome.ground.length - 1
+    this.highlight?.dispose();
+    this.highlight = new THREE.DataTexture(
+      new Uint8Array(width * height),
+      width,
+      height,
+      THREE.RedFormat
     );
-    let r = biome.ground[elevIdx][0];
-    let g = biome.ground[elevIdx][1];
-    let b = biome.ground[elevIdx][2];
-
-    // Apply feature color
-    const feature = FEATURE_COLORS[cell.feature] || FEATURE_COLORS.none;
-    r *= feature[0];
-    g *= feature[1];
-    b *= feature[2];
-
-    // Platform cells get a distinct gray concrete color
-    if (cell.isPlatform) {
-      // Override with concrete gray - very distinct from natural terrain
-      r = 0.45;
-      g = 0.45;
-      b = 0.48;
-    }
-
-    // Darken unwalkable (but not platforms)
-    if (!cell.walkable && !cell.isPlatform) {
-      r = r * 0.3 + biome.cliff[0] * 0.7;
-      g = g * 0.3 + biome.cliff[1] * 0.7;
-      b = b * 0.3 + biome.cliff[2] * 0.7;
-    }
-
-    this.colors[idx3] = r;
-    this.colors[idx3 + 1] = g;
-    this.colors[idx3 + 2] = b;
+    this.highlight.unpackAlignment = 1;
+    this.highlighted = [];
+    this.uniforms.uHighlight.value = this.highlight;
+    this.uniforms.uMapSize.value.set(width, height);
   }
 
-  /**
-   * Update normals in a region
-   */
-  private updateNormalsInRegion(minX: number, maxX: number, minY: number, maxY: number): void {
-    if (!this.normals || !this.positions) return;
+  private updateRows(first: number, last: number): void {
+    const { width, height, terrain, biomeId } = this.map!;
+    const columns = width + 1;
 
-    for (let y = minY; y <= maxY; y++) {
-      for (let x = minX; x <= maxX; x++) {
-        const idx = y * this.gridWidth + x;
-        const idx3 = idx * 3;
-
-        // Get neighboring heights
-        const hL = x > 0 ? this.heightMap[idx - 1] : this.heightMap[idx];
-        const hR = x < this.gridWidth - 1 ? this.heightMap[idx + 1] : this.heightMap[idx];
-        const hU = y > 0 ? this.heightMap[idx - this.gridWidth] : this.heightMap[idx];
-        const hD = y < this.gridHeight - 1 ? this.heightMap[idx + this.gridWidth] : this.heightMap[idx];
-
-        // Calculate normal
-        const nx = (hL - hR) * 0.5;
-        const ny = (hU - hD) * 0.5;
-        const nz = 1;
-
-        // Normalize
-        const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-        this.normals[idx3] = nx / len;
-        this.normals[idx3 + 1] = ny / len;
-        this.normals[idx3 + 2] = nz / len;
+    const pixels = this.colors!.image.data as Uint8Array;
+    const palette = getTerrainPalette(biomeId);
+    for (let y = first; y <= last; y++) {
+      for (let x = 0; x < width; x++) {
+        writeCellColor(pixels, (y * width + x) * 4, terrain[y][x], palette);
       }
     }
+    this.colors!.needsUpdate = true;
+
+    const positions = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let y = first; y <= last + 1; y++) {
+      const above = terrain[Math.max(0, y - 1)];
+      const below = terrain[Math.min(height - 1, y)];
+      for (let x = 0; x <= width; x++) {
+        const left = Math.max(0, x - 1);
+        const right = Math.min(width - 1, x);
+        const sum =
+          above[left].elevation + above[right].elevation + below[left].elevation + below[right].elevation;
+        const index = y * columns + x;
+        this.heights[index] = (sum / 4) * ELEVATION_TO_HEIGHT_FACTOR;
+        positions.setY(index, this.heights[index]);
+      }
+    }
+    positions.needsUpdate = true;
+
+    const normals = this.mesh.geometry.getAttribute('normal') as THREE.BufferAttribute;
+    const normal = new THREE.Vector3();
+    for (let y = Math.max(0, first - 1); y <= Math.min(height, last + 2); y++) {
+      for (let x = 0; x <= width; x++) {
+        const index = y * columns + x;
+        const west = this.heights[index - (x > 0 ? 1 : 0)];
+        const east = this.heights[index + (x < width ? 1 : 0)];
+        const north = this.heights[index - (y > 0 ? columns : 0)];
+        const south = this.heights[index + (y < height ? columns : 0)];
+        normal.set((west - east) / 2, 1, (north - south) / 2).normalize();
+        normals.setXYZ(index, normal.x, normal.y, normal.z);
+      }
+    }
+    normals.needsUpdate = true;
   }
 }
-
-export default EditorTerrain;

@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import { UpgradeEffect } from '@/data/research/dominion';
 import { calculateWallLine, calculateWallLineCost } from '@/data/buildings/walls';
-import { Game } from '@/engine/core/Game';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { clamp } from '@/utils/math';
+import type { GameEndReason, PlayerStats } from '@/engine/systems/GameStateSystem';
 
 export interface ResearchedUpgrade {
   id: string;
@@ -31,6 +31,17 @@ export interface WallLineState {
 
 // Command targeting mode for move/attack/patrol
 export type CommandTargetMode = 'move' | 'attack' | 'patrol' | null;
+
+export interface MatchResult {
+  /** 'over' is for spectators, who neither win nor lose. */
+  outcome: 'victory' | 'defeat' | 'draw' | 'over';
+  reason: GameEndReason;
+  /** The match goes on without the local player. */
+  isStillRunning: boolean;
+  duration: number;
+  winningPlayers: string[];
+  stats: Record<string, PlayerStats>;
+}
 
 export interface GameState {
   // Loading state
@@ -69,10 +80,18 @@ export interface GameState {
   isLandingMode: boolean; // Landing mode for flying buildings
   landingBuildingId: number | null; // Building ID that is about to land
   abilityTargetMode: string | null; // ability ID being targeted
+  /** Unit type being placed in the battle simulator. */
+  simulatorUnit: string | null;
   commandTargetMode: CommandTargetMode; // move/attack/patrol targeting mode
   showMinimap: boolean;
   showResourcePanel: boolean;
   showTechTree: boolean;
+  /** How the match ended for the local player, until dismissed. */
+  matchResult: MatchResult | null;
+  /** Players without any buildings left. */
+  eliminatedPlayers: string[];
+  /** Where the local player was last attacked. */
+  lastAlert: { x: number; y: number } | null;
   showKeyboardShortcuts: boolean;
 
   // Camera
@@ -113,6 +132,7 @@ export interface GameState {
   setRepairMode: (isActive: boolean) => void;
   setLandingMode: (isActive: boolean, buildingId?: number | null) => void;
   setAbilityTargetMode: (abilityId: string | null) => void;
+  setSimulatorUnit: (unitType: string | null) => void;
   setCommandTargetMode: (mode: CommandTargetMode) => void;
   setCamera: (x: number, y: number, zoom?: number) => void;
   moveCameraTo: (x: number, y: number) => void;
@@ -154,6 +174,7 @@ const initialState = {
   gameTime: 0,
   isPaused: false,
   gameSpeed: 1,
+  simulatorUnit: null,
   playerId: 'player1',
   faction: 'dominion',
   researchedUpgrades: new Map<string, ResearchedUpgrade>(),
@@ -171,6 +192,9 @@ const initialState = {
   showMinimap: true,
   showResourcePanel: true,
   showTechTree: false,
+  matchResult: null,
+  eliminatedPlayers: [],
+  lastAlert: null,
   showKeyboardShortcuts: false,
   cameraX: 64,
   cameraY: 64,
@@ -241,22 +265,8 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   setGameTime: (time) => set({ gameTime: time }),
 
-  togglePause: () =>
-    set((state) => {
-      const newPaused = !state.isPaused;
-      // Actually pause/resume the game engine
-      try {
-        const game = Game.getInstance();
-        if (newPaused) {
-          game.pause();
-        } else {
-          game.resume();
-        }
-      } catch {
-        // Game instance might not exist yet
-      }
-      return { isPaused: newPaused };
-    }),
+  // useWorkerBridge pauses the simulation when this changes
+  togglePause: () => set((state) => ({ isPaused: !state.isPaused })),
 
   setGameSpeed: (speed) => set({ gameSpeed: speed }),
 
@@ -395,6 +405,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       isRepairMode: false,
       commandTargetMode: null,
     }),
+
+  setSimulatorUnit: (unitType) => set({ simulatorUnit: unitType }),
 
   setCommandTargetMode: (mode) =>
     set({

@@ -117,8 +117,6 @@ function createMockContext(overrides: Partial<BehaviorContext> = {}): BehaviorCo
   const getEntityMock = vi.fn();
   const mockWorld = {
     getEntity: getEntityMock,
-    // SpatialGrid returns indices; getEntityByIndex delegates to same mock for tests
-    getEntityByIndex: (...args: unknown[]) => getEntityMock(...args),
     getEntitiesWith: vi.fn().mockReturnValue([]),
     unitGrid: mockUnitGrid,
     buildingGrid: mockBuildingGrid,

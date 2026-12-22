@@ -25,7 +25,11 @@ export type UpgradeEffectType =
   | 'ability_unlock'
   | 'range_bonus'
   | 'health_bonus'
-  | 'speed_bonus';
+  | 'speed_bonus'
+  | 'starting_energy'
+  | 'energy_regen'
+  | 'transform_speed'
+  | 'detection';
 
 export type UnitCategory = 'infantry' | 'vehicle' | 'ship' | 'naval';
 
@@ -33,7 +37,7 @@ export interface UpgradeEffect {
   type: UpgradeEffectType;
   value: number;
   targets?: string[]; // unit IDs this affects, empty = all
-  unitTypes?: UnitCategory[]; // unit type categories
+  unitTypes?: Array<UnitCategory | 'structure'>; // categories this affects
 }
 
 export interface ResearchDefinition {
@@ -54,27 +58,12 @@ export interface ResearchDefinition {
 /**
  * Wall-specific building definition
  */
-export type WallConnectionType =
-  | 'none'
-  | 'horizontal'
-  | 'vertical'
-  | 'corner_ne'
-  | 'corner_nw'
-  | 'corner_se'
-  | 'corner_sw'
-  | 't_north'
-  | 't_south'
-  | 't_east'
-  | 't_west'
-  | 'cross';
-
 export type GateState = 'closed' | 'open' | 'auto' | 'locked';
 export type WallUpgradeType = 'reinforced' | 'shielded' | 'weapon' | 'repair_drone';
 
 export interface WallDefinition extends BuildingDefinition {
   isWall: true;
   isGate?: boolean;
-  canMountTurret?: boolean;
   wallUpgrades?: WallUpgradeType[];
 }
 

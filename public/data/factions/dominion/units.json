@@ -10,7 +10,7 @@
     "supplyCost": 1,
     "speed": 4.8,
     "acceleration": 50,
-    "sightRange": 24,
+    "sightRange": 14,
     "attackRange": 1,
     "attackDamage": 5,
     "attackSpeed": 0.7,
@@ -43,7 +43,7 @@
     "supplyCost": 1,
     "speed": 3.78,
     "acceleration": 1000,
-    "sightRange": 27,
+    "sightRange": 16,
     "attackRange": 5,
     "attackDamage": 6,
     "attackSpeed": 0.86,
@@ -51,7 +51,9 @@
     "projectileType": "bullet_rifle",
     "maxHealth": 45,
     "armor": 0,
-    "abilities": ["stim_pack"],
+    "abilities": [
+      "stim_pack"
+    ],
     "isBiological": true,
     "canAttackGround": true,
     "canAttackAir": true,
@@ -75,7 +77,7 @@
     "supplyCost": 2,
     "speed": 3.78,
     "acceleration": 1000,
-    "sightRange": 30,
+    "sightRange": 18,
     "attackRange": 6,
     "attackDamage": 10,
     "attackSpeed": 0.7,
@@ -83,7 +85,10 @@
     "projectileType": "bullet_heavy",
     "maxHealth": 125,
     "armor": 1,
-    "abilities": ["stim_pack", "concussive_shells"],
+    "abilities": [
+      "stim_pack",
+      "concussive_shells"
+    ],
     "isBiological": true,
     "canAttackGround": true,
     "canAttackAir": true,
@@ -107,7 +112,7 @@
     "supplyCost": 1,
     "speed": 6.3,
     "acceleration": 1000,
-    "sightRange": 27,
+    "sightRange": 16,
     "attackRange": 5,
     "attackDamage": 4,
     "attackSpeed": 1.1,
@@ -115,7 +120,10 @@
     "projectileType": "bullet_rifle",
     "maxHealth": 60,
     "armor": 0,
-    "abilities": ["jet_pack", "grenade"],
+    "abilities": [
+      "jet_pack",
+      "grenade"
+    ],
     "isBiological": true,
     "canAttackGround": true,
     "canAttackAir": true,
@@ -139,7 +147,7 @@
     "supplyCost": 2,
     "speed": 4.73,
     "acceleration": 1000,
-    "sightRange": 33,
+    "sightRange": 20,
     "attackRange": 6,
     "attackDamage": 10,
     "attackSpeed": 0.86,
@@ -147,7 +155,12 @@
     "projectileType": "bullet_sniper",
     "maxHealth": 100,
     "armor": 0,
-    "abilities": ["snipe", "emp_round", "cloak", "nuke"],
+    "abilities": [
+      "snipe",
+      "emp_round",
+      "cloak",
+      "nuke"
+    ],
     "isBiological": true,
     "canCloak": true,
     "cloakEnergyCost": 1,
@@ -160,7 +173,10 @@
       "voiceGroupId": "operative",
       "weaponSound": "attack_sniper",
       "deathSound": "unit_death_bio"
-    }
+    },
+    "maxEnergy": 200,
+    "energyRegen": 0.7875,
+    "startingEnergy": 50
   },
   "scorcher": {
     "id": "scorcher",
@@ -173,7 +189,7 @@
     "supplyCost": 2,
     "speed": 7.14,
     "acceleration": 800,
-    "sightRange": 30,
+    "sightRange": 18,
     "attackRange": 5,
     "attackDamage": 8,
     "attackSpeed": 1.8,
@@ -181,7 +197,9 @@
     "projectileType": "instant_flame",
     "maxHealth": 90,
     "armor": 0,
-    "abilities": ["transform_inferno"],
+    "abilities": [
+      "transform_inferno"
+    ],
     "splashRadius": 2,
     "isMechanical": true,
     "canTransform": true,
@@ -194,7 +212,7 @@
         "attackDamage": 8,
         "attackSpeed": 1.8,
         "splashRadius": 2,
-        "sightRange": 30,
+        "sightRange": 18,
         "canMove": true,
         "transformTime": 2,
         "canAttackGround": true,
@@ -209,7 +227,7 @@
         "attackDamage": 18,
         "attackSpeed": 1.4,
         "splashRadius": 1.5,
-        "sightRange": 30,
+        "sightRange": 18,
         "canMove": true,
         "transformTime": 2,
         "canAttackGround": true,
@@ -240,7 +258,7 @@
     "supplyCost": 3,
     "speed": 3.78,
     "acceleration": 800,
-    "sightRange": 33,
+    "sightRange": 20,
     "attackRange": 7,
     "attackDamage": 15,
     "attackSpeed": 0.74,
@@ -248,7 +266,9 @@
     "projectileType": "shell_tank",
     "maxHealth": 175,
     "armor": 1,
-    "abilities": ["bombardment_mode"],
+    "abilities": [
+      "bombardment_mode"
+    ],
     "splashRadius": 0.5,
     "isMechanical": true,
     "canTransform": true,
@@ -261,7 +281,7 @@
         "attackDamage": 15,
         "attackSpeed": 0.74,
         "splashRadius": 0.5,
-        "sightRange": 33,
+        "sightRange": 20,
         "canMove": true,
         "transformTime": 2,
         "canAttackGround": true,
@@ -276,7 +296,7 @@
         "attackDamage": 40,
         "attackSpeed": 0.47,
         "splashRadius": 1.25,
-        "sightRange": 33,
+        "sightRange": 20,
         "canMove": false,
         "transformTime": 2,
         "canAttackGround": true,
@@ -307,7 +327,7 @@
     "supplyCost": 6,
     "speed": 3.14,
     "acceleration": 600,
-    "sightRange": 33,
+    "sightRange": 20,
     "attackRange": 7,
     "attackDamage": 30,
     "attackSpeed": 0.9,
@@ -315,7 +335,9 @@
     "projectileType": "shell_tank",
     "maxHealth": 400,
     "armor": 2,
-    "abilities": ["high_impact_payload"],
+    "abilities": [
+      "high_impact_payload"
+    ],
     "isMechanical": true,
     "canAttackGround": true,
     "canAttackAir": true,
@@ -326,7 +348,42 @@
       "voiceGroupId": "colossus",
       "weaponSound": "attack_laser_battery",
       "deathSound": "unit_death_mech"
-    }
+    },
+    "canTransform": true,
+    "defaultMode": "battery",
+    "splashRadius": 1,
+    "transformModes": [
+      {
+        "id": "battery",
+        "name": "Battery Mode",
+        "attackRange": 7,
+        "attackDamage": 30,
+        "attackSpeed": 0.9,
+        "splashRadius": 1,
+        "projectileType": "shell_tank",
+        "speed": 3.14,
+        "sightRange": 20,
+        "canMove": true,
+        "transformTime": 1.5,
+        "canAttackGround": true,
+        "canAttackAir": true
+      },
+      {
+        "id": "payload",
+        "name": "High-Impact Mode",
+        "attackRange": 8,
+        "attackDamage": 70,
+        "attackSpeed": 0.45,
+        "splashRadius": 0,
+        "projectileType": "shell_siege",
+        "speed": 3.14,
+        "sightRange": 20,
+        "canMove": true,
+        "transformTime": 1.5,
+        "canAttackGround": true,
+        "canAttackAir": true
+      }
+    ]
   },
   "lifter": {
     "id": "lifter",
@@ -339,14 +396,19 @@
     "supplyCost": 2,
     "speed": 4.2,
     "acceleration": 3.15,
-    "sightRange": 33,
+    "sightRange": 20,
     "attackRange": 0,
     "attackDamage": 0,
     "attackSpeed": 0,
     "damageType": "normal",
     "maxHealth": 150,
     "armor": 1,
-    "abilities": ["heal", "load", "unload", "afterburners"],
+    "abilities": [
+      "heal",
+      "load",
+      "unload",
+      "afterburners"
+    ],
     "isFlying": true,
     "isMechanical": true,
     "isTransport": true,
@@ -363,7 +425,10 @@
     "audio": {
       "voiceGroupId": "lifter",
       "deathSound": "unit_death_mech"
-    }
+    },
+    "maxEnergy": 200,
+    "energyRegen": 0.7875,
+    "startingEnergy": 50
   },
   "valkyrie": {
     "id": "valkyrie",
@@ -376,7 +441,7 @@
     "supplyCost": 2,
     "speed": 4.62,
     "acceleration": 4.55,
-    "sightRange": 30,
+    "sightRange": 18,
     "attackRange": 9,
     "attackDamage": 10,
     "attackSpeed": 0.71,
@@ -384,7 +449,9 @@
     "projectileType": "missile_aa",
     "maxHealth": 135,
     "armor": 0,
-    "abilities": ["transform_assault"],
+    "abilities": [
+      "transform_assault"
+    ],
     "isFlying": true,
     "isMechanical": true,
     "canTransform": true,
@@ -396,7 +463,7 @@
         "attackRange": 9,
         "attackDamage": 10,
         "attackSpeed": 0.71,
-        "sightRange": 30,
+        "sightRange": 18,
         "isFlying": true,
         "canMove": true,
         "transformTime": 2.25,
@@ -411,7 +478,7 @@
         "attackRange": 6,
         "attackDamage": 12,
         "attackSpeed": 0.71,
-        "sightRange": 30,
+        "sightRange": 18,
         "isFlying": false,
         "canMove": true,
         "transformTime": 2.25,
@@ -443,7 +510,7 @@
     "supplyCost": 3,
     "speed": 4.62,
     "acceleration": 4.55,
-    "sightRange": 30,
+    "sightRange": 18,
     "attackRange": 6,
     "attackDamage": 12,
     "attackSpeed": 0.89,
@@ -451,7 +518,9 @@
     "projectileType": "laser_fighter",
     "maxHealth": 140,
     "armor": 0,
-    "abilities": ["cloak"],
+    "abilities": [
+      "cloak"
+    ],
     "isFlying": true,
     "isMechanical": true,
     "canCloak": true,
@@ -465,7 +534,10 @@
       "voiceGroupId": "specter",
       "weaponSound": "attack_laser",
       "deathSound": "unit_death_mech"
-    }
+    },
+    "maxEnergy": 200,
+    "energyRegen": 0.7875,
+    "startingEnergy": 50
   },
   "dreadnought": {
     "id": "dreadnought",
@@ -478,7 +550,7 @@
     "supplyCost": 6,
     "speed": 3.14,
     "acceleration": 1.4,
-    "sightRange": 36,
+    "sightRange": 22,
     "attackRange": 10,
     "attackDamage": 12,
     "attackSpeed": 2.0,
@@ -486,7 +558,10 @@
     "projectileType": "instant_beam",
     "maxHealth": 550,
     "armor": 3,
-    "abilities": ["power_cannon", "warp_jump"],
+    "abilities": [
+      "power_cannon",
+      "warp_jump"
+    ],
     "maxEnergy": 200,
     "energyRegen": 0.5625,
     "isFlying": true,
@@ -501,7 +576,8 @@
       "voiceGroupId": "dreadnought",
       "weaponSound": "attack_laser",
       "deathSound": "explosion_large"
-    }
+    },
+    "startingEnergy": 50
   },
   "overseer": {
     "id": "overseer",
@@ -514,14 +590,18 @@
     "supplyCost": 2,
     "speed": 4.96,
     "acceleration": 2.975,
-    "sightRange": 33,
+    "sightRange": 20,
     "attackRange": 0,
     "attackDamage": 0,
     "attackSpeed": 0,
     "damageType": "normal",
     "maxHealth": 140,
     "armor": 1,
-    "abilities": ["auto_turret", "interference_matrix", "anti_armor_missile"],
+    "abilities": [
+      "auto_turret",
+      "interference_matrix",
+      "anti_armor_missile"
+    ],
     "isFlying": true,
     "isMechanical": true,
     "isDetector": true,
@@ -534,7 +614,10 @@
     "audio": {
       "voiceGroupId": "overseer",
       "deathSound": "unit_death_mech"
-    }
+    },
+    "maxEnergy": 200,
+    "energyRegen": 0.7875,
+    "startingEnergy": 50
   },
   "mariner": {
     "id": "mariner",
@@ -547,7 +630,7 @@
     "supplyCost": 1,
     "speed": 5.4,
     "acceleration": 50,
-    "sightRange": 24,
+    "sightRange": 14,
     "attackRange": 1,
     "attackDamage": 5,
     "attackSpeed": 0.7,
@@ -583,7 +666,7 @@
     "supplyCost": 2,
     "speed": 7.8,
     "acceleration": 600,
-    "sightRange": 30,
+    "sightRange": 18,
     "attackRange": 6,
     "attackDamage": 8,
     "attackSpeed": 0.9,
@@ -591,7 +674,9 @@
     "projectileType": "bullet_rifle",
     "maxHealth": 120,
     "armor": 0,
-    "abilities": ["boost"],
+    "abilities": [
+      "boost"
+    ],
     "isMechanical": true,
     "canAttackGround": true,
     "canAttackAir": true,
@@ -618,7 +703,7 @@
     "supplyCost": 3,
     "speed": 4.2,
     "acceleration": 400,
-    "sightRange": 33,
+    "sightRange": 20,
     "attackRange": 8,
     "attackDamage": 24,
     "attackSpeed": 0.7,
@@ -626,7 +711,9 @@
     "projectileType": "missile_aa",
     "maxHealth": 200,
     "armor": 1,
-    "abilities": ["flak_barrage"],
+    "abilities": [
+      "flak_barrage"
+    ],
     "maxEnergy": 100,
     "energyRegen": 0.5625,
     "isMechanical": true,
@@ -642,7 +729,8 @@
       "voiceGroupId": "corsair",
       "weaponSound": "attack_missile",
       "deathSound": "unit_death_mech"
-    }
+    },
+    "startingEnergy": 50
   },
   "leviathan": {
     "id": "leviathan",
@@ -655,7 +743,7 @@
     "supplyCost": 6,
     "speed": 2.7,
     "acceleration": 200,
-    "sightRange": 36,
+    "sightRange": 22,
     "attackRange": 10,
     "attackDamage": 25,
     "attackSpeed": 0.5,
@@ -664,7 +752,10 @@
     "splashRadius": 1.5,
     "maxHealth": 500,
     "armor": 3,
-    "abilities": ["shore_bombardment", "yamato_cannon"],
+    "abilities": [
+      "shore_bombardment",
+      "yamato_cannon"
+    ],
     "maxEnergy": 200,
     "energyRegen": 0.5625,
     "isMechanical": true,
@@ -681,7 +772,8 @@
       "voiceGroupId": "leviathan",
       "weaponSound": "attack_cannon",
       "deathSound": "explosion_large"
-    }
+    },
+    "startingEnergy": 50
   },
   "hunter": {
     "id": "hunter",
@@ -694,7 +786,7 @@
     "supplyCost": 4,
     "speed": 3.6,
     "acceleration": 300,
-    "sightRange": 27,
+    "sightRange": 16,
     "attackRange": 7,
     "attackDamage": 35,
     "attackSpeed": 0.4,
@@ -702,7 +794,10 @@
     "projectileType": "torpedo",
     "maxHealth": 175,
     "armor": 1,
-    "abilities": ["submerge", "depth_charge_defense"],
+    "abilities": [
+      "submerge",
+      "depth_charge_defense"
+    ],
     "isMechanical": true,
     "canCloak": true,
     "cloakEnergyCost": 0,
@@ -734,7 +829,7 @@
     "supplyCost": 3,
     "speed": 4.2,
     "acceleration": 400,
-    "sightRange": 30,
+    "sightRange": 18,
     "attackRange": 6,
     "attackDamage": 30,
     "attackSpeed": 0.8,
@@ -742,7 +837,10 @@
     "projectileType": "shell_tank",
     "maxHealth": 250,
     "armor": 2,
-    "abilities": ["beach_assault", "amphibious_mode"],
+    "abilities": [
+      "beach_assault",
+      "load"
+    ],
     "isMechanical": true,
     "isTransport": true,
     "transportCapacity": 8,

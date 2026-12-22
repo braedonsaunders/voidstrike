@@ -32,11 +32,13 @@ export function cloneGeometryForGPU(
 ): THREE.BufferGeometry {
   const opts = { ...DEFAULT_OPTIONS, ...options };
   const cloned = new THREE.BufferGeometry();
+  // Our own models are colored per vertex on purpose
+  const skipVertexColors = opts.skipVertexColors && !source.userData.isPainted;
 
   // Copy all attributes with fresh TypedArrays (no shared references)
   for (const name of Object.keys(source.attributes)) {
     // Skip vertex colors if configured (AI models bake AO into vertex colors causing artifacts)
-    if (opts.skipVertexColors && (name === 'color' || name.match(/^_?color_?\d+$/i))) {
+    if (skipVertexColors && (name === 'color' || name.match(/^_?color_?\d+$/i))) {
       continue;
     }
     const srcAttr = source.attributes[name];

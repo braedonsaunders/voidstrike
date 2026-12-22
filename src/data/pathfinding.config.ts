@@ -158,20 +158,8 @@ export const CLIFF_WALL_THRESHOLD_ELEVATION = 40;
 export const RAMP_BOUNDARY_ELEVATION_THRESHOLD = Math.floor(WALKABLE_CLIMB / ELEVATION_TO_HEIGHT_FACTOR);
 
 // =============================================================================
-// CROWD SIMULATION
+// AGENTS
 // =============================================================================
-
-/**
- * Maximum number of agents in crowd simulation.
- * Set high enough for 8-player RTS (200 supply per player × 8 = 1600 supply).
- * With small units at 0.5 supply, this could mean ~3200 units total.
- */
-export const CROWD_MAX_AGENTS = 2000;
-
-/**
- * Maximum agent radius for crowd simulation.
- */
-export const CROWD_MAX_AGENT_RADIUS = 2.0;
 
 /**
  * Default agent radius.
@@ -183,42 +171,81 @@ export const DEFAULT_AGENT_RADIUS = 0.5;
 // =============================================================================
 
 /**
- * Recast Navigation TileCache config.
- * Use this when calling generateTileCache() or threeToTileCache().
+ * Agent dimensions converted to voxels.
+ *
+ * CRITICAL: Recast's `walkableClimb`, `walkableHeight` and `walkableRadius` are
+ * measured in VOXELS (`ch` for vertical values, `cs` for horizontal), not world
+ * units. Passing the world-unit constants straight through shrinks the climb
+ * limit from 2.0 to 0.4 world units, which turns ramps into cliffs and seals
+ * every elevated base off from the rest of the map.
+ *
+ * Climb rounds down so cliffs stay impassable; height and radius round up so
+ * clearance is never smaller than configured.
  */
-export const NAVMESH_CONFIG = {
+export const WALKABLE_CLIMB_VOXELS = Math.floor(WALKABLE_CLIMB / NAVMESH_CELL_HEIGHT);
+export const WALKABLE_HEIGHT_VOXELS = Math.ceil(WALKABLE_HEIGHT / NAVMESH_CELL_HEIGHT);
+export const WALKABLE_RADIUS_VOXELS = Math.ceil(WALKABLE_RADIUS / NAVMESH_CELL_SIZE);
+
+/**
+ * Recast Navigation Solo NavMesh config (single mesh, no dynamic obstacles).
+ */
+export const SOLO_NAVMESH_CONFIG = {
   cs: NAVMESH_CELL_SIZE,
   ch: NAVMESH_CELL_HEIGHT,
   walkableSlopeAngle: WALKABLE_SLOPE_ANGLE,
-  walkableHeight: WALKABLE_HEIGHT,
-  walkableClimb: WALKABLE_CLIMB,
-  walkableRadius: WALKABLE_RADIUS,
+  walkableHeight: WALKABLE_HEIGHT_VOXELS,
+  walkableClimb: WALKABLE_CLIMB_VOXELS,
+  walkableRadius: WALKABLE_RADIUS_VOXELS,
   maxSimplificationError: MAX_SIMPLIFICATION_ERROR,
+} as const;
+
+/**
+ * Recast Navigation TileCache config (tiled mesh, supports dynamic obstacles).
+ */
+export const NAVMESH_CONFIG = {
+  ...SOLO_NAVMESH_CONFIG,
   tileSize: TILE_SIZE,
   expectedLayersPerTile: EXPECTED_LAYERS_PER_TILE,
   maxObstacles: MAX_OBSTACLES,
 } as const;
 
 /**
- * Recast Navigation Solo NavMesh config (fallback without dynamic obstacles).
+ * Horizontal slack when testing whether a world position is on the navmesh.
  */
-export const SOLO_NAVMESH_CONFIG = {
-  cs: NAVMESH_CELL_SIZE,
-  ch: NAVMESH_CELL_HEIGHT,
-  walkableSlopeAngle: WALKABLE_SLOPE_ANGLE,
-  walkableHeight: WALKABLE_HEIGHT,
-  walkableClimb: WALKABLE_CLIMB,
-  walkableRadius: WALKABLE_RADIUS,
-  maxSimplificationError: MAX_SIMPLIFICATION_ERROR,
-} as const;
+export const WALKABLE_DISTANCE_TOLERANCE = Math.max(WALKABLE_RADIUS, NAVMESH_CELL_SIZE) * 1.5;
 
 /**
- * Crowd simulation config.
+ * Vertical slack when testing whether a world position is on the navmesh.
  */
-export const CROWD_CONFIG = {
-  maxAgents: CROWD_MAX_AGENTS,
-  maxAgentRadius: CROWD_MAX_AGENT_RADIUS,
-} as const;
+export const WALKABLE_HEIGHT_TOLERANCE = WALKABLE_CLIMB * 2;
+
+// =============================================================================
+// PATH QUERIES
+// =============================================================================
+
+/** A* node pool. The largest maps exhaust Detour's default of 2048. */
+export const PATH_QUERY_MAX_NODES = 16384;
+
+/** Longest polygon corridor a path may use. */
+export const PATH_MAX_POLYS = 2048;
+
+/** Longest list of waypoints a path may produce. */
+export const PATH_MAX_WAYPOINTS = 1024;
+
+/**
+ * Clearance added around building footprints when they are cut from the navmesh.
+ * TileCache does not erode around obstacles, so this must cover the unit
+ * collision radius plus the hard collision margin or paths graze walls that
+ * collision then pushes units out of.
+ */
+export const BUILDING_OBSTACLE_CLEARANCE = 0.8;
+
+/**
+ * How close to a building's edge a unit must get to interact with it (drop off
+ * resources, mine an extractor, repair). Covers the obstacle clearance, up to one
+ * navmesh cell of rounding, and the distance at which movement counts as arrived.
+ */
+export const BUILDING_INTERACTION_RANGE = 2.5;
 
 // =============================================================================
 // RAMP CONSTRAINT VALIDATION

@@ -10,7 +10,7 @@
       "name": "Central High Ground",
       "category": "standard",
       "description": "Classic layout with contested elevated center",
-      "prompt": "A classic competitive map with a prominent central high ground plateau that dominates the map. Four ramps lead up to this central position from each quadrant. Main bases are positioned in the corners on high ground with natural expansions on mid-level terrain below. Third bases are located at the map edges between player positions. The central high ground should have a watch tower for vision control. Include destructible rocks blocking alternate paths to natural expansions. Forests provide vision blockers near third base positions.",
+      "prompt": "A classic competitive map with a prominent central high ground plateau that dominates the map. Four ramps lead up to this central position from each quadrant. Main bases are positioned in the corners on high ground with natural expansions on mid-level terrain below. Third bases are located at the map edges between player positions. The central high ground should have a watch tower for vision control. Forests provide vision blockers near third base positions.",
       "suggestedSettings": { "playerCount": 4, "mapSize": "large", "includeForests": true }
     },
     {
@@ -26,7 +26,7 @@
       "name": "Vertical Split",
       "category": "standard",
       "description": "Tall map with gold bases",
-      "prompt": "A vertically-oriented map where players spawn on opposite ends (top and bottom). Main bases on high ground with natural expansions directly below on mid ground. The map is taller than it is wide, creating long attack distances through the center. Gold bases are positioned in risky locations near the map center, rewarding aggressive play. Multiple attack paths run vertically with elevation changes creating natural defensive positions. Watch towers along the central corridor. Destructible rocks open shortcuts between lanes.",
+      "prompt": "A vertically-oriented map where players spawn on opposite ends (top and bottom). Main bases on high ground with natural expansions directly below on mid ground. The map is taller than it is wide, creating long attack distances through the center. Gold bases are positioned in risky locations near the map center, rewarding aggressive play. Multiple attack paths run vertically with elevation changes creating natural defensive positions. Watch towers along the central corridor.",
       "suggestedSettings": { "playerCount": 2, "mapSize": "medium" }
     },
     {
@@ -42,7 +42,7 @@
       "name": "Cross Positions",
       "category": "standard",
       "description": "Four-player diagonal spawns",
-      "prompt": "A four-player map where cross-spawns (diagonal positions) create the most balanced matchups. Main bases in corners on high ground with naturals on mid ground. When players spawn cross-map, they have equal rush distance through the center. The center features a large open area with scattered high ground positions and watch towers. Third bases are tucked along the edges between spawn positions. Fourth bases near the center are high-risk, high-reward. Destructible rocks block shortcuts that would make close-spawn positions unfair.",
+      "prompt": "A four-player map where cross-spawns (diagonal positions) create the most balanced matchups. Main bases in corners on high ground with naturals on mid ground. When players spawn cross-map, they have equal rush distance through the center. The center features a large open area with scattered high ground positions and watch towers. Third bases are tucked along the edges between spawn positions. Fourth bases near the center are high-risk, high-reward.",
       "suggestedSettings": { "playerCount": 4, "mapSize": "large" }
     },
     {
@@ -50,7 +50,7 @@
       "name": "Fortress",
       "category": "standard",
       "description": "Highly defensible positions",
-      "prompt": "A defensive map where each player starts in a fortress-like position. Main bases on high ground with narrow ramps that are easy to wall and defend. Natural expansions are tucked behind the main, creating a secure pocket. Only one or two main attack paths lead to each base position. The center is open but requires committing through choke points to attack. Watch towers guard the approaches. Third bases require venturing out of the fortress. Destructible rocks can open backdoor paths for flanking maneuvers.",
+      "prompt": "A defensive map where each player starts in a fortress-like position. Main bases on high ground with narrow ramps that are easy to wall and defend. Natural expansions are tucked behind the main, creating a secure pocket. Only one or two main attack paths lead to each base position. The center is open but requires committing through choke points to attack. Watch towers guard the approaches. Third bases require venturing out of the fortress.",
       "suggestedSettings": { "playerCount": 4, "mapSize": "medium", "includeForests": true }
     },
     {

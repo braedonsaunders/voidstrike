@@ -8,58 +8,6 @@ VOIDSTRIKE is a browser-based real-time strategy game built with modern web tech
 
 **"Zero-friction competitive RTS"** - Click and play from any browser, no downloads required.
 
-## Technical Architecture
-
-### Frontend Stack
-
-- **Three.js / React Three Fiber** - 3D rendering engine
-- **Next.js 14** - App Router, Server Components
-- **TypeScript** - Full type safety
-- **Zustand** - Game state management
-- **Web Workers** - Pathfinding, AI, simulation offloading
-- **WebGPU** (WebGL fallback) - Graphics performance
-- **Howler.js** - Spatial audio
-
-### Backend Stack (Supabase + Vercel)
-
-- **Supabase Realtime** - WebSocket multiplayer
-- **Supabase Database** - Player data, matches, rankings
-- **Supabase Auth** - OAuth authentication
-- **Supabase Edge Functions** - Game server logic
-- **Vercel Edge Functions** - Matchmaking
-- **Vercel KV** - Session state caching
-
-## Game Architecture
-
-### Entity Component System (ECS)
-
-The game uses an ECS architecture for maximum performance and flexibility:
-
-```
-Entity: Unique ID
-Components: Data containers (Position, Health, Selectable, etc.)
-Systems: Logic processors (MovementSystem, CombatSystem, etc.)
-```
-
-### Game Loop
-
-```
-1. Process Inputs (player commands)
-2. Run Systems (physics, AI, combat)
-3. Update State (ECS world)
-4. Render Frame (Three.js)
-5. Sync Network (multiplayer only)
-```
-
-### Lockstep Simulation
-
-For multiplayer, we use deterministic lockstep:
-
-- All clients run identical simulations
-- Only inputs are transmitted (not state)
-- Periodic checksums detect desync
-- Enables replay system for free
-
 ## Faction Design
 
 ### The Dominion (Humans)
@@ -173,6 +121,7 @@ Units have restrictions on what they can attack based on air/ground targeting:
 The AI manages air units as an independent tactical arm:
 
 **Air Combat Units** (Valkyrie, Specter, Dreadnought):
+
 - Separated from ground army during attacks
 - Execute flanking maneuvers perpendicular to the main ground attack
 - Perform hit-and-run micro (reposition after attacking)
@@ -180,16 +129,19 @@ The AI manages air units as an independent tactical arm:
 - Used for worker harassment between major attacks
 
 **Air Support Units** (Lifter, Overseer):
+
 - Follow the main army at a safe distance behind the centroid
 - Provide healing (Lifter) and detection (Overseer) support
 - Not included in combat formations
 
 **Valkyrie Transform Intelligence**:
+
 - Switches to Fighter mode when air threats dominate (1.5x threshold)
 - Switches to Assault mode when ground threats dominate (1.5x threshold)
 - More aggressive mode-switching than previous 2x threshold
 
 **Air Production Priority**:
+
 - Valkyrie: priority 54 (primary air unit)
 - Specter: priority 52 (cloaked strike)
 - Dreadnought: priority 58 (capital ship)
@@ -332,19 +284,16 @@ Naval capital ships (Leviathan) can attack land targets:
 └──────────┴─────────────────┴────────────┘
 ```
 
-### Control Scheme
+### Controls
 
-- **Left Click** - Select unit/building
-- **Right Click** - Move/Attack/Interact
-- **Shift+Right Click** - Queue command (chain commands)
-- **Shift+A Click** - Queue attack-move
-- **Box Drag** - Multi-select
-- **Ctrl+#** - Create control group
-- **#** - Select control group
-- **A** - Attack move
-- **S** - Stop
-- **H** - Hold position
-- **P** - Patrol
+The game lists every key under Options → Keyboard Shortcuts.
+
+- **Left click** - select. **Drag** - select several. **Double click** - all of that type
+- **Right click** - move, attack, mine, repair, board: whatever fits the target
+- **Shift** - add to the selection, or queue the order
+- **Ctrl+1-9** / **1-9** - set and recall a control group
+- **A**, **M**, **P**, **S**, **H** - attack, move, patrol, stop, hold
+- **Space** - go to the last alert. **F1** - next idle worker
 
 ### Command Queuing (Shift-Click)
 
@@ -378,21 +327,6 @@ Units use **magic box detection** for natural movement behavior:
 - Units clump while moving (weak separation) for faster group movement
 - On arrival, strong separation kicks in causing natural spreading
 - Prevents splash damage from grouped units
-
-**Explicit Formations:**
-
-- `F` + click - Open formation menu (select: box, wedge, line, etc.)
-- Units automatically sort: melee front, ranged back, support center
-
-**Available Formations:**
-
-- **Box** - Balanced defensive, ranged protected in center
-- **Wedge** - V-shaped aggressive formation
-- **Line** - Horizontal spread, good for narrow chokes
-- **Column** - Single file for narrow passages
-- **Scatter** - Random spread for anti-splash
-- **Circle** - Defensive circle with support center
-- **Siege Line** - Infantry front, artillery back
 
 ### Movement Speeds & Acceleration
 
@@ -539,7 +473,6 @@ The Dominion faction uses worker-based construction where Fabricators physically
 
 **Worker Assignment:**
 
-- Multiple workers can be assigned to the same building for faster construction
 - Workers are automatically released when construction completes
 - If the building is destroyed, assigned workers are released
 
@@ -567,10 +500,10 @@ The Dominion faction uses worker-based construction where Fabricators physically
 
 ### Wall Buildings
 
-| Building         | Size | Cost        | HP  | Armor | Description                                          |
-| ---------------- | ---- | ----------- | --- | ----- | ---------------------------------------------------- |
-| **Wall Segment** | 1×1  | 25 minerals | 400 | 1     | Basic wall, connects to neighbors, can mount turrets |
-| **Wall Gate**    | 2×1  | 75 minerals | 500 | 2     | Entrance gate, opens for friendly units              |
+| Building         | Size | Cost        | HP  | Armor | Description                                        |
+| ---------------- | ---- | ----------- | --- | ----- | -------------------------------------------------- |
+| **Wall Segment** | 1×1  | 25 minerals | 400 | 1     | Basic wall that can be upgraded                    |
+| **Wall Gate**    | 1×1  | 75 minerals | 500 | 2     | Fits into a line of walls and lets friends through |
 
 ### Wall Line Placement
 
@@ -581,7 +514,7 @@ Walls use a special **click+drag placement mode**:
 3. **Click** to start wall line
 4. **Drag** to preview wall path (snaps to straight lines)
 5. **Release** to place all wall segments
-6. Workers are automatically assigned round-robin
+6. The selected workers spread along the line and finish it together
 
 **Path Snapping:**
 
@@ -591,47 +524,29 @@ Walls use a special **click+drag placement mode**:
 
 ### Gate Mechanics
 
-| State              | Behavior                                         |
-| ------------------ | ------------------------------------------------ |
-| **Open**           | Allows all units to pass                         |
-| **Closed**         | Blocks all units                                 |
-| **Auto** (default) | Opens for friendly units, closes after 2 seconds |
-| **Locked**         | Permanently closed until unlocked                |
+| State              | Behavior                                                     |
+| ------------------ | ------------------------------------------------------------ |
+| **Open**           | Allows all units to pass                                     |
+| **Closed**         | Blocks all units                                             |
+| **Auto** (default) | Opens for your units and your allies, closes after 2 seconds |
+| **Locked**         | Permanently closed until unlocked                            |
 
 **Gate Commands:**
 
-- `O` - Toggle Open/Close
+- `G` - Open/Close
 - `L` - Lock/Unlock
 - `A` - Set to Auto mode
 
-### Wall Connections
-
-Walls automatically connect to adjacent walls:
-
-- Single segment: `■`
-- Horizontal: `═══`
-- Vertical: `║`
-- Corners: `╔ ╗ ╚ ╝`
-- T-junctions: `╦ ╩ ╠ ╣`
-- Cross: `╬`
-
 ### Wall Upgrades
 
-Upgrades are researched at Arsenal/Tech Center, then applied per-segment:
+Researched at the Tech Center, then bought for each segment:
 
-| Upgrade                | Research Cost | Apply Cost | Effect                            |
-| ---------------------- | ------------- | ---------- | --------------------------------- |
-| **Reinforced Plating** | 100/100       | 25/0       | +400 HP, +2 armor                 |
-| **Shield Generator**   | 150/150       | 50/25      | +200 regenerating shield          |
-| **Integrated Weapons** | 100/100       | 40/25      | Adds auto-turret (5 dmg, 6 range) |
-| **Repair Drone**       | 75/75         | 30/15      | Auto-heals adjacent walls         |
-
-### Turret Mounting
-
-- Defense Turrets can be placed **on top of** wall segments
-- Mounted turrets gain +1 range and high-ground advantage
-- Wall with mounted turret cannot be upgraded to Weapon Wall
-- If wall is destroyed, mounted turret is also destroyed
+| Upgrade                | Research | Per segment | Effect                              |
+| ---------------------- | -------- | ----------- | ----------------------------------- |
+| **Reinforced Plating** | 100/50   | 25/0        | +400 HP, 3 armor                    |
+| **Shield Generator**   | 150/100  | 50/25       | 200 shield that recovers, 2 armor   |
+| **Mounted Turret**     | 100/75   | 75/25       | Shoots (5 damage, range 6), 2 armor |
+| **Repair Drone**       | 150/75   | 50/50       | Repairs walls nearby                |
 
 ## Performance Targets
 

@@ -9,18 +9,14 @@
  * Mental model: Canvas + Paint Commands + Objects + Decoration Rules
  */
 
-// ============================================================================
-// BIOME TYPES
-// ============================================================================
+import type { BiomeType } from '@/rendering/Biomes';
+import type { DecorationType } from '../MapTypes';
 
-export type BiomeType =
-  | 'grassland'
-  | 'desert'
-  | 'frozen'
-  | 'volcanic'
-  | 'void'
-  | 'jungle'
-  | 'ocean';
+export type { BiomeType };
+
+// ============================================================================
+// BIOME THEMES
+// ============================================================================
 
 export interface BiomeTheme {
   biome: BiomeType;
@@ -298,13 +294,6 @@ export interface WatchTowerDef {
   vision: number;
 }
 
-export interface DestructibleDef {
-  x: number;
-  y: number;
-  health: number;
-  size?: 'small' | 'medium' | 'large';
-}
-
 // ============================================================================
 // DECORATION RULES
 // ============================================================================
@@ -355,24 +344,8 @@ export interface DecorationRules {
 // EXPLICIT DECORATION
 // ============================================================================
 
-export type DecorationTypeString =
-  | 'rocks_small'
-  | 'rocks_large'
-  | 'rock_single'
-  | 'crystal_formation'
-  | 'tree_dead'
-  | 'tree_alien'
-  | 'tree_pine_tall'
-  | 'tree_palm'
-  | 'tree_mushroom'
-  | 'bush'
-  | 'grass_clump'
-  | 'debris'
-  | 'ruined_wall'
-  | 'escape_pod';
-
 export interface ExplicitDecoration {
-  type: DecorationTypeString;
+  type: DecorationType;
   x: number;
   y: number;
   scale?: number;
@@ -410,8 +383,6 @@ export interface MapBlueprint {
   /** Watch towers */
   watchTowers?: WatchTowerDef[];
 
-  /** Destructible rocks */
-  destructibles?: DestructibleDef[];
 
   /** Decoration rules (procedural) */
   decorationRules?: DecorationRules;

@@ -4,6 +4,7 @@
  * Provides resource gathering and construction capabilities for worker units.
  */
 
+import type { NavPoint } from '../../pathfinding/NavMeshSurface';
 import type { Constructor, UnitDefinition, UnitState } from './types';
 
 /**
@@ -24,7 +25,6 @@ export interface WorkerFields {
   returnPositionX: number | null;
   returnPositionY: number | null;
   previousGatherTargetId: number | null;
-  wallLineId: number | null;
   wallLineSegments: number[];
 }
 
@@ -35,7 +35,7 @@ export interface WorkerBase {
   state: UnitState;
   targetX: number | null;
   targetY: number | null;
-  path: Array<{ x: number; y: number }>;
+  path: NavPoint[];
   pathIndex: number;
 }
 
@@ -58,7 +58,6 @@ export function WorkerMixin<TBase extends Constructor<WorkerBase>>(Base: TBase) 
     public returnPositionX: number | null = null;
     public returnPositionY: number | null = null;
     public previousGatherTargetId: number | null = null;
-    public wallLineId: number | null = null;
     public wallLineSegments: number[] = [];
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -113,7 +112,6 @@ export function WorkerMixin<TBase extends Constructor<WorkerBase>>(Base: TBase) 
       this.buildTargetX = null;
       this.buildTargetY = null;
       this.buildingType = null;
-      this.wallLineId = null;
       this.wallLineSegments = [];
       this.state = 'idle';
       this.targetX = null;
@@ -149,7 +147,6 @@ export function WorkerMixin<TBase extends Constructor<WorkerBase>>(Base: TBase) 
       this.returnPositionX = null;
       this.returnPositionY = null;
       this.previousGatherTargetId = null;
-      this.wallLineId = null;
       this.wallLineSegments = [];
     }
   };

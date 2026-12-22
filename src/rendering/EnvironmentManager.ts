@@ -1,19 +1,13 @@
 import * as THREE from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { MapData } from '@/data/maps';
-import { BIOMES, BiomeConfig } from './Biomes';
-import { Terrain, MapDecorations } from './Terrain';
+import { type BiomeType, BIOMES, BiomeConfig } from './Biomes';
+import { Terrain } from './Terrain';
+import { DecorationField } from './DecorationField';
 import { TSLMapBorderFog } from './tsl/MapBorderFog';
 import { EnvironmentParticles } from './EnhancedDecorations';
-import { InstancedTrees, InstancedRocks, InstancedGrass, InstancedPebbles, InstancedCrystals, updateDecorationFrustum } from './InstancedDecorations';
 import { DecorationLightManager } from './DecorationLightManager';
-import { EmissiveDecorationManager } from './EmissiveDecorationManager';
-import { LightPool } from './LightPool';
-import {
-  SHADOW_QUALITY_PRESETS,
-  ENVIRONMENT,
-  type ShadowQuality,
-} from '@/data/rendering.config';
+import { SHADOW_QUALITY_PRESETS, ENVIRONMENT, type ShadowQuality } from '@/data/rendering.config';
 
 // New unified water system imports
 import {
@@ -55,6 +49,30 @@ export interface WaterStats {
  * - Lighting, shadows, and fog
  * - Environment map for IBL reflections
  */
+/** Lights dimmer than this are mixed with white. */
+const MIN_LIGHT_LUMINANCE = 0.5;
+
+/**
+ * A biome's light color, whitened where it is dark. The mood stays, but units and
+ * buildings can still be told apart from the ground.
+ */
+function toReadableLight(color: THREE.Color): THREE.Color {
+  const luminance = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+  if (luminance >= MIN_LIGHT_LUMINANCE) return color.clone();
+  const amount = (MIN_LIGHT_LUMINANCE - luminance) / (1 - luminance);
+  return color.clone().lerp(new THREE.Color(0xffffff), amount);
+}
+
+const FOG_RANGES: Record<BiomeType, [near: number, far: number]> = {
+  grassland: [90, 240],
+  desert: [100, 280],
+  frozen: [90, 230],
+  volcanic: [70, 200],
+  void: [70, 190],
+  jungle: [75, 210],
+  ocean: [95, 260],
+};
+
 export class EnvironmentManager {
   public terrain: Terrain;
   public biome: BiomeConfig;
@@ -62,12 +80,7 @@ export class EnvironmentManager {
   private scene: THREE.Scene;
   private mapData: MapData;
 
-  // Instanced decoration systems (single draw call per type, frustum culled)
-  private trees: InstancedTrees | null = null;
-  private rocks: InstancedRocks | null = null;
-  private grass: InstancedGrass | null = null;
-  private pebbles: InstancedPebbles | null = null;
-  private crystals: InstancedCrystals | null = null;
+  private decorations: DecorationField | null = null;
 
   // New unified water system
   private unifiedWaterMesh: UnifiedWaterMesh | null = null;
@@ -80,12 +93,8 @@ export class EnvironmentManager {
 
   private mapBorderFog: TSLMapBorderFog | null = null;
   private particles: EnvironmentParticles | null = null;
-  private mapDecorations: MapDecorations | null = null;
   // AAA decoration light manager - pools 50 lights for hundreds of emissive decorations
   private decorationLightManager: DecorationLightManager | null = null;
-  // Centralized emissive decoration manager with animation and light attachment
-  private emissiveDecorationManager: EmissiveDecorationManager | null = null;
-  private emissiveLightPool: LightPool | null = null;
 
   // Renderer reference for planar reflections
   private renderer: THREE.WebGLRenderer | WebGPURenderer | null = null;
@@ -106,8 +115,10 @@ export class EnvironmentManager {
   // Shadow update throttling - adaptive based on scene activity
   private shadowFrameCounter = 0;
   // Base intervals: active (units moving) vs static (empty scene)
-  private static readonly SHADOW_UPDATE_INTERVAL_ACTIVE: number = ENVIRONMENT.SHADOW_UPDATE_INTERVAL_ACTIVE;
-  private static readonly SHADOW_UPDATE_INTERVAL_STATIC: number = ENVIRONMENT.SHADOW_UPDATE_INTERVAL_STATIC;
+  private static readonly SHADOW_UPDATE_INTERVAL_ACTIVE: number =
+    ENVIRONMENT.SHADOW_UPDATE_INTERVAL_ACTIVE;
+  private static readonly SHADOW_UPDATE_INTERVAL_STATIC: number =
+    ENVIRONMENT.SHADOW_UPDATE_INTERVAL_STATIC;
   private shadowUpdateInterval: number = EnvironmentManager.SHADOW_UPDATE_INTERVAL_STATIC;
   private hasMovingEntities = false; // Hint from game about scene activity
 
@@ -129,17 +140,16 @@ export class EnvironmentManager {
 
     // Setup bright lighting based on biome
     // Main ambient light - bright base illumination
-    this.ambientLight = new THREE.AmbientLight(this.biome.colors.ambient, 0.8);
+    this.ambientLight = new THREE.AmbientLight(toReadableLight(this.biome.colors.ambient), 0.8);
     scene.add(this.ambientLight);
 
     // Key light (main sun) - strong directional light with shadow support
-    this.directionalLight = new THREE.DirectionalLight(this.biome.colors.sun, 1.8);
+    this.directionalLight = new THREE.DirectionalLight(toReadableLight(this.biome.colors.sun), 2.4);
     this.directionalLight.position.set(50, 80, 50);
     // IMPORTANT: Always set castShadow = true to initialize shadow map depth texture
     // NEVER toggle renderer.shadowMap.enabled - it must stay true to keep textures valid
     // Shadow visibility is controlled via receiveShadow on meshes + internal shadowsEnabled flag
     this.directionalLight.castShadow = true;
-    // Pre-configure shadow properties - use 512 for balance of quality/performance
     this.directionalLight.shadow.mapSize.width = 512;
     this.directionalLight.shadow.mapSize.height = 512;
     this.directionalLight.shadow.camera.near = 1;
@@ -162,7 +172,7 @@ export class EnvironmentManager {
     scene.add(this.fillLight);
 
     // Back/rim light - adds definition to objects
-    this.backLight = new THREE.DirectionalLight(this.biome.colors.sun, 0.4);
+    this.backLight = new THREE.DirectionalLight(toReadableLight(this.biome.colors.sun), 0.4);
     this.backLight.position.set(-20, 30, 60);
     scene.add(this.backLight);
 
@@ -177,52 +187,7 @@ export class EnvironmentManager {
     // Create environment map for IBL reflections
     this.createEnvironmentMap();
 
-    // Setup biome-specific fog (density affects near/far)
-    // Lower fogNear = denser fog closer to camera
-    const biomeType = mapData.biome || 'grassland';
-    let fogNear: number;
-    let fogFar: number;
-
-    switch (biomeType) {
-      case 'jungle':
-        // Thick, humid fog - visibility reduced
-        fogNear = mapData.fogNear ?? 30;
-        fogFar = mapData.fogFar ?? 120;
-        break;
-      case 'volcanic':
-        // Dense smoke and ash - heavy atmosphere
-        fogNear = mapData.fogNear ?? 25;
-        fogFar = mapData.fogFar ?? 100;
-        break;
-      case 'void':
-        // Thick, ethereal mist - mysterious atmosphere
-        fogNear = mapData.fogNear ?? 20;
-        fogFar = mapData.fogFar ?? 90;
-        break;
-      case 'frozen':
-        // Light snow haze - moderate visibility
-        fogNear = mapData.fogNear ?? 50;
-        fogFar = mapData.fogFar ?? 160;
-        break;
-      case 'desert':
-        // Thin heat haze - clear visibility
-        fogNear = mapData.fogNear ?? 80;
-        fogFar = mapData.fogFar ?? 250;
-        break;
-      case 'ocean':
-        // Coastal mist - good visibility
-        fogNear = mapData.fogNear ?? 70;
-        fogFar = mapData.fogFar ?? 220;
-        break;
-      case 'grassland':
-      default:
-        // Light atmospheric haze - good visibility
-        fogNear = mapData.fogNear ?? 60;
-        fogFar = mapData.fogFar ?? 180;
-        break;
-    }
-
-    scene.fog = new THREE.Fog(this.biome.colors.fog, fogNear, fogFar);
+    this.setFogEnabled(true);
     // Use dark background - the MapBorderFog creates a smoky transition at map edges
     scene.background = new THREE.Color(0x000000);
 
@@ -244,30 +209,6 @@ export class EnvironmentManager {
   }
 
   private createEnhancedDecorations(): void {
-    const getHeightAt = this.terrain.getHeightAt.bind(this.terrain);
-
-    // Instanced trees from explicit map data (frustum culled, single draw call per model)
-    this.trees = new InstancedTrees(this.mapData, this.biome, getHeightAt);
-    this.scene.add(this.trees.group);
-
-    // Instanced rocks from explicit map data (frustum culled, single draw call per model)
-    this.rocks = new InstancedRocks(this.mapData, this.biome, getHeightAt);
-    this.scene.add(this.rocks.group);
-
-    // Instanced crystals from explicit map data (frustum culled, emissive)
-    this.crystals = new InstancedCrystals(this.mapData, this.biome, getHeightAt);
-    this.scene.add(this.crystals.group);
-
-    // Environmental ground detail (procedural - these are not map decorations)
-    if (this.biome.grassDensity > 0) {
-      this.grass = new InstancedGrass(this.mapData, this.biome, getHeightAt);
-      this.scene.add(this.grass.group);
-    }
-    if (this.biome.grassDensity > 0 || this.biome.rockDensity > 0.1) {
-      this.pebbles = new InstancedPebbles(this.mapData, this.biome, getHeightAt);
-      this.scene.add(this.pebbles.group);
-    }
-
     // Unified water system - handles both full-map water and localized features
     this.createUnifiedWater();
 
@@ -284,40 +225,12 @@ export class EnvironmentManager {
     // AAA decoration light manager - pools lights for hundreds of emissive decorations
     this.decorationLightManager = new DecorationLightManager(this.scene, 50);
 
-    // Emissive decoration manager with optional light attachment
-    this.emissiveLightPool = new LightPool(this.scene, 16);
-    this.emissiveDecorationManager = new EmissiveDecorationManager(this.scene, this.emissiveLightPool);
-
-    // Register crystals with emissive decoration manager for pulsing animation
-    if (this.crystals) {
-      const crystalMesh = this.crystals.getInstancedMesh();
-      if (crystalMesh) {
-        let emissiveHex = '#204060';
-        let pulseSpeed = 0.3;
-        let pulseAmplitude = 0.15;
-
-        if (this.biome.name === 'Void') {
-          emissiveHex = '#4020a0';
-          pulseSpeed = 0.5;
-          pulseAmplitude = 0.25;
-        } else if (this.biome.name === 'Volcanic') {
-          emissiveHex = '#802010';
-          pulseSpeed = 0.8;
-          pulseAmplitude = 0.3;
-        }
-
-        this.emissiveDecorationManager.registerInstancedDecoration(crystalMesh, {
-          emissive: emissiveHex,
-          emissiveIntensity: 0.5,
-          pulseSpeed,
-          pulseAmplitude,
-        });
-      }
-    }
-
-    // MapDecorations handles watch towers and destructibles (non-instanced objects)
-    this.mapDecorations = new MapDecorations(this.mapData, this.terrain, this.scene, this.decorationLightManager);
-    this.scene.add(this.mapDecorations.group);
+    this.decorations = new DecorationField(
+      this.mapData,
+      (x, y) => this.terrain.getHeightAt(x, y),
+      this.decorationLightManager
+    );
+    this.scene.add(this.decorations.group);
   }
 
   /**
@@ -412,11 +325,7 @@ export class EnvironmentManager {
     // Calculate average water height for reflection plane
     const waterHeight = this.biome.waterLevel ?? 0.15;
 
-    this.planarReflection = createPlanarReflectionForQuality(
-      this.renderer,
-      'ultra',
-      waterHeight
-    );
+    this.planarReflection = createPlanarReflectionForQuality(this.renderer, 'ultra', waterHeight);
   }
 
   /**
@@ -447,10 +356,8 @@ export class EnvironmentManager {
    * @param camera Camera for frustum culling decorations (optional for backwards compatibility)
    */
   public update(deltaTime: number, gameTime: number, camera?: THREE.Camera): void {
-    // Update terrain shader for procedural effects
     // PERF: Reuse cached vector to avoid per-frame allocation
     this._tempSunDirection.copy(this.directionalLight.position).normalize();
-    this.terrain.update(deltaTime, this._tempSunDirection);
 
     // Update water material animation
     if (this.waterMaterial) {
@@ -475,29 +382,11 @@ export class EnvironmentManager {
       this.particles.update(deltaTime);
     }
 
-    // Update emissive decoration pulsing animation
-    if (this.mapDecorations) {
-      this.mapDecorations.update(deltaTime);
-    }
-
-    // Update emissive decoration manager (crystal pulsing, etc.)
-    if (this.emissiveDecorationManager) {
-      this.emissiveDecorationManager.update(deltaTime);
-    }
+    this.decorations?.update(deltaTime);
 
     // PERF: Update AAA decoration light manager - frustum culled, distance-sorted, pooled lights
     if (this.decorationLightManager && camera) {
       this.decorationLightManager.update(camera, deltaTime);
-    }
-
-    // PERF: Update instanced decoration frustum culling - only render visible instances
-    if (camera) {
-      updateDecorationFrustum(camera);
-      this.trees?.update();
-      this.rocks?.update();
-      this.crystals?.update();
-      this.grass?.update();
-      this.pebbles?.update();
     }
   }
 
@@ -561,24 +450,6 @@ export class EnvironmentManager {
    */
   public isBuildable(x: number, y: number): boolean {
     return this.terrain.isBuildable(x, y);
-  }
-
-  /**
-   * Get decoration collision data for building placement validation and pathfinding
-   * Returns array of { x, z, radius } for each blocking decoration (rocks AND trees)
-   */
-  public getRockCollisions(): Array<{ x: number; z: number; radius: number }> {
-    const collisions: Array<{ x: number; z: number; radius: number }> = [];
-
-    // Get from instanced decorations
-    if (this.rocks) {
-      collisions.push(...this.rocks.getRockCollisions());
-    }
-    if (this.trees) {
-      collisions.push(...this.trees.getTreeCollisions());
-    }
-
-    return collisions;
   }
 
   // ============================================
@@ -648,24 +519,21 @@ export class EnvironmentManager {
     }
   }
 
-  /**
-   * Set shadow quality preset
-   * WARNING: In WebGPU, changing shadow map size at runtime causes texture destruction errors.
-   * This only updates bias - map size is fixed at initialization (512x512).
-   */
   public setShadowQuality(quality: ShadowQuality): void {
     this.shadowQuality = quality;
-    const preset = SHADOW_QUALITY_PRESETS[quality];
+    const { mapSize, radius, bias } = SHADOW_QUALITY_PRESETS[quality];
+    const { shadow } = this.directionalLight;
+    shadow.mapSize.set(mapSize, mapSize);
+    shadow.radius = radius;
+    shadow.bias = bias;
+    this.updateShadowBias();
+    shadow.needsUpdate = true;
+  }
 
-    // DON'T change mapSize at runtime - causes WebGPU "Destroyed texture" errors
-    // this.directionalLight.shadow.mapSize.width = preset.mapSize;
-    // this.directionalLight.shadow.mapSize.height = preset.mapSize;
-    this.directionalLight.shadow.radius = preset.radius;
-    this.directionalLight.shadow.bias = preset.bias;
-
-    // Mark shadow map for update
-    // Three.js will handle this automatically on the next render
-    this.directionalLight.shadow.needsUpdate = true;
+  /** Lift the test point off the surface by one shadow texel, which stops surfaces shading themselves. */
+  private updateShadowBias(): void {
+    const { shadow } = this.directionalLight;
+    shadow.normalBias = (shadow.camera.right - shadow.camera.left) / shadow.mapSize.width;
   }
 
   /**
@@ -684,6 +552,7 @@ export class EnvironmentManager {
     this.directionalLight.shadow.camera.near = 1;
     this.directionalLight.shadow.camera.far = distance + 100;
     this.directionalLight.shadow.camera.updateProjectionMatrix();
+    this.updateShadowBias();
     this.directionalLight.shadow.needsUpdate = true;
   }
 
@@ -781,26 +650,13 @@ export class EnvironmentManager {
    * Enable or disable fog
    */
   public setFogEnabled(enabled: boolean): void {
-    if (enabled) {
-      // Restore fog with current biome settings
-      const biomeType = this.mapData.biome || 'grassland';
-      let fogNear: number;
-      let fogFar: number;
+    this.scene.fog = enabled ? new THREE.Fog(this.biome.colors.fog, ...this.getFogRange()) : null;
+  }
 
-      switch (biomeType) {
-        case 'jungle': fogNear = 30; fogFar = 120; break;
-        case 'volcanic': fogNear = 25; fogFar = 100; break;
-        case 'void': fogNear = 20; fogFar = 90; break;
-        case 'frozen': fogNear = 50; fogFar = 160; break;
-        case 'desert': fogNear = 80; fogFar = 250; break;
-        case 'ocean': fogNear = 70; fogFar = 220; break;
-        default: fogNear = 60; fogFar = 180; break;
-      }
-
-      this.scene.fog = new THREE.Fog(this.biome.colors.fog, fogNear, fogFar);
-    } else {
-      this.scene.fog = null;
-    }
+  /** The camera floats up to 60 meters away, and what it looks at should be clear. */
+  private getFogRange(): [near: number, far: number] {
+    const [near, far] = FOG_RANGES[this.mapData.biome ?? 'grassland'];
+    return [this.mapData.fogNear ?? near, this.mapData.fogFar ?? far];
   }
 
   /**
@@ -808,24 +664,11 @@ export class EnvironmentManager {
    */
   public setFogDensity(density: number): void {
     if (this.scene.fog && this.scene.fog instanceof THREE.Fog) {
-      const biomeType = this.mapData.biome || 'grassland';
-      let baseFogNear: number;
-      let baseFogFar: number;
-
-      switch (biomeType) {
-        case 'jungle': baseFogNear = 30; baseFogFar = 120; break;
-        case 'volcanic': baseFogNear = 25; baseFogFar = 100; break;
-        case 'void': baseFogNear = 20; baseFogFar = 90; break;
-        case 'frozen': baseFogNear = 50; baseFogFar = 160; break;
-        case 'desert': baseFogNear = 80; baseFogFar = 250; break;
-        case 'ocean': baseFogNear = 70; baseFogFar = 220; break;
-        default: baseFogNear = 60; baseFogFar = 180; break;
-      }
-
       // Inverse density - higher density = closer fog
-      const invDensity = 1 / Math.max(0.1, density);
-      this.scene.fog.near = baseFogNear * invDensity;
-      this.scene.fog.far = baseFogFar * invDensity;
+      const scale = 1 / Math.max(0.1, density);
+      const [near, far] = this.getFogRange();
+      this.scene.fog.near = near * scale;
+      this.scene.fog.far = far * scale;
     }
   }
 
@@ -896,22 +739,9 @@ export class EnvironmentManager {
     }
   }
 
-  /**
-   * Enable or disable emissive decorations (crystals, alien structures)
-   */
-  public setEmissiveDecorationsEnabled(enabled: boolean): void {
-    if (this.emissiveDecorationManager) {
-      this.emissiveDecorationManager.setEnabled(enabled);
-    }
-  }
-
-  /**
-   * Set emissive intensity multiplier for decorations
-   */
-  public setEmissiveIntensityMultiplier(multiplier: number): void {
-    if (this.emissiveDecorationManager) {
-      this.emissiveDecorationManager.setIntensityMultiplier(multiplier);
-    }
+  /** Adjust how strongly crystals and alien structures glow. */
+  public setDecorationGlow(isEnabled: boolean, multiplier: number): void {
+    this.decorations?.setGlow(isEnabled, multiplier);
   }
 
   // ============================================
@@ -1028,12 +858,6 @@ export class EnvironmentManager {
     this.scene.remove(this.backLight);
     this.scene.remove(this.hemiLight);
 
-    if (this.trees) this.scene.remove(this.trees.group);
-    if (this.rocks) this.scene.remove(this.rocks.group);
-    if (this.crystals) this.scene.remove(this.crystals.group);
-    if (this.grass) this.scene.remove(this.grass.group);
-    if (this.pebbles) this.scene.remove(this.pebbles.group);
-
     // Remove unified water mesh
     if (this.unifiedWaterMesh) {
       this.scene.remove(this.unifiedWaterMesh.mesh);
@@ -1042,12 +866,10 @@ export class EnvironmentManager {
 
     if (this.mapBorderFog) this.scene.remove(this.mapBorderFog.mesh);
     if (this.particles) this.scene.remove(this.particles.points);
-    if (this.mapDecorations) this.scene.remove(this.mapDecorations.group);
+    if (this.decorations) this.scene.remove(this.decorations.group);
 
     // STEP 2: Dispose non-geometry resources immediately (CPU-side only)
     this.decorationLightManager?.dispose();
-    this.emissiveDecorationManager?.dispose();
-    this.emissiveLightPool?.dispose();
 
     // Dispose planar reflection
     if (this.planarReflection) {
@@ -1063,45 +885,30 @@ export class EnvironmentManager {
     // STEP 3: Delay geometry disposal to prevent WebGPU crashes.
     // WebGPU may still have 2-3 frames of commands in flight after scene.remove().
     // Waiting ~100ms (~6 frames at 60fps) ensures GPU has finished.
-    const trees = this.trees;
-    const rocks = this.rocks;
-    const crystals = this.crystals;
-    const grass = this.grass;
-    const pebbles = this.pebbles;
     const terrain = this.terrain;
     const unifiedWaterMesh = this.unifiedWaterMesh;
     const waterMaterial = this.waterMaterial;
     const mapBorderFog = this.mapBorderFog;
     const particles = this.particles;
-    const mapDecorations = this.mapDecorations;
+    const decorations = this.decorations;
     const envMap = this.envMap;
 
     setTimeout(() => {
-      trees?.dispose();
-      rocks?.dispose();
-      crystals?.dispose();
-      grass?.dispose();
-      pebbles?.dispose();
       terrain.dispose();
       unifiedWaterMesh?.dispose();
       waterMaterial?.dispose();
       mapBorderFog?.dispose();
       particles?.dispose();
-      mapDecorations?.dispose();
+      decorations?.dispose();
       envMap?.dispose();
     }, 100);
 
     // Clear references
-    this.trees = null;
-    this.rocks = null;
-    this.crystals = null;
-    this.grass = null;
-    this.pebbles = null;
     this.unifiedWaterMesh = null;
     this.waterMaterial = null;
     this.mapBorderFog = null;
     this.particles = null;
-    this.mapDecorations = null;
+    this.decorations = null;
     this.envMap = null;
     this.renderer = null;
   }

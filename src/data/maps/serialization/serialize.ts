@@ -11,7 +11,6 @@ import type {
   ExpansionJson,
   WatchTowerJson,
   RampJson,
-  DestructibleJson,
   DecorationJson,
   ResourceNodeJson,
 } from '../schema/MapJsonSchema';
@@ -146,12 +145,6 @@ export function mapDataToJson(map: MapData): MapJson {
       direction: r.direction,
       fromElevation: r.fromElevation,
       toElevation: r.toElevation,
-    })),
-
-    destructibles: map.destructibles.map((d): DestructibleJson => ({
-      x: d.x,
-      y: d.y,
-      health: d.health,
     })),
 
     decorations: map.decorations?.map((d): DecorationJson => ({

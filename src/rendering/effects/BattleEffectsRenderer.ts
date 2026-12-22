@@ -772,20 +772,8 @@ export class BattleEffectsRenderer {
           trailType?: string;
           visualScale?: number;
         }) => {
-          const startTerrainHeight = this.getHeightAt(data.startPos.x, data.startPos.y);
-          const targetTerrainHeight = this.getHeightAt(data.targetPos.x, data.targetPos.y);
-
-          const startPos = new THREE.Vector3(
-            data.startPos.x,
-            startTerrainHeight + data.startPos.z,
-            data.startPos.y
-          );
-
-          const endPos = new THREE.Vector3(
-            data.targetPos.x,
-            targetTerrainHeight + data.targetPos.z,
-            data.targetPos.y
-          );
+          const startPos = new THREE.Vector3(data.startPos.x, data.startPos.z, data.startPos.y);
+          const endPos = new THREE.Vector3(data.targetPos.x, data.targetPos.z, data.targetPos.y);
 
           const faction = (data.faction as keyof typeof FACTION_COLORS) || 'dominion';
 
@@ -818,14 +806,10 @@ export class BattleEffectsRenderer {
           projectileId: string;
         }) => {
           const terrainHeight = this.getHeightAt(data.position.x, data.position.y);
-          const impactPos = new THREE.Vector3(
-            data.position.x,
-            terrainHeight + data.position.z,
-            data.position.y
-          );
+          const impactPos = new THREE.Vector3(data.position.x, data.position.z, data.position.y);
 
           // Create hit effect
-          this.createHitEffect(impactPos, data.position.z > 1);
+          this.createHitEffect(impactPos, data.position.z > terrainHeight + 2);
 
           // Create splash effect if applicable
           if (data.splashRadius > 0) {
@@ -1740,12 +1724,7 @@ export class BattleEffectsRenderer {
           // Use actual ECS position (convert from game coords to Three.js coords)
           // Game: x=x, y=y (horizontal), z=height
           // Three.js: x=x, y=height, z=y (horizontal)
-          const terrainHeight = this.getHeightAt(entityPosition.x, entityPosition.y);
-          effect.currentPos.set(
-            entityPosition.x,
-            terrainHeight + entityPosition.z,
-            entityPosition.y
-          );
+          effect.currentPos.set(entityPosition.x, entityPosition.z, entityPosition.y);
         } else {
           // Fallback to interpolation (for instant weapons or if callback not set)
           effect.currentPos.lerpVectors(effect.startPos, effect.endPos, effect.progress);

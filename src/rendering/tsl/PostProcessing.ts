@@ -81,8 +81,7 @@ import {
   createTemporalBlendNode,
   // Types
   type ColorGradingUniforms,
-  type FogOfWarPassResult,
-  type FogOfWarQuality,
+  type FogOfWarPass,
 } from './effects';
 
 // Import temporal pipeline management
@@ -184,14 +183,6 @@ export interface PostProcessingConfig {
   volumetricFogScattering: number;
   // Fog of War (classic RTS-style)
   fogOfWarEnabled: boolean;
-  fogOfWarQuality: FogOfWarQuality;
-  fogOfWarEdgeBlur: number; // 0-4 cells
-  fogOfWarDesaturation: number; // 0-1
-  fogOfWarExploredDarkness: number; // 0.3-0.7
-  fogOfWarUnexploredDarkness: number; // 0.05-0.2
-  fogOfWarCloudSpeed: number; // animation speed
-  fogOfWarRimIntensity: number; // 0-0.3
-  fogOfWarHeightInfluence: number; // 0-1
 }
 
 const DEFAULT_CONFIG: PostProcessingConfig = {
@@ -234,14 +225,6 @@ const DEFAULT_CONFIG: PostProcessingConfig = {
   volumetricFogScattering: 1.0,
   // Fog of War defaults (classic RTS-style)
   fogOfWarEnabled: false,
-  fogOfWarQuality: 'high',
-  fogOfWarEdgeBlur: 2.5,
-  fogOfWarDesaturation: 0.7,
-  fogOfWarExploredDarkness: 0.5,
-  fogOfWarUnexploredDarkness: 0.12,
-  fogOfWarCloudSpeed: 0.015,
-  fogOfWarRimIntensity: 0.12,
-  fogOfWarHeightInfluence: 0.25,
 };
 
 // ============================================
@@ -269,7 +252,7 @@ export class RenderPipeline {
   private fxaaPass: any = null;
   private traaPass: any = null;
   private volumetricFogPass: VolumetricFogNode | null = null;
-  private fogOfWarPass: FogOfWarPassResult | null = null;
+  private fogOfWarPass: FogOfWarPass | null = null;
   private easuPass: ReturnType<typeof easuUpscale> | null = null;
 
   // Temporal managers
@@ -282,9 +265,8 @@ export class RenderPipeline {
   private displayWidth = 1920;
 
   // Fog of war map dimensions (stored for rebuild)
-  private fogOfWarMapWidth = 0;
-  private fogOfWarMapHeight = 0;
-  private fogOfWarCellSize = 2;
+  private readonly fogOfWarMapSize = new THREE.Vector2(256, 256);
+  private visionTexture: THREE.Texture | null = null;
   private displayHeight = 1080;
   private renderWidth = 1920;
   private renderHeight = 1080;
@@ -566,28 +548,10 @@ export class RenderPipeline {
       scenePassDepth &&
       this.camera instanceof THREE.PerspectiveCamera
     ) {
-      this.fogOfWarPass = createFogOfWarPass(outputNode, scenePassDepth, this.camera);
-      if (this.fogOfWarPass) {
-        this.fogOfWarPass.applyConfig({
-          quality: this.config.fogOfWarQuality,
-          edgeBlurRadius: this.config.fogOfWarEdgeBlur,
-          desaturation: this.config.fogOfWarDesaturation,
-          exploredDarkness: this.config.fogOfWarExploredDarkness,
-          unexploredDarkness: this.config.fogOfWarUnexploredDarkness,
-          cloudSpeed: this.config.fogOfWarCloudSpeed,
-          rimIntensity: this.config.fogOfWarRimIntensity,
-          heightInfluence: this.config.fogOfWarHeightInfluence,
-        });
-        // Restore map dimensions after rebuild (critical for correct positioning)
-        if (this.fogOfWarMapWidth > 0 && this.fogOfWarMapHeight > 0) {
-          this.fogOfWarPass.setMapDimensions(
-            this.fogOfWarMapWidth,
-            this.fogOfWarMapHeight,
-            this.fogOfWarCellSize
-          );
-        }
-        outputNode = this.fogOfWarPass.node;
-      }
+      this.fogOfWarPass = createFogOfWarPass(outputNode, scenePassDepth);
+      this.fogOfWarPass.setMapDimensions(this.fogOfWarMapSize.x, this.fogOfWarMapSize.y);
+      this.fogOfWarPass.setVisionTexture(this.visionTexture);
+      outputNode = this.fogOfWarPass.node;
     }
 
     // 5. Bloom
@@ -773,17 +737,6 @@ export class RenderPipeline {
       density: this.config.volumetricFogDensity,
       scattering: this.config.volumetricFogScattering,
     });
-    // Fog of War config
-    this.fogOfWarPass?.applyConfig({
-      quality: this.config.fogOfWarQuality,
-      edgeBlurRadius: this.config.fogOfWarEdgeBlur,
-      desaturation: this.config.fogOfWarDesaturation,
-      exploredDarkness: this.config.fogOfWarExploredDarkness,
-      unexploredDarkness: this.config.fogOfWarUnexploredDarkness,
-      cloudSpeed: this.config.fogOfWarCloudSpeed,
-      rimIntensity: this.config.fogOfWarRimIntensity,
-      heightInfluence: this.config.fogOfWarHeightInfluence,
-    });
     this.uSharpeningIntensity.value = this.config.taaSharpeningIntensity;
     this.easuPass?.setSharpness(this.config.easuSharpness);
     this.easuPass?.setRenderResolution(this.renderWidth, this.renderHeight);
@@ -870,37 +823,19 @@ export class RenderPipeline {
    * - A: smooth visibility (0-1, temporally filtered)
    */
   setFogOfWarVisionTexture(texture: THREE.Texture | null): void {
+    this.visionTexture = texture;
     this.fogOfWarPass?.setVisionTexture(texture);
   }
 
-  /**
-   * Update fog of war animation time (for cloud movement)
-   */
-  updateFogOfWarTime(time: number): void {
-    this.fogOfWarPass?.updateTime(time);
-  }
-
-  /**
-   * Set fog of war map dimensions for proper world-space calculations
-   * @param width Map width in world units
-   * @param height Map height in world units
-   * @param cellSize Optional cell size for vision grid (default: 2)
-   */
-  setFogOfWarMapDimensions(width: number, height: number, cellSize: number = 2): void {
-    // Store dimensions so they can be restored after rebuild
-    this.fogOfWarMapWidth = width;
-    this.fogOfWarMapHeight = height;
-    this.fogOfWarCellSize = cellSize;
-
-    if (this.fogOfWarPass) {
-      this.fogOfWarPass.setMapDimensions(width, height, cellSize);
-    }
+  setFogOfWarMapDimensions(width: number, height: number): void {
+    this.fogOfWarMapSize.set(width, height);
+    this.fogOfWarPass?.setMapDimensions(width, height);
   }
 
   /**
    * Get the fog of war pass for direct access (e.g., setting grid dimensions)
    */
-  getFogOfWarPass(): FogOfWarPassResult | null {
+  getFogOfWarPass(): FogOfWarPass | null {
     return this.fogOfWarPass;
   }
 

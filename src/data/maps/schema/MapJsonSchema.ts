@@ -114,15 +114,6 @@ export interface RampJson {
 }
 
 /**
- * Destructible rock in JSON format
- */
-export interface DestructibleJson {
-  x: number;
-  y: number;
-  health: number;
-}
-
-/**
  * Map decoration in JSON format
  */
 export interface DecorationJson {
@@ -187,8 +178,6 @@ export interface MapJson {
   /** Ramp definitions for pathfinding */
   ramps: RampJson[];
 
-  /** Destructible obstacles */
-  destructibles: DestructibleJson[];
 
   /** Decorative objects */
   decorations?: DecorationJson[];
@@ -225,7 +214,7 @@ export function validateMapJson(json: unknown): json is MapJson {
   if (!Array.isArray(terrain.features)) return false;
 
   // Required arrays
-  const requiredArrays = ['spawns', 'expansions', 'watchTowers', 'ramps', 'destructibles'];
+  const requiredArrays = ['spawns', 'expansions', 'watchTowers', 'ramps'];
   for (const field of requiredArrays) {
     if (!Array.isArray(map[field])) return false;
   }

@@ -61,48 +61,141 @@ export function snapValue(value: number, precision: number = QUANT_POSITION): nu
 }
 
 /**
- * Integer square root using binary search
- * Returns floor(sqrt(n)) for non-negative integers
- * Fully deterministic across platforms
+ * floor(sqrt(n)) for non-negative integers
+ *
+ * IEEE 754 requires Math.sqrt to be correctly rounded, so unlike the
+ * trigonometric functions it returns the same bits on every platform.
  */
 export function integerSqrt(n: number): number {
-  if (n < 0) return 0;
-  if (n < 2) return n;
+  return n > 0 ? Math.floor(Math.sqrt(n)) : 0;
+}
 
-  // Use BigInt for large numbers to avoid precision issues
-  if (n > 0x7fffffff) {
-    const nBig = BigInt(Math.floor(n));
-    let lo = BigInt(1);
-    let hi = nBig;
+// Pi/2 split in two so that range reduction does not lose precision
+const HALF_PI_HIGH = 1.57079632673412561417;
+const HALF_PI_LOW = 6.07710050650619224932e-11;
+const TWO_OVER_PI = 0.63661977236758134308;
 
-    while (lo <= hi) {
-      const mid = (lo + hi) >> BigInt(1);
-      const sq = mid * mid;
-      if (sq === nBig) return Number(mid);
-      if (sq < nBig) {
-        lo = mid + BigInt(1);
-      } else {
-        hi = mid - BigInt(1);
-      }
-    }
-    return Number(hi);
+function sinKernel(x: number): number {
+  const z = x * x;
+  return (
+    x +
+    x *
+      z *
+      (-1.66666666666666324348e-1 +
+        z *
+          (8.33333333332248946124e-3 +
+            z *
+              (-1.98412698298579493134e-4 +
+                z *
+                  (2.75573137070700676789e-6 +
+                    z * (-2.50507602534068634195e-8 + z * 1.58969099521155010221e-10)))))
+  );
+}
+
+function cosKernel(x: number): number {
+  const z = x * x;
+  return (
+    1 -
+    0.5 * z +
+    z *
+      z *
+      (4.16666666666666019037e-2 +
+        z *
+          (-1.38888888888741095749e-3 +
+            z *
+              (2.48015872894767294178e-5 +
+                z *
+                  (-2.75573143513906633035e-7 +
+                    z * (2.0875723212981748279e-9 + z * -1.13596475577881948265e-11)))))
+  );
+}
+
+/**
+ * Sine and cosine that return the same bits in every browser.
+ *
+ * Math.sin and friends are implementation-defined and do differ between
+ * engines. These use only +, -, * and /, which IEEE 754 fixes exactly.
+ * Coefficients are from fdlibm. Intended for angles, not huge arguments.
+ */
+export function deterministicSin(angle: number): number {
+  const quadrant = Math.round(angle * TWO_OVER_PI);
+  const x = angle - quadrant * HALF_PI_HIGH - quadrant * HALF_PI_LOW;
+  switch (quadrant & 3) {
+    case 0:
+      return sinKernel(x);
+    case 1:
+      return cosKernel(x);
+    case 2:
+      return -sinKernel(x);
+    default:
+      return -cosKernel(x);
   }
+}
 
-  // Binary search for smaller numbers
-  let lo = 1;
-  let hi = Math.min(n, 46340); // sqrt(2^31-1) ≈ 46340
-
-  while (lo <= hi) {
-    const mid = (lo + hi) >>> 1;
-    const sq = mid * mid;
-    if (sq === n) return mid;
-    if (sq < n) {
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
+export function deterministicCos(angle: number): number {
+  const quadrant = Math.round(angle * TWO_OVER_PI);
+  const x = angle - quadrant * HALF_PI_HIGH - quadrant * HALF_PI_LOW;
+  switch (quadrant & 3) {
+    case 0:
+      return cosKernel(x);
+    case 1:
+      return -sinKernel(x);
+    case 2:
+      return -cosKernel(x);
+    default:
+      return sinKernel(x);
   }
-  return hi;
+}
+
+const ATAN_COEFFICIENTS = [
+  3.33333333333329318027e-1, -1.99999999998764832476e-1, 1.42857142725034663711e-1,
+  -1.1111110405462355788e-1, 9.09088713343650656196e-2, -7.69187620504482999495e-2,
+  6.66107313738753120669e-2, -5.83357013379057348645e-2, 4.97687799461593236017e-2,
+  -3.6531572744216915527e-2, 1.62858201153657823623e-2,
+];
+
+function atanKernel(x: number): number {
+  const z = x * x;
+  let sum = 0;
+  for (let i = ATAN_COEFFICIENTS.length - 1; i >= 0; i--) {
+    sum = z * (ATAN_COEFFICIENTS[i] + sum);
+  }
+  return x - x * sum;
+}
+
+/** Arc tangent for x >= 0 */
+function atanPositive(x: number): number {
+  if (x < 0.4375) return atanKernel(x);
+  if (x < 0.6875) return 0.46364760900080609352 + atanKernel((2 * x - 1) / (2 + x));
+  if (x < 1.1875) return 0.785398163397448279 + atanKernel((x - 1) / (x + 1));
+  if (x < 2.4375) return 0.98279372324732905408 + atanKernel((x - 1.5) / (1 + 1.5 * x));
+  return Math.PI / 2 + atanKernel(-1 / x);
+}
+
+/** Math.atan2 with the same guarantee as deterministicSin. */
+export function deterministicAtan2(y: number, x: number): number {
+  if (x === 0 && y === 0) return 0;
+  const angle = x === 0 ? Math.PI / 2 : atanPositive(Math.abs(y / x));
+  const upper = x < 0 ? Math.PI - angle : angle;
+  return y < 0 ? -upper : upper;
+}
+
+/**
+ * Math.pow with the same guarantee as deterministicSin. The exponent is
+ * rounded to the nearest 1/16, which covers every curve the simulation uses.
+ */
+export function deterministicPow(base: number, exponent: number): number {
+  if (exponent < 0) return 1 / deterministicPow(base, -exponent);
+  const sixteenths = Math.round(exponent * 16);
+  let whole = sixteenths >> 4;
+  let result = 1;
+  for (let factor = base; whole > 0; whole >>= 1, factor *= factor) {
+    if (whole & 1) result *= factor;
+  }
+  for (let bit = 8, root = Math.sqrt(base); bit > 0; bit >>= 1, root = Math.sqrt(root)) {
+    if (sixteenths & bit) result *= root;
+  }
+  return result;
 }
 
 /**
@@ -347,4 +440,20 @@ export function deterministicNormalize3DWithMagnitude(
     nz: qz / magInt,
     magnitude: magInt / QUANT_POSITION,
   };
+}
+
+/**
+ * Distance from a point to the edge of an axis-aligned rectangle, 0 inside it.
+ * Measured per axis, so every point along a border of even width is equally far,
+ * corners included.
+ */
+export function distanceToFootprint(
+  x: number,
+  y: number,
+  centerX: number,
+  centerY: number,
+  width: number,
+  height: number
+): number {
+  return Math.max(0, Math.abs(x - centerX) - width / 2, Math.abs(y - centerY) - height / 2);
 }

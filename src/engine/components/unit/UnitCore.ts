@@ -1,3 +1,4 @@
+import type { NavPoint } from '../../pathfinding/NavMeshSurface';
 /* eslint-disable react/no-direct-mutation-state -- this.state is game state (UnitState), not React state */
 /**
  * Unit Core
@@ -31,11 +32,35 @@ export class UnitCore extends Component {
   public deceleration: number;
   public targetX: number | null;
   public targetY: number | null;
-  public path: Array<{ x: number; y: number }>;
+  public path: NavPoint[];
   public pathIndex: number;
+  /**
+   * Set while the unit walks out of a sealed pocket. It ignores terrain and
+   * buildings until it reaches this point.
+   */
+  public escapePoint: { x: number; y: number } | null = null;
 
   // Collision
   public collisionRadius: number;
+
+  /** Transport or garrison this unit is riding in. */
+  public containerId: number | null = null;
+  /** Transport or garrison this unit is walking to. */
+  public boardingTargetId: number | null = null;
+  /** Game time at which a summoned unit expires, or null for ordinary units. */
+  public expiresAt: number | null = null;
+
+  /**
+   * Permanent bonuses from research. Kept separately because switching mode
+   * replaces the base stats.
+   */
+  public readonly upgrades = {
+    damage: 0,
+    range: 0,
+    attackSpeed: 1,
+    speed: 1,
+    transformSpeed: 1,
+  };
 
   // Domain
   public movementDomain: MovementDomain;
@@ -130,8 +155,11 @@ export class UnitCore extends Component {
 
   /**
    * Move to position while preserving current state (for gathering, etc.)
+   *
+   * Safe to call every tick: repeating the current destination keeps the path.
    */
   public moveToPosition(x: number, y: number): void {
+    if (this.targetX === x && this.targetY === y) return;
     this.targetX = x;
     this.targetY = y;
     // Clear any existing path so the new target takes effect
@@ -144,8 +172,18 @@ export class UnitCore extends Component {
   /**
    * Set path for pathfinding
    */
-  public setPath(path: Array<{ x: number; y: number }>): void {
+  public setPath(path: NavPoint[]): void {
     this.path = path;
+    this.pathIndex = 0;
+  }
+
+  /**
+   * Stop moving without changing what the unit is doing
+   */
+  public clearPath(): void {
+    this.targetX = null;
+    this.targetY = null;
+    this.path = [];
     this.pathIndex = 0;
   }
 

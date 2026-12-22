@@ -69,7 +69,6 @@ export function createSelectionRingMaterial(config: SelectionRingConfig): MeshBa
   material.transparent = true;
   material.side = THREE.DoubleSide;
   material.depthWrite = false;
-  material.blending = THREE.AdditiveBlending;
 
   // Fragment shader with animation
   material.colorNode = Fn(() => {

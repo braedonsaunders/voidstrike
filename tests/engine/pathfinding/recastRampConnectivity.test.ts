@@ -3,7 +3,6 @@ import { init, NavMeshQuery, statusDetail, Detour } from 'recast-navigation';
 import { generateSoloNavMesh } from '@recast-navigation/generators';
 
 import { getMapById, type MapCell } from '@/data/maps';
-import type { Ramp } from '@/data/maps/MapTypes';
 import {
   generateWalkableNavmeshGeometry,
   sampleNavMeshHeightMap,
@@ -17,10 +16,9 @@ beforeAll(async () => {
 function buildQuery(
   terrain: MapCell[][],
   width: number,
-  height: number,
-  ramps?: Ramp[]
+  height: number
 ): { query: NavMeshQuery; navMeshHeightMap: Float32Array } {
-  const geometry = generateWalkableNavmeshGeometry({ terrain, width, height, ramps });
+  const geometry = generateWalkableNavmeshGeometry({ terrain, width, height });
   const navMeshResult = generateSoloNavMesh(
     geometry.positions,
     geometry.indices,
@@ -41,10 +39,9 @@ function expectCompletePath(
   width: number,
   height: number,
   start: { x: number; y: number },
-  end: { x: number; y: number },
-  ramps?: Ramp[]
+  end: { x: number; y: number }
 ): void {
-  const { query, navMeshHeightMap } = buildQuery(terrain, width, height, ramps);
+  const { query, navMeshHeightMap } = buildQuery(terrain, width, height);
   const halfExtents = { x: 4, y: 20, z: 4 };
 
   const startPoint = {
@@ -134,8 +131,7 @@ describe('Recast ramp connectivity', () => {
       map!.width,
       map!.height,
       { x: 55, y: 50 },
-      { x: 75, y: 50 },
-      map!.ramps
+      { x: 75, y: 50 }
     );
   });
 
@@ -149,16 +145,14 @@ describe('Recast ramp connectivity', () => {
       map!.width,
       map!.height,
       { x: map!.spawns[0].x, y: map!.spawns[0].y },
-      { x: map!.spawns[1].x, y: map!.spawns[1].y },
-      map!.ramps
+      { x: map!.spawns[1].x, y: map!.spawns[1].y }
     );
     expectCompletePath(
       titans!.terrain,
       titans!.width,
       titans!.height,
       { x: titans!.spawns[0].x, y: titans!.spawns[0].y },
-      { x: titans!.spawns[1].x, y: titans!.spawns[1].y },
-      titans!.ramps
+      { x: titans!.spawns[1].x, y: titans!.spawns[1].y }
     );
   });
 
@@ -173,8 +167,7 @@ describe('Recast ramp connectivity', () => {
       scorched!.width,
       scorched!.height,
       { x: scorched!.spawns[0].x, y: scorched!.spawns[0].y },
-      { x: scorched!.spawns[0].x + 15, y: scorched!.spawns[0].y + 15 },
-      scorched!.ramps
+      { x: scorched!.spawns[0].x + 15, y: scorched!.spawns[0].y + 15 }
     );
 
     expectCompletePath(
@@ -182,8 +175,7 @@ describe('Recast ramp connectivity', () => {
       voidAssault!.width,
       voidAssault!.height,
       { x: voidAssault!.spawns[0].x, y: voidAssault!.spawns[0].y },
-      { x: voidAssault!.spawns[0].x + 15, y: voidAssault!.spawns[0].y + 15 },
-      voidAssault!.ramps
+      { x: voidAssault!.spawns[0].x + 15, y: voidAssault!.spawns[0].y + 15 }
     );
   });
 });

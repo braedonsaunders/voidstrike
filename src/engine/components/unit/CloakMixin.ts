@@ -15,6 +15,7 @@ export interface CloakFields {
   cloakEnergyCost: number;
   isDetector: boolean;
   detectionRange: number;
+  detectedBy: Set<string>;
 }
 
 /**
@@ -27,6 +28,8 @@ export function CloakMixin<TBase extends Constructor>(Base: TBase) {
     public cloakEnergyCost: number = 1;
     public isDetector: boolean = false;
     public detectionRange: number = 0;
+    /** Players whose detectors currently reveal this unit while it is cloaked. */
+    public detectedBy: Set<string> = new Set();
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     constructor(...args: any[]) {
@@ -50,6 +53,13 @@ export function CloakMixin<TBase extends Constructor>(Base: TBase) {
       if (this.canCloak) {
         this.isCloaked = cloaked;
       }
+    }
+
+    /**
+     * Whether a player can see and target this unit
+     */
+    public isVisibleTo(playerId: string): boolean {
+      return !this.isCloaked || this.detectedBy.has(playerId);
     }
 
     /**

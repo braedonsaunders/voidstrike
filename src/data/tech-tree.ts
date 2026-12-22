@@ -3,27 +3,16 @@
  * Dynamically builds tech tree categories from research definitions
  */
 
+import { BUILDING_DEFINITIONS } from './buildings/dominion';
 import { RESEARCH_DEFINITIONS, ResearchDefinition, UpgradeEffect, BUILDING_RESEARCH_MAP } from './research/dominion';
 
 // Re-export for convenience
 export { BUILDING_RESEARCH_MAP };
 
-// Human-readable building names
-export const BUILDING_DISPLAY_NAMES: Record<string, string> = {
-  tech_center: 'Tech Center',
-  arsenal: 'Arsenal',
-  power_core: 'Power Core',
-  infantry_bay_research_module: 'Infantry Bay + Research Module',
-  forge_research_module: 'Forge + Research Module',
-  hangar_research_module: 'Hangar + Research Module',
-  ops_center: 'Ops Center',
-};
-
 // Category groupings for UI organization
 export interface TechCategory {
   id: string;
   name: string;
-  description: string;
   buildingId: string;
   buildingName: string;
   upgrades: ResearchDefinition[];
@@ -105,10 +94,9 @@ export function buildTechCategories(): TechCategory[] {
 
     categories.push({
       id: buildingId,
-      name: getCategoryName(buildingId),
-      description: getCategoryDescription(buildingId),
+      name: CATEGORY_NAMES[buildingId] ?? getBuildingName(buildingId),
       buildingId,
-      buildingName: BUILDING_DISPLAY_NAMES[buildingId] || buildingId,
+      buildingName: getBuildingName(buildingId),
       upgrades,
       upgradeChains: chains,
     });
@@ -117,30 +105,17 @@ export function buildTechCategories(): TechCategory[] {
   return categories;
 }
 
-function getCategoryName(buildingId: string): string {
-  const names: Record<string, string> = {
-    tech_center: 'Infantry Upgrades',
-    arsenal: 'Vehicle & Ship Upgrades',
-    power_core: 'Capital Ship Tech',
-    infantry_bay_research_module: 'Infantry Abilities',
-    forge_research_module: 'Vehicle Abilities',
-    hangar_research_module: 'Air Abilities',
-    ops_center: 'Covert Operations',
-  };
-  return names[buildingId] || 'Research';
-}
+const CATEGORY_NAMES: Record<string, string> = {
+  orbital_station: 'Orbital Support',
+  tech_center: 'Infantry Upgrades',
+  arsenal: 'Vehicle & Ship Upgrades',
+  power_core: 'Capital Ship Tech',
+  research_module: 'Unit Abilities',
+  ops_center: 'Covert Operations',
+};
 
-function getCategoryDescription(buildingId: string): string {
-  const descriptions: Record<string, string> = {
-    tech_center: 'Upgrade infantry weapons and armor',
-    arsenal: 'Upgrade vehicle and ship combat systems',
-    power_core: 'Unlock Dreadnought advanced weapons',
-    infantry_bay_research_module: 'Unlock abilities for infantry units',
-    forge_research_module: 'Unlock abilities for vehicle units',
-    hangar_research_module: 'Unlock abilities for air units',
-    ops_center: 'Unlock stealth and special ops abilities',
-  };
-  return descriptions[buildingId] || '';
+function getBuildingName(buildingId: string): string {
+  return BUILDING_DEFINITIONS[buildingId]?.name ?? buildingId;
 }
 
 /**
@@ -157,6 +132,10 @@ export function formatEffect(effect: UpgradeEffect): string {
     range_bonus: 'Range',
     health_bonus: 'Health',
     speed_bonus: 'Speed',
+    starting_energy: 'Starting Energy',
+    energy_regen: 'Energy Regeneration',
+    transform_speed: 'Transform Speed',
+    detection: 'Detection Range',
   };
 
   const typeLabel = typeLabels[effect.type] || effect.type;
@@ -187,6 +166,10 @@ export function getEffectIcon(effectType: UpgradeEffect['type']): string {
     range_bonus: '🎯',
     health_bonus: '❤️',
     speed_bonus: '💨',
+    starting_energy: '🔋',
+    energy_regen: '🔋',
+    transform_speed: '🔄',
+    detection: '📡',
   };
   return icons[effectType] || '◆';
 }
@@ -217,6 +200,3 @@ export function checkRequirements(
 
   return { met: missing.length === 0, missing };
 }
-
-// Pre-built categories (can be imported directly)
-export const TECH_CATEGORIES = buildTechCategories();

@@ -136,7 +136,7 @@
         "bloomStrength": 0.3,
         "bloomThreshold": 0.8,
         "bloomRadius": 0.5,
-        "antiAliasingMode": "fxaa",
+        "antiAliasingMode": "taa",
         "taaHistoryBlendRate": 0.1,
         "taaSharpeningEnabled": true,
         "taaSharpeningIntensity": 0.5,

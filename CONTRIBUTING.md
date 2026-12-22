@@ -18,7 +18,7 @@ Open http://localhost:3000 in Chrome 113+ (WebGPU) or any modern browser (WebGL2
 1. **Fork** the repository
 2. **Create a branch** for your feature or fix: `git checkout -b feature/my-feature`
 3. **Make your changes** following the code standards below
-4. **Test locally**: `npm run type-check && npm run lint && npm run dev`
+4. **Test locally**: `npm run lint && npm run type-check && npm test && npm run dev`
 5. **Commit** with a conventional commit message
 6. **Push** and open a Pull Request
 
@@ -89,7 +89,7 @@ src/
 └── components/      # React UI layer
 ```
 
-**Key principle:** Everything in `src/engine/` should be game-agnostic. Everything in `src/data/` is VOIDSTRIKE-specific.
+See [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md).
 
 ## Areas Where Contributions Are Welcome
 

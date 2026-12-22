@@ -384,35 +384,3 @@ export function getRandomGroundColor(biome: BiomeConfig, x: number, y: number): 
   const index = Math.floor(t * colors.length);
   return colors[index % colors.length].clone();
 }
-
-export function blendBiomeColors(
-  biome: BiomeConfig,
-  x: number,
-  y: number,
-  terrainType: 'ground' | 'cliff' | 'ramp'
-): THREE.Color {
-  const colors = terrainType === 'ground' ? biome.colors.ground :
-                 terrainType === 'cliff' ? biome.colors.cliff :
-                 biome.colors.ramp;
-
-  // Multi-octave noise for natural blending
-  const noise1 = Math.sin(x * 0.5 + y * 0.3) * 0.5 + 0.5;
-  const noise2 = Math.sin(x * 1.7 + y * 2.1) * 0.5 + 0.5;
-  const noise3 = Math.sin(x * 0.1 + y * 0.15) * 0.5 + 0.5;
-
-  const blend = (noise1 * 0.5 + noise2 * 0.3 + noise3 * 0.2);
-  const index1 = Math.floor(blend * colors.length) % colors.length;
-  const index2 = (index1 + 1) % colors.length;
-  const t = (blend * colors.length) % 1;
-
-  const result = colors[index1].clone();
-  result.lerp(colors[index2], t);
-
-  // Add subtle accent
-  if (Math.random() < 0.1) {
-    const accentIndex = Math.floor(Math.random() * biome.colors.accent.length);
-    result.lerp(biome.colors.accent[accentIndex], 0.2);
-  }
-
-  return result;
-}

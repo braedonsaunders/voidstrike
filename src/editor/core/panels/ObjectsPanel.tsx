@@ -1,137 +1,90 @@
 'use client';
 
-import type { EditorConfig, EditorState, EditorObject } from '../../config/EditorConfig';
-import { Section } from './shared';
+import { getObjectType, removeObjects } from '../../objects';
+import type { PanelProps } from './EditorPanels';
+import { OptionButton, Section } from './shared';
 
-export interface ObjectsPanelProps {
-  config: EditorConfig;
-  state: EditorState;
-  category: string;
-  onObjectAdd: (obj: Omit<EditorObject, 'id'>) => string;
-  onObjectRemove: (id: string) => void;
-}
+const CATEGORIES = [
+  { id: 'bases', name: 'Bases' },
+  { id: 'objects', name: 'Objectives' },
+  { id: 'decorations', name: 'Decorations' },
+];
+/** Decorations number in the thousands, which no one wants to scroll through. */
+const MAX_LISTED = 100;
 
-export function ObjectsPanel({
-  config,
-  state,
-  category,
-  onObjectAdd,
-  onObjectRemove,
-}: ObjectsPanelProps) {
-  const theme = config.theme;
-  const categoryObjects = config.objectTypes.filter((t) => t.category === category);
-  const placedObjects = state.mapData?.objects.filter((obj) => {
-    const objType = config.objectTypes.find((t) => t.id === obj.type);
-    return objType?.category === category;
-  }) || [];
-
-  const handleAddObject = (typeId: string) => {
-    if (!state.mapData) return;
-    const objType = config.objectTypes.find((t) => t.id === typeId);
-    if (!objType) return;
-
-    const defaultProperties: Record<string, unknown> = {};
-    if (objType.properties) {
-      for (const prop of objType.properties) {
-        if (prop.defaultValue !== undefined) {
-          defaultProperties[prop.key] = prop.defaultValue;
-        }
-      }
-    }
-
-    onObjectAdd({
-      type: typeId,
-      x: Math.floor(state.mapData.width / 2),
-      y: Math.floor(state.mapData.height / 2),
-      radius: objType.defaultRadius,
-      properties: defaultProperties,
-    });
-  };
+export function ObjectsPanel({ config, store, onFocus }: PanelProps) {
+  const { state, configure, editMap } = store;
+  const objects = state.mapData?.objects ?? [];
 
   return (
     <div className="space-y-3">
-      {/* Add new objects */}
-      <Section title={`Add ${category}`} icon="+" theme={theme}>
-        <div className="grid grid-cols-2 gap-1.5">
-          {categoryObjects.map((objType) => (
-            <button
-              key={objType.id}
-              onClick={() => handleAddObject(objType.id)}
-              className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs transition-all duration-200 ease-out hover:scale-105 group"
-              style={{
-                backgroundColor: theme.surface,
-                color: theme.text.secondary,
-                border: `1px dashed ${theme.border}`,
-              }}
-            >
-              <span className="text-base transition-transform duration-200 group-hover:scale-110">{objType.icon}</span>
-              <span className="truncate">{objType.name}</span>
-            </button>
-          ))}
-        </div>
-        {categoryObjects.length === 0 && (
-          <div className="text-xs italic py-2" style={{ color: theme.text.muted }}>
-            No {category} types defined
-          </div>
-        )}
-      </Section>
-
-      {/* Placed objects list */}
-      <Section
-        title="Placed"
-        icon="📍"
-        theme={theme}
-        badge={placedObjects.length > 0 ? placedObjects.length : undefined}
-      >
-        {placedObjects.length > 0 ? (
-          <div className="space-y-1 max-h-64 overflow-y-auto">
-            {placedObjects.map((obj) => {
-              const objType = config.objectTypes.find((t) => t.id === obj.type);
-              if (!objType) return null;
-              const isSelected = state.selectedObjects.includes(obj.id);
-
-              return (
-                <div
-                  key={obj.id}
-                  className={`
-                    flex items-center gap-2 px-2.5 py-2 rounded-lg transition-all duration-200 ease-out group
-                    ${isSelected ? 'ring-1' : 'hover:translate-x-1'}
-                  `}
-                  style={{
-                    backgroundColor: isSelected ? `${theme.primary}20` : theme.surface,
-                    '--tw-ring-color': theme.primary,
-                    boxShadow: isSelected ? `0 0 12px ${theme.primary}30` : undefined,
-                  } as React.CSSProperties}
-                >
-                  <span className="text-sm transition-transform duration-200 group-hover:scale-110">{objType.icon}</span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs truncate" style={{ color: theme.text.primary }}>
-                      {objType.name}
-                    </div>
-                    <div
-                      className="text-[10px] font-mono"
-                      style={{ color: theme.text.muted }}
+      {CATEGORIES.map((category) => {
+        const placed = objects.filter(
+          (object) => getObjectType(config, object)?.category === category.id
+        );
+        return (
+          <Section key={category.id} title={category.name} badge={placed.length}>
+            <div className="grid grid-cols-2 gap-1">
+              {config.objectTypes
+                .filter((type) => type.category === category.id)
+                .map((type) => {
+                  const isPlacing = state.placingType === type.id;
+                  return (
+                    <OptionButton
+                      key={type.id}
+                      isActive={isPlacing}
+                      onClick={() => configure({ placingType: isPlacing ? null : type.id })}
+                      title={`Place ${type.name}`}
+                      className="flex items-center gap-1.5 text-left"
                     >
-                      ({Math.round(obj.x)}, {Math.round(obj.y)})
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => onObjectRemove(obj.id)}
-                    className="w-6 h-6 rounded flex items-center justify-center transition-all duration-200 hover:bg-white/10 hover:scale-110 opacity-0 group-hover:opacity-100"
-                    style={{ color: theme.error }}
-                  >
-                    ✕
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="text-xs italic py-2" style={{ color: theme.text.muted }}>
-            No {category} placed yet
-          </div>
-        )}
-      </Section>
+                      <span>{type.icon}</span>
+                      <span className="truncate">{type.name}</span>
+                    </OptionButton>
+                  );
+                })}
+            </div>
+            {placed.length > 0 && placed.length <= MAX_LISTED && (
+              <ul className="mt-2 max-h-52 space-y-1 overflow-y-auto">
+                {placed.map((object) => {
+                  const type = getObjectType(config, object)!;
+                  const slot = object.properties?.playerSlot;
+                  return (
+                    <li key={object.id} className="flex gap-1">
+                      <OptionButton
+                        isActive={state.selectedObjects.includes(object.id)}
+                        onClick={() => {
+                          configure({
+                            selectedObjects: [object.id],
+                            activeTool: 'select',
+                            placingType: null,
+                          });
+                          onFocus({ x: object.x, y: object.y });
+                        }}
+                        className="flex min-w-0 flex-1 justify-between gap-2"
+                      >
+                        <span className="truncate">
+                          {type.name}
+                          {slot ? ` ${slot}` : ''}
+                        </span>
+                        <span className="font-mono opacity-60">
+                          {Math.round(object.x)}, {Math.round(object.y)}
+                        </span>
+                      </OptionButton>
+                      <button
+                        onClick={() => editMap((map) => removeObjects(map, [object.id]))}
+                        aria-label={`Delete ${type.name}`}
+                        className="px-1.5 text-xs text-red-400 hover:opacity-70"
+                      >
+                        ✕
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Section>
+        );
+      })}
     </div>
   );
 }

@@ -8,6 +8,7 @@
 
 import type { Game } from '@/engine/core/Game';
 import type { RTSCamera } from '@/rendering/Camera';
+import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 
 // =============================================================================
 // Types
@@ -60,6 +61,7 @@ export type ActionType =
   | 'damageEntity'
   | 'healEntity'
   | 'teleportEntity'
+  | 'completeResearch'
   | 'setGameSpeed'
   | 'pauseGame'
   | 'resumeGame'
@@ -87,12 +89,7 @@ export interface ConsoleCommand {
 }
 
 // Console flags that can be toggled
-export type ConsoleFlag =
-  | 'godMode'
-  | 'fogDisabled'
-  | 'fastBuild'
-  | 'noCost'
-  | 'aiDisabled';
+export type ConsoleFlag = 'godMode' | 'fogDisabled' | 'fastBuild' | 'noCost' | 'aiDisabled';
 
 // =============================================================================
 // Command Definitions
@@ -116,8 +113,19 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     usage: 'resources <minerals> [plasma]',
     category: 'cheats',
     args: [
-      { name: 'minerals', type: 'number', required: true, description: 'Amount of minerals to add' },
-      { name: 'plasma', type: 'number', required: false, default: 0, description: 'Amount of plasma to add' },
+      {
+        name: 'minerals',
+        type: 'number',
+        required: true,
+        description: 'Amount of minerals to add',
+      },
+      {
+        name: 'plasma',
+        type: 'number',
+        required: false,
+        default: 0,
+        description: 'Amount of plasma to add',
+      },
     ],
     action: { type: 'addResources' },
   },
@@ -140,11 +148,37 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     usage: 'spawn <unitType> [count] [x] [y] [player]',
     category: 'cheats',
     args: [
-      { name: 'unitType', type: 'string', required: true, description: 'Unit type ID (e.g., trooper, fabricator)' },
-      { name: 'count', type: 'number', required: false, default: 1, description: 'Number of units to spawn' },
-      { name: 'x', type: 'number', required: false, description: 'X coordinate (uses cursor if omitted)' },
-      { name: 'y', type: 'number', required: false, description: 'Y coordinate (uses cursor if omitted)' },
-      { name: 'player', type: 'string', required: false, description: 'Player ID (uses local player if omitted)' },
+      {
+        name: 'unitType',
+        type: 'string',
+        required: true,
+        description: 'Unit type ID (e.g., trooper, fabricator)',
+      },
+      {
+        name: 'count',
+        type: 'number',
+        required: false,
+        default: 1,
+        description: 'Number of units to spawn',
+      },
+      {
+        name: 'x',
+        type: 'number',
+        required: false,
+        description: 'X coordinate (uses cursor if omitted)',
+      },
+      {
+        name: 'y',
+        type: 'number',
+        required: false,
+        description: 'Y coordinate (uses cursor if omitted)',
+      },
+      {
+        name: 'player',
+        type: 'string',
+        required: false,
+        description: 'Player ID (uses local player if omitted)',
+      },
     ],
     action: { type: 'spawnUnit' },
   },
@@ -155,10 +189,30 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     usage: 'spawnbuilding <buildingType> [x] [y] [player]',
     category: 'cheats',
     args: [
-      { name: 'buildingType', type: 'string', required: true, description: 'Building type ID (e.g., command_center)' },
-      { name: 'x', type: 'number', required: false, description: 'X coordinate (uses cursor if omitted)' },
-      { name: 'y', type: 'number', required: false, description: 'Y coordinate (uses cursor if omitted)' },
-      { name: 'player', type: 'string', required: false, description: 'Player ID (uses local player if omitted)' },
+      {
+        name: 'buildingType',
+        type: 'string',
+        required: true,
+        description: 'Building type ID (e.g., command_center)',
+      },
+      {
+        name: 'x',
+        type: 'number',
+        required: false,
+        description: 'X coordinate (uses cursor if omitted)',
+      },
+      {
+        name: 'y',
+        type: 'number',
+        required: false,
+        description: 'Y coordinate (uses cursor if omitted)',
+      },
+      {
+        name: 'player',
+        type: 'string',
+        required: false,
+        description: 'Player ID (uses local player if omitted)',
+      },
     ],
     action: { type: 'spawnBuilding' },
   },
@@ -167,34 +221,14 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     aliases: ['maphack', 'showmap'],
     description: 'Reveal the entire map (disable fog of war)',
     category: 'cheats',
-    execute: (_args, ctx) => {
-      const { useGameSetupStore } = require('@/store/gameSetupStore');
-      const fogEnabled = useGameSetupStore.getState().fogOfWar;
-
-      ctx.setFlag('fogDisabled', true);
-
-      if (!fogEnabled) {
-        return { success: true, message: 'Fog of war already disabled (game setting). Flag set for when fog is enabled.' };
-      }
-      return { success: true, message: 'Fog of war disabled - map revealed' };
-    },
+    action: { type: 'setFlag', flag: 'fogDisabled', value: true },
   },
   {
     name: 'fog',
     aliases: ['hidemap', 'unreveal'],
     description: 'Re-enable fog of war',
     category: 'cheats',
-    execute: (_args, ctx) => {
-      const { useGameSetupStore } = require('@/store/gameSetupStore');
-      const fogEnabled = useGameSetupStore.getState().fogOfWar;
-
-      ctx.setFlag('fogDisabled', false);
-
-      if (!fogEnabled) {
-        return { success: true, message: 'Fog of war is disabled in game settings. Cannot re-enable via console.' };
-      }
-      return { success: true, message: 'Fog of war re-enabled' };
-    },
+    action: { type: 'setFlag', flag: 'fogDisabled', value: false },
   },
   {
     name: 'killall',
@@ -203,7 +237,12 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     usage: 'killall [player]',
     category: 'cheats',
     args: [
-      { name: 'player', type: 'string', required: false, description: 'Player ID to target (all if omitted)' },
+      {
+        name: 'player',
+        type: 'string',
+        required: false,
+        description: 'Player ID to target (all if omitted)',
+      },
     ],
     action: { type: 'killUnits' },
   },
@@ -214,7 +253,12 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     usage: 'killbuildings [player]',
     category: 'cheats',
     args: [
-      { name: 'player', type: 'string', required: false, description: 'Player ID to target (all if omitted)' },
+      {
+        name: 'player',
+        type: 'string',
+        required: false,
+        description: 'Player ID to target (all if omitted)',
+      },
     ],
     action: { type: 'killBuildings' },
   },
@@ -247,6 +291,13 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     action: { type: 'toggleFlag', flag: 'noCost' },
   },
   {
+    name: 'research',
+    aliases: ['unlockall'],
+    description: 'Complete every research',
+    category: 'cheats',
+    action: { type: 'completeResearch' },
+  },
+  {
     name: 'maxout',
     aliases: ['max'],
     description: 'Max resources, reveal map, enable no cost',
@@ -268,7 +319,12 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     usage: 'speed [multiplier]',
     category: 'debug',
     args: [
-      { name: 'multiplier', type: 'number', required: false, description: 'Speed multiplier (0.5 = half, 2 = double)' },
+      {
+        name: 'multiplier',
+        type: 'number',
+        required: false,
+        description: 'Speed multiplier (0.5 = half, 2 = double)',
+      },
     ],
     action: { type: 'setGameSpeed' },
   },
@@ -305,7 +361,12 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     category: 'debug',
     args: [
       { name: 'entityId', type: 'number', required: true, description: 'Entity ID to heal' },
-      { name: 'amount', type: 'number', required: false, description: 'Heal amount (full if omitted)' },
+      {
+        name: 'amount',
+        type: 'number',
+        required: false,
+        description: 'Heal amount (full if omitted)',
+      },
     ],
     action: { type: 'healEntity' },
   },
@@ -357,7 +418,7 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
 
       if (cmdName) {
         const cmd = CONSOLE_COMMANDS.find(
-          c => c.name === cmdName || c.aliases?.includes(cmdName)
+          (c) => c.name === cmdName || c.aliases?.includes(cmdName)
         );
         if (!cmd) {
           return { success: false, message: `Unknown command: ${cmdName}` };
@@ -414,7 +475,11 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     execute: (_args, _ctx) => {
       const { DefinitionRegistry } = require('@/engine/definitions');
       const unitsRecord = DefinitionRegistry.getAllUnits();
-      const units = Object.values(unitsRecord) as Array<{ id: string; name: string; faction: string }>;
+      const units = Object.values(unitsRecord) as Array<{
+        id: string;
+        name: string;
+        faction: string;
+      }>;
 
       if (units.length === 0) {
         return { success: true, message: 'No units registered.' };
@@ -435,7 +500,11 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     execute: (_args, _ctx) => {
       const { DefinitionRegistry } = require('@/engine/definitions');
       const buildingsRecord = DefinitionRegistry.getAllBuildings();
-      const buildings = Object.values(buildingsRecord) as Array<{ id: string; name: string; faction: string }>;
+      const buildings = Object.values(buildingsRecord) as Array<{
+        id: string;
+        name: string;
+        faction: string;
+      }>;
 
       if (buildings.length === 0) {
         return { success: true, message: 'No buildings registered.' };
@@ -478,34 +547,20 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     aliases: ['gamestats'],
     description: 'Show game statistics',
     category: 'info',
-    execute: (_args, ctx) => {
-      const game = ctx.game;
-      const tick = game.getCurrentTick();
-      const gameTime = game.getGameTime();
+    execute: () => {
+      const world = RenderStateWorldAdapter.getInstance();
+      const gameTime = Math.floor(world.getGameTime());
       const minutes = Math.floor(gameTime / 60);
-      const seconds = Math.floor(gameTime % 60);
-
-      let msg = `Game Statistics:\n`;
-      msg += `  Tick: ${tick}\n`;
-      msg += `  Time: ${minutes}:${seconds.toString().padStart(2, '0')}\n`;
-
-      // Entity counts
-      const units = game.world.getEntitiesWith('Unit');
-      const buildings = game.world.getEntitiesWith('Building');
-      msg += `  Units: ${units.length}\n`;
-      msg += `  Buildings: ${buildings.length}\n`;
-
-      // Player stats if available
-      const allStats = game.gameStateSystem?.getAllStats?.();
-      if (allStats) {
-        msg += '\nPlayer Stats:\n';
-        allStats.forEach((stats: unknown, playerId: string) => {
-          const s = stats as { unitsProduced: number; buildingsConstructed: number };
-          msg += `  ${playerId}: ${s.unitsProduced} units, ${s.buildingsConstructed} buildings\n`;
-        });
-      }
-
-      return { success: true, message: msg };
+      const seconds = String(gameTime % 60).padStart(2, '0');
+      return {
+        success: true,
+        message: [
+          `Tick: ${world.getTick()}`,
+          `Time: ${minutes}:${seconds}`,
+          `Units in sight: ${world.getEntitiesWith('Unit').length}`,
+          `Buildings in sight: ${world.getEntitiesWith('Building').length}`,
+        ].join('\n'),
+      };
     },
   },
   {
@@ -543,7 +598,12 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     usage: 'entities [filter]',
     category: 'info',
     args: [
-      { name: 'filter', type: 'string', required: false, description: 'Filter by component (Unit, Building, etc.)' },
+      {
+        name: 'filter',
+        type: 'string',
+        required: false,
+        description: 'Filter by component (Unit, Building, etc.)',
+      },
     ],
     execute: (args, ctx) => {
       const filter = args.filter as string | undefined;
@@ -592,26 +652,6 @@ export const CONSOLE_COMMANDS: ConsoleCommand[] = [
     category: 'info',
     execute: () => {
       return { success: true, message: '', data: { clearConsole: true } };
-    },
-  },
-
-  // ---------------------------------------------------------------------------
-  // GAME
-  // ---------------------------------------------------------------------------
-  {
-    name: 'aiattack',
-    description: 'Force AI to attack immediately',
-    usage: 'aiattack [player]',
-    category: 'game',
-    args: [
-      { name: 'player', type: 'string', required: false, description: 'AI player ID (first AI if omitted)' },
-    ],
-    execute: (args, ctx) => {
-      const targetPlayer = args.player as string | undefined;
-
-      // Emit event to trigger AI attack
-      ctx.game.eventBus.emit('debug:forceAIAttack', { playerId: targetPlayer });
-      return { success: true, message: `Forced AI attack${targetPlayer ? ` for ${targetPlayer}` : ''}` };
     },
   },
 ];

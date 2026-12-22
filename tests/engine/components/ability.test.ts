@@ -335,8 +335,8 @@ describe('Ability Component', () => {
     });
 
     it('includes siege mode', () => {
-      expect(DOMINION_ABILITIES.siege_mode).toBeDefined();
-      expect(DOMINION_ABILITIES.siege_mode.cooldown).toBe(3);
+      expect(DOMINION_ABILITIES.bombardment_mode).toBeDefined();
+      expect(DOMINION_ABILITIES.bombardment_mode.targetType).toBe('self');
     });
 
     it('includes emp round', () => {

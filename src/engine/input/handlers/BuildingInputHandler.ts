@@ -5,6 +5,7 @@
  * the player is positioning a building to construct.
  */
 
+import { getWorkerBridge } from '@/engine/workers/WorkerBridge';
 import type {
   InputHandler,
   InputState,
@@ -81,27 +82,6 @@ export class BuildingInputHandler implements InputHandler {
     const { buildingType, landingBuildingId } = store;
 
     if (event.button === MouseButton.Right) {
-      if (this.mode === 'landing' && event.worldPosition && game && landingBuildingId !== null) {
-        const localPlayer = getLocalPlayerId();
-        if (!localPlayer) return true;
-
-        game.issueCommand({
-          tick: game.getCurrentTick(),
-          playerId: localPlayer,
-          type: 'LAND',
-          entityIds: [landingBuildingId],
-          buildingId: landingBuildingId,
-          targetPosition: { x: event.worldPosition.x, y: event.worldPosition.z },
-          queue: state.modifiers.shift,
-        });
-
-        if (!state.modifiers.shift) {
-          store.setLandingMode(false);
-          InputManager.getInstance().setContext('gameplay');
-        }
-        return true;
-      }
-
       if (this.mode === 'building') {
         store.setBuildingMode(null);
       } else {
@@ -118,7 +98,13 @@ export class BuildingInputHandler implements InputHandler {
       game
     ) {
       const localPlayer = getLocalPlayerId();
-      if (!localPlayer || landingBuildingId === null) return true;
+      if (!localPlayer || landingBuildingId === null || !this.placementPreview) return true;
+
+      this.placementPreview.updatePosition(event.worldPosition.x, event.worldPosition.z);
+      if (!this.placementPreview.isPlacementValid()) {
+        getWorkerBridge()?.eventBus.emit('ui:error', { message: 'Cannot land there' });
+        return true;
+      }
 
       game.issueCommand({
         tick: game.getCurrentTick(),
@@ -126,15 +112,11 @@ export class BuildingInputHandler implements InputHandler {
         type: 'LAND',
         entityIds: [landingBuildingId],
         buildingId: landingBuildingId,
-        targetPosition: { x: event.worldPosition.x, y: event.worldPosition.z },
-        queue: state.modifiers.shift,
+        targetPosition: this.placementPreview.getSnappedPosition(),
       });
 
-      if (!state.modifiers.shift) {
-        store.setLandingMode(false);
-        InputManager.getInstance().setContext('gameplay');
-      }
-
+      store.setLandingMode(false);
+      InputManager.getInstance().setContext('gameplay');
       return true;
     }
 
@@ -174,9 +156,9 @@ export class BuildingInputHandler implements InputHandler {
           store.setBuildingMode(null);
           InputManager.getInstance().setContext('gameplay');
         }
-      } else if (!isValid && !state.modifiers.shift) {
-        store.setBuildingMode(null);
-        InputManager.getInstance().setContext('gameplay');
+      } else if (!isValid) {
+        // Placing goes on, so that a near miss does not mean starting over
+        getWorkerBridge()?.eventBus.emit('ui:error', { message: 'Cannot build there' });
       }
 
       return true;

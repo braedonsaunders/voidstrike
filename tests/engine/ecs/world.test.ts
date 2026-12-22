@@ -260,12 +260,12 @@ describe('World', () => {
     });
   });
 
-  describe('getEntityByIndex', () => {
+  describe('getEntity', () => {
     it('retrieves entity by index', () => {
       const entity = world.createEntity();
       const index = getEntityIndex(entity.id);
 
-      const retrieved = world.getEntityByIndex(index);
+      const retrieved = world.getEntity(index);
 
       expect(retrieved).toBe(entity);
     });
@@ -276,7 +276,7 @@ describe('World', () => {
 
       world.destroyEntity(entity.id);
 
-      expect(world.getEntityByIndex(index)).toBeUndefined();
+      expect(world.getEntity(index)).toBeUndefined();
     });
   });
 

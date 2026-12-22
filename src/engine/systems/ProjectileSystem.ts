@@ -12,8 +12,10 @@ import {
   snapValue,
   deterministicMagnitude3D,
   deterministicNormalize3DWithMagnitude,
+  deterministicAtan2,
 } from '@/utils/DeterministicMath';
 import { getDamageMultiplier } from '@/data/combat/combat';
+import { isEnemy } from '../combat/TargetAcquisition';
 import { debugCombat as debugProjectile } from '@/utils/debugLogger';
 import { AssetManager } from '@/assets/AssetManager';
 import { validateEntityAlive } from '@/utils/EntityValidator';
@@ -175,7 +177,7 @@ export class ProjectileSystem extends System {
     }
 
     // Update rotation to face movement direction (XY plane)
-    transform.rotation = Math.atan2(dy, dx);
+    transform.rotation = deterministicAtan2(dy, dx);
   }
 
   /**
@@ -213,7 +215,7 @@ export class ProjectileSystem extends System {
     transform.z = snapValue(baseZ + arcZ);
 
     // Rotation follows movement direction
-    transform.rotation = Math.atan2(projectile.velocityY, projectile.velocityX);
+    transform.rotation = deterministicAtan2(projectile.velocityY, projectile.velocityX);
   }
 
   /**
@@ -285,7 +287,7 @@ export class ProjectileSystem extends System {
           const finalDamage = Math.max(1, projectile.damage);
 
           // Use applyDamageRaw to bypass Health's armor reduction (already applied)
-          targetHealth.applyDamageRaw(finalDamage, gameTime);
+          targetHealth.applyDamageRaw(finalDamage, gameTime, projectile.sourcePlayerId);
 
           const isKillingBlow = targetHealth.isDead();
           const targetIsFlying = targetUnit?.isFlying ?? false;
@@ -310,19 +312,8 @@ export class ProjectileSystem extends System {
               isKillingBlow,
             });
 
-            // Emit player:damage for local player overlay effects
-            if (targetSelectable?.playerId === this.game.config.playerId) {
-              this.game.eventBus.emit('player:damage', {
-                damage: finalDamage,
-                position: { x: targetTransform.x, y: targetTransform.y },
-              });
-            }
           }
 
-          // Check for kill and emit event
-          if (isKillingBlow) {
-            this.emitKillEvent(projectile, targetEntity);
-          }
         }
       } else {
         debugProjectile.log(
@@ -372,8 +363,7 @@ export class ProjectileSystem extends System {
       // Skip primary target (already damaged)
       if (entityId === projectile.targetEntityId) continue;
 
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const entity = this.world.getEntityByIndex(entityId);
+      const entity = this.world.getEntity(entityId);
       if (!validateEntityAlive(entity, entityId, 'ProjectileSystem:applySplashDamage:units'))
         continue;
 
@@ -385,8 +375,7 @@ export class ProjectileSystem extends System {
       if (!transform || !health || !selectable) continue;
       if (health.isDead()) continue;
 
-      // No friendly fire
-      if (selectable.playerId === projectile.sourcePlayerId) continue;
+      if (!this.isEnemyOf(projectile, selectable)) continue;
 
       // Calculate distance-based falloff
       const dist = distance(impactTransform.x, impactTransform.y, transform.x, transform.y);
@@ -405,7 +394,7 @@ export class ProjectileSystem extends System {
       const damageWithMultiplier = Math.max(1, Math.floor(baseSplashDamage * multiplier));
 
       // takeDamage will apply this target's armor reduction
-      health.takeDamage(damageWithMultiplier, gameTime);
+      health.takeDamage(damageWithMultiplier, gameTime, projectile.sourcePlayerId);
 
       const isKillingBlow = health.isDead();
       const targetIsFlying = unit?.isFlying ?? false;
@@ -427,17 +416,7 @@ export class ProjectileSystem extends System {
         isKillingBlow,
       });
 
-      // Emit player:damage for local player overlay effects
-      if (selectable.playerId === this.game.config.playerId) {
-        this.game.eventBus.emit('player:damage', {
-          damage: damageWithMultiplier,
-          position: { x: transform.x, y: transform.y },
-        });
-      }
 
-      if (isKillingBlow) {
-        this.emitKillEvent(projectile, entity);
-      }
     }
 
     // Also check buildings in splash radius
@@ -450,8 +429,7 @@ export class ProjectileSystem extends System {
     for (const entityId of nearbyBuildingIds) {
       if (entityId === projectile.targetEntityId) continue;
 
-      // SpatialGrid returns entity indices, use getEntityByIndex for lookup
-      const entity = this.world.getEntityByIndex(entityId);
+      const entity = this.world.getEntity(entityId);
       if (!validateEntityAlive(entity, entityId, 'ProjectileSystem:applySplashDamage:buildings'))
         continue;
 
@@ -462,7 +440,7 @@ export class ProjectileSystem extends System {
 
       if (!transform || !health || !selectable) continue;
       if (health.isDead()) continue;
-      if (selectable.playerId === projectile.sourcePlayerId) continue;
+      if (!this.isEnemyOf(projectile, selectable)) continue;
 
       const dist = distance(impactTransform.x, impactTransform.y, transform.x, transform.y);
 
@@ -477,7 +455,7 @@ export class ProjectileSystem extends System {
       const damageWithMultiplier = Math.max(1, Math.floor(baseSplashDamage * multiplier));
 
       // takeDamage will apply building's armor reduction
-      health.takeDamage(damageWithMultiplier, gameTime);
+      health.takeDamage(damageWithMultiplier, gameTime, projectile.sourcePlayerId);
 
       const isKillingBlow = health.isDead();
 
@@ -493,36 +471,12 @@ export class ProjectileSystem extends System {
         isKillingBlow,
       });
 
-      // Emit player:damage for local player overlay effects
-      if (selectable.playerId === this.game.config.playerId) {
-        this.game.eventBus.emit('player:damage', {
-          damage: damageWithMultiplier,
-          position: { x: transform.x, y: transform.y },
-        });
-      }
 
-      if (isKillingBlow) {
-        this.emitKillEvent(projectile, entity);
-      }
     }
   }
 
-  /**
-   * Emit kill event for scoring and statistics
-   */
-  private emitKillEvent(projectile: Projectile, victim: Entity): void {
-    const victimUnit = victim.get<Unit>('Unit');
-    const victimSelectable = victim.get<Selectable>('Selectable');
-    const victimTransform = victim.get<Transform>('Transform');
-
-    this.game.eventBus.emit('unit:died', {
-      entityId: victim.id,
-      killerPlayerId: projectile.sourcePlayerId,
-      killerEntityId: projectile.sourceEntityId,
-      unitType: victimUnit?.unitId,
-      playerId: victimSelectable?.playerId,
-      position: victimTransform ? { x: victimTransform.x, y: victimTransform.y } : undefined,
-    });
+  private isEnemyOf({ sourcePlayerId }: Projectile, { playerId, teamId }: Selectable): boolean {
+    return isEnemy(sourcePlayerId, this.game.getPlayerTeam(sourcePlayerId), playerId, teamId);
   }
 
   /**
@@ -635,7 +589,7 @@ export class ProjectileSystem extends System {
       snapValue(data.startY),
       snapValue(data.startZ)
     );
-    transform.rotation = Math.atan2(dy, dx);
+    transform.rotation = deterministicAtan2(dy, dx);
     entity.add(transform);
 
     const projectile = new Projectile({

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ALL_MAPS } from '@/data/maps';
+import { ALL_MAPS, findMap, useCustomMaps } from '@/data/maps';
 import { useGameSetupStore, type PlayerSlot } from '@/store/gameSetupStore';
 import { InstallAppButton } from '@/components/pwa/InstallPrompt';
 import { LobbyBrowser } from '@/components/lobby/LobbyBrowser';
@@ -55,14 +55,12 @@ export default function GameSetupPage() {
     joinLobby,
     leaveLobby,
     kickGuest,
-    sendGameStart,
   } = useLobbySync({ playerName, isPublicLobby });
 
   // Game start handling
   const { startGameError, handleStartGame } = useGameStart({
     guestSlotCount,
     connectedGuestCount,
-    sendGameStart,
   });
 
   // Game setup store (for host controls)
@@ -87,15 +85,19 @@ export default function GameSetupPage() {
   } = useGameSetupStore();
 
   // Map filtering
-  const allMaps = Object.values(ALL_MAPS);
-  const lobbyMaps = allMaps.filter((map) => !map.isSpecialMode);
-  const maps = lobbyMaps.filter(
+  const savedMaps = useCustomMaps((state) => state.saved);
+  const loadSavedMaps = useCustomMaps((state) => state.load);
+  useEffect(() => void loadSavedMaps(), [loadSavedMaps]);
+  // Maps still being made in the editor may not have room for two players yet
+  const customMaps = savedMaps.filter(({ spawns }) => spawns.length >= 2);
+  const builtInMaps = Object.values(ALL_MAPS).filter((map) => !map.isSpecialMode);
+  const maps = [...customMaps, ...builtInMaps].filter(
     (map) =>
       map.name.toLowerCase().includes(mapSearch.toLowerCase()) ||
-      map.biome?.toLowerCase().includes(mapSearch.toLowerCase())
+      map.biome.toLowerCase().includes(mapSearch.toLowerCase())
   );
-  const selectedMap = ALL_MAPS[selectedMapId] || lobbyMaps[0];
-  const displayMap = ALL_MAPS[displayMapId] || lobbyMaps[0];
+  const selectedMap = findMap(selectedMapId) ?? builtInMaps[0];
+  const displayMap = findMap(displayMapId) ?? builtInMaps[0];
 
   // Get used colors for duplicate prevention
   const usedColors = new Set(
@@ -122,7 +124,7 @@ export default function GameSetupPage() {
 
   // Handle map selection - trim excess players if new map has fewer slots
   const handleMapSelect = (mapId: string) => {
-    const newMap = ALL_MAPS[mapId];
+    const newMap = findMap(mapId);
     if (newMap) {
       setSelectedMap(mapId);
       let currentSlots = useGameSetupStore.getState().playerSlots;
@@ -264,7 +266,7 @@ export default function GameSetupPage() {
                       ${
                         canAddPlayer
                           ? 'text-void-400 hover:text-void-300 border-void-700 hover:border-void-500'
-                          : 'text-void-600 border-void-800 cursor-not-allowed opacity-50'
+                          : 'text-void-400 border-void-800 cursor-not-allowed opacity-50'
                       }`}
                   >
                     + Add Player
@@ -293,6 +295,7 @@ export default function GameSetupPage() {
                     }}
                     canRemove={canRemovePlayer && !isGuestMode}
                     isLocalPlayer={isGuestMode ? slot.id === mySlotId : false}
+                    isReadOnly={isGuestMode}
                   />
                 ))}
               </div>
@@ -306,7 +309,7 @@ export default function GameSetupPage() {
                   <div className="flex items-center justify-between mb-2">
                     <h2 className="font-display text-base text-white">Multiplayer</h2>
                     {lobbyStatus === 'initializing' && (
-                      <span className="text-void-500 text-xs">...</span>
+                      <span className="text-void-400 text-xs">...</span>
                     )}
                     {lobbyStatus === 'hosting' && lobbyCode && (
                       <button
@@ -330,7 +333,15 @@ export default function GameSetupPage() {
                         )}
                       </button>
                     )}
-                    {lobbyStatus === 'error' && <span className="text-red-400 text-xs">Error</span>}
+                    {lobbyStatus === 'error' && (
+                      <button
+                        onClick={leaveLobby}
+                        title={lobbyError ?? undefined}
+                        className="text-red-400 hover:text-red-300 text-xs underline"
+                      >
+                        Offline, try again
+                      </button>
+                    )}
                   </div>
 
                   <div className="mb-2">
@@ -365,7 +376,7 @@ export default function GameSetupPage() {
                     )}
                   </div>
 
-                  <p className="text-void-500 text-[10px]">
+                  <p className="text-void-400 text-[10px]">
                     Share code with friends. Set slot to &quot;Open&quot; to let them join.
                   </p>
 
@@ -441,7 +452,7 @@ export default function GameSetupPage() {
                     onChange={(e) => setMapSearch(e.target.value)}
                     placeholder="Search maps..."
                     className="w-full bg-void-900 border border-void-700 rounded px-2 py-1 text-white text-xs
-                               placeholder:text-void-500 focus:outline-none focus:border-void-500 mb-1 flex-shrink-0"
+                               placeholder:text-void-400 focus:outline-none focus:border-void-500 mb-1 flex-shrink-0"
                   />
                   <div className="flex-1 overflow-y-auto min-h-0">
                     <div className="grid grid-cols-2 gap-1">
@@ -449,9 +460,10 @@ export default function GameSetupPage() {
                         <MapPreview
                           key={map.id}
                           map={map}
+                          isCustom={savedMaps.includes(map)}
                           isSelected={selectedMapId === map.id}
                           onSelect={() => handleMapSelect(map.id)}
-                          onEdit={() => router.push(`/game/setup/editor?map=${map.id}`)}
+                          onEdit={() => router.push(`/game/setup/editor?map=${encodeURIComponent(map.id)}`)}
                         />
                       ))}
                     </div>
@@ -568,9 +580,9 @@ export default function GameSetupPage() {
             setJoinCode(code);
             setShowLobbyBrowser(false);
             setShowJoinModal(true);
+            void joinLobby(code, playerName);
           }}
           onClose={() => setShowLobbyBrowser(false)}
-          playerName={playerName}
         />
       )}
     </main>

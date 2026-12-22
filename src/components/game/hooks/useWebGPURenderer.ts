@@ -18,6 +18,7 @@ import { RTSCamera } from '@/rendering/Camera';
 import { TerrainGrid } from '@/rendering/Terrain';
 import { EnvironmentManager } from '@/rendering/EnvironmentManager';
 import { loadWaterNormalsTexture } from '@/rendering/tsl/WaterMaterial';
+import { AutoQuality } from '@/rendering/AutoQuality';
 import { UnitRenderer } from '@/rendering/UnitRenderer';
 import { BuildingRenderer } from '@/rendering/BuildingRenderer';
 import { ResourceRenderer } from '@/rendering/ResourceRenderer';
@@ -26,6 +27,7 @@ import {
   AdvancedParticleSystem,
   VehicleEffectsSystem,
 } from '@/rendering/effects';
+import { AbilityEffects } from '@/rendering/effects/AbilityEffects';
 import { RallyPointRenderer } from '@/rendering/RallyPointRenderer';
 import { WatchTowerRenderer } from '@/rendering/WatchTowerRenderer';
 import { BuildingPlacementPreview } from '@/rendering/BuildingPlacementPreview';
@@ -51,11 +53,16 @@ import {
 } from '@/rendering/tsl/InstancedVelocity';
 
 import { AudioManager } from '@/audio/AudioManager';
-import { useUIStore, FIXED_RESOLUTIONS } from '@/store/uiStore';
+import { useUIStore, FIXED_RESOLUTIONS, hasSavedGraphicsSettings } from '@/store/uiStore';
 import { useGameStore } from '@/store/gameStore';
-import { useGameSetupStore, getLocalPlayerId, isSpectatorMode } from '@/store/gameSetupStore';
+import {
+  getLocalPlayerId,
+  isBattleSimulatorMode,
+  isSpectatorMode,
+  useGameSetupStore,
+} from '@/store/gameSetupStore';
+import { canPlaceBuilding } from '@/engine/workers/placement';
 import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
-import type { WorkerBridge } from '@/engine/workers/WorkerBridge';
 import { useProjectionStore } from '@/store/projectionStore';
 import { setCameraRef } from '@/store/cameraStore';
 import { InputManager } from '@/engine/input';
@@ -98,7 +105,6 @@ export interface UseWebGPURendererProps {
   containerRef: RefObject<HTMLDivElement | null>;
   gameRef: MutableRefObject<Game | null>;
   /** Worker bridge for sending navmesh data to worker */
-  workerBridgeRef: MutableRefObject<WorkerBridge | null>;
   /** World provider for entity queries - if provided, uses this instead of game.world */
   worldProviderRef?: MutableRefObject<IWorldProvider | null>;
   /** Event bus for subscribing to game events - if provided, uses this instead of game.eventBus */
@@ -122,7 +128,6 @@ export function useWebGPURenderer({
   canvasRef,
   containerRef,
   gameRef,
-  workerBridgeRef,
   worldProviderRef,
   eventBusRef,
   getGameTime: getGameTimeProp,
@@ -145,6 +150,7 @@ export function useWebGPURenderer({
   const resourceRendererRef = useRef<ResourceRenderer | null>(null);
   const fogOfWarRef = useRef<TSLFogOfWar | null>(null);
   const battleEffectsRef = useRef<BattleEffectsRenderer | null>(null);
+  const abilityEffectsRef = useRef<AbilityEffects | null>(null);
   const advancedParticlesRef = useRef<AdvancedParticleSystem | null>(null);
   const vehicleEffectsRef = useRef<VehicleEffectsSystem | null>(null);
   const rallyPointRendererRef = useRef<RallyPointRenderer | null>(null);
@@ -169,6 +175,9 @@ export function useWebGPURenderer({
   const animationFrameIdRef = useRef<number | null>(null);
 
   // Accumulators for per-frame render metrics (triangles/drawCalls reset each frame in WebGPU)
+  const framesSinceMeasureRef = useRef(0);
+  const lastMeasureRef = useRef(0);
+  const autoQualityRef = useRef<AutoQuality | null>(null);
   const accumulatedTrianglesRef = useRef<number>(0);
   const accumulatedDrawCallsRef = useRef<number>(0);
 
@@ -311,8 +320,11 @@ export function useWebGPURenderer({
         renderPipelineRef.current = null;
         fogOfWarRef.current?.dispose();
         fogOfWarRef.current = null;
-        battleEffectsRef.current?.dispose();
+        abilityEffectsRef.current?.dispose();
+      battleEffectsRef.current?.dispose();
         battleEffectsRef.current = null;
+        abilityEffectsRef.current?.dispose();
+        abilityEffectsRef.current = null;
         advancedParticlesRef.current?.dispose();
         advancedParticlesRef.current = null;
         vehicleEffectsRef.current?.dispose();
@@ -438,7 +450,11 @@ export function useWebGPURenderer({
       const getEventBus = (): EventBus => eventBusRef?.current ?? game.eventBus;
 
       try {
+        autoQualityRef.current = hasSavedGraphicsSettings()
+          ? null
+          : new AutoQuality(useUIStore.getState().currentGraphicsPreset);
         useUIStore.getState().loadSavedGraphicsSettings();
+        void useUIStore.getState().loadGraphicsPresets();
         const graphicsSettings = useUIStore.getState().graphicsSettings;
         const preferWebGPU = useUIStore.getState().preferWebGPU;
 
@@ -518,8 +534,12 @@ export function useWebGPURenderer({
         camera.setTerrainHeightFunction((x, z) => terrain.getHeightAt(x, z));
 
         const localPlayerSlot = useGameSetupStore.getState().getLocalPlayerSlot();
-        const playerSpawn = currentMap.spawns?.find((s) => s.playerSlot === localPlayerSlot) ||
-          currentMap.spawns?.[0] || { x: mapWidth / 2, y: mapHeight / 2 };
+        const mapCenter = { x: mapWidth / 2, y: mapHeight / 2 };
+        const playerSpawn = isBattleSimulatorMode()
+          ? mapCenter
+          : (currentMap.spawns?.find((s) => s.playerSlot === localPlayerSlot) ??
+            currentMap.spawns?.[0] ??
+            mapCenter);
         camera.setPosition(playerSpawn.x, playerSpawn.y);
         camera.setAngle(0);
 
@@ -538,49 +558,6 @@ export function useWebGPURenderer({
         game.selectionSystem.setTerrainHeightFunction((x: number, z: number) => {
           return terrain.getHeightAt(x, z);
         });
-
-        game.setTerrainGrid(currentMap.terrain);
-        game.setDecorationCollisions(environment.getRockCollisions());
-
-        onProgress(65, 'Generating navigation mesh');
-
-        debugInitialization.log('[useWebGPURenderer] Generating walkable geometry...');
-        const walkableGeometry = terrain.generateWalkableGeometry();
-
-        game.pathfindingSystem.setTerrainHeightFunction((x: number, z: number) => {
-          return terrain.getNavmeshHeightAt(x, z);
-        });
-
-        const navMeshSuccess = await game.initializeNavMesh(
-          walkableGeometry.positions,
-          walkableGeometry.indices
-        );
-        if (!navMeshSuccess) {
-          debugInitialization.error('[useWebGPURenderer] NavMesh initialization failed!');
-        }
-
-        if (workerBridgeRef.current) {
-          debugInitialization.log('[useWebGPURenderer] Sending navmesh data to worker...');
-          workerBridgeRef.current.setNavMesh(walkableGeometry.positions, walkableGeometry.indices);
-        }
-
-        debugInitialization.log('[useWebGPURenderer] Generating water geometry...');
-        const waterGeometry = terrain.generateWaterGeometry();
-        if (waterGeometry.positions.length > 0) {
-          const waterNavMeshSuccess = await game.initializeWaterNavMesh(
-            waterGeometry.positions,
-            waterGeometry.indices
-          );
-          if (waterNavMeshSuccess) {
-            debugInitialization.log(
-              '[useWebGPURenderer] Water navmesh initialized for naval units'
-            );
-          }
-          if (workerBridgeRef.current) {
-            debugInitialization.log('[useWebGPURenderer] Sending water navmesh data to worker...');
-            workerBridgeRef.current.setWaterNavMesh(waterGeometry.positions, waterGeometry.indices);
-          }
-        }
 
         const fogOfWarEnabled = useGameSetupStore.getState().fogOfWar;
         const localPlayerId = getLocalPlayerId();
@@ -602,36 +579,23 @@ export function useWebGPURenderer({
         unitRendererRef.current = new UnitRenderer(
           scene,
           worldProvider,
-          worldProviderRef?.current ? undefined : fogOfWarEnabled ? game.visionSystem : undefined,
           terrain
         );
         if (localPlayerId) {
           unitRendererRef.current.setPlayerId(localPlayerId);
         }
 
-        if (renderContext.supportsCompute && renderContext.isWebGPU) {
-          unitRendererRef.current.enableGPUDrivenRendering();
-          unitRendererRef.current.setRenderer(renderer as import('three/webgpu').WebGPURenderer);
-          unitRendererRef.current.setCamera(camera.camera);
-          debugInitialization.log('[useWebGPURenderer] GPU-driven unit rendering ENABLED');
-        }
+        unitRendererRef.current.setCamera(camera.camera);
 
         if (typeof window !== 'undefined') {
           const debugWindow = window as Window & {
             VOIDSTRIKE?: {
-              gpu: {
-                stats: () => ReturnType<UnitRenderer['getGPURenderingStats']> | undefined;
-                forceCPU: (enable: boolean) => void | undefined;
-                isGPUActive: () => boolean | undefined;
-              };
+              /** For inspecting a running match from the browser console. */
+              view: { renderer: unknown; scene: THREE.Scene; camera: RTSCamera };
             };
           };
           debugWindow.VOIDSTRIKE = {
-            gpu: {
-              stats: () => unitRendererRef.current?.getGPURenderingStats(),
-              forceCPU: (enable: boolean) => unitRendererRef.current?.forceCPUCulling(enable),
-              isGPUActive: () => unitRendererRef.current?.isGPUCullingActive(),
-            },
+            view: { renderer, scene, camera },
           };
         }
 
@@ -642,7 +606,6 @@ export function useWebGPURenderer({
         buildingRendererRef.current = new BuildingRenderer(
           scene,
           buildingWorldProvider,
-          worldProviderRef?.current ? undefined : fogOfWarEnabled ? game.visionSystem : undefined,
           terrain
         );
         if (localPlayerId) {
@@ -653,10 +616,6 @@ export function useWebGPURenderer({
 
         if (fogOfWarEnabled && !isSpectatorMode()) {
           const fogOfWar = new TSLFogOfWar({ mapWidth, mapHeight });
-          if (!worldProviderRef?.current) {
-            fogOfWar.setVisionSystem(game.visionSystem);
-          }
-          fogOfWar.setPlayerId(localPlayerId);
           fogOfWarRef.current = fogOfWar;
         }
 
@@ -669,15 +628,16 @@ export function useWebGPURenderer({
           terrain.getHeightAt(x, z)
         );
         battleEffectsRef.current.setParticleSystem(advancedParticlesRef.current);
+        abilityEffectsRef.current = new AbilityEffects(
+          scene,
+          getEventBus(),
+          advancedParticlesRef.current,
+          (x, y) => terrain.getHeightAt(x, y)
+        );
 
-        battleEffectsRef.current.setProjectilePositionCallback((entityId: number) => {
-          const world = getWorldProvider();
-          const entity = world.getEntity(entityId);
-          if (!entity || entity.isDestroyed()) return null;
-          const transform = entity.get<Transform>('Transform');
-          if (!transform) return null;
-          return { x: transform.x, y: transform.y, z: transform.z };
-        });
+        battleEffectsRef.current.setProjectilePositionCallback((entityId: number) =>
+          RenderStateWorldAdapter.getInstance().getProjectilePosition(entityId)
+        );
 
         vehicleEffectsRef.current = new VehicleEffectsSystem(
           game,
@@ -707,7 +667,7 @@ export function useWebGPURenderer({
           for (const entity of resources) {
             const resource = entity.get<Resource>('Resource');
             if (resource?.resourceType !== 'plasma') continue;
-            if (resource.hasRefinery?.()) continue;
+            if (resource.hasExtractor?.()) continue;
             const transform = entity.get<Transform>('Transform');
             if (!transform) continue;
             const dx = Math.abs(transform.x - x);
@@ -718,7 +678,7 @@ export function useWebGPURenderer({
         });
         placementPreviewRef.current.setPlacementValidator(
           (centerX: number, centerY: number, w: number, h: number) => {
-            return game.isValidBuildingPlacement(centerX, centerY, w, h, undefined, true);
+            return canPlaceBuilding(game, getWorldProvider(), centerX, centerY, w, h);
           }
         );
         scene.add(placementPreviewRef.current.group);
@@ -729,7 +689,7 @@ export function useWebGPURenderer({
         );
         wallPlacementPreviewRef.current.setPlacementValidator(
           (x: number, y: number, w: number, h: number) => {
-            return game.isValidBuildingPlacement(x, y, w, h, undefined, true);
+            return canPlaceBuilding(game, getWorldProvider(), x, y, w, h);
           }
         );
         scene.add(wallPlacementPreviewRef.current.group);
@@ -768,14 +728,6 @@ export function useWebGPURenderer({
             volumetricFogDensity: graphicsSettings.volumetricFogDensity,
             volumetricFogScattering: graphicsSettings.volumetricFogScattering,
             fogOfWarEnabled: fogOfWarEnabled && !isSpectatorMode(),
-            fogOfWarQuality: graphicsSettings.fogOfWarQuality,
-            fogOfWarEdgeBlur: graphicsSettings.fogOfWarEdgeBlur,
-            fogOfWarDesaturation: graphicsSettings.fogOfWarDesaturation,
-            fogOfWarExploredDarkness: graphicsSettings.fogOfWarExploredDarkness,
-            fogOfWarUnexploredDarkness: graphicsSettings.fogOfWarUnexploredDarkness,
-            fogOfWarCloudSpeed: graphicsSettings.fogOfWarCloudSpeed,
-            fogOfWarRimIntensity: graphicsSettings.fogOfWarRimIntensity,
-            fogOfWarHeightInfluence: graphicsSettings.fogOfWarHeightInfluence,
           });
 
           renderPipelineRef.current.setSize(width * pixelRatio, height * pixelRatio);
@@ -799,10 +751,8 @@ export function useWebGPURenderer({
         environmentRef.current?.setParticleDensity(graphicsSettings.particleDensity);
         environmentRef.current?.setEnvironmentMapEnabled(graphicsSettings.environmentMapEnabled);
         environmentRef.current?.setShadowFill(graphicsSettings.shadowFill);
-        environmentRef.current?.setEmissiveDecorationsEnabled(
-          graphicsSettings.emissiveDecorationsEnabled
-        );
-        environmentRef.current?.setEmissiveIntensityMultiplier(
+        environmentRef.current?.setDecorationGlow(
+          graphicsSettings.emissiveDecorationsEnabled,
           graphicsSettings.emissiveIntensityMultiplier
         );
 
@@ -916,18 +866,12 @@ export function useWebGPURenderer({
           )
         );
 
-        if (
-          currentMap.watchTowers &&
-          currentMap.watchTowers.length > 0 &&
-          !worldProviderRef?.current
-        ) {
-          game.visionSystem.setWatchTowers(currentMap.watchTowers);
-          watchTowerRendererRef.current = new WatchTowerRenderer(scene, game.visionSystem);
-        }
-
-        if (!worldProviderRef?.current) {
-          game.visionSystem.setHeightProvider((x: number, y: number) => terrain.getHeightAt(x, y));
-        }
+        watchTowerRendererRef.current = new WatchTowerRenderer(
+          scene,
+          currentMap.watchTowers ?? [],
+          (x: number, y: number) => terrain.getHeightAt(x, y),
+          () => RenderStateWorldAdapter.getInstance().getWatchTowers()
+        );
 
         isInitializedRef.current = true;
         startAnimationLoop();
@@ -1014,6 +958,7 @@ export function useWebGPURenderer({
 
       // Update systems
       const updatesStart = performance.now();
+      RenderStateWorldAdapter.getInstance().beginFrame(updatesStart);
       camera.update(deltaTime);
 
       // Update viewport bounds
@@ -1059,44 +1004,19 @@ export function useWebGPURenderer({
         resourceTime = performance.now() - t;
 
         t = performance.now();
-        // In worker mode, update fog of war from RenderState vision data
-        if (worldProviderRef?.current && fogOfWarRef.current) {
-          const localPlayerId = getLocalPlayerId();
-          if (localPlayerId) {
-            const visionData =
-              RenderStateWorldAdapter.getInstance().getVisionDataForPlayer(localPlayerId);
-            if (visionData) {
-              fogOfWarRef.current.updateFromSerializedData(visionData);
-            }
-          }
-        } else {
-          fogOfWarRef.current?.update();
-        }
+        fogOfWarRef.current?.update(RenderStateWorldAdapter.getInstance(), deltaTime);
         fogTime = performance.now() - t;
       } else {
         unitRendererRef.current?.update();
         buildingRendererRef.current?.update();
         resourceRendererRef.current?.update();
-        // In worker mode, update fog of war from RenderState vision data
-        if (worldProviderRef?.current && fogOfWarRef.current) {
-          const localPlayerId = getLocalPlayerId();
-          if (localPlayerId) {
-            const visionData =
-              RenderStateWorldAdapter.getInstance().getVisionDataForPlayer(localPlayerId);
-            if (visionData) {
-              fogOfWarRef.current.updateFromSerializedData(visionData);
-            }
-          }
-        } else {
-          fogOfWarRef.current?.update();
-        }
+        fogOfWarRef.current?.update(RenderStateWorldAdapter.getInstance(), deltaTime);
       }
 
       // Update post-processing fog of war
       if (renderPipelineRef.current?.isFogOfWarEnabled() && fogOfWarRef.current) {
         const visionTexture = fogOfWarRef.current.getVisionTexture();
         renderPipelineRef.current.setFogOfWarVisionTexture(visionTexture);
-        renderPipelineRef.current.updateFogOfWarTime(currentTime / 1000);
       }
 
       rallyPointRendererRef.current?.update();
@@ -1112,6 +1032,7 @@ export function useWebGPURenderer({
       environmentRef.current?.updateShadows();
 
       battleEffectsRef.current?.update(deltaTime);
+      abilityEffectsRef.current?.update(deltaTime / 1000);
       advancedParticlesRef.current?.update(deltaTime / 1000, camera.camera);
       vehicleEffectsRef.current?.update(deltaTime / 1000);
       lightPoolRef.current?.update();
@@ -1186,6 +1107,7 @@ export function useWebGPURenderer({
         updateCameraMatrices(camera.camera);
       }
 
+      framesSinceMeasureRef.current++;
       const frameElapsed = performance.now() - frameStart;
       if (DETAILED_TIMING && frameElapsed > 16) {
         debugPerformance.warn(
@@ -1217,8 +1139,6 @@ export function useWebGPURenderer({
           renderHeight = displayHeight = Math.floor(size.y * pr);
         }
 
-        const gpuStats = unitRendererRef.current?.getGPURenderingStats();
-
         // Use accumulated metrics (summed across all frames this second)
         const trianglesThisSecond = accumulatedTrianglesRef.current;
         const drawCallsThisSecond = accumulatedDrawCallsRef.current;
@@ -1233,12 +1153,22 @@ export function useWebGPURenderer({
           renderHeight,
           displayWidth,
           displayHeight,
-          gpuCullingActive: gpuStats?.isUsingGPUCulling ?? false,
-          gpuIndirectActive: gpuStats?.indirectReady ?? false,
-          gpuManagedUnits: gpuStats?.managedEntities ?? 0,
         });
 
-        const fps = frameElapsed > 0 ? 1000 / frameElapsed : 60;
+        const fps = (framesSinceMeasureRef.current * 1000) / (currentTime - lastMeasureRef.current);
+        lastMeasureRef.current = currentTime;
+        framesSinceMeasureRef.current = 0;
+
+        const { currentGraphicsPreset, applyGraphicsPreset, addNotification } =
+          useUIStore.getState();
+        const lowerPreset = document.hasFocus()
+          ? autoQualityRef.current?.measure(fps, currentGraphicsPreset)
+          : null;
+        if (lowerPreset) {
+          applyGraphicsPreset(lowerPreset);
+          addNotification('info', `Graphics set to ${lowerPreset} so that the game runs smoothly`);
+        }
+
         // Convert accumulated per-second totals to per-frame values
         const trianglesPerFrame =
           fps > 0 ? Math.round(trianglesThisSecond / fps) : trianglesThisSecond;

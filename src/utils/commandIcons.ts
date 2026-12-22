@@ -75,6 +75,44 @@ export const COMMAND_ICONS: Record<string, string> = {
   scanner: '📡',
   power_cannon: '⚡',
   warp_jump: '🌀',
+  ability_stim_pack: '💉',
+  ability_snipe: '🎯',
+  ability_emp_round: '⚡',
+  ability_nuke: '☢',
+  ability_cloak: '👁',
+  ability_jet_pack: '🚀',
+  ability_grenade: '💣',
+  ability_heal: '✚',
+  ability_load: '📥',
+  ability_unload: '📤',
+  ability_beach_assault: '🏖',
+  ability_afterburners: '💨',
+  ability_boost: '💨',
+  ability_auto_turret: '🗼',
+  ability_interference_matrix: '🚫',
+  ability_anti_armor_missile: '🧨',
+  ability_bombardment_mode: '🎯',
+  ability_transform_inferno: '🔥',
+  ability_transform_assault: '🔄',
+  ability_high_impact_payload: '💥',
+  ability_flak_barrage: '🎆',
+  ability_shore_bombardment: '🌋',
+  ability_yamato_cannon: '⚡',
+  ability_submerge: '🌊',
+  ability_depth_charge_defense: '💣',
+  auto_repair: '♻',
+  lower: '⬇',
+  raise: '⬆',
+  research_module: '🧪',
+  production_module: '⚙',
+  drydock: '⚓',
+  offshore_platform: '🛢',
+  mariner: '🛠',
+  stingray: '🚤',
+  corsair: '⛵',
+  leviathan: '🚢',
+  hunter: '🦈',
+  kraken: '🐙',
   // Transform modes
   transform_fighter: '✈',
   transform_assault: '⬇',
@@ -90,6 +128,9 @@ export const COMMAND_ICONS: Record<string, string> = {
 export function getCommandIcon(id: string): string {
   const lc = id.toLowerCase();
   if (COMMAND_ICONS[lc]) return COMMAND_ICONS[lc];
+  // "build_garrison" and "train_trooper" use the icon of what they make
+  const subject = lc.slice(lc.indexOf('_') + 1);
+  if (COMMAND_ICONS[subject]) return COMMAND_ICONS[subject];
   for (const [key, icon] of Object.entries(COMMAND_ICONS)) {
     if (lc.includes(key)) return icon;
   }

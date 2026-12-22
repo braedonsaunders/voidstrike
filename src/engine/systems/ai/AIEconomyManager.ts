@@ -7,11 +7,6 @@
  * - Resume incomplete building construction
  * - Repair of damaged buildings and mechanical units
  *
- * Integrates WorkerDistribution primitive for optimal saturation:
- * - Tracks worker counts per base
- * - Calculates transfer recommendations
- * - Manages optimal workers per mineral/gas
- *
  * Uses simulation-based economy (real worker gathering, no passive income).
  */
 
@@ -26,6 +21,44 @@ import type { IGameInstance } from '../../core/IGameInstance';
 import { debugAI } from '@/utils/debugLogger';
 import type { AICoordinator, AIPlayer } from './AICoordinator';
 import { deterministicMagnitude } from '@/utils/DeterministicMath';
+
+/** Resources within this range of a base are mined from it. */
+const MINING_SITE_RADIUS = 18;
+const WORKERS_PER_PATCH = 2;
+const WORKERS_PER_GEYSER = 3;
+/** Mineral workers a base keeps before it staffs extractors. */
+const MIN_MINERAL_WORKERS = 6;
+const MAX_TRANSFERS_PER_UPDATE = 4;
+
+/** Resources mined from one base and the workers assigned to them. */
+interface MiningSite {
+  x: number;
+  y: number;
+  minerals: number[];
+  /** Geysers with a finished extractor. */
+  geysers: number[];
+  mineralWorkers: number;
+  gasWorkers: Map<number, number>;
+  movableMineralWorkers: Entity[];
+  movableGasWorkers: Entity[];
+}
+
+function mineralRoom(site: MiningSite): number {
+  return site.minerals.length * WORKERS_PER_PATCH - site.mineralWorkers;
+}
+
+function closestSite(sites: readonly MiningSite[], x: number, y: number): MiningSite | null {
+  let closest: MiningSite | null = null;
+  let closestDistance = Infinity;
+  for (const site of sites) {
+    const distance = deterministicMagnitude(site.x - x, site.y - y);
+    if (distance < closestDistance) {
+      closest = site;
+      closestDistance = distance;
+    }
+  }
+  return closest;
+}
 
 export class AIEconomyManager {
   private game: IGameInstance;
@@ -124,7 +157,14 @@ export class AIEconomyManager {
     const buildings = this.coordinator.getCachedBuildingsWithTransform();
     const incomplete: Array<{ buildingId: number; progress: number }> = [];
 
+    const staffed = new Set<number>();
+    for (const entity of this.coordinator.getCachedUnits()) {
+      const { constructingBuildingId } = entity.get<Unit>('Unit')!;
+      if (constructingBuildingId !== null) staffed.add(constructingBuildingId);
+    }
+
     for (const entity of buildings) {
+      if (staffed.has(entity.id)) continue;
       const building = entity.get<Building>('Building');
       const selectable = entity.get<Selectable>('Selectable');
       const health = entity.get<Health>('Health');
@@ -132,6 +172,8 @@ export class AIEconomyManager {
       if (!building || !selectable || !health) continue;
       if (selectable.playerId !== playerId) continue;
       if (health.isDead()) continue;
+
+      if (building.attachedToId !== null) continue; // Addons build themselves
 
       if (building.state === 'paused' || building.state === 'waiting_for_worker') {
         incomplete.push({
@@ -307,348 +349,175 @@ export class AIEconomyManager {
     }
   }
 
-  // === Resource Gathering with WorkerDistribution ===
+  // === Worker Distribution ===
 
   /**
-   * Get saturation summary from WorkerDistribution.
+   * Keep workers spread across bases and resources.
+   *
+   * Compares where workers are assigned with where they are wanted and moves a
+   * few at a time. Only idle workers and those not carrying a load are moved, so
+   * nobody abandons a trip.
    */
-  private getSaturationSummary(ai: AIPlayer): {
-    totalMineralWorkers: number;
-    optimalMineralWorkers: number;
-    totalGasWorkers: number;
-    optimalGasWorkers: number;
-  } {
-    const saturations = ai.workerDistribution.getSaturations(ai.playerId);
-    let totalMineralWorkers = 0;
-    let optimalMineralWorkers = 0;
-    let totalGasWorkers = 0;
-    let optimalGasWorkers = 0;
+  public distributeWorkers(ai: AIPlayer): void {
+    const sites = this.getMiningSites(ai);
+    if (sites.length === 0) return;
 
-    for (const saturation of saturations) {
-      totalMineralWorkers += saturation.mineralWorkers;
-      optimalMineralWorkers += saturation.optimalMineralWorkers;
-      totalGasWorkers += saturation.gasWorkers;
-      optimalGasWorkers += saturation.optimalGasWorkers;
+    const siteByResource = new Map<number, MiningSite>();
+    for (const site of sites) {
+      for (const id of [...site.minerals, ...site.geysers]) siteByResource.set(id, site);
     }
 
-    return {
-      totalMineralWorkers,
-      optimalMineralWorkers,
-      totalGasWorkers,
-      optimalGasWorkers,
-    };
+    const idle: Entity[] = [];
+    for (const entity of this.coordinator.getCachedUnitsWithTransform()) {
+      const unit = entity.get<Unit>('Unit')!;
+      if (entity.get<Selectable>('Selectable')!.playerId !== ai.playerId) continue;
+      if (!unit.isWorker || entity.get<Health>('Health')!.isDead()) continue;
+      if (unit.isRepairing || unit.constructingBuildingId !== null) continue;
+
+      if (unit.state === 'idle') {
+        idle.push(entity);
+        continue;
+      }
+      if (unit.state !== 'gathering') continue;
+
+      const resourceId = unit.gatherTargetId;
+      const site = resourceId !== null ? siteByResource.get(resourceId) : undefined;
+      if (resourceId === null || !site) {
+        // Mining somewhere the AI no longer holds
+        if (unit.carryingMinerals === 0 && unit.carryingPlasma === 0) idle.push(entity);
+        continue;
+      }
+
+      const isMovable = !unit.isMining && unit.carryingMinerals === 0 && unit.carryingPlasma === 0;
+      if (site.geysers.includes(resourceId)) {
+        site.gasWorkers.set(resourceId, (site.gasWorkers.get(resourceId) ?? 0) + 1);
+        if (isMovable) site.movableGasWorkers.push(entity);
+      } else {
+        site.mineralWorkers++;
+        if (isMovable) site.movableMineralWorkers.push(entity);
+      }
+    }
+
+    for (const entity of idle) this.assignIdleWorker(entity, sites);
+    this.balanceGas(ai, sites);
+    this.balanceBases(sites);
+  }
+
+  private getMiningSites(ai: AIPlayer): MiningSite[] {
+    const { baseTypes } = ai.config!.roles;
+    const sites: MiningSite[] = [];
+    for (const entity of this.coordinator.getCachedBuildingsWithTransform()) {
+      const building = entity.get<Building>('Building')!;
+      if (entity.get<Selectable>('Selectable')!.playerId !== ai.playerId) continue;
+      if (!baseTypes.includes(building.buildingId) || !building.isComplete()) continue;
+      const { x, y } = entity.get<Transform>('Transform')!;
+      sites.push({
+        x,
+        y,
+        minerals: [],
+        geysers: [],
+        mineralWorkers: 0,
+        gasWorkers: new Map(),
+        movableMineralWorkers: [],
+        movableGasWorkers: [],
+      });
+    }
+
+    for (const entity of this.coordinator.getCachedResources()) {
+      const resource = entity.get<Resource>('Resource')!;
+      const { x, y } = entity.get<Transform>('Transform')!;
+      if (resource.isDepleted()) continue;
+
+      const site = closestSite(sites, x, y);
+      if (!site || deterministicMagnitude(site.x - x, site.y - y) > MINING_SITE_RADIUS) continue;
+
+      if (resource.resourceType === 'minerals') {
+        site.minerals.push(entity.id);
+      } else if (resource.extractorEntityId !== null) {
+        const extractor = this.world.getEntity(resource.extractorEntityId);
+        const isUsable =
+          extractor?.get<Building>('Building')?.isComplete() &&
+          extractor.get<Selectable>('Selectable')?.playerId === ai.playerId;
+        if (isUsable) site.geysers.push(entity.id);
+      }
+    }
+    return sites.filter((site) => site.minerals.length > 0 || site.geysers.length > 0);
+  }
+
+  private sendToGather(entity: Entity, resourceId: number, playerId: string): void {
+    this.game.eventBus.emit('command:gather', {
+      entityIds: [entity.id],
+      targetEntityId: resourceId,
+      playerId,
+    });
+  }
+
+  private assignIdleWorker(entity: Entity, sites: MiningSite[]): void {
+    const { x, y } = entity.get<Transform>('Transform')!;
+    const withMinerals = sites.filter((site) => site.minerals.length > 0);
+    const hasRoom = withMinerals.filter((site) => mineralRoom(site) > 0);
+    const site = closestSite(hasRoom.length > 0 ? hasRoom : withMinerals, x, y);
+    if (!site) return;
+    this.sendToGather(
+      entity,
+      site.minerals[0],
+      entity.get<Selectable>('Selectable')!.playerId
+    );
+    site.mineralWorkers++;
   }
 
   /**
-   * Find idle workers and send them to gather minerals or plasma.
-   * Uses WorkerDistribution primitive for optimal saturation management.
+   * Staff extractors in proportion to what the AI is short of. Minerals pay for
+   * everything, so gas is only fully staffed once a basic mineral income exists.
    */
-  public assignIdleWorkersToGather(ai: AIPlayer): void {
-    const config = ai.config!;
-    const baseTypes = config.roles.baseTypes;
-    const workerDistribution = ai.workerDistribution;
-    const currentTick = this.game.getCurrentTick();
+  private balanceGas(ai: AIPlayer, sites: MiningSite[]): void {
+    const hasSurplus = ai.plasma > 200 && ai.plasma > ai.minerals * 2;
+    const wantedPerGeyser = hasSurplus ? 1 : WORKERS_PER_GEYSER;
 
-    // Update WorkerDistribution with current game state (handles all tracking internally)
-    workerDistribution.update(this.world, ai.playerId, currentTick);
+    for (const site of sites) {
+      for (const geyser of site.geysers) {
+        let workers = site.gasWorkers.get(geyser) ?? 0;
 
-    // Find ALL AI base positions
-    const basePositions: Array<{ entityId: number; x: number; y: number }> = [];
-    const buildings = this.coordinator.getCachedBuildingsWithTransform();
-
-    for (const entity of buildings) {
-      const selectable = entity.get<Selectable>('Selectable')!;
-      const building = entity.get<Building>('Building')!;
-      const transform = entity.get<Transform>('Transform')!;
-
-      if (selectable.playerId !== ai.playerId) continue;
-      if (!building.isComplete()) continue;
-      if (baseTypes.includes(building.buildingId)) {
-        basePositions.push({ entityId: entity.id, x: transform.x, y: transform.y });
-      }
-    }
-
-    if (basePositions.length === 0) {
-      debugAI.log(`[AIEconomy] ${ai.playerId}: No base found for gathering!`);
-      return;
-    }
-
-    // Get transfer recommendations from WorkerDistribution
-    const transfers = workerDistribution.getPendingTransfers(ai.playerId);
-
-    // Build resource lookup maps
-    const resources = this.coordinator.getCachedResources();
-    const baseToResources = new Map<
-      number,
-      {
-        minerals: Array<{ entityId: number; x: number; y: number; currentWorkers: number }>;
-        refineries: Array<{ entityId: number; resourceEntityId: number; currentWorkers: number }>;
-      }
-    >();
-
-    // Initialize resource maps for each base
-    for (const base of basePositions) {
-      baseToResources.set(base.entityId, { minerals: [], refineries: [] });
-    }
-
-    // Populate mineral data
-    for (const entity of resources) {
-      const resource = entity.get<Resource>('Resource');
-      const transform = entity.get<Transform>('Transform');
-
-      if (!resource || !transform) continue;
-      if (resource.resourceType !== 'minerals') continue;
-      if (resource.isDepleted()) continue;
-
-      // Find nearest base
-      let nearestBase: { entityId: number; distance: number } | null = null;
-      for (const base of basePositions) {
-        const dx = transform.x - base.x;
-        const dy = transform.y - base.y;
-        const distance = deterministicMagnitude(dx, dy);
-        if (distance < 30 && (!nearestBase || distance < nearestBase.distance)) {
-          nearestBase = { entityId: base.entityId, distance };
+        while (workers > wantedPerGeyser && site.minerals.length > 0) {
+          const index = site.movableGasWorkers.findIndex(
+            (worker) => worker.get<Unit>('Unit')!.gatherTargetId === geyser
+          );
+          if (index === -1) break;
+          const [worker] = site.movableGasWorkers.splice(index, 1);
+          this.sendToGather(worker, site.minerals[0], ai.playerId);
+          site.mineralWorkers++;
+          workers--;
         }
-      }
 
-      if (nearestBase) {
-        const baseResources = baseToResources.get(nearestBase.entityId);
-        if (baseResources) {
-          baseResources.minerals.push({
-            entityId: entity.id,
-            x: transform.x,
-            y: transform.y,
-            currentWorkers: resource.getCurrentGatherers(),
-          });
+        while (workers < wantedPerGeyser && site.mineralWorkers > MIN_MINERAL_WORKERS) {
+          const worker = site.movableMineralWorkers.pop();
+          if (!worker) break;
+          this.sendToGather(worker, geyser, ai.playerId);
+          site.mineralWorkers--;
+          workers++;
         }
+        site.gasWorkers.set(geyser, workers);
       }
     }
+  }
 
-    // Populate refinery data
-    const extractorBuildings = this.world.getEntitiesWith('Building', 'Selectable', 'Transform');
-    const extractorToResource = new Map<number, { entity: Entity; resource: Resource }>();
-
-    for (const resEntity of resources) {
-      const resource = resEntity.get<Resource>('Resource');
-      if (!resource || resource.resourceType !== 'plasma') continue;
-      if (resource.extractorEntityId !== null) {
-        extractorToResource.set(resource.extractorEntityId, { entity: resEntity, resource });
-      }
-    }
-
-    for (const entity of extractorBuildings) {
-      const building = entity.get<Building>('Building');
-      const selectable = entity.get<Selectable>('Selectable');
-      const transform = entity.get<Transform>('Transform');
-
-      if (!building || !selectable || !transform) continue;
-      if (selectable.playerId !== ai.playerId) continue;
-      if (building.buildingId !== config.roles.gasExtractor) continue;
-      if (!building.isComplete()) continue;
-
-      const plasmaData = extractorToResource.get(entity.id);
-      if (!plasmaData) continue;
-
-      // Find nearest base
-      let nearestBase: { entityId: number; distance: number } | null = null;
-      for (const base of basePositions) {
-        const dx = transform.x - base.x;
-        const dy = transform.y - base.y;
-        const distance = deterministicMagnitude(dx, dy);
-        if (distance < 30 && (!nearestBase || distance < nearestBase.distance)) {
-          nearestBase = { entityId: base.entityId, distance };
-        }
-      }
-
-      if (nearestBase) {
-        const baseResources = baseToResources.get(nearestBase.entityId);
-        if (baseResources) {
-          baseResources.refineries.push({
-            entityId: entity.id,
-            resourceEntityId: plasmaData.entity.id,
-            currentWorkers: plasmaData.resource.getCurrentGatherers(),
-          });
-        }
-      }
-    }
-
-    // Find idle workers
-    const units = this.coordinator.getCachedUnitsWithTransform();
-    const idleWorkers: Array<{ entityId: number; x: number; y: number }> = [];
-    const workerStates: Record<string, number> = {};
-
-    for (const entity of units) {
-      const selectable = entity.get<Selectable>('Selectable');
-      const unit = entity.get<Unit>('Unit');
-      const health = entity.get<Health>('Health');
-      const transform = entity.get<Transform>('Transform');
-
-      if (!selectable || !unit || !health || !transform) continue;
-      if (selectable.playerId !== ai.playerId) continue;
-      if (!unit.isWorker) continue;
-      if (health.isDead()) continue;
-
-      workerStates[unit.state] = (workerStates[unit.state] || 0) + 1;
-
-      const isIdle = unit.state === 'idle';
-      const isMovingNoTarget =
-        unit.state === 'moving' &&
-        unit.targetX === null &&
-        unit.targetY === null &&
-        unit.gatherTargetId === null;
-      // Workers returning with resources (in 'gathering' state but carrying resources)
-      // can be reassigned if a higher priority task is available
-      const isReturningWithResources =
-        unit.state === 'gathering' && (unit.carryingMinerals > 0 || unit.carryingPlasma > 0);
-
-      if (isIdle || isMovingNoTarget || isReturningWithResources) {
-        idleWorkers.push({
-          entityId: entity.id,
-          x: transform.x,
-          y: transform.y,
-        });
-      }
-    }
-
-    // Debug log periodically
-    if (this.game.getCurrentTick() % 200 === 0) {
-      const statesStr = Object.entries(workerStates)
-        .map(([k, v]) => `${k}:${v}`)
-        .join(', ');
-      const saturationSummary = this.getSaturationSummary(ai);
-      debugAI.log(
-        `[AIEconomy] ${ai.playerId}: workers=[${statesStr}], idle=${idleWorkers.length}, ` +
-          `saturation: ${saturationSummary.totalMineralWorkers}/${saturationSummary.optimalMineralWorkers} minerals, ` +
-          `${saturationSummary.totalGasWorkers}/${saturationSummary.optimalGasWorkers} gas`
-      );
-    }
-
-    // Process worker transfers first
-    // Note: WorkerDistribution may select workers that are actively gathering (not idle)
-    // when rebalancing oversaturated bases, so we issue commands regardless of idle state
-    for (const transfer of transfers) {
-      const workerId = transfer.workerId;
-
-      // Find destination base
-      const destBase = basePositions.find((b) => b.entityId === transfer.toBase);
-      if (!destBase) continue;
-
-      const destResources = baseToResources.get(transfer.toBase);
-      if (!destResources) continue;
-
-      // If transfer has a specific target resource, use it
-      if (transfer.targetResource !== null) {
-        this.game.eventBus.emit('command:gather', {
-          entityIds: [workerId],
-          targetEntityId: transfer.targetResource,
-        });
-        debugAI.log(
-          `[AIEconomy] ${ai.playerId}: Transferring worker ${workerId} to resource ${transfer.targetResource}`
+  /** Move spare mineral workers from crowded bases to ones with room. */
+  private balanceBases(sites: MiningSite[]): void {
+    let moves = MAX_TRANSFERS_PER_UPDATE;
+    for (const from of sites) {
+      while (moves > 0 && mineralRoom(from) < 0) {
+        const to = sites.reduce((best, site) => (mineralRoom(site) > mineralRoom(best) ? site : best));
+        const worker = from.movableMineralWorkers[from.movableMineralWorkers.length - 1];
+        if (!worker || mineralRoom(to) <= 0) break;
+        from.movableMineralWorkers.pop();
+        this.sendToGather(
+          worker,
+          to.minerals[0],
+          worker.get<Selectable>('Selectable')!.playerId
         );
-      } else {
-        // Otherwise assign to undersaturated resource at destination
-        const refinery = destResources.refineries.find((r) => r.currentWorkers < 3);
-        if (refinery) {
-          this.game.eventBus.emit('command:gather', {
-            entityIds: [workerId],
-            targetEntityId: refinery.resourceEntityId,
-          });
-          refinery.currentWorkers++;
-          debugAI.log(
-            `[AIEconomy] ${ai.playerId}: Transferring worker ${workerId} to refinery at base ${transfer.toBase}`
-          );
-          continue;
-        }
-
-        const mineral = destResources.minerals.find((m) => m.currentWorkers < 2);
-        if (mineral) {
-          this.game.eventBus.emit('command:gather', {
-            entityIds: [workerId],
-            targetEntityId: mineral.entityId,
-          });
-          mineral.currentWorkers++;
-          debugAI.log(
-            `[AIEconomy] ${ai.playerId}: Transferring worker ${workerId} to minerals at base ${transfer.toBase}`
-          );
-        }
-      }
-
-      // Remove from idle workers list if present (so we don't double-assign)
-      const workerIndex = idleWorkers.findIndex((w) => w.entityId === workerId);
-      if (workerIndex !== -1) {
-        idleWorkers.splice(workerIndex, 1);
-      }
-    }
-
-    // Assign remaining idle workers to resources
-    for (const worker of idleWorkers) {
-      // Find nearest base for this worker
-      let nearestBase: { entityId: number; distance: number } | null = null;
-      for (const base of basePositions) {
-        const dx = worker.x - base.x;
-        const dy = worker.y - base.y;
-        const distance = deterministicMagnitude(dx, dy);
-        if (!nearestBase || distance < nearestBase.distance) {
-          nearestBase = { entityId: base.entityId, distance };
-        }
-      }
-
-      if (!nearestBase) continue;
-
-      const targetResources = baseToResources.get(nearestBase.entityId);
-      if (!targetResources) continue;
-
-      // Check saturation to determine if we need gas workers
-      const saturations = workerDistribution.getSaturations(ai.playerId);
-      const baseSaturation = saturations.find((s) => s.baseEntityId === nearestBase.entityId);
-
-      // Prioritize gas if undersaturated
-      if (baseSaturation && baseSaturation.gasWorkers < baseSaturation.optimalGasWorkers) {
-        const refinery = targetResources.refineries.find((r) => r.currentWorkers < 3);
-        if (refinery) {
-          this.game.eventBus.emit('command:gather', {
-            entityIds: [worker.entityId],
-            targetEntityId: refinery.resourceEntityId,
-          });
-          refinery.currentWorkers++;
-          continue;
-        }
-      }
-
-      // Assign to undersaturated mineral (optimal is 2 per patch)
-      const mineral = targetResources.minerals
-        .filter((m) => m.currentWorkers < 2)
-        .sort((a, b) => a.currentWorkers - b.currentWorkers)[0];
-
-      if (mineral) {
-        this.game.eventBus.emit('command:gather', {
-          entityIds: [worker.entityId],
-          targetEntityId: mineral.entityId,
-        });
-        mineral.currentWorkers++;
-        continue;
-      }
-
-      // Allow 3rd worker on minerals if all at 2
-      const oversatMineral = targetResources.minerals
-        .filter((m) => m.currentWorkers < 3)
-        .sort((a, b) => a.currentWorkers - b.currentWorkers)[0];
-
-      if (oversatMineral) {
-        this.game.eventBus.emit('command:gather', {
-          entityIds: [worker.entityId],
-          targetEntityId: oversatMineral.entityId,
-        });
-        oversatMineral.currentWorkers++;
-        continue;
-      }
-
-      // Fallback: assign to any mineral
-      if (targetResources.minerals.length > 0) {
-        this.game.eventBus.emit('command:gather', {
-          entityIds: [worker.entityId],
-          targetEntityId: targetResources.minerals[0].entityId,
-        });
+        from.mineralWorkers--;
+        to.mineralWorkers++;
+        moves--;
       }
     }
   }

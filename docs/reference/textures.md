@@ -7,24 +7,23 @@ This document details all terrain textures required for VOIDSTRIKE's biome syste
 ## Technical Requirements
 
 ### File Format & Location
-- **Format:** PNG (24-bit RGB or 32-bit RGBA)
+- **Format:** WebP, 1024x1024 (`node -e "require('sharp')('in.png').webp({quality:82}).toFile('out.webp')"`)
 - **Location:** `/public/textures/terrain/`
-- **Naming:** `{material}_{type}.png` (e.g., `sand_diffuse.png`)
+- **Naming:** `{material}_{type}.webp` (e.g., `sand_diffuse.webp`)
 
 ### Texture Types (PBR Workflow)
 | Type | Description | Format |
 |------|-------------|--------|
-| `*_diffuse.png` | Albedo/color map | RGB |
-| `*_normal.png` | Normal map (OpenGL style, Y+ up) | RGB |
-| `*_roughness.png` | Roughness map (white=rough, black=smooth) | Grayscale |
-| `*_displacement.png` | Height/displacement map | Grayscale |
+| `*_diffuse.webp` | Albedo/color map | RGB |
+| `*_normal.webp` | Normal map (OpenGL style, Y+ up) | RGB |
+| `*_roughness.webp` | Roughness map (white=rough, black=smooth) | Grayscale |
 
 ### Specifications
 | Property | Requirement |
 |----------|-------------|
 | Resolution | 1024x1024 (preferred), 512x512 (acceptable) |
 | Seamless | **Required** - must tile seamlessly |
-| Format | PNG, 8-bit per channel |
+| Format | WebP, 8-bit per channel |
 | Color space | sRGB for diffuse, Linear for others |
 
 ---
@@ -36,10 +35,9 @@ This document details all terrain textures required for VOIDSTRIKE's biome syste
 ### Polycam Output Mapping
 | Polycam Output | Our Naming |
 |----------------|------------|
-| albedo | `*_diffuse.png` |
-| normal | `*_normal.png` |
-| roughness | `*_roughness.png` |
-| displacement/height | `*_displacement.png` |
+| albedo | `*_diffuse.webp` |
+| normal | `*_normal.webp` |
+| roughness | `*_roughness.webp` |
 
 ---
 
@@ -50,34 +48,34 @@ Location: `/public/textures/terrain/`
 ### ✅ Grass Textures
 | File | Size | Status |
 |------|------|--------|
-| `grass_diffuse.png` | 2.2 MB | ✅ Complete |
-| `grass_normal.png` | 2.5 MB | ✅ Complete |
-| `grass_roughness.png` | 534 KB | ✅ Complete |
-| `grass_displacement.png` | 430 KB | ✅ Complete |
+| `grass_diffuse.webp` | 2.2 MB | ✅ Complete |
+| `grass_normal.webp` | 2.5 MB | ✅ Complete |
+| `grass_roughness.webp` | 534 KB | ✅ Complete |
+| `grass_displacement.webp` | 430 KB | ✅ Complete |
 
 ### ✅ Dirt Textures
 | File | Size | Status |
 |------|------|--------|
-| `dirt_diffuse.png` | 2.2 MB | ✅ Complete |
-| `dirt_normal.png` | 2.2 MB | ✅ Complete |
-| `dirt_roughness.png` | 572 KB | ✅ Complete |
-| `dirt_displacement.png` | 198 KB | ✅ Complete |
+| `dirt_diffuse.webp` | 2.2 MB | ✅ Complete |
+| `dirt_normal.webp` | 2.2 MB | ✅ Complete |
+| `dirt_roughness.webp` | 572 KB | ✅ Complete |
+| `dirt_displacement.webp` | 198 KB | ✅ Complete |
 
 ### ✅ Rock Textures
 | File | Size | Status |
 |------|------|--------|
-| `rock_diffuse.png` | 2.2 MB | ✅ Complete |
-| `rock_normal.png` | 2.2 MB | ✅ Complete |
-| `rock_roughness.png` | 549 KB | ✅ Complete |
-| `rock_displacement.png` | 263 KB | ✅ Complete |
+| `rock_diffuse.webp` | 2.2 MB | ✅ Complete |
+| `rock_normal.webp` | 2.2 MB | ✅ Complete |
+| `rock_roughness.webp` | 549 KB | ✅ Complete |
+| `rock_displacement.webp` | 263 KB | ✅ Complete |
 
 ### ✅ Cliff Textures
 | File | Size | Status |
 |------|------|--------|
-| `cliff_diffuse.png` | 2.2 MB | ✅ Complete |
-| `cliff_normal.png` | 2.2 MB | ✅ Complete |
-| `cliff_roughness.png` | 594 KB | ✅ Complete |
-| `cliff_displacement.png` | 247 KB | ✅ Complete |
+| `cliff_diffuse.webp` | 2.2 MB | ✅ Complete |
+| `cliff_normal.webp` | 2.2 MB | ✅ Complete |
+| `cliff_roughness.webp` | 594 KB | ✅ Complete |
+| `cliff_displacement.webp` | 247 KB | ✅ Complete |
 
 ---
 
@@ -96,7 +94,7 @@ Each biome needs its own set of 4 materials × 4 texture types = **16 textures p
 ## Desert Biome Textures
 
 ### Sand Ground
-**Files:** `sand_diffuse.png`, `sand_normal.png`, `sand_roughness.png`, `sand_displacement.png`
+**Files:** `sand_diffuse.webp`, `sand_normal.webp`, `sand_roughness.webp`, `sand_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -107,7 +105,7 @@ tileable 1024x1024, top-down view
 ```
 
 ### Desert Dirt
-**Files:** `desert_dirt_diffuse.png`, `desert_dirt_normal.png`, `desert_dirt_roughness.png`, `desert_dirt_displacement.png`
+**Files:** `desert_dirt_diffuse.webp`, `desert_dirt_normal.webp`, `desert_dirt_roughness.webp`, `desert_dirt_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -118,7 +116,7 @@ top-down view
 ```
 
 ### Sandstone Rock
-**Files:** `sandstone_diffuse.png`, `sandstone_normal.png`, `sandstone_roughness.png`, `sandstone_displacement.png`
+**Files:** `sandstone_diffuse.webp`, `sandstone_normal.webp`, `sandstone_roughness.webp`, `sandstone_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -129,7 +127,7 @@ material, tileable 1024x1024
 ```
 
 ### Desert Cliff
-**Files:** `desert_cliff_diffuse.png`, `desert_cliff_normal.png`, `desert_cliff_roughness.png`, `desert_cliff_displacement.png`
+**Files:** `desert_cliff_diffuse.webp`, `desert_cliff_normal.webp`, `desert_cliff_roughness.webp`, `desert_cliff_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -144,7 +142,7 @@ coloring, rugged terrain surface, realistic PBR material, tileable
 ## Frozen Biome Textures
 
 ### Snow Ground
-**Files:** `snow_diffuse.png`, `snow_normal.png`, `snow_roughness.png`, `snow_displacement.png`
+**Files:** `snow_diffuse.webp`, `snow_normal.webp`, `snow_roughness.webp`, `snow_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -155,7 +153,7 @@ snow drifts, winter terrain floor, realistic PBR material, tileable
 ```
 
 ### Frozen Dirt (Permafrost)
-**Files:** `permafrost_diffuse.png`, `permafrost_normal.png`, `permafrost_roughness.png`, `permafrost_displacement.png`
+**Files:** `permafrost_diffuse.webp`, `permafrost_normal.webp`, `permafrost_roughness.webp`, `permafrost_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -166,7 +164,7 @@ top-down view
 ```
 
 ### Ice Rock
-**Files:** `ice_rock_diffuse.png`, `ice_rock_normal.png`, `ice_rock_roughness.png`, `ice_rock_displacement.png`
+**Files:** `ice_rock_diffuse.webp`, `ice_rock_normal.webp`, `ice_rock_roughness.webp`, `ice_rock_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -177,7 +175,7 @@ material, translucent ice elements, realistic PBR material, tileable
 ```
 
 ### Ice Cliff
-**Files:** `ice_cliff_diffuse.png`, `ice_cliff_normal.png`, `ice_cliff_roughness.png`, `ice_cliff_displacement.png`
+**Files:** `ice_cliff_diffuse.webp`, `ice_cliff_normal.webp`, `ice_cliff_roughness.webp`, `ice_cliff_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -192,7 +190,7 @@ tileable 1024x1024
 ## Volcanic Biome Textures
 
 ### Ash Ground
-**Files:** `ash_diffuse.png`, `ash_normal.png`, `ash_roughness.png`, `ash_displacement.png`
+**Files:** `ash_diffuse.webp`, `ash_normal.webp`, `ash_roughness.webp`, `ash_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -203,7 +201,7 @@ tileable 1024x1024, top-down view
 ```
 
 ### Scorched Earth
-**Files:** `scorched_diffuse.png`, `scorched_normal.png`, `scorched_roughness.png`, `scorched_displacement.png`
+**Files:** `scorched_diffuse.webp`, `scorched_normal.webp`, `scorched_roughness.webp`, `scorched_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -214,7 +212,7 @@ tileable 1024x1024, top-down view
 ```
 
 ### Basalt Rock
-**Files:** `basalt_diffuse.png`, `basalt_normal.png`, `basalt_roughness.png`, `basalt_displacement.png`
+**Files:** `basalt_diffuse.webp`, `basalt_normal.webp`, `basalt_roughness.webp`, `basalt_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -224,7 +222,7 @@ volcanic terrain material, realistic PBR material, tileable 1024x1024
 ```
 
 ### Volcanic Cliff
-**Files:** `volcanic_cliff_diffuse.png`, `volcanic_cliff_normal.png`, `volcanic_cliff_roughness.png`, `volcanic_cliff_displacement.png`
+**Files:** `volcanic_cliff_diffuse.webp`, `volcanic_cliff_normal.webp`, `volcanic_cliff_roughness.webp`, `volcanic_cliff_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -239,7 +237,7 @@ wall, dramatic volcanic formations, realistic PBR material, tileable
 ## Void Biome Textures
 
 ### Void Ground
-**Files:** `void_ground_diffuse.png`, `void_ground_normal.png`, `void_ground_roughness.png`, `void_ground_displacement.png`
+**Files:** `void_ground_diffuse.webp`, `void_ground_normal.webp`, `void_ground_roughness.webp`, `void_ground_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -250,7 +248,7 @@ realistic PBR material, tileable 1024x1024, top-down view
 ```
 
 ### Void Dirt
-**Files:** `void_dirt_diffuse.png`, `void_dirt_normal.png`, `void_dirt_roughness.png`, `void_dirt_displacement.png`
+**Files:** `void_dirt_diffuse.webp`, `void_dirt_normal.webp`, `void_dirt_roughness.webp`, `void_dirt_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -261,7 +259,7 @@ PBR material, tileable 1024x1024, top-down view
 ```
 
 ### Void Rock
-**Files:** `void_rock_diffuse.png`, `void_rock_normal.png`, `void_rock_roughness.png`, `void_rock_displacement.png`
+**Files:** `void_rock_diffuse.webp`, `void_rock_normal.webp`, `void_rock_roughness.webp`, `void_rock_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -272,7 +270,7 @@ PBR material, tileable 1024x1024
 ```
 
 ### Void Cliff
-**Files:** `void_cliff_diffuse.png`, `void_cliff_normal.png`, `void_cliff_roughness.png`, `void_cliff_displacement.png`
+**Files:** `void_cliff_diffuse.webp`, `void_cliff_normal.webp`, `void_cliff_roughness.webp`, `void_cliff_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -287,7 +285,7 @@ realistic PBR material, tileable 1024x1024
 ## Jungle Biome Textures
 
 ### Jungle Floor
-**Files:** `jungle_floor_diffuse.png`, `jungle_floor_normal.png`, `jungle_floor_roughness.png`, `jungle_floor_displacement.png`
+**Files:** `jungle_floor_diffuse.webp`, `jungle_floor_normal.webp`, `jungle_floor_roughness.webp`, `jungle_floor_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -298,7 +296,7 @@ material, tileable 1024x1024, top-down view
 ```
 
 ### Mud
-**Files:** `mud_diffuse.png`, `mud_normal.png`, `mud_roughness.png`, `mud_displacement.png`
+**Files:** `mud_diffuse.webp`, `mud_normal.webp`, `mud_roughness.webp`, `mud_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -309,7 +307,7 @@ top-down view
 ```
 
 ### Mossy Rock
-**Files:** `mossy_rock_diffuse.png`, `mossy_rock_normal.png`, `mossy_rock_roughness.png`, `mossy_rock_displacement.png`
+**Files:** `mossy_rock_diffuse.webp`, `mossy_rock_normal.webp`, `mossy_rock_roughness.webp`, `mossy_rock_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -320,7 +318,7 @@ tileable 1024x1024
 ```
 
 ### Jungle Cliff
-**Files:** `jungle_cliff_diffuse.png`, `jungle_cliff_normal.png`, `jungle_cliff_roughness.png`, `jungle_cliff_displacement.png`
+**Files:** `jungle_cliff_diffuse.webp`, `jungle_cliff_normal.webp`, `jungle_cliff_roughness.webp`, `jungle_cliff_displacement.webp`
 
 **AI Prompt:**
 ```
@@ -335,40 +333,40 @@ PBR material, tileable 1024x1024
 ## Texture Checklist
 
 ### Grassland (Base) - ✅ COMPLETE
-- [x] grass_diffuse.png, grass_normal.png, grass_roughness.png, grass_displacement.png
-- [x] dirt_diffuse.png, dirt_normal.png, dirt_roughness.png, dirt_displacement.png
-- [x] rock_diffuse.png, rock_normal.png, rock_roughness.png, rock_displacement.png
-- [x] cliff_diffuse.png, cliff_normal.png, cliff_roughness.png, cliff_displacement.png
+- [x] grass_diffuse.webp, grass_normal.webp, grass_roughness.webp, grass_displacement.webp
+- [x] dirt_diffuse.webp, dirt_normal.webp, dirt_roughness.webp, dirt_displacement.webp
+- [x] rock_diffuse.webp, rock_normal.webp, rock_roughness.webp, rock_displacement.webp
+- [x] cliff_diffuse.webp, cliff_normal.webp, cliff_roughness.webp, cliff_displacement.webp
 
 ### Desert - ✅ COMPLETE
-- [x] sand_diffuse.png, sand_normal.png, sand_roughness.png, sand_displacement.png
-- [x] desert_dirt_diffuse.png, desert_dirt_normal.png, desert_dirt_roughness.png, desert_dirt_displacement.png
-- [x] sandstone_diffuse.png, sandstone_normal.png, sandstone_roughness.png, sandstone_displacement.png
-- [x] desert_cliff_diffuse.png, desert_cliff_normal.png, desert_cliff_roughness.png, desert_cliff_displacement.png
+- [x] sand_diffuse.webp, sand_normal.webp, sand_roughness.webp, sand_displacement.webp
+- [x] desert_dirt_diffuse.webp, desert_dirt_normal.webp, desert_dirt_roughness.webp, desert_dirt_displacement.webp
+- [x] sandstone_diffuse.webp, sandstone_normal.webp, sandstone_roughness.webp, sandstone_displacement.webp
+- [x] desert_cliff_diffuse.webp, desert_cliff_normal.webp, desert_cliff_roughness.webp, desert_cliff_displacement.webp
 
 ### Frozen - ✅ COMPLETE
-- [x] snow_diffuse.png, snow_normal.png, snow_roughness.png, snow_displacement.png
-- [x] permafrost_diffuse.png, permafrost_normal.png, permafrost_roughness.png, permafrost_displacement.png
-- [x] ice_rock_diffuse.png, ice_rock_normal.png, ice_rock_roughness.png, ice_rock_displacement.png
-- [x] ice_cliff_diffuse.png, ice_cliff_normal.png, ice_cliff_roughness.png, ice_cliff_displacement.png
+- [x] snow_diffuse.webp, snow_normal.webp, snow_roughness.webp, snow_displacement.webp
+- [x] permafrost_diffuse.webp, permafrost_normal.webp, permafrost_roughness.webp, permafrost_displacement.webp
+- [x] ice_rock_diffuse.webp, ice_rock_normal.webp, ice_rock_roughness.webp, ice_rock_displacement.webp
+- [x] ice_cliff_diffuse.webp, ice_cliff_normal.webp, ice_cliff_roughness.webp, ice_cliff_displacement.webp
 
 ### Volcanic - ✅ COMPLETE
-- [x] ash_diffuse.png, ash_normal.png, ash_roughness.png, ash_displacement.png
-- [x] scorched_diffuse.png, scorched_normal.png, scorched_roughness.png, scorched_displacement.png
-- [x] basalt_diffuse.png, basalt_normal.png, basalt_roughness.png, basalt_displacement.png
-- [x] volcanic_cliff_diffuse.png, volcanic_cliff_normal.png, volcanic_cliff_roughness.png, volcanic_cliff_displacement.png
+- [x] ash_diffuse.webp, ash_normal.webp, ash_roughness.webp, ash_displacement.webp
+- [x] scorched_diffuse.webp, scorched_normal.webp, scorched_roughness.webp, scorched_displacement.webp
+- [x] basalt_diffuse.webp, basalt_normal.webp, basalt_roughness.webp, basalt_displacement.webp
+- [x] volcanic_cliff_diffuse.webp, volcanic_cliff_normal.webp, volcanic_cliff_roughness.webp, volcanic_cliff_displacement.webp
 
 ### Void - ✅ COMPLETE
-- [x] void_ground_diffuse.png, void_ground_normal.png, void_ground_roughness.png, void_ground_displacement.png
-- [x] void_dirt_diffuse.png, void_dirt_normal.png, void_dirt_roughness.png, void_dirt_displacement.png
-- [x] void_rock_diffuse.png, void_rock_normal.png, void_rock_roughness.png, void_rock_displacement.png
-- [x] void_cliff_diffuse.png, void_cliff_normal.png, void_cliff_roughness.png, void_cliff_displacement.png
+- [x] void_ground_diffuse.webp, void_ground_normal.webp, void_ground_roughness.webp, void_ground_displacement.webp
+- [x] void_dirt_diffuse.webp, void_dirt_normal.webp, void_dirt_roughness.webp, void_dirt_displacement.webp
+- [x] void_rock_diffuse.webp, void_rock_normal.webp, void_rock_roughness.webp, void_rock_displacement.webp
+- [x] void_cliff_diffuse.webp, void_cliff_normal.webp, void_cliff_roughness.webp, void_cliff_displacement.webp
 
 ### Jungle - ✅ COMPLETE
-- [x] jungle_floor_diffuse.png, jungle_floor_normal.png, jungle_floor_roughness.png, jungle_floor_displacement.png
-- [x] mud_diffuse.png, mud_normal.png, mud_roughness.png, mud_displacement.png
-- [x] mossy_rock_diffuse.png, mossy_rock_normal.png, mossy_rock_roughness.png, mossy_rock_displacement.png
-- [x] jungle_cliff_diffuse.png, jungle_cliff_normal.png, jungle_cliff_roughness.png, jungle_cliff_displacement.png
+- [x] jungle_floor_diffuse.webp, jungle_floor_normal.webp, jungle_floor_roughness.webp, jungle_floor_displacement.webp
+- [x] mud_diffuse.webp, mud_normal.webp, mud_roughness.webp, mud_displacement.webp
+- [x] mossy_rock_diffuse.webp, mossy_rock_normal.webp, mossy_rock_roughness.webp, mossy_rock_displacement.webp
+- [x] jungle_cliff_diffuse.webp, jungle_cliff_normal.webp, jungle_cliff_roughness.webp, jungle_cliff_displacement.webp
 
 ---
 
@@ -397,12 +395,7 @@ The AI prompts above were used to generate all textures via [Polycam AI Texture 
 Textures are automatically loaded by `TSLTerrainMaterial` based on biome type. The material handles 4-texture blending (grass, dirt, rock, cliff) with slope-based weight calculation.
 
 ```typescript
-// Example: Creating terrain material for a biome
-import { TSLTerrainMaterial } from '@/rendering/tsl/TerrainMaterial';
-
-const material = new TSLTerrainMaterial({
-  biome: 'desert',  // Loads sand_*, desert_dirt_*, rock_*, desert_cliff_*
-  mapWidth: 128,
-  mapHeight: 128,
-});
+new TSLTerrainMaterial('desert'); // sand, desert_dirt, rock and desert_cliff
 ```
+
+Each color texture needs its average brightness in `TEXTURE_LUMINANCE`.

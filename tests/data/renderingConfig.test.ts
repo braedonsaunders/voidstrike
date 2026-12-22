@@ -67,8 +67,8 @@ describe('Rendering Configuration', () => {
     });
 
     it('defines raycast settings', () => {
-      expect(CAMERA.RAYCAST_CONVERGENCE_THRESHOLD).toBeGreaterThan(0);
-      expect(CAMERA.RAYCAST_MAX_ITERATIONS).toBeGreaterThan(0);
+      expect(CAMERA.RAYCAST_STEP).toBeGreaterThan(0);
+      expect(CAMERA.RAYCAST_REFINEMENTS).toBeGreaterThan(0);
     });
   });
 

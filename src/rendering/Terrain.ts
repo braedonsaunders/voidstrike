@@ -1,50 +1,16 @@
 import * as THREE from 'three';
-import {
-  MapData,
-  MapCell,
-  TerrainType,
-  Elevation,
-  TerrainFeature,
-  TERRAIN_FEATURE_CONFIG,
-} from '@/data/maps';
-import { BiomeConfig, BIOMES, blendBiomeColors } from './Biomes';
+import { MapData, MapCell, TerrainFeature, TERRAIN_FEATURE_CONFIG } from '@/data/maps';
+import { BiomeConfig, BIOMES } from './Biomes';
 import { TSLTerrainMaterial } from './tsl/TerrainMaterial';
-import AssetManager from '@/assets/AssetManager';
 import { debugTerrain } from '@/utils/debugLogger';
 import { clamp, lerp } from '@/utils/math';
 import { getGPUMemoryTracker, estimateGeometryMemory } from '@/engine/core/GPUMemoryTracker';
 
 // Import from central pathfinding config - SINGLE SOURCE OF TRUTH
-import {
-  elevationToHeight,
-  ELEVATION_TO_HEIGHT_FACTOR,
-  RAMP_BOUNDARY_ELEVATION_THRESHOLD,
-} from '@/data/pathfinding.config';
-import { generateWalkableNavmeshGeometry } from '@/data/maps/navmesh/generateWalkableNavmeshGeometry';
+import { elevationToHeight, RAMP_BOUNDARY_ELEVATION_THRESHOLD } from '@/data/pathfinding.config';
 
 // Import from central rendering config
 import { TERRAIN } from '@/data/rendering.config';
-
-// Terrain subdivision for smoother rendering
-const _SUBDIVISIONS = TERRAIN.SUBDIVISIONS;
-
-/**
- * Quantize elevation to strict discrete levels for cliff separation.
- * This ensures non-ramp terrain has consistent height gaps that exceed
- * the navmesh walkableClimb threshold (0.3 units).
- *
- * Elevation levels:
- * - Low (0-99): 60 → 2.4 height units
- * - Mid (100-179): 140 → 5.6 height units
- * - High (180-255): 220 → 8.8 height units
- *
- * Gap between levels: 3.2 units >> 0.3 walkableClimb
- */
-function _quantizeElevation(elevation: Elevation): number {
-  if (elevation < 100) return elevationToHeight(60);
-  if (elevation < 180) return elevationToHeight(140);
-  return elevationToHeight(220);
-}
 
 /**
  * Feature color tints for rendering
@@ -60,6 +26,23 @@ const FEATURE_COLOR_TINTS: Record<TerrainFeature, THREE.Color> = {
   void: new THREE.Color(0.15, 0.1, 0.25), // Dark purple
   cliff: new THREE.Color(0.5, 0.45, 0.4), // Gray-brown
 };
+
+/** Grid corners of a cell's two triangles, in the order the vertices are written. */
+const CELL_CORNERS = [
+  [0, 0],
+  [0, 1],
+  [1, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+] as const;
+
+const TOUCHING_CELLS = [
+  [-1, -1],
+  [0, -1],
+  [-1, 0],
+  [0, 0],
+] as const;
 
 export interface TerrainConfig {
   mapData: MapData;
@@ -163,74 +146,6 @@ function fbmNoise(
   return total / maxValue;
 }
 
-// Ridged multi-fractal noise (good for ridges and mountain ranges)
-function _ridgedNoise(
-  x: number,
-  y: number,
-  octaves: number,
-  lacunarity: number = 2.0,
-  persistence: number = 0.5
-): number {
-  let total = 0;
-  let amplitude = 1;
-  let frequency = 1;
-  let maxValue = 0;
-
-  for (let i = 0; i < octaves; i++) {
-    const n = 1 - Math.abs(perlinNoise(x * frequency, y * frequency));
-    total += n * n * amplitude;
-    maxValue += amplitude;
-    amplitude *= persistence;
-    frequency *= lacunarity;
-  }
-
-  return total / maxValue;
-}
-
-// Turbulence noise (absolute value creates harder edges)
-function _turbulenceNoise(x: number, y: number, octaves: number): number {
-  let total = 0;
-  let amplitude = 1;
-  let frequency = 1;
-  let maxValue = 0;
-
-  for (let i = 0; i < octaves; i++) {
-    total += Math.abs(perlinNoise(x * frequency, y * frequency)) * amplitude;
-    maxValue += amplitude;
-    amplitude *= 0.5;
-    frequency *= 2;
-  }
-
-  return total / maxValue;
-}
-
-// Voronoi/Worley noise for cellular patterns
-function _voronoiNoise(x: number, y: number, frequency: number = 4): number {
-  const fx = x * frequency;
-  const fy = y * frequency;
-  const ix = Math.floor(fx);
-  const iy = Math.floor(fy);
-
-  let minDist = Infinity;
-
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const nx = ix + dx;
-      const ny = iy + dy;
-
-      // Pseudo-random point in cell
-      const n = (nx * 1619 + ny * 31337) & 0x7fffffff;
-      const px = nx + ((n * 7919) % 1000) / 1000;
-      const py = ny + ((n * 104729) % 1000) / 1000;
-
-      const dist = (fx - px) * (fx - px) + (fy - py) * (fy - py);
-      minDist = Math.min(minDist, dist);
-    }
-  }
-
-  return Math.sqrt(minDist);
-}
-
 // Simple deterministic noise for color variation
 function noise2D(x: number, y: number, seed: number = 0): number {
   const n = Math.sin(x * 12.9898 + y * 78.233 + seed) * 43758.5453;
@@ -257,7 +172,6 @@ export class Terrain {
 
   // Store heightmap for queries
   private heightMap: Float32Array;
-  private navMeshHeightMap: Float32Array | null = null;
   private gridWidth: number;
   private gridHeight: number;
 
@@ -276,11 +190,7 @@ export class Terrain {
       '[Terrain] Using TSL terrain material for biome:',
       this.mapData.biome || 'grassland'
     );
-    this.tslMaterial = new TSLTerrainMaterial({
-      biome: this.mapData.biome || 'grassland',
-      mapWidth: this.mapData.width,
-      mapHeight: this.mapData.height,
-    });
+    this.tslMaterial = new TSLTerrainMaterial(this.mapData.biome || 'grassland');
     this.material = this.tslMaterial.material;
 
     // PERF: Create terrain as chunked meshes for frustum culling
@@ -322,9 +232,6 @@ export class Terrain {
     heightMapMB = this.heightMap.byteLength / (1024 * 1024);
 
     // NavMesh height map if present
-    if (this.navMeshHeightMap) {
-      heightMapMB += this.navMeshHeightMap.byteLength / (1024 * 1024);
-    }
 
     const totalMB = geometryMB + heightMapMB;
 
@@ -388,69 +295,6 @@ export class Terrain {
       }
     }
 
-    // Build terrain type map
-    const terrainTypeMap: TerrainType[] = new Array(this.gridWidth * this.gridHeight);
-    for (let y = 0; y <= height; y++) {
-      for (let x = 0; x <= width; x++) {
-        const idx = y * this.gridWidth + x;
-        const cell = this.sampleTerrain(terrain, x, y, width, height);
-        terrainTypeMap[idx] = cell.terrain;
-      }
-    }
-
-    // Calculate per-vertex slopes
-    const slopeMap = new Float32Array(this.gridWidth * this.gridHeight);
-    for (let y = 0; y <= height; y++) {
-      for (let x = 0; x <= width; x++) {
-        const idx = y * this.gridWidth + x;
-        const terrainType = terrainTypeMap[idx];
-        const h = this.heightMap[idx];
-        let maxHeightDiff = 0;
-
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            if (dx === 0 && dy === 0) continue;
-            const nx = x + dx;
-            const ny = y + dy;
-            if (nx >= 0 && nx <= width && ny >= 0 && ny <= height) {
-              const neighborH = this.heightMap[ny * this.gridWidth + nx];
-              maxHeightDiff = Math.max(maxHeightDiff, Math.abs(neighborH - h));
-            }
-          }
-        }
-
-        let slope = Math.min(1.0, maxHeightDiff / 3.0);
-        if (terrainType === 'ramp' || terrainType === 'platform') {
-          // Ramps and platforms are flat surfaces
-          slope = 0;
-        } else if (terrainType === 'unwalkable') {
-          let isEdge = false;
-          for (let dy = -1; dy <= 1 && !isEdge; dy++) {
-            for (let dx = -1; dx <= 1 && !isEdge; dx++) {
-              if (dx === 0 && dy === 0) continue;
-              const nx = x + dx;
-              const ny = y + dy;
-              if (nx >= 0 && nx <= width && ny >= 0 && ny <= height) {
-                const neighborType = terrainTypeMap[ny * this.gridWidth + nx];
-                if (
-                  neighborType === 'ground' ||
-                  neighborType === 'ramp' ||
-                  neighborType === 'unbuildable' ||
-                  neighborType === 'platform'
-                ) {
-                  isEdge = true;
-                }
-              }
-            }
-          }
-          if (isEdge) {
-            slope = Math.max(0.35, slope);
-          }
-        }
-        slopeMap[idx] = Math.min(1.0, slope);
-      }
-    }
-
     // Apply smoothing
     this.smoothHeightMap(2);
 
@@ -473,17 +317,7 @@ export class Terrain {
         const endX = Math.min(startX + TERRAIN_CHUNK_SIZE, width);
         const endY = Math.min(startY + TERRAIN_CHUNK_SIZE, height);
 
-        const geometry = this.createChunkGeometry(
-          startX,
-          startY,
-          endX,
-          endY,
-          vertexGrid,
-          slopeMap,
-          terrain,
-          width,
-          height
-        );
+        const geometry = this.createChunkGeometry(startX, startY, endX, endY, vertexGrid);
 
         const chunkMesh = new THREE.Mesh(geometry, this.material);
         chunkMesh.receiveShadow = true;
@@ -509,159 +343,41 @@ export class Terrain {
     startY: number,
     endX: number,
     endY: number,
-    vertexGrid: THREE.Vector3[][],
-    slopeMap: Float32Array,
-    terrain: MapCell[][],
-    mapWidth: number,
-    mapHeight: number
+    vertexGrid: THREE.Vector3[][]
   ): THREE.BufferGeometry {
     const vertices: number[] = [];
-    const colors: number[] = [];
+    const normals: number[] = [];
+    const tints: number[] = [];
+    const blends: number[] = [];
     const indices: number[] = [];
-    const uvs: number[] = [];
-    const slopes: number[] = [];
-    const terrainTypes: number[] = [];
+    const platforms: number[] = [];
 
     let vertexIndex = 0;
 
     for (let y = startY; y < endY; y++) {
       for (let x = startX; x < endX; x++) {
-        const cell = terrain[y][x];
-
-        // Get biome-based color
-        const terrainColorType =
-          cell.terrain === 'unwalkable'
-            ? 'cliff'
-            : cell.terrain === 'ramp'
-              ? 'ramp'
-              : cell.terrain === 'platform'
-                ? 'ground'
-                : 'ground';
-        const baseColor = blendBiomeColors(this.biome, x, y, terrainColorType);
-
-        const feature = cell.feature || 'none';
-        const featureTint = FEATURE_COLOR_TINTS[feature];
-        baseColor.multiply(featureTint);
-
-        const normalizedElevation = cell.elevation / 255;
-        baseColor.multiplyScalar(1 + normalizedElevation * 0.15);
-
         // Get cell corners
         const v00 = vertexGrid[y][x];
         const v10 = vertexGrid[y][x + 1];
         const v01 = vertexGrid[y + 1][x];
         const v11 = vertexGrid[y + 1][x + 1];
 
-        // Calculate colors with variation
-        const colors6: THREE.Color[] = [];
-        for (let i = 0; i < 6; i++) {
-          const color = baseColor.clone();
-          const noiseVal = noise2D(x + i * 0.1, y + i * 0.1, cell.textureId);
-          const accents = this.biome.colors.accent;
-          if (accents.length > 0 && noiseVal > 0.7) {
-            const accentIndex = Math.floor(noiseVal * accents.length) % accents.length;
-            color.lerp(accents[accentIndex], (noiseVal - 0.7) * 1.5);
-          }
-          const brightVar = (noise2D(x * 2.5, y * 2.5, 789) - 0.5) * 0.12;
-          color.r = clamp(color.r + brightVar, 0, 1);
-          color.g = clamp(color.g + brightVar, 0, 1);
-          color.b = clamp(color.b + brightVar, 0, 1);
-          const edgeFactor = this.getEdgeFactor(terrain, x, y, mapWidth, mapHeight);
-          if (edgeFactor > 0) {
-            color.multiplyScalar(1 - edgeFactor * 0.25);
-          }
-          colors6.push(color);
-        }
-
-        // Get slopes
-        let slope00 = slopeMap[y * this.gridWidth + x];
-        let slope10 = slopeMap[y * this.gridWidth + (x + 1)];
-        let slope01 = slopeMap[(y + 1) * this.gridWidth + x];
-        let slope11 = slopeMap[(y + 1) * this.gridWidth + (x + 1)];
-
-        if (cell.terrain === 'ramp') {
-          slope00 = slope10 = slope01 = slope11 = 0;
-        } else if (cell.terrain === 'unwalkable') {
-          const minSlope = 0.15;
-          slope00 = Math.max(slope00, minSlope);
-          slope10 = Math.max(slope10, minSlope);
-          slope01 = Math.max(slope01, minSlope);
-          slope11 = Math.max(slope11, minSlope);
-        }
-
         // Triangle 1
         vertices.push(v00.x, v00.y, v00.z);
         vertices.push(v01.x, v01.y, v01.z);
         vertices.push(v10.x, v10.y, v10.z);
-
-        uvs.push(x / mapWidth, y / mapHeight);
-        uvs.push(x / mapWidth, (y + 1) / mapHeight);
-        uvs.push((x + 1) / mapWidth, y / mapHeight);
 
         // Triangle 2
         vertices.push(v10.x, v10.y, v10.z);
         vertices.push(v01.x, v01.y, v01.z);
         vertices.push(v11.x, v11.y, v11.z);
 
-        uvs.push((x + 1) / mapWidth, y / mapHeight);
-        uvs.push(x / mapWidth, (y + 1) / mapHeight);
-        uvs.push((x + 1) / mapWidth, (y + 1) / mapHeight);
-
-        slopes.push(slope00, slope01, slope10);
-        slopes.push(slope10, slope01, slope11);
-
-        // Determine terrain type for shader
-        // Platform sides (unwalkable adjacent to platform) render as platform
-        // Ramps adjacent to platforms at similar elevation render as platform
-        let cellTerrainType = 0.0;
-        if (cell.terrain === 'unwalkable') {
-          // Check if this unwalkable cell is adjacent to a platform - if so, render as platform
-          // This makes platform cliff sides use platform material instead of natural rock
-          let adjacentToPlatform = false;
-          for (let dy = -1; dy <= 1 && !adjacentToPlatform; dy++) {
-            for (let dx = -1; dx <= 1 && !adjacentToPlatform; dx++) {
-              if (dx === 0 && dy === 0) continue;
-              const nx = x + dx;
-              const ny = y + dy;
-              if (nx >= 0 && nx < mapWidth && ny >= 0 && ny < mapHeight) {
-                const neighbor = terrain[ny][nx];
-                if (neighbor.terrain === 'platform') {
-                  adjacentToPlatform = true;
-                }
-              }
-            }
-          }
-          cellTerrainType = adjacentToPlatform ? 3.0 : 2.0; // Platform or unwalkable
-        } else if (cell.terrain === 'ramp') {
-          // Check if this ramp is adjacent to platforms - if so, render as platform
-          let adjacentToPlatform = false;
-          for (let dy = -1; dy <= 1 && !adjacentToPlatform; dy++) {
-            for (let dx = -1; dx <= 1 && !adjacentToPlatform; dx++) {
-              if (dx === 0 && dy === 0) continue;
-              const nx = x + dx;
-              const ny = y + dy;
-              if (nx >= 0 && nx < mapWidth && ny >= 0 && ny < mapHeight) {
-                const neighbor = terrain[ny][nx];
-                if (neighbor.terrain === 'platform') {
-                  const elevDiff = Math.abs(neighbor.elevation - cell.elevation);
-                  if (elevDiff < 30) {
-                    // Similar elevation
-                    adjacentToPlatform = true;
-                  }
-                }
-              }
-            }
-          }
-          cellTerrainType = adjacentToPlatform ? 3.0 : 1.0; // Platform or ramp
-        } else if (cell.terrain === 'platform') {
-          cellTerrainType = 3.0;
+        for (const [cornerX, cornerY] of CELL_CORNERS) {
+          this.pushVertexLook(x + cornerX, y + cornerY, normals, tints, blends);
         }
-        terrainTypes.push(cellTerrainType, cellTerrainType, cellTerrainType);
-        terrainTypes.push(cellTerrainType, cellTerrainType, cellTerrainType);
 
-        for (let i = 0; i < 6; i++) {
-          colors.push(colors6[i].r, colors6[i].g, colors6[i].b);
-        }
+        const isPlatform = this.isPlatformCell(x, y) ? 1 : 0;
+        platforms.push(isPlatform, isPlatform, isPlatform, isPlatform, isPlatform, isPlatform);
 
         indices.push(vertexIndex, vertexIndex + 1, vertexIndex + 2);
         indices.push(vertexIndex + 3, vertexIndex + 4, vertexIndex + 5);
@@ -671,14 +387,65 @@ export class Terrain {
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.setAttribute('aSlope', new THREE.Float32BufferAttribute(slopes, 1));
-    geometry.setAttribute('aTerrainType', new THREE.Float32BufferAttribute(terrainTypes, 1));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
+    geometry.setAttribute('aBlend', new THREE.Float32BufferAttribute(blends, 1));
+    geometry.setAttribute('aPlatform', new THREE.Float32BufferAttribute(platforms, 1));
     geometry.setIndex(new THREE.Uint32BufferAttribute(indices, 1));
-    geometry.computeVertexNormals();
 
     return geometry;
+  }
+
+  /** Platforms are made of metal, and so are their sides and the ramps leading onto them. */
+  private isPlatformCell(x: number, y: number): boolean {
+    const { terrain } = this.mapData;
+    const cell = terrain[y][x];
+    if (cell.terrain === 'platform') return true;
+    if (cell.terrain !== 'unwalkable' && cell.terrain !== 'ramp') return false;
+
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const neighbor = terrain[y + dy]?.[x + dx];
+        if (neighbor?.terrain !== 'platform') continue;
+        const isLevel = Math.abs(neighbor.elevation - cell.elevation) < 30;
+        if (cell.terrain === 'unwalkable' || isLevel) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Smooth normal, tint and texture blend at a grid point. */
+  private pushVertexLook(
+    x: number,
+    y: number,
+    normals: number[],
+    tints: number[],
+    blends: number[]
+  ): void {
+    const { width, height } = this.mapData;
+    const heightAt = (gridX: number, gridY: number): number =>
+      this.heightMap[clamp(gridY, 0, height) * this.gridWidth + clamp(gridX, 0, width)];
+    const normal = new THREE.Vector3(
+      heightAt(x - 1, y) - heightAt(x + 1, y),
+      heightAt(x, y + 1) - heightAt(x, y - 1),
+      2 * this.cellSize
+    ).normalize();
+    normals.push(normal.x, normal.y, normal.z);
+
+    const tint = new THREE.Color(0, 0, 0);
+    let count = 0;
+    for (const [dx, dy] of TOUCHING_CELLS) {
+      const cell = this.mapData.terrain[y + dy]?.[x + dx];
+      if (!cell) continue;
+      tint.add(FEATURE_COLOR_TINTS[cell.feature ?? 'none']);
+      count++;
+    }
+    const brightness = 0.9 + noise2D(x * 0.045, y * 0.045, 789) * 0.14;
+    tint.multiplyScalar(brightness / Math.max(1, count));
+    tints.push(tint.r, tint.g, tint.b);
+
+    const patches = noise2D(x * 0.09, y * 0.09, 4711) + noise2D(x * 0.31, y * 0.31, 17) * 0.35;
+    blends.push(clamp(0.5 + patches * 1.6, 0, 1));
   }
 
   /**
@@ -877,50 +644,6 @@ export class Terrain {
     debugTerrain.log(`[Terrain] Created guardrails with ~${numPosts} posts`);
   }
 
-  // Update shader uniforms (call each frame for animated effects)
-  public update(deltaTime: number, sunDirection?: THREE.Vector3): void {
-    if (this.tslMaterial) {
-      this.tslMaterial.update(deltaTime, sunDirection);
-    }
-  }
-
-  private getEdgeFactor(
-    terrain: MapCell[][],
-    x: number,
-    y: number,
-    width: number,
-    height: number
-  ): number {
-    const cell = terrain[y][x];
-    let edgeFactor = 0;
-
-    // Check neighbors for elevation changes
-    const neighbors = [
-      { dx: -1, dy: 0 },
-      { dx: 1, dy: 0 },
-      { dx: 0, dy: -1 },
-      { dx: 0, dy: 1 },
-    ];
-
-    for (const { dx, dy } of neighbors) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
-        const neighbor = terrain[ny][nx];
-        if (neighbor.elevation !== cell.elevation) {
-          // Normalize elevation difference to 0-1 range (max diff is 255)
-          const normalizedDiff = Math.abs(neighbor.elevation - cell.elevation) / 255;
-          edgeFactor = Math.max(edgeFactor, normalizedDiff);
-        }
-        if (neighbor.terrain === 'unwalkable' && cell.terrain !== 'unwalkable') {
-          edgeFactor = Math.max(edgeFactor, 0.3);
-        }
-      }
-    }
-
-    return edgeFactor;
-  }
-
   private calculateElevationEdgeFactor(
     terrain: MapCell[][],
     x: number,
@@ -1082,34 +805,6 @@ export class Terrain {
     const h10 = this.heightMap[y0 * this.gridWidth + x1];
     const h01 = this.heightMap[y1 * this.gridWidth + x0];
     const h11 = this.heightMap[y1 * this.gridWidth + x1];
-
-    return h00 * (1 - fx) * (1 - fy) + h10 * fx * (1 - fy) + h01 * (1 - fx) * fy + h11 * fx * fy;
-  }
-
-  public getNavmeshHeightAt(worldX: number, worldY: number): number {
-    if (!this.navMeshHeightMap) {
-      return this.getHeightAt(worldX, worldY);
-    }
-
-    const x = worldX / this.cellSize;
-    const y = worldY / this.cellSize;
-
-    if (x < 0 || x >= this.mapData.width || y < 0 || y >= this.mapData.height) {
-      return 0;
-    }
-
-    const x0 = Math.floor(x);
-    const y0 = Math.floor(y);
-    const x1 = Math.min(x0 + 1, this.mapData.width);
-    const y1 = Math.min(y0 + 1, this.mapData.height);
-
-    const fx = x - x0;
-    const fy = y - y0;
-
-    const h00 = this.navMeshHeightMap[y0 * this.gridWidth + x0];
-    const h10 = this.navMeshHeightMap[y0 * this.gridWidth + x1];
-    const h01 = this.navMeshHeightMap[y1 * this.gridWidth + x0];
-    const h11 = this.navMeshHeightMap[y1 * this.gridWidth + x1];
 
     return h00 * (1 - fx) * (1 - fy) + h10 * fx * (1 - fy) + h01 * (1 - fx) * fy + h11 * fx * fy;
   }
@@ -1377,277 +1072,6 @@ export class Terrain {
     // Clear terrain memory from GPU tracker
     getGPUMemoryTracker().updateUsage('terrain', 0, {});
   }
-
-  /**
-   * Generate walkable geometry for navmesh generation.
-   * Returns triangles from walkable terrain plus cliff wall barriers.
-   * Used by recast-navigation for navmesh generation.
-   *
-   * RTS-STYLE CLIFF HANDLING:
-   * 1. Walkable floor geometry uses quantized heights for strict elevation separation
-   * 2. Ramps use smooth heightMap for natural slope traversal
-   * 3. Cliff walls are generated at boundaries between different elevations
-   *
-   * This creates a robust navmesh where:
-   * - Cliffs are impassable (wall geometry + height gap > walkableClimb)
-   * - Ramps are traversable (continuous sloped geometry)
-   * - Normal terrain has minor height variation within walkableClimb limits
-   */
-  /**
-   * Generate walkable geometry for navmesh generation.
-   */
-  public generateWalkableGeometry(): { positions: Float32Array; indices: Uint32Array } {
-    const geometry = generateWalkableNavmeshGeometry({
-      terrain: this.mapData.terrain,
-      width: this.mapData.width,
-      height: this.mapData.height,
-      ramps: this.mapData.ramps,
-      baseHeightMap: this.heightMap,
-      baseGridWidth: this.gridWidth,
-      baseGridHeight: this.gridHeight,
-    });
-
-    this.navMeshHeightMap = geometry.navMeshHeightMap;
-
-    debugTerrain.log(
-      `[Terrain] Generated walkable geometry: ${geometry.positions.length / 3} vertices, ` +
-        `${geometry.indices.length / 3} triangles`
-    );
-
-    return {
-      positions: geometry.positions,
-      indices: geometry.indices,
-    };
-  }
-
-  /**
-   * Generate water geometry for naval navmesh generation.
-   * Returns triangles from water cells (water_deep and water_shallow features).
-   * Used by recast-navigation for water navmesh generation.
-   *
-   * NAVAL PATHFINDING:
-   * - Water cells are walkable for naval units
-   * - Land cells are unwalkable (barriers)
-   * - Water surface is at a constant level per cell
-   */
-  public generateWaterGeometry(): { positions: Float32Array; indices: Uint32Array } {
-    const terrain = this.mapData.terrain;
-    const width = this.mapData.width;
-    const height = this.mapData.height;
-
-    const vertices: number[] = [];
-    const indices: number[] = [];
-    let vertexIndex = 0;
-
-    // Water surface height offset
-    const WATER_SURFACE_OFFSET = 0.15;
-
-    // Helper: Check if a cell is water (navigable by naval units)
-    const isCellWater = (cx: number, cy: number): boolean => {
-      if (cx < 0 || cx >= width || cy < 0 || cy >= height) return false;
-      const cell = terrain[cy][cx];
-      const feature = cell.feature || 'none';
-      return feature === 'water_deep' || feature === 'water_shallow';
-    };
-
-    // Pre-compute vertex heights for water surface
-    // Use average elevation of adjacent water cells
-    const vertexHeights = new Float32Array((width + 1) * (height + 1));
-    for (let vy = 0; vy <= height; vy++) {
-      for (let vx = 0; vx <= width; vx++) {
-        // Check all 4 adjacent cells
-        let totalElevation = 0;
-        let waterCount = 0;
-
-        for (let dy = -1; dy <= 0; dy++) {
-          for (let dx = -1; dx <= 0; dx++) {
-            const cx = vx + dx;
-            const cy = vy + dy;
-            if (isCellWater(cx, cy)) {
-              totalElevation += terrain[cy][cx].elevation;
-              waterCount++;
-            }
-          }
-        }
-
-        if (waterCount > 0) {
-          // Average elevation for water surface
-          vertexHeights[vy * (width + 1) + vx] =
-            (totalElevation / waterCount) * ELEVATION_TO_HEIGHT_FACTOR + WATER_SURFACE_OFFSET;
-        } else {
-          // Non-water vertex - use terrain height from heightMap
-          // Clamp coordinates to valid heightMap range
-          const hx = Math.min(vx, this.gridWidth - 1);
-          const hy = Math.min(vy, this.gridHeight - 1);
-          vertexHeights[vy * (width + 1) + vx] = this.heightMap[hy * this.gridWidth + hx];
-        }
-      }
-    }
-
-    // Generate floor geometry for water cells
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        if (!isCellWater(x, y)) continue;
-
-        // Get vertex heights for this cell's corners
-        const h00 = vertexHeights[y * (width + 1) + x];
-        const h10 = vertexHeights[y * (width + 1) + (x + 1)];
-        const h01 = vertexHeights[(y + 1) * (width + 1) + x];
-        const h11 = vertexHeights[(y + 1) * (width + 1) + (x + 1)];
-
-        // World coordinates
-        const x0 = x;
-        const x1 = x + 1;
-        const z0 = y;
-        const z1 = y + 1;
-
-        // Add quad vertices (2 triangles)
-        // Triangle 1: TL, BL, TR
-        vertices.push(x0, h00, z0); // TL
-        vertices.push(x0, h01, z1); // BL
-        vertices.push(x1, h10, z0); // TR
-
-        // Triangle 2: TR, BL, BR
-        vertices.push(x1, h10, z0); // TR
-        vertices.push(x0, h01, z1); // BL
-        vertices.push(x1, h11, z1); // BR
-
-        // Add indices
-        indices.push(vertexIndex, vertexIndex + 1, vertexIndex + 2);
-        indices.push(vertexIndex + 3, vertexIndex + 4, vertexIndex + 5);
-        vertexIndex += 6;
-      }
-    }
-
-    // Add barrier walls at water-land boundaries
-    // This prevents naval units from going onto land
-    const WALL_HEIGHT = 3.0;
-
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        if (!isCellWater(x, y)) continue;
-
-        const cell = terrain[y][x];
-        const waterHeight = cell.elevation * ELEVATION_TO_HEIGHT_FACTOR + WATER_SURFACE_OFFSET;
-
-        // Check each edge for water-land boundary
-        // North edge (y - 1)
-        if (y > 0 && !isCellWater(x, y - 1)) {
-          const x0 = x;
-          const x1 = x + 1;
-          const z = y;
-          const hTop = waterHeight + WALL_HEIGHT;
-          const hBottom = waterHeight - 0.5;
-
-          vertices.push(x0, hBottom, z);
-          vertices.push(x1, hBottom, z);
-          vertices.push(x0, hTop, z);
-          vertices.push(x1, hTop, z);
-
-          indices.push(vertexIndex, vertexIndex + 1, vertexIndex + 2);
-          indices.push(vertexIndex + 2, vertexIndex + 1, vertexIndex + 3);
-          vertexIndex += 4;
-        }
-
-        // South edge (y + 1)
-        if (y < height - 1 && !isCellWater(x, y + 1)) {
-          const x0 = x;
-          const x1 = x + 1;
-          const z = y + 1;
-          const hTop = waterHeight + WALL_HEIGHT;
-          const hBottom = waterHeight - 0.5;
-
-          vertices.push(x1, hBottom, z);
-          vertices.push(x0, hBottom, z);
-          vertices.push(x1, hTop, z);
-          vertices.push(x0, hTop, z);
-
-          indices.push(vertexIndex, vertexIndex + 1, vertexIndex + 2);
-          indices.push(vertexIndex + 2, vertexIndex + 1, vertexIndex + 3);
-          vertexIndex += 4;
-        }
-
-        // West edge (x - 1)
-        if (x > 0 && !isCellWater(x - 1, y)) {
-          const xPos = x;
-          const z0 = y;
-          const z1 = y + 1;
-          const hTop = waterHeight + WALL_HEIGHT;
-          const hBottom = waterHeight - 0.5;
-
-          vertices.push(xPos, hBottom, z1);
-          vertices.push(xPos, hBottom, z0);
-          vertices.push(xPos, hTop, z1);
-          vertices.push(xPos, hTop, z0);
-
-          indices.push(vertexIndex, vertexIndex + 1, vertexIndex + 2);
-          indices.push(vertexIndex + 2, vertexIndex + 1, vertexIndex + 3);
-          vertexIndex += 4;
-        }
-
-        // East edge (x + 1)
-        if (x < width - 1 && !isCellWater(x + 1, y)) {
-          const xPos = x + 1;
-          const z0 = y;
-          const z1 = y + 1;
-          const hTop = waterHeight + WALL_HEIGHT;
-          const hBottom = waterHeight - 0.5;
-
-          vertices.push(xPos, hBottom, z0);
-          vertices.push(xPos, hBottom, z1);
-          vertices.push(xPos, hTop, z0);
-          vertices.push(xPos, hTop, z1);
-
-          indices.push(vertexIndex, vertexIndex + 1, vertexIndex + 2);
-          indices.push(vertexIndex + 2, vertexIndex + 1, vertexIndex + 3);
-          vertexIndex += 4;
-        }
-      }
-    }
-
-    debugTerrain.log(
-      `[Terrain] Generated water geometry: ${vertices.length / 3} vertices, ${indices.length / 3} triangles`
-    );
-
-    return {
-      positions: new Float32Array(vertices),
-      indices: new Uint32Array(indices),
-    };
-  }
-
-  /**
-   * Create a Three.js mesh from walkable geometry (for debugging)
-   */
-  public createWalkableMesh(): THREE.Mesh {
-    const { positions, indices } = this.generateWalkableGeometry();
-
-    const geometry = new THREE.BufferGeometry();
-
-    // Defensive check: ensure we have valid geometry data
-    if (positions.length === 0 || indices.length === 0) {
-      debugTerrain.warn('[Terrain] Warning: Empty walkable geometry generated');
-      // Create a minimal valid geometry to prevent WebGPU errors
-      const minimalPositions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]);
-      const minimalIndices = new Uint32Array([0, 1, 2]);
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(minimalPositions, 3));
-      geometry.setIndex(new THREE.Uint32BufferAttribute(minimalIndices, 1));
-    } else {
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geometry.setIndex(new THREE.Uint32BufferAttribute(indices, 1));
-    }
-    geometry.computeVertexNormals();
-
-    const material = new THREE.MeshBasicMaterial({
-      color: 0x00ff00,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.3,
-    });
-
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.rotation.x = -Math.PI / 2; // Match terrain rotation
-    return mesh;
-  }
 }
 
 // Grid overlay for building placement
@@ -1704,482 +1128,5 @@ export class TerrainGrid {
   public dispose(): void {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
-  }
-}
-
-// Emissive decoration tracking for pulsing animation (materials without attached lights)
-interface TrackedEmissiveDecoration {
-  material: THREE.MeshStandardMaterial;
-  baseIntensity: number;
-  pulseSpeed: number;
-  pulseAmplitude: number;
-}
-
-// Import DecorationLightManager type (will be passed in)
-import {
-  DecorationLightManager,
-  DecorationLightConfig as _DecorationLightConfig,
-} from './DecorationLightManager';
-
-// Decorative elements (watch towers, destructible rocks, trees, etc.)
-export class MapDecorations {
-  public group: THREE.Group;
-  private terrain: Terrain;
-  private scene: THREE.Scene | null = null;
-  // AAA light manager for pooled, frustum-culled decoration lights
-  private lightManager: DecorationLightManager | null = null;
-  // Track rock positions for pathfinding collision
-  private rockCollisions: Array<{ x: number; z: number; radius: number }> = [];
-  // Track tree positions for pathfinding collision
-  private treeCollisions: Array<{ x: number; z: number; radius: number }> = [];
-  // Track emissive decorations for pulsing animation (materials only, no lights)
-  private emissiveDecorations: TrackedEmissiveDecoration[] = [];
-  // Animation time accumulator
-  private animationTime: number = 0;
-
-  constructor(
-    mapData: MapData,
-    terrain: Terrain,
-    scene?: THREE.Scene,
-    lightManager?: DecorationLightManager
-  ) {
-    this.group = new THREE.Group();
-    this.terrain = terrain;
-    this.scene = scene || null;
-    this.lightManager = lightManager || null;
-    this.createWatchTowers(mapData);
-    this.createDestructibles(mapData);
-
-    // Create explicit decorations from map data (instanced decorations handle procedural)
-    if (mapData.decorations && mapData.decorations.length > 0) {
-      this.createExplicitDecorations(mapData);
-    }
-  }
-
-  /**
-   * Update emissive decoration pulsing animation.
-   * Call this every frame with deltaTime in milliseconds.
-   *
-   * NOTE: Light pulsing is now handled by DecorationLightManager.
-   * This only updates emissive materials for decorations without attached lights.
-   */
-  public update(deltaTime: number): void {
-    if (this.emissiveDecorations.length === 0) return;
-
-    this.animationTime += deltaTime * 0.001; // Convert to seconds
-
-    for (const deco of this.emissiveDecorations) {
-      if (deco.pulseSpeed > 0 && deco.pulseAmplitude > 0) {
-        // Organic pulsing using smoothed sine wave
-        // Multiple harmonics create more natural, breathing-like rhythm
-        const t = this.animationTime * deco.pulseSpeed;
-        const primary = Math.sin(t * Math.PI * 2);
-        const secondary = Math.sin(t * Math.PI * 2 * 1.7) * 0.3; // Slight variation
-        const rawPulse = (primary + secondary) / 1.3; // Normalize
-
-        // Smooth easing: bias toward brighter (looks more natural for glow)
-        const eased = rawPulse * 0.5 + 0.5; // Map to 0-1
-        const pulse = 1.0 + (eased * 2 - 1) * deco.pulseAmplitude;
-
-        // Update material emissive
-        deco.material.emissiveIntensity = deco.baseIntensity * pulse;
-      }
-    }
-  }
-
-  /**
-   * Apply rendering hints from assets.json to a decoration model.
-   * - Preserves model's baked-in emissive colors/maps
-   * - Only boosts intensity, doesn't override colors unless model has none
-   * - Registers lights with DecorationLightManager for pooling/culling
-   */
-  private applyRenderingHintsToModel(
-    model: THREE.Object3D,
-    hints: ReturnType<typeof AssetManager.getRenderingHints>,
-    x: number,
-    y: number,
-    z: number
-  ): void {
-    if (!hints) return;
-
-    // Get asset height for proper light positioning
-    const assetHeight = this.getAssetHeight(model) || 2.0;
-    let lightRegistered = false;
-    let firstMaterialForLight: THREE.MeshStandardMaterial | undefined;
-    let firstMaterialBaseIntensity = 0;
-
-    // Find and modify all MeshStandardMaterial instances in the model
-    model.traverse((child: THREE.Object3D) => {
-      if (child instanceof THREE.Mesh && child.material) {
-        const materials = Array.isArray(child.material) ? child.material : [child.material];
-
-        for (const material of materials) {
-          if (material instanceof THREE.MeshStandardMaterial) {
-            // Apply envMapIntensity for reflections
-            if (hints.envMapIntensity !== undefined) {
-              material.envMapIntensity = hints.envMapIntensity;
-            }
-
-            // Apply roughness/metalness overrides
-            if (hints.roughnessOverride !== undefined && hints.roughnessOverride !== null) {
-              material.roughness = hints.roughnessOverride;
-            }
-            if (hints.metalnessOverride !== undefined && hints.metalnessOverride !== null) {
-              material.metalness = hints.metalnessOverride;
-            }
-
-            // Smart emissive handling: preserve model's baked-in glow
-            if (hints.emissive || hints.emissiveIntensity !== undefined) {
-              const existingEmissive = material.emissive;
-              const hasExistingEmissive =
-                existingEmissive &&
-                (existingEmissive.r > 0.01 ||
-                  existingEmissive.g > 0.01 ||
-                  existingEmissive.b > 0.01);
-
-              if (hasExistingEmissive) {
-                // Model has baked-in emissive - just boost intensity, preserve color
-                const boostFactor = hints.emissiveIntensity ?? 1.0;
-                material.emissiveIntensity =
-                  Math.max(material.emissiveIntensity, 0.1) * boostFactor;
-              } else if (hints.emissive) {
-                // Model has no emissive - apply hint color subtly
-                material.emissive = new THREE.Color(hints.emissive);
-                material.emissiveIntensity = hints.emissiveIntensity ?? 0.3;
-              }
-
-              // Track first material for light synchronization
-              if (!firstMaterialForLight) {
-                firstMaterialForLight = material;
-                firstMaterialBaseIntensity = material.emissiveIntensity;
-              }
-
-              // Track for pulsing animation if pulse properties are set (material only, no light)
-              if ((hints.pulseSpeed || hints.pulseAmplitude) && !hints.attachLight) {
-                this.emissiveDecorations.push({
-                  material,
-                  baseIntensity: material.emissiveIntensity,
-                  pulseSpeed: hints.pulseSpeed ?? 0,
-                  pulseAmplitude: hints.pulseAmplitude ?? 0,
-                });
-              }
-            }
-          }
-        }
-      }
-    });
-
-    // Register light with DecorationLightManager (AAA pooling approach)
-    // Only ONE light per decoration, registered with the manager for pooling/culling
-    if (hints.attachLight && this.lightManager && !lightRegistered) {
-      const lightPos = new THREE.Vector3(x, y + assetHeight * 0.6, z);
-
-      this.lightManager.registerDecoration({
-        position: lightPos,
-        color: new THREE.Color(hints.attachLight.color),
-        baseIntensity: hints.attachLight.intensity,
-        distance: hints.attachLight.distance,
-        pulseSpeed: hints.pulseSpeed ?? 0,
-        pulseAmplitude: hints.pulseAmplitude ?? 0,
-        // Pass material reference for synchronized pulsing
-        material: firstMaterialForLight,
-        baseMaterialIntensity: firstMaterialBaseIntensity,
-      });
-      lightRegistered = true;
-    }
-  }
-
-  /**
-   * Get the bounding box height of a model
-   */
-  private getAssetHeight(model: THREE.Object3D): number {
-    const box = new THREE.Box3().setFromObject(model);
-    return box.max.y - box.min.y;
-  }
-
-  /**
-   * Get rock collision data for pathfinding
-   */
-  public getRockCollisions(): Array<{ x: number; z: number; radius: number }> {
-    return this.rockCollisions;
-  }
-
-  /**
-   * Get tree collision data for pathfinding
-   */
-  public getTreeCollisions(): Array<{ x: number; z: number; radius: number }> {
-    return this.treeCollisions;
-  }
-
-  // Create explicit decorations from map data using GLB models
-  private createExplicitDecorations(mapData: MapData): void {
-    if (!mapData.decorations) return;
-
-    for (const decoration of mapData.decorations) {
-      const terrainHeight = this.terrain.getHeightAt(decoration.x, decoration.y);
-
-      // Try to get the GLB model for this decoration type
-      const model = AssetManager.getDecorationMesh(decoration.type);
-      if (model) {
-        model.position.set(decoration.x, terrainHeight, decoration.y);
-        if (decoration.scale) {
-          model.scale.setScalar(decoration.scale);
-        }
-        if (decoration.rotation !== undefined) {
-          model.rotation.y = decoration.rotation;
-        } else {
-          model.rotation.y = Math.random() * Math.PI * 2;
-        }
-
-        // Apply rendering hints from assets.json
-        const hints = AssetManager.getRenderingHints(decoration.type);
-        if (hints) {
-          this.applyRenderingHintsToModel(model, hints, decoration.x, terrainHeight, decoration.y);
-        }
-
-        this.group.add(model);
-      } else {
-        // Fallback to procedural mesh for unloaded decoration types
-        this.createProceduralDecoration(decoration, terrainHeight);
-      }
-
-      // Track rock collisions for pathfinding
-      // rocks_large, rocks_small, rock_single should all block pathing
-      if (decoration.type.includes('rock')) {
-        const scale = decoration.scale ?? 1;
-        // Base radius varies by rock type
-        let baseRadius = 1.0;
-        if (decoration.type === 'rocks_large') {
-          baseRadius = 2.0;
-        } else if (decoration.type === 'rocks_small') {
-          baseRadius = 1.2;
-        } else if (decoration.type === 'rock_single') {
-          baseRadius = 0.8;
-        }
-        this.rockCollisions.push({
-          x: decoration.x,
-          z: decoration.y, // Note: decoration.y is world Z coordinate
-          radius: baseRadius * scale,
-        });
-      }
-
-      // Track tree collisions for pathfinding
-      // All tree types should block pathing at their trunk
-      if (decoration.type.includes('tree')) {
-        const scale = decoration.scale ?? 1;
-        // Base trunk collision radius - trees have thinner collision than rocks
-        let baseRadius = 0.6;
-        if (decoration.type === 'tree_pine_tall') {
-          baseRadius = 0.8;
-        } else if (decoration.type === 'tree_pine_medium') {
-          baseRadius = 0.6;
-        } else if (decoration.type === 'tree_palm') {
-          baseRadius = 0.5;
-        } else if (decoration.type === 'tree_dead') {
-          baseRadius = 0.4;
-        } else if (decoration.type === 'tree_alien' || decoration.type === 'tree_mushroom') {
-          baseRadius = 0.7;
-        }
-        this.treeCollisions.push({
-          x: decoration.x,
-          z: decoration.y, // Note: decoration.y is world Z coordinate
-          radius: baseRadius * scale,
-        });
-      }
-    }
-  }
-
-  // Fallback procedural decorations for when models aren't loaded
-  private createProceduralDecoration(
-    decoration: { type: string; x: number; y: number; scale?: number; rotation?: number },
-    terrainHeight: number
-  ): void {
-    const scale = decoration.scale ?? 1;
-    let mesh: THREE.Mesh | THREE.Group | null = null;
-
-    if (decoration.type.includes('tree')) {
-      // Create procedural tree
-      const group = new THREE.Group();
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.2 * scale, 0.3 * scale, 2 * scale, 6),
-        new THREE.MeshBasicMaterial({ color: 0x4a3520 })
-      );
-      trunk.position.y = scale;
-      group.add(trunk);
-
-      const foliage = new THREE.Mesh(
-        new THREE.ConeGeometry(1.2 * scale, 2.5 * scale, 8),
-        new THREE.MeshBasicMaterial({ color: 0x2d5a2d })
-      );
-      foliage.position.y = 2.5 * scale;
-      group.add(foliage);
-      mesh = group as unknown as THREE.Mesh;
-    } else if (decoration.type.includes('rock')) {
-      mesh = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.8 * scale),
-        new THREE.MeshBasicMaterial({ color: 0x5a5a5a })
-      );
-    } else if (decoration.type === 'crystal_formation') {
-      mesh = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.6 * scale),
-        new THREE.MeshBasicMaterial({ color: 0x80a0ff, transparent: true, opacity: 0.7 })
-      );
-    } else if (decoration.type === 'bush' || decoration.type === 'grass_clump') {
-      mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.4 * scale, 6, 4),
-        new THREE.MeshBasicMaterial({ color: 0x3a6a3a })
-      );
-    } else if (decoration.type === 'debris') {
-      mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.5 * scale, 0.2 * scale, 0.5 * scale),
-        new THREE.MeshBasicMaterial({ color: 0x4a4a4a })
-      );
-    } else if (decoration.type === 'ruined_wall') {
-      mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(2 * scale, 1.5 * scale, 0.3 * scale),
-        new THREE.MeshBasicMaterial({ color: 0x6a6a6a })
-      );
-    }
-
-    if (mesh) {
-      mesh.position.set(
-        decoration.x,
-        terrainHeight + (decoration.type.includes('rock') ? 0.3 : 0),
-        decoration.y
-      );
-      if (decoration.rotation !== undefined) {
-        mesh.rotation.y = decoration.rotation;
-      }
-      this.group.add(mesh);
-    }
-  }
-
-  private createWatchTowers(mapData: MapData): void {
-    for (const tower of mapData.watchTowers) {
-      // Get terrain height at tower position
-      const terrainHeight = this.terrain.getHeightAt(tower.x, tower.y);
-
-      // Try to use custom alien_tower model
-      const customTower = AssetManager.getDecorationMesh('alien_tower');
-      if (customTower) {
-        customTower.position.set(tower.x, terrainHeight, tower.y);
-        this.group.add(customTower);
-      } else {
-        // Fall back to procedural tower
-        // Tower base
-        const baseGeometry = new THREE.CylinderGeometry(2, 2.5, 1, 8);
-        const baseMaterial = new THREE.MeshStandardMaterial({
-          color: 0x606070,
-          roughness: 0.6,
-          metalness: 0.4,
-        });
-        const base = new THREE.Mesh(baseGeometry, baseMaterial);
-        base.position.set(tower.x, terrainHeight + 0.5, tower.y);
-        base.castShadow = true;
-        base.receiveShadow = true;
-        this.group.add(base);
-
-        // Tower pillar
-        const pillarGeometry = new THREE.CylinderGeometry(1, 1.5, 5, 8);
-        const pillarMaterial = new THREE.MeshStandardMaterial({
-          color: 0x8080a0,
-          roughness: 0.5,
-          metalness: 0.6,
-        });
-        const pillar = new THREE.Mesh(pillarGeometry, pillarMaterial);
-        pillar.position.set(tower.x, terrainHeight + 3.5, tower.y);
-        pillar.castShadow = true;
-        pillar.receiveShadow = true;
-        this.group.add(pillar);
-
-        // Tower top/beacon
-        const topGeometry = new THREE.ConeGeometry(1.5, 2, 8);
-        const topMaterial = new THREE.MeshStandardMaterial({
-          color: 0xa0a0c0,
-          roughness: 0.3,
-          metalness: 0.7,
-        });
-        const top = new THREE.Mesh(topGeometry, topMaterial);
-        top.position.set(tower.x, terrainHeight + 7, tower.y);
-        top.castShadow = true;
-        this.group.add(top);
-      }
-
-      // Note: Vision range rings removed - they were causing "eye-shaped shadow" visual artifacts
-      // on large maps with multiple watch towers. The WatchTowerRenderer handles tower visualization.
-    }
-  }
-
-  private createDestructibles(mapData: MapData): void {
-    for (const rock of mapData.destructibles) {
-      // Get terrain height at rock position
-      const terrainHeight = this.terrain.getHeightAt(rock.x, rock.y);
-
-      // Try to use custom rocks_large model for destructibles
-      const customRock = AssetManager.getDecorationMesh('rocks_large');
-      if (customRock) {
-        // Scale up for destructible rocks (they're larger barriers)
-        customRock.scale.setScalar(2.5);
-        customRock.position.set(rock.x, terrainHeight, rock.y);
-        customRock.rotation.y = Math.random() * Math.PI * 2;
-        this.group.add(customRock);
-      } else {
-        // Fallback to procedural rock formation
-        const rockGroup = new THREE.Group();
-
-        // Main rock
-        const mainGeometry = new THREE.DodecahedronGeometry(2);
-        const mainMaterial = new THREE.MeshStandardMaterial({
-          color: 0x7a6a5a,
-          roughness: 0.9,
-          metalness: 0.05,
-        });
-        const mainRock = new THREE.Mesh(mainGeometry, mainMaterial);
-        mainRock.position.y = 1.5;
-        mainRock.rotation.set(
-          Math.random() * 0.5,
-          Math.random() * Math.PI * 2,
-          Math.random() * 0.3
-        );
-        mainRock.scale.set(1, 0.8, 1.2);
-        mainRock.castShadow = false;
-        mainRock.receiveShadow = true;
-        rockGroup.add(mainRock);
-
-        // Smaller rocks around
-        for (let i = 0; i < 3; i++) {
-          const smallGeometry = new THREE.DodecahedronGeometry(0.8);
-          const smallRock = new THREE.Mesh(smallGeometry, mainMaterial);
-          const angle = (i / 3) * Math.PI * 2 + Math.random() * 0.5;
-          smallRock.position.set(Math.cos(angle) * 2, 0.5, Math.sin(angle) * 2);
-          smallRock.rotation.set(
-            Math.random() * Math.PI,
-            Math.random() * Math.PI,
-            Math.random() * Math.PI
-          );
-          smallRock.scale.setScalar(0.5 + Math.random() * 0.5);
-          smallRock.castShadow = false;
-          smallRock.receiveShadow = true;
-          rockGroup.add(smallRock);
-        }
-
-        rockGroup.position.set(rock.x, terrainHeight, rock.y);
-        this.group.add(rockGroup);
-      }
-    }
-  }
-
-  public dispose(): void {
-    // Clear emissive decorations (lights are now managed by DecorationLightManager)
-    this.emissiveDecorations = [];
-
-    this.group.traverse((child: THREE.Object3D) => {
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        if (child.material instanceof THREE.Material) {
-          child.material.dispose();
-        }
-      }
-    });
   }
 }

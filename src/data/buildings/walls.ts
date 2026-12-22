@@ -12,14 +12,12 @@ import { DefinitionRegistry } from '@/engine/definitions/DefinitionRegistry';
 import type { BuildingDefinition } from '@/engine/components/Building';
 
 // Export types
-export type WallConnectionType = 'none' | 'horizontal' | 'vertical' | 'corner_ne' | 'corner_nw' | 'corner_se' | 'corner_sw' | 't_north' | 't_south' | 't_east' | 't_west' | 'cross';
 export type GateState = 'closed' | 'open' | 'auto' | 'locked';
 export type WallUpgradeType = 'reinforced' | 'shielded' | 'weapon' | 'repair_drone';
 
 export interface WallDefinition extends BuildingDefinition {
   isWall: true;
   isGate?: boolean;
-  canMountTurret?: boolean;
   wallUpgrades?: WallUpgradeType[];
 }
 
@@ -197,42 +195,4 @@ export function calculateWallLineCost(
     minerals: def.mineralCost * positions.length,
     plasma: def.plasmaCost * positions.length,
   };
-}
-
-/**
- * Determine wall connection type based on neighbors
- */
-export function getWallConnectionType(
-  hasNorth: boolean,
-  hasSouth: boolean,
-  hasEast: boolean,
-  hasWest: boolean
-): WallConnectionType {
-  const count = [hasNorth, hasSouth, hasEast, hasWest].filter(Boolean).length;
-
-  if (count === 0) return 'none';
-  if (count === 4) return 'cross';
-
-  if (count === 3) {
-    if (!hasNorth) return 't_south';
-    if (!hasSouth) return 't_north';
-    if (!hasEast) return 't_west';
-    if (!hasWest) return 't_east';
-  }
-
-  if (count === 2) {
-    if (hasNorth && hasSouth) return 'vertical';
-    if (hasEast && hasWest) return 'horizontal';
-    if (hasNorth && hasEast) return 'corner_ne';
-    if (hasNorth && hasWest) return 'corner_nw';
-    if (hasSouth && hasEast) return 'corner_se';
-    if (hasSouth && hasWest) return 'corner_sw';
-  }
-
-  if (count === 1) {
-    if (hasNorth || hasSouth) return 'vertical';
-    return 'horizontal';
-  }
-
-  return 'none';
 }

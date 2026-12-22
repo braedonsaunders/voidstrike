@@ -51,7 +51,6 @@ export type {
   // Walls
   WallDefinition,
   WallUpgradeDefinition,
-  WallConnectionType,
   WallUpgradeType,
   GateState,
   // Manifests

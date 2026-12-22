@@ -23,7 +23,7 @@ export interface SubmarineBase {
   speed: number;
   canCloak?: boolean;
   isCloaked?: boolean;
-  getBuffEffect?(effectName: string): number;
+  getMoveSpeedMultiplier?(): number;
   getEffectiveSpeed?(): number;
 }
 
@@ -73,8 +73,7 @@ export function SubmarineMixin<TBase extends Constructor<SubmarineBase>>(Base: T
      */
     public getEffectiveSpeedForDomain(): number {
       if (this.isSubmarine && this.isSubmerged) {
-        const buffEffect = this.getBuffEffect ? this.getBuffEffect('moveSpeedBonus') : 0;
-        return this.submergedSpeed * (1 + buffEffect);
+        return this.submergedSpeed * (this.getMoveSpeedMultiplier?.() ?? 1);
       }
       return this.getEffectiveSpeed ? this.getEffectiveSpeed() : this.speed;
     }

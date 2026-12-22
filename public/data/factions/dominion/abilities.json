@@ -9,28 +9,8 @@
     "targetType": "self",
     "hotkey": "T",
     "duration": 10,
-    "damage": 10
-  },
-  "combat_shield": {
-    "id": "combat_shield",
-    "name": "Combat Shield",
-    "description": "Increases max HP by 10",
-    "cooldown": 0,
-    "energyCost": 0,
-    "range": 0,
-    "targetType": "none",
-    "hotkey": "C",
-    "healing": 10
-  },
-  "siege_mode": {
-    "id": "siege_mode",
-    "name": "Siege Mode",
-    "description": "Transform into siege mode for increased range and damage",
-    "cooldown": 3,
-    "energyCost": 0,
-    "range": 0,
-    "targetType": "self",
-    "hotkey": "E"
+    "damage": 10,
+    "requiresResearch": "combat_stim"
   },
   "emp_round": {
     "id": "emp_round",
@@ -46,7 +26,7 @@
   "snipe": {
     "id": "snipe",
     "name": "Snipe",
-    "description": "Deal 150 damage to a biological unit",
+    "description": "Deal 150 damage to a biological unit, ignoring armor",
     "cooldown": 0,
     "energyCost": 25,
     "range": 10,
@@ -76,12 +56,13 @@
     "targetType": "point",
     "hotkey": "V",
     "aoeRadius": 8,
-    "duration": 15
+    "duration": 15,
+    "requiresResearch": "sensor_sweep"
   },
   "mule": {
     "id": "mule",
-    "name": "Calldown: MULE",
-    "description": "Drop a MULE to accelerate mineral gathering",
+    "name": "Drone Drop",
+    "description": "Drop a temporary worker drone that gathers minerals for a limited time",
     "cooldown": 50,
     "energyCost": 50,
     "range": 0,
@@ -92,12 +73,13 @@
   "supply_drop": {
     "id": "supply_drop",
     "name": "Calldown: Extra Supplies",
-    "description": "Instantly complete a Supply Depot under construction",
+    "description": "Instantly finish a Supply Cache that is under construction, or give a finished one 8 extra supply",
     "cooldown": 50,
     "energyCost": 50,
     "range": 0,
-    "targetType": "unit",
-    "hotkey": "D"
+    "targetType": "ally",
+    "hotkey": "D",
+    "requiresResearch": "supply_drop"
   },
   "power_cannon": {
     "id": "power_cannon",
@@ -110,7 +92,8 @@
     "hotkey": "E",
     "damage": 300,
     "duration": 2,
-    "aoeRadius": 0
+    "aoeRadius": 0,
+    "requiresResearch": "nova_cannon"
   },
   "warp_jump": {
     "id": "warp_jump",
@@ -125,12 +108,16 @@
   "cloak": {
     "id": "cloak",
     "name": "Cloak",
-    "description": "Become invisible to enemies without detection",
+    "description": "Become invisible to enemies without detection. Drains energy while active",
     "cooldown": 1,
     "energyCost": 25,
     "range": 0,
     "targetType": "self",
-    "hotkey": "C"
+    "hotkey": "C",
+    "requiresResearch": {
+      "operative": "stealth_systems",
+      "specter": "cloaking_field"
+    }
   },
   "transform_inferno": {
     "id": "transform_inferno",
@@ -155,17 +142,18 @@
   "bombardment_mode": {
     "id": "bombardment_mode",
     "name": "Siege Mode",
-    "description": "Transform into Siege Mode for long-range bombardment",
+    "description": "Deploy for long-range bombardment. The Devastator cannot move while deployed",
     "cooldown": 0,
     "energyCost": 0,
     "range": 0,
     "targetType": "self",
-    "hotkey": "E"
+    "hotkey": "E",
+    "requiresResearch": "bombardment_systems"
   },
   "high_impact_payload": {
     "id": "high_impact_payload",
     "name": "High Impact Payload",
-    "description": "Switches to high damage single target attack",
+    "description": "Switch between splash damage and slow, high-damage single shots",
     "cooldown": 0,
     "energyCost": 0,
     "range": 0,
@@ -202,7 +190,9 @@
     "energyCost": 0,
     "range": 0,
     "targetType": "none",
-    "hotkey": "C"
+    "hotkey": "C",
+    "requiresResearch": "concussive_shells",
+    "isPassive": true
   },
   "heal": {
     "id": "heal",
@@ -238,7 +228,7 @@
   "afterburners": {
     "id": "afterburners",
     "name": "Afterburners",
-    "description": "Temporarily boost movement speed",
+    "description": "Fly 50% faster for 5 seconds",
     "cooldown": 20,
     "energyCost": 0,
     "range": 0,
@@ -260,7 +250,7 @@
   "interference_matrix": {
     "id": "interference_matrix",
     "name": "Interference Matrix",
-    "description": "Disable a mechanical unit temporarily",
+    "description": "Disable a mechanical unit for 8 seconds",
     "cooldown": 30,
     "energyCost": 75,
     "range": 9,
@@ -357,15 +347,5 @@
     "range": 3,
     "targetType": "point",
     "hotkey": "A"
-  },
-  "amphibious_mode": {
-    "id": "amphibious_mode",
-    "name": "Amphibious Mode",
-    "description": "Transition between water and land movement",
-    "cooldown": 0,
-    "energyCost": 0,
-    "range": 0,
-    "targetType": "self",
-    "hotkey": "M"
   }
 }

@@ -5,7 +5,6 @@ export class Selectable extends Component {
 
   public isSelected: boolean;
   public selectionRadius: number;
-  public selectionPriority: number; // Higher = selected first when overlapping
   public controlGroup: number | null;
   public playerId: string;
   /** Team number: 0 = FFA (no alliance), 1-4 = team alliance. Same team = allied. */
@@ -17,7 +16,6 @@ export class Selectable extends Component {
 
   constructor(
     selectionRadius = 1,
-    selectionPriority = 0,
     playerId = 'player1',
     visualScale = 1,
     visualHeight = 0,
@@ -26,7 +24,6 @@ export class Selectable extends Component {
     super();
     this.isSelected = false;
     this.selectionRadius = selectionRadius;
-    this.selectionPriority = selectionPriority;
     this.controlGroup = null;
     this.playerId = playerId;
     this.teamId = teamId;

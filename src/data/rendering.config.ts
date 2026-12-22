@@ -60,10 +60,12 @@ export const CAMERA = {
   MIN_TERRAIN_CLEARANCE: 2,
   /** Zoom delta multiplier from wheel */
   WHEEL_ZOOM_MULTIPLIER: 0.08,
-  /** Screen-to-world raycast convergence threshold */
-  RAYCAST_CONVERGENCE_THRESHOLD: 0.01,
-  /** Maximum raycast iterations for terrain intersection */
-  RAYCAST_MAX_ITERATIONS: 6,
+  /** Distance on the ground between tests when looking for what the mouse points at */
+  RAYCAST_STEP: 1,
+  /** Times the last of those steps is halved */
+  RAYCAST_REFINEMENTS: 8,
+  /** How quickly the view adjusts to high and low ground */
+  GROUND_FOLLOW_FACTOR: 4,
 } as const;
 
 // =============================================================================
@@ -426,10 +428,10 @@ export const BATTLE_MATERIALS = {
 // =============================================================================
 
 export const SHADOW_QUALITY_PRESETS = {
-  low: { mapSize: 256, radius: 1, bias: -0.001 },
-  medium: { mapSize: 512, radius: 2, bias: -0.0005 },
-  high: { mapSize: 1024, radius: 3, bias: -0.0003 },
-  ultra: { mapSize: 2048, radius: 4, bias: -0.0002 },
+  low: { mapSize: 512, radius: 1, bias: -0.001 },
+  medium: { mapSize: 1024, radius: 2, bias: -0.0005 },
+  high: { mapSize: 2048, radius: 3, bias: -0.0003 },
+  ultra: { mapSize: 4096, radius: 4, bias: -0.0002 },
 } as const;
 
 export type ShadowQuality = keyof typeof SHADOW_QUALITY_PRESETS;

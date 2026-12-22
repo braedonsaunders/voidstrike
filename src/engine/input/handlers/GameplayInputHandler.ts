@@ -26,9 +26,11 @@ import { Health } from '@/engine/components/Health';
 import { Resource } from '@/engine/components/Resource';
 import { Selectable } from '@/engine/components/Selectable';
 import { Building } from '@/engine/components/Building';
-import { isBattleSimulatorMode, isMultiplayerMode } from '@/store/gameSetupStore';
+import { isHostilePlayer } from '@/store/gameSetupStore';
+import type { GameCommand } from '@/engine/core/GameCommand';
+import type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
+import { isMultiplayerMode } from '@/store/multiplayerStore';
 import { getOverlayCoordinator } from '@/engine/overlay';
-import { recordPathTelemetry } from '@/engine/debug/pathTelemetry';
 import { findEntityAtScreenPosition } from './findEntityAtScreenPosition';
 
 // =============================================================================
@@ -51,6 +53,12 @@ export class GameplayInputHandler implements InputHandler {
   onKeyDown(event: KeyboardInputEvent, state: InputState, deps: InputHandlerDependencies): boolean {
     const { key } = event;
     const { game, world, eventBus, camera, getLocalPlayerId } = deps;
+
+    // Held to show ranges, so these come before the plain letters
+    if (event.modifiers.alt) {
+      if (event.code === 'KeyA') return this.handleAttackRangeOverlay();
+      if (event.code === 'KeyV') return this.handleVisionRangeOverlay();
+    }
 
     switch (key) {
       case 'escape':
@@ -85,22 +93,20 @@ export class GameplayInputHandler implements InputHandler {
 
       case '?':
         return this.handleShortcutsToggle();
+
+      case 't': {
+        const { showTechTree, setShowTechTree } = useGameStore.getState();
+        setShowTechTree(!showTechTree);
+        return true;
+      }
+
+      case ' ':
+        return this.handleJumpToAlert(camera);
     }
 
-    // Alt+A: Toggle attack range overlay
-    if (event.modifiers.alt && key === 'a') {
-      return this.handleAttackRangeOverlay();
-    }
-
-    // Alt+V: Toggle vision range overlay
-    if (event.modifiers.alt && key === 'v') {
-      return this.handleVisionRangeOverlay();
-    }
-
-    // Control groups (0-9)
-    if (/^[0-9]$/.test(key)) {
-      return this.handleControlGroup(parseInt(key), event.modifiers, world, camera);
-    }
+    // Control groups go by position, since Shift turns digits into symbols
+    const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
+    if (digit) return this.handleControlGroup(Number(digit), event.modifiers, world, camera);
 
     return false;
   }
@@ -114,7 +120,7 @@ export class GameplayInputHandler implements InputHandler {
 
     // Hide attack range when 'a' is released (regardless of alt state)
     // or when alt is released while showing
-    if (key === 'a' || key === 'alt') {
+    if (event.code === 'KeyA' || key === 'alt') {
       const coordinator = getOverlayCoordinator();
       if (coordinator.isShowingAttackRange()) {
         return this.handleAttackRangeOverlayRelease();
@@ -123,7 +129,7 @@ export class GameplayInputHandler implements InputHandler {
 
     // Hide vision range when 'v' is released (regardless of alt state)
     // or when alt is released while showing
-    if (key === 'v' || key === 'alt') {
+    if (event.code === 'KeyV' || key === 'alt') {
       const coordinator = getOverlayCoordinator();
       if (coordinator.isShowingVisionRange()) {
         return this.handleVisionRangeOverlayRelease();
@@ -143,7 +149,7 @@ export class GameplayInputHandler implements InputHandler {
 
     if (event.button === MouseButton.Left) {
       // Battle simulator mode - spawn units
-      if (isBattleSimulatorMode() && event.worldPosition && eventBus) {
+      if (useGameStore.getState().simulatorUnit && event.worldPosition && eventBus) {
         eventBus.emit('simulator:spawn', {
           worldX: event.worldPosition.x,
           worldY: event.worldPosition.z,
@@ -220,7 +226,7 @@ export class GameplayInputHandler implements InputHandler {
         screenX: event.position.x,
         screenY: event.position.y,
         additive: state.modifiers.shift,
-        selectAllOfType: state.modifiers.ctrl,
+        selectAllOfType: state.modifiers.ctrl || state.modifiers.meta,
         playerId: getLocalPlayerId(),
       });
       return true;
@@ -285,24 +291,6 @@ export class GameplayInputHandler implements InputHandler {
     const localPlayer = getLocalPlayerId();
     if (!localPlayer) return false;
 
-    recordPathTelemetry({
-      source: 'ui',
-      kind: 'right_click',
-      entityIds: selectedUnits,
-      payload: {
-        queue,
-        screen: {
-          x: event.position.x,
-          y: event.position.y,
-        },
-        world: {
-          x: event.worldPosition.x,
-          y: event.worldPosition.z,
-        },
-        selectedCount: selectedUnits.length,
-      },
-    });
-
     // Find entity at click position
     const clickedEntity = findEntityAtScreenPosition(
       world,
@@ -311,72 +299,12 @@ export class GameplayInputHandler implements InputHandler {
       camera
     );
 
-    if (clickedEntity) {
-      const resource = clickedEntity.get<Resource>('Resource');
-      const selectable = clickedEntity.get<Selectable>('Selectable');
-      const health = clickedEntity.get<Health>('Health');
-      const building = clickedEntity.get<Building>('Building');
-
-      // Gather command
-      if (resource && game) {
-        const workerIds = selectedUnits.filter((id: number) => {
-          const entity = world.getEntity(id);
-          const unit = entity?.get<Unit>('Unit');
-          return unit?.isWorker;
-        });
-
-        if (workerIds.length > 0) {
-          game.issueCommand({
-            tick: game.getCurrentTick(),
-            playerId: localPlayer,
-            type: 'GATHER',
-            entityIds: workerIds,
-            targetEntityId: clickedEntity.id,
-            queue,
-          });
-          return true;
-        }
-      }
-
-      // Attack enemy
-      const isDead = health?.isDead?.() || (health as { current?: number })?.current === 0;
-      if (selectable && selectable.playerId !== localPlayer && health && !isDead && game) {
-        game.issueCommand({
-          tick: game.getCurrentTick(),
-          playerId: localPlayer,
-          type: 'ATTACK',
-          entityIds: selectedUnits,
-          targetEntityId: clickedEntity.id,
-          queue,
-        });
-        return true;
-      }
-
-      // Resume construction
-      if (building && selectable?.playerId === localPlayer) {
-        if (
-          building.state === 'paused' ||
-          building.state === 'waiting_for_worker' ||
-          building.state === 'constructing'
-        ) {
-          const workerIds = selectedUnits.filter((id: number) => {
-            const entity = world.getEntity(id);
-            const unit = entity?.get<Unit>('Unit');
-            return unit?.isWorker;
-          });
-
-          if (workerIds.length > 0 && game) {
-            game.issueCommand({
-              tick: game.getCurrentTick(),
-              playerId: localPlayer,
-              type: 'RESUME_CONSTRUCTION',
-              entityIds: [workerIds[0]],
-              targetEntityId: clickedEntity.id,
-            });
-            return true;
-          }
-        }
-      }
+    if (
+      clickedEntity &&
+      game &&
+      this.orderOntoEntity(game, world, clickedEntity, selectedUnits, localPlayer, queue)
+    ) {
+      return true;
     }
 
     // Categorize selected entities
@@ -454,16 +382,6 @@ export class GameplayInputHandler implements InputHandler {
         targetPosition,
         queue,
       });
-      recordPathTelemetry({
-        source: 'ui',
-        kind: 'move_command_issued',
-        entityIds: unitIds,
-        payload: {
-          queue,
-          targetPosition,
-          clickedEntityId: clickedEntity?.id ?? null,
-        },
-      });
       eventBus.emit('command:moveGround', {
         targetPosition,
         playerId: localPlayer,
@@ -473,6 +391,94 @@ export class GameplayInputHandler implements InputHandler {
     }
 
     return true;
+  }
+
+  /**
+   * Give the selected units whatever order makes sense for what was clicked.
+   * Returns false if they should simply go there.
+   */
+  private orderOntoEntity(
+    game: NonNullable<InputHandlerDependencies['game']>,
+    world: IWorldProvider,
+    target: IEntity,
+    selectedIds: number[],
+    playerId: string,
+    queue: boolean
+  ): boolean {
+    const issue = (command: Omit<GameCommand, 'tick' | 'playerId'>): true => {
+      game.issueCommand({ ...command, tick: 0, playerId, queue });
+      return true;
+    };
+    const units = selectedIds.flatMap((id) => {
+      const unit = world.getEntity(id)?.get<Unit>('Unit');
+      return unit ? [{ id, unit }] : [];
+    });
+    if (units.length === 0) return false;
+    const unitIds = units.map(({ id }) => id);
+    const workerIds = units.filter(({ unit }) => unit.isWorker).map(({ id }) => id);
+
+    const resourceId = this.getGatherTarget(world, target, playerId);
+    if (resourceId !== null) {
+      if (workerIds.length === 0) return false;
+      return issue({ type: 'GATHER', entityIds: workerIds, targetEntityId: resourceId });
+    }
+
+    const owner = target.get<Selectable>('Selectable')?.playerId;
+    const health = target.get<Health>('Health');
+    if (!owner || !health || health.isDead()) return false;
+    if (isHostilePlayer(owner)) {
+      return issue({ type: 'ATTACK', entityIds: unitIds, targetEntityId: target.id });
+    }
+    if (owner !== playerId) return false;
+
+    const building = target.get<Building>('Building');
+    const unit = target.get<Unit>('Unit');
+    if (building && !building.isComplete() && workerIds.length > 0 && !building.isFlying) {
+      return issue({
+        type: 'RESUME_CONSTRUCTION',
+        entityIds: [workerIds[0]],
+        targetEntityId: target.id,
+      });
+    }
+    if (building?.isBunker) {
+      const infantry = units.filter(({ unit: u }) => u.isBiological && !u.isWorker);
+      if (infantry.length > 0) {
+        const entityIds = infantry.map(({ id }) => id);
+        return issue({ type: 'LOAD_BUNKER', entityIds, bunkerId: target.id });
+      }
+    }
+    if (unit?.isTransport) {
+      const riders = units.filter(({ unit: u }) => !u.isFlying && !u.isNaval);
+      if (riders.length > 0) {
+        const entityIds = riders.map(({ id }) => id);
+        return issue({ type: 'LOAD', entityIds, transportId: target.id });
+      }
+    }
+
+    const repairers = units.filter(({ unit: u }) => u.canRepair).map(({ id }) => id);
+    const isDamaged = health.current < health.max;
+    if (isDamaged && repairers.length > 0 && (building || unit?.isMechanical)) {
+      for (const id of repairers) {
+        issue({ type: 'REPAIR', entityIds: [id], targetEntityId: target.id });
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /** The resource to gather when clicking a resource or an extractor on top of one. */
+  private getGatherTarget(world: IWorldProvider, target: IEntity, playerId: string): number | null {
+    if (target.has('Resource')) return target.id;
+
+    const building = target.get<Building>('Building');
+    if (building?.buildingId !== 'extractor' || !building.isComplete()) return null;
+    if (target.get<Selectable>('Selectable')?.playerId !== playerId) return null;
+    const { x, y } = target.get<Transform>('Transform')!;
+    const geyser = world.getEntitiesWith('Resource').find((entity) => {
+      const position = entity.get<Transform>('Transform');
+      return position && Math.abs(position.x - x) < 1.5 && Math.abs(position.y - y) < 1.5;
+    });
+    return geyser?.id ?? null;
   }
 
   // =============================================================================
@@ -522,19 +528,26 @@ export class GameplayInputHandler implements InputHandler {
     return false;
   }
 
+  private hasSelectedUnits(): boolean {
+    return useGameStore.getState().selectedUnits.length > 0;
+  }
+
   private handleAttackMode(): boolean {
+    if (!this.hasSelectedUnits()) return false;
     useGameStore.getState().setCommandTargetMode('attack');
     InputManager.getInstance().setContext('command');
     return true;
   }
 
   private handleMoveMode(): boolean {
+    if (!this.hasSelectedUnits()) return false;
     useGameStore.getState().setCommandTargetMode('move');
     InputManager.getInstance().setContext('command');
     return true;
   }
 
   private handlePatrolMode(): boolean {
+    if (!this.hasSelectedUnits()) return false;
     useGameStore.getState().setCommandTargetMode('patrol');
     InputManager.getInstance().setContext('command');
     return true;
@@ -594,6 +607,12 @@ export class GameplayInputHandler implements InputHandler {
       }
     }
     return false;
+  }
+
+  private handleJumpToAlert(camera: InputHandlerDependencies['camera']): boolean {
+    const alert = useGameStore.getState().lastAlert;
+    if (alert) camera?.setPosition(alert.x, alert.y);
+    return true;
   }
 
   private handleOverlayToggle(): boolean {

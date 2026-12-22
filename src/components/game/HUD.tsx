@@ -3,7 +3,10 @@
 import { useCallback, useEffect, memo } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore, isAnyMenuOpen, GameOverlayType } from '@/store/uiStore';
-import { useGameSetupStore, isMultiplayerMode } from '@/store/gameSetupStore';
+import { useGameSetupStore } from '@/store/gameSetupStore';
+import { useMultiplayerStore } from '@/store/multiplayerStore';
+import { getWorkerBridge } from '@/engine/workers';
+import { ConnectionIndicator } from './MultiplayerOverlay';
 import { setEdgeScrollEnabled } from '@/store/cameraStore';
 import { Minimap } from './Minimap';
 import { ResourcePanel } from './ResourcePanel';
@@ -80,12 +83,22 @@ const OverlayLegend = memo(function OverlayLegend({ overlayType }: { overlayType
           </div>
         ))}
       </div>
-      <div className="mt-2 pt-1 border-t border-void-700 text-xs text-void-500">
+      <div className="mt-2 pt-1 border-t border-void-700 text-xs text-void-400">
         Press O to cycle
       </div>
     </div>
   );
 });
+
+function surrender(playerId: string): void {
+  const bridge = getWorkerBridge();
+  bridge?.issueCommand({
+    tick: bridge.currentTick,
+    playerId,
+    type: 'SURRENDER',
+    entityIds: [],
+  });
+}
 
 // PERF: Wrap HUD in memo to prevent unnecessary re-renders when parent state changes
 export const HUD = memo(function HUD() {
@@ -106,6 +119,8 @@ export const HUD = memo(function HUD() {
   } = useUIStore();
   const isBattleSimulator = useGameSetupStore((state) => state.isBattleSimulator);
   const isEditorPreview = useGameSetupStore((state) => state.isEditorPreview);
+  const localPlayerId = useGameSetupStore((state) => state.localPlayerId);
+  const isMultiplayer = useMultiplayerStore((state) => state.isMultiplayer);
 
   // Single source of truth for whether any menu is open (for edge scroll control)
   const anyMenuOpen = useUIStore(isAnyMenuOpen);
@@ -155,10 +170,11 @@ export const HUD = memo(function HUD() {
 
         {/* Menu buttons */}
         <div
-          className="flex gap-2"
+          className="flex gap-2 items-center"
           onMouseEnter={handleUIMouseEnter}
           onMouseLeave={handleUIMouseLeave}
         >
+          <ConnectionIndicator />
           <IdleWorkerButton />
           <div className="relative">
             <button
@@ -179,16 +195,29 @@ export const HUD = memo(function HUD() {
             {showOptionsMenu && (
               <div className="absolute right-0 top-full mt-1 bg-void-900 border border-void-700 rounded shadow-lg z-50 min-w-[160px]">
                 {/* GAME section */}
-                <div className="px-3 py-1 text-[10px] font-medium text-void-500 uppercase tracking-wider">Game</div>
-                <button
-                  onClick={() => {
-                    setShowOptionsMenu(false);
-                    togglePause();
-                  }}
-                  className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors"
-                >
-                  {isPaused ? 'Resume' : 'Pause'}
-                </button>
+                <div className="px-3 py-1 text-[10px] font-medium text-void-400 uppercase tracking-wider">Game</div>
+                {!isMultiplayer && (
+                  <button
+                    onClick={() => {
+                      setShowOptionsMenu(false);
+                      togglePause();
+                    }}
+                    className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors"
+                  >
+                    {isPaused ? 'Resume' : 'Pause'}
+                  </button>
+                )}
+                {!isBattleSimulator && localPlayerId && (
+                  <button
+                    onClick={() => {
+                      setShowOptionsMenu(false);
+                      if (confirm('Surrender this match?')) surrender(localPlayerId);
+                    }}
+                    className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors"
+                  >
+                    Surrender
+                  </button>
+                )}
                 {isEditorPreview && (
                   <button
                     onClick={() => {
@@ -212,20 +241,20 @@ export const HUD = memo(function HUD() {
 
                 {/* DISPLAY section */}
                 <div className="border-t border-void-700 mt-1" />
-                <div className="px-3 py-1 text-[10px] font-medium text-void-500 uppercase tracking-wider">Display</div>
+                <div className="px-3 py-1 text-[10px] font-medium text-void-400 uppercase tracking-wider">Display</div>
                 <button
                   onClick={toggleFullscreen}
                   className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors flex justify-between items-center"
                 >
                   <span>Fullscreen</span>
-                  <span className={isFullscreen ? 'text-green-400' : 'text-void-500'}>{isFullscreen ? 'ON' : 'OFF'}</span>
+                  <span className={isFullscreen ? 'text-green-400' : 'text-void-400'}>{isFullscreen ? 'ON' : 'OFF'}</span>
                 </button>
                 <button
                   onClick={() => setShowPlayerStatus(!showPlayerStatus)}
                   className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors flex justify-between items-center"
                 >
                   <span>Players</span>
-                  <span className={showPlayerStatus ? 'text-green-400' : 'text-void-500'}>{showPlayerStatus ? 'ON' : 'OFF'}</span>
+                  <span className={showPlayerStatus ? 'text-green-400' : 'text-void-400'}>{showPlayerStatus ? 'ON' : 'OFF'}</span>
                 </button>
                 {/* Overlays submenu */}
                 <div className="relative">
@@ -244,7 +273,7 @@ export const HUD = memo(function HUD() {
                            overlaySettings.activeOverlay === 'buildable' ? 'BLD' : ''}
                         </span>
                       )}
-                      <span className="text-void-500">▸</span>
+                      <span className="text-void-400">▸</span>
                     </span>
                   </button>
                   {showOverlayMenu && (
@@ -310,7 +339,7 @@ export const HUD = memo(function HUD() {
                         {overlaySettings.activeOverlay === 'buildable' && <span>ON</span>}
                       </button>
                       <div className="border-t border-void-700 my-1" />
-                      <div className="px-4 py-1 text-xs text-void-500">
+                      <div className="px-4 py-1 text-xs text-void-400">
                         Press O to cycle
                       </div>
                     </div>
@@ -319,7 +348,7 @@ export const HUD = memo(function HUD() {
 
                 {/* SETTINGS section */}
                 <div className="border-t border-void-700 mt-1" />
-                <div className="px-3 py-1 text-[10px] font-medium text-void-500 uppercase tracking-wider">Settings</div>
+                <div className="px-3 py-1 text-[10px] font-medium text-void-400 uppercase tracking-wider">Settings</div>
                 <button
                   onClick={() => {
                     setShowOptionsMenu(false);
@@ -328,7 +357,7 @@ export const HUD = memo(function HUD() {
                   className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors flex justify-between items-center"
                 >
                   <span>Graphics</span>
-                  <span className={showGraphicsOptions ? 'text-green-400' : 'text-void-500'}>{showGraphicsOptions ? 'OPEN' : ''}</span>
+                  <span className={showGraphicsOptions ? 'text-green-400' : 'text-void-400'}>{showGraphicsOptions ? 'OPEN' : ''}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -338,12 +367,12 @@ export const HUD = memo(function HUD() {
                   className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors flex justify-between items-center"
                 >
                   <span>Sound</span>
-                  <span className={showSoundOptions ? 'text-green-400' : 'text-void-500'}>{showSoundOptions ? 'OPEN' : ''}</span>
+                  <span className={showSoundOptions ? 'text-green-400' : 'text-void-400'}>{showSoundOptions ? 'OPEN' : ''}</span>
                 </button>
 
                 {/* REFERENCE section */}
                 <div className="border-t border-void-700 mt-1" />
-                <div className="px-3 py-1 text-[10px] font-medium text-void-500 uppercase tracking-wider">Reference</div>
+                <div className="px-3 py-1 text-[10px] font-medium text-void-400 uppercase tracking-wider">Reference</div>
                 <button
                   onClick={() => {
                     setShowOptionsMenu(false);
@@ -365,7 +394,7 @@ export const HUD = memo(function HUD() {
 
                 {/* DEBUG section */}
                 <div className="border-t border-void-700 mt-1" />
-                <div className="px-3 py-1 text-[10px] font-medium text-void-500 uppercase tracking-wider">Debug</div>
+                <div className="px-3 py-1 text-[10px] font-medium text-void-400 uppercase tracking-wider">Debug</div>
                 <button
                   onClick={() => {
                     setShowOptionsMenu(false);
@@ -374,7 +403,7 @@ export const HUD = memo(function HUD() {
                   className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors flex justify-between items-center"
                 >
                   <span>Performance</span>
-                  <span className={showPerformancePanel ? 'text-green-400' : 'text-void-500'}>{showPerformancePanel ? 'OPEN' : ''}</span>
+                  <span className={showPerformancePanel ? 'text-green-400' : 'text-void-400'}>{showPerformancePanel ? 'OPEN' : ''}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -384,10 +413,10 @@ export const HUD = memo(function HUD() {
                   className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors flex justify-between items-center"
                 >
                   <span>Debug Panel</span>
-                  <span className={showDebugMenu ? 'text-green-400' : 'text-void-500'}>{showDebugMenu ? 'OPEN' : ''}</span>
+                  <span className={showDebugMenu ? 'text-green-400' : 'text-void-400'}>{showDebugMenu ? 'OPEN' : ''}</span>
                 </button>
                 {/* Console - only available in single player */}
-                {!isMultiplayerMode() && (
+                {!isMultiplayer && (
                   <button
                     onClick={() => {
                       if (!consoleEnabled) {
@@ -401,7 +430,7 @@ export const HUD = memo(function HUD() {
                     className="w-full px-4 py-1.5 text-left text-sm text-void-200 hover:bg-void-800 transition-colors flex justify-between items-center"
                   >
                     <span>Console</span>
-                    <span className={showConsole ? 'text-green-400' : consoleEnabled ? 'text-yellow-400' : 'text-void-500'}>
+                    <span className={showConsole ? 'text-green-400' : consoleEnabled ? 'text-yellow-400' : 'text-void-400'}>
                       {showConsole ? 'OPEN' : consoleEnabled ? 'ON' : ''}
                     </span>
                   </button>
@@ -460,10 +489,10 @@ export const HUD = memo(function HUD() {
       <PerformancePanel />
 
       {/* Debug Console - only available in single player */}
-      {!isMultiplayerMode() && consoleEnabled && <ConsolePanel />}
+      {!isMultiplayer && consoleEnabled && <ConsolePanel />}
 
       {/* Pause overlay */}
-      {isPaused && (
+      {isPaused && !isBattleSimulator && (
         <div className="absolute inset-0 bg-black/50 flex items-center justify-center pointer-events-auto">
           <div className="text-center">
             <h2 className="font-display text-4xl text-void-300 mb-4">PAUSED</h2>

@@ -110,12 +110,6 @@ export const ARRIVAL_SPREAD_STRENGTH = 2.0;
  */
 export const PATH_REQUEST_COOLDOWN_TICKS = 10;
 
-/**
- * Whether to use Recast crowd for pathfinding direction.
- * When true, crowd handles local avoidance.
- */
-export const USE_RECAST_CROWD = true;
-
 // =============================================================================
 // VELOCITY SMOOTHING - Prevents movement jitter
 // =============================================================================

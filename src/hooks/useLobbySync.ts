@@ -1,19 +1,24 @@
 'use client';
 
-import { useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useLobby, LobbyState } from '@/hooks/useMultiplayer';
-import { useMultiplayerStore } from '@/store/multiplayerStore';
 import {
+  GAME_SPEED_VALUES,
   useGameSetupStore,
-  PlayerSlot,
-  StartingResources,
-  GameSpeed,
+  type GameSpeed,
+  type PlayerSlot,
+  type StartingResources,
 } from '@/store/gameSetupStore';
-import { ALL_MAPS } from '@/data/maps';
-import { Game } from '@/engine/core/Game';
+import { useMultiplayerStore, type GuestInfo, type LobbyStatus } from '@/store/multiplayerStore';
+import { findMap, isBuiltInMap, mapDataToJson, useCustomMaps } from '@/data/maps';
+import type { MapJson } from '@/data/maps/schema/MapJsonSchema';
+import { lobbySession } from '@/engine/network/lobby/LobbySession';
+import type { LobbyState } from '@/engine/network/lobby/messages';
 import { debugInitialization } from '@/utils/debugLogger';
 import { shouldEnableLobbyNetworking } from '@/app/game/setup/lobbySessionPolicy';
+
+/** Lobby browsers forget listings after three minutes, so they are renewed before that. */
+const LISTING_INTERVAL_MS = 60_000;
 
 export interface UseLobbyOptions {
   playerName: string;
@@ -21,7 +26,7 @@ export interface UseLobbyOptions {
 }
 
 export interface LobbySyncState {
-  // Display values - resolved based on guest vs host mode
+  // What to show: our own settings, or the host's when in someone else's lobby
   displayPlayerSlots: PlayerSlot[];
   displayMapId: string;
   displayStartingResources: StartingResources;
@@ -29,259 +34,166 @@ export interface LobbySyncState {
   displayFogOfWar: boolean;
   displayActivePlayerCount: number;
 
-  // Mode flags
   isGuestMode: boolean;
   isHost: boolean;
-
-  // Lobby status
-  lobbyStatus: string;
+  lobbyStatus: LobbyStatus;
   lobbyCode: string | null;
   lobbyError: string | null;
+  mySlotId: string | null;
 
-  // Guest management
-  guests: { pubkey: string; name: string; slotId: string }[];
+  guests: GuestInfo[];
   hasOpenSlot: boolean;
   hasGuests: boolean;
   guestSlotCount: number;
   connectedGuestCount: number;
-  mySlotId: string | null;
 
-  // Actions
   joinLobby: (code: string, playerName: string) => Promise<void>;
   leaveLobby: () => void;
   kickGuest: (pubkey: string) => void;
-  sendGameStart: () => number;
-  publishPublicListing: (data: {
-    hostName: string;
-    mapName: string;
-    mapId: string;
-    currentPlayers: number;
-    maxPlayers: number;
-    gameMode: string;
-  }) => Promise<boolean>;
 }
 
-/**
- * Hook to manage lobby synchronization between host and guests.
- * Handles multiplayer store setup, lobby state syncing, and game start coordination.
- */
+/** The settings a guest needs to load the same match as the host. */
+export function getLobbyState(): LobbyState {
+  const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar } =
+    useGameSetupStore.getState();
+  return { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar };
+}
+
+let customMap: MapJson | null = null;
+
+/** The selected map in a form that can be sent, if guests cannot have it already. */
+function getCustomMap(id: string): MapJson | null {
+  if (isBuiltInMap(id)) return null;
+  if (customMap?.id !== id) {
+    const map = findMap(id);
+    customMap = map ? mapDataToJson(map) : null;
+  }
+  return customMap;
+}
+
+/** Keeps the lobby, its guests and the setup screen in step with each other. */
 export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): LobbySyncState {
   const router = useRouter();
+  const setup = useGameSetupStore();
+  const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar } = setup;
+  const { fillOpenSlotWithGuest, removeGuest } = setup;
+  const { isHost, lobbyStatus, lobbyCode, lobbyError, guests } = useMultiplayerStore();
 
-  // Game setup store
-  const {
-    selectedMapId,
-    startingResources,
-    gameSpeed,
-    fogOfWar,
-    playerSlots,
-    fillOpenSlotWithGuest,
-    removeGuest,
-    startGame,
-  } = useGameSetupStore();
-
-  // Lobby hook callbacks
-  const handleGuestJoin = useCallback(
-    (guestName: string) => {
-      return fillOpenSlotWithGuest(guestName);
-    },
-    [fillOpenSlotWithGuest]
-  );
-
-  const handleGuestLeave = useCallback(
-    (slotId: string) => {
-      removeGuest(slotId);
-    },
-    [removeGuest]
-  );
-
-  // Only enable Nostr when multiplayer is needed
-  const needsMultiplayer = shouldEnableLobbyNetworking(playerSlots, isPublicLobby);
-
-  const {
-    status: lobbyStatus,
-    lobbyCode,
-    error: lobbyError,
-    guests,
-    hostConnection,
-    isHost,
-    receivedLobbyState,
-    mySlotId,
-    joinLobby,
-    leaveLobby,
-    kickGuest,
-    sendLobbyState,
-    sendGameStart,
-    onGameStart,
-    connectedGuestCount,
-    publishPublicListing,
-  } = useLobby({
-    enabled: needsMultiplayer,
-    onGuestJoin: handleGuestJoin,
-    onGuestLeave: handleGuestLeave,
-  });
-
-  // Multiplayer store
-  const { setMultiplayer, setConnected, setHost } = useMultiplayerStore();
-
-  // Derived state
-  const hasOpenSlot = playerSlots.some((s) => s.type === 'open');
-  const hasGuests = guests.length > 0;
-  const guestSlotCount = playerSlots.filter((s) => s.isGuest).length;
+  const [received, setReceived] = useState<{ state: LobbyState; slotId: string } | null>(null);
+  const isJoined = lobbyStatus === 'joining' || lobbyStatus === 'connected';
   const isGuestMode = lobbyStatus === 'connected' && !isHost;
 
-  // When connected as guest, set up multiplayer store
-  // Note: Data channel is set up via addPeer() in useMultiplayer.ts
   useEffect(() => {
-    if (lobbyStatus === 'connected' && hostConnection) {
-      setMultiplayer(true);
-      setConnected(true);
-      setHost(false);
+    lobbySession.setCallbacks({
+      onGuestJoin: fillOpenSlotWithGuest,
+      onGuestLeave: removeGuest,
+      onLobbyState: (state, slotId) => setReceived({ state, slotId }),
+      onCustomMap: useCustomMaps.getState().receive,
+      onGameStart: (state, slotId) => {
+        debugInitialization.log('[Setup] Host started the game, playing as', slotId);
+        const { setSelectedMap, startGame } = useGameSetupStore.getState();
+        setSelectedMap(state.selectedMapId);
+        useGameSetupStore.setState({
+          playerSlots: state.playerSlots,
+          startingResources: state.startingResources,
+          gameSpeed: state.gameSpeed in GAME_SPEED_VALUES ? state.gameSpeed : 'normal',
+          fogOfWar: state.fogOfWar,
+        });
+        startGame(slotId);
+        router.push('/game');
+      },
+    });
+    return () => lobbySession.setCallbacks(null);
+  }, [fillOpenSlotWithGuest, removeGuest, router]);
+
+  // Publish a lobby only while someone could actually join it
+  const needsLobby = shouldEnableLobbyNetworking(playerSlots, isPublicLobby);
+  useEffect(() => {
+    if (isJoined) return;
+    if (needsLobby && lobbyStatus === 'disabled') void lobbySession.host();
+    else if (!needsLobby && lobbyStatus === 'hosting') lobbySession.leave();
+  }, [needsLobby, isJoined, lobbyStatus]);
+
+  // A failed attempt should not stand in the way of the next one
+  const hasFailed = lobbyStatus === 'error';
+  useEffect(() => {
+    if (hasFailed && !needsLobby) lobbySession.leave();
+  }, [hasFailed, needsLobby]);
+
+  // The connections carry over into the match, but not to any other page
+  useEffect(
+    () => () => {
+      if (!useGameSetupStore.getState().gameStarted) lobbySession.leave();
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (lobbyStatus === 'hosting') lobbySession.sendLobbyState(getLobbyState(), getCustomMap(selectedMapId));
+  }, [lobbyStatus, guests, playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar]);
+
+  useEffect(() => {
+    if (lobbyStatus !== 'hosting') return;
+    if (!isPublicLobby) {
+      void lobbySession.withdrawListing();
+      return;
     }
-  }, [lobbyStatus, hostConnection, setMultiplayer, setConnected, setHost]);
-
-  // When hosting with connected guests, set up multiplayer
-  // Note: Data channels are set up via addPeer() in useMultiplayer.ts
-  useEffect(() => {
-    if (isHost && guests.some((g) => g.dataChannel)) {
-      setMultiplayer(true);
-      setConnected(true);
-      setHost(true);
-    }
-  }, [isHost, guests, setMultiplayer, setConnected, setHost]);
-
-  // Send lobby state to guests whenever it changes (host only)
-  useEffect(() => {
-    if (!isHost) return;
-    const hasConnectedGuests = guests.some((g) => g.dataChannel?.readyState === 'open');
-    if (!hasConnectedGuests) return;
-
-    const lobbyState: LobbyState = {
-      playerSlots,
-      selectedMapId,
-      startingResources,
-      gameSpeed,
-      fogOfWar,
-    };
-
-    sendLobbyState(lobbyState);
-  }, [
-    isHost,
-    guests,
-    playerSlots,
-    selectedMapId,
-    startingResources,
-    gameSpeed,
-    fogOfWar,
-    sendLobbyState,
-  ]);
-
-  // Publish public lobby listing when checkbox is enabled (host only)
-  useEffect(() => {
-    if (!isHost || !isPublicLobby || lobbyStatus !== 'hosting' || !lobbyCode) return;
-
-    const publish = () => {
-      const map = ALL_MAPS[selectedMapId];
+    const publish = (): void => {
+      const map = findMap(selectedMapId);
       if (!map) return;
-
-      const openSlots = playerSlots.filter((s) => s.type === 'open').length;
-      const activeSlots = playerSlots.filter((s) => s.type === 'human' || s.type === 'ai').length;
-
-      publishPublicListing({
+      const taken = playerSlots.filter(({ type }) => type === 'human' || type === 'ai').length;
+      const open = playerSlots.filter(({ type }) => type === 'open').length;
+      void lobbySession.publishListing({
         hostName: playerName || 'Unknown Host',
         mapName: map.name,
-        mapId: selectedMapId,
-        currentPlayers: activeSlots,
-        maxPlayers: map.maxPlayers - openSlots + activeSlots,
-        gameMode: 'standard',
+        currentPlayers: taken,
+        maxPlayers: taken + open,
       });
     };
-
-    // Publish immediately
     publish();
-
-    // Republish every 60 seconds to keep listing fresh
-    const interval = setInterval(publish, 60000);
-
+    const interval = setInterval(publish, LISTING_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [
-    isHost,
-    isPublicLobby,
-    lobbyStatus,
-    lobbyCode,
-    playerSlots,
-    playerName,
-    selectedMapId,
-    publishPublicListing,
-  ]);
+  }, [isPublicLobby, lobbyStatus, playerSlots, playerName, selectedMapId]);
 
-  // Register game start callback (guest only)
-  useEffect(() => {
-    if (isHost) return;
+  const joinLobby = useCallback(async (code: string, name: string) => {
+    setReceived(null);
+    await lobbySession.join(code, name);
+  }, []);
+  const leaveLobby = useCallback(() => lobbySession.leave(), []);
+  const kickGuest = useCallback((pubkey: string) => lobbySession.kick(pubkey), []);
 
-    onGameStart(() => {
-      debugInitialization.log('[Setup] Game start received, navigating to game...');
-      debugInitialization.log('[Setup] Guest slot ID:', mySlotId);
-
-      // Reset any existing game instance
-      Game.resetInstance();
-
-      // Apply the received lobby state to the store before starting
-      if (receivedLobbyState) {
-        const store = useGameSetupStore.getState();
-        store.setSelectedMap(receivedLobbyState.selectedMapId);
-        store.setStartingResources(receivedLobbyState.startingResources);
-        store.setGameSpeed(receivedLobbyState.gameSpeed);
-        store.setFogOfWar(receivedLobbyState.fogOfWar);
-        useGameSetupStore.setState({ playerSlots: receivedLobbyState.playerSlots });
-      }
-
-      startGame(mySlotId ?? undefined);
-      router.push('/game');
-    });
-  }, [isHost, onGameStart, receivedLobbyState, mySlotId, startGame, router]);
-
-  // Compute display values based on mode
-  const displayPlayerSlots =
-    isGuestMode && receivedLobbyState ? receivedLobbyState.playerSlots : playerSlots;
-  const displayMapId =
-    isGuestMode && receivedLobbyState ? receivedLobbyState.selectedMapId : selectedMapId;
-  const displayStartingResources =
-    isGuestMode && receivedLobbyState ? receivedLobbyState.startingResources : startingResources;
-  const displayGameSpeed =
-    isGuestMode && receivedLobbyState ? receivedLobbyState.gameSpeed : gameSpeed;
-  const displayFogOfWar =
-    isGuestMode && receivedLobbyState ? receivedLobbyState.fogOfWar : fogOfWar;
-  const displayActivePlayerCount = displayPlayerSlots.filter(
-    (s) => s.type === 'human' || s.type === 'ai'
-  ).length;
+  const shown = isGuestMode && received ? received.state : getLobbyStateFrom(setup);
 
   return {
-    displayPlayerSlots,
-    displayMapId,
-    displayStartingResources,
-    displayGameSpeed,
-    displayFogOfWar,
-    displayActivePlayerCount,
+    displayPlayerSlots: shown.playerSlots,
+    displayMapId: shown.selectedMapId,
+    displayStartingResources: shown.startingResources,
+    displayGameSpeed: shown.gameSpeed,
+    displayFogOfWar: shown.fogOfWar,
+    displayActivePlayerCount: shown.playerSlots.filter(
+      ({ type }) => type === 'human' || type === 'ai'
+    ).length,
 
     isGuestMode,
     isHost,
-
     lobbyStatus,
     lobbyCode,
     lobbyError,
+    mySlotId: received?.slotId ?? null,
 
-    guests: guests.map((g) => ({ pubkey: g.pubkey, name: g.name, slotId: g.slotId })),
-    hasOpenSlot,
-    hasGuests,
-    guestSlotCount,
-    connectedGuestCount,
-    mySlotId,
+    guests,
+    hasOpenSlot: playerSlots.some(({ type }) => type === 'open'),
+    hasGuests: guests.length > 0,
+    guestSlotCount: playerSlots.filter(({ isGuest }) => isGuest).length,
+    connectedGuestCount: guests.filter(({ isConnected }) => isConnected).length,
 
     joinLobby,
     leaveLobby,
     kickGuest,
-    sendGameStart,
-    publishPublicListing,
   };
+}
+
+function getLobbyStateFrom(setup: LobbyState): LobbyState {
+  const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar } = setup;
+  return { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar };
 }

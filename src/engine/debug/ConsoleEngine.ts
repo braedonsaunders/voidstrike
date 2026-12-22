@@ -20,7 +20,8 @@ import {
   type ConsoleFlag,
   type CommandAction,
 } from '@/config/consoleCommands';
-import { getLocalPlayerId } from '@/store/gameSetupStore';
+import { getLocalPlayerId, isHostilePlayer, useGameSetupStore } from '@/store/gameSetupStore';
+import type { DebugAction } from '@/engine/workers/types';
 import { useGameStore } from '@/store/gameStore';
 import { DefinitionRegistry } from '@/engine/definitions';
 
@@ -390,18 +391,7 @@ export class ConsoleEngine {
   }
 
   private buildContext(): GameContext | null {
-    // Try to get game from singleton if not set
-    let game = this.game;
-    if (!game) {
-      try {
-        // Game.getInstance() returns existing instance or creates new one
-        // We only want the existing instance, so we check if one exists first
-        game = Game.getInstance();
-      } catch {
-        // Game not initialized yet
-      }
-    }
-
+    const game = this.game ?? Game.getInstanceSync();
     if (!game) return null;
 
     const playerId = getLocalPlayerId() || 'player1';
@@ -437,394 +427,178 @@ export class ConsoleEngine {
     return { success: true, message: results.join('\n') };
   }
 
-  private executeAction(
-    action: CommandAction,
-    args: ParsedArgs,
-    ctx: GameContext
-  ): CommandResult {
+  private executeAction(action: CommandAction, args: ParsedArgs, ctx: GameContext): CommandResult {
+    const bridge = getWorkerBridge();
+    if (!bridge) return { success: false, message: 'No game is running' };
+    const world = RenderStateWorldAdapter.getInstance();
+    const success = (message: string): CommandResult => ({ success: true, message });
+    const failure = (message: string): CommandResult => ({ success: false, message });
+    const fromAction = (name: string): number => Number(args[name] ?? action[name] ?? 0);
+    const player = (args.player as string | undefined) ?? ctx.playerId;
+
     switch (action.type) {
-      case 'toggleFlag': {
-        const flag = action.flag as ConsoleFlag;
-        const newValue = ctx.toggleFlag(flag);
-
-        // Apply side effects for certain flags
-        if (flag === 'godMode') {
-          this.applyGodMode(ctx.game, ctx.playerId, newValue);
-        }
-
-        return {
-          success: true,
-          message: `${flag} ${newValue ? 'enabled' : 'disabled'}`,
-        };
-      }
-
+      case 'toggleFlag':
       case 'setFlag': {
         const flag = action.flag as ConsoleFlag;
-        const value = action.value as boolean;
-        ctx.setFlag(flag, value);
-
-        // Apply side effects for certain flags
-        if (flag === 'godMode') {
-          this.applyGodMode(ctx.game, ctx.playerId, value);
-        }
-
-        return {
-          success: true,
-          message: `${flag} ${value ? 'enabled' : 'disabled'}`,
-        };
+        const isOn = action.type === 'setFlag' ? Boolean(action.value) : !ctx.getFlag(flag);
+        ctx.setFlag(flag, isOn);
+        bridge.applyDebugAction(this.getFlagAction(flag, isOn, ctx.playerId));
+        return success(`${flag} ${isOn ? 'enabled' : 'disabled'}`);
       }
 
       case 'addResources': {
-        const minerals = (args.minerals as number) ?? (action.minerals as number) ?? 0;
-        const plasma = (args.plasma as number) ?? (action.plasma as number) ?? 0;
-        ctx.game.statePort.addResources(minerals, plasma);
-        return {
-          success: true,
-          message: `Added ${minerals} minerals, ${plasma} plasma`,
-        };
+        const minerals = fromAction('minerals');
+        const plasma = fromAction('plasma');
+        bridge.applyDebugAction({
+          kind: 'addResources',
+          playerId: ctx.playerId,
+          minerals,
+          plasma,
+        });
+        return success(`Added ${minerals} minerals, ${plasma} plasma`);
       }
 
       case 'setResources': {
-        const minerals = args.minerals as number;
-        const plasma = args.plasma as number;
-        ctx.game.statePort.setResources(minerals, plasma);
-        return {
-          success: true,
-          message: `Set resources to ${minerals} minerals, ${plasma} plasma`,
-        };
+        const minerals = fromAction('minerals');
+        const plasma = fromAction('plasma');
+        bridge.applyDebugAction({
+          kind: 'setResources',
+          playerId: ctx.playerId,
+          minerals,
+          plasma,
+        });
+        return success(`Set resources to ${minerals} minerals, ${plasma} plasma`);
       }
 
       case 'spawnUnit': {
         const unitType = args.unitType as string;
-        const count = (args.count as number) || 1;
-        let x = args.x as number | undefined;
-        let y = args.y as number | undefined;
-        const player = (args.player as string) || ctx.playerId;
-
-        // Use cursor position if not specified
-        if (x === undefined || y === undefined) {
-          if (ctx.cursorWorldPos) {
-            x = x ?? ctx.cursorWorldPos.x;
-            y = y ?? ctx.cursorWorldPos.y;
-          } else {
-            // Default to center of map
-            x = x ?? ctx.game.config.mapWidth / 2;
-            y = y ?? ctx.game.config.mapHeight / 2;
-          }
+        if (!DefinitionRegistry.getUnit(unitType)) {
+          return failure(`Unknown unit type: ${unitType}. Use "units" to list them.`);
         }
-
-        // Validate unit type
-        const unitDef = DefinitionRegistry.getUnit(unitType);
-        if (!unitDef) {
-          return {
-            success: false,
-            message: `Unknown unit type: ${unitType}. Use "units" command to list available types.`,
-          };
-        }
-
-        // Spawn units
+        const count = Math.max(1, Math.round(Number(args.count ?? 1)));
+        const { x, y } = this.getSpawnPoint(args, ctx);
         for (let i = 0; i < count; i++) {
-          // Offset slightly to avoid stacking
-          const offsetX = x! + (i % 5) * 1.5;
-          const offsetY = y! + Math.floor(i / 5) * 1.5;
-
-          ctx.game.eventBus.emit('unit:spawn', {
-            unitType,
-            x: offsetX,
-            y: offsetY,
-            playerId: player,
-          });
+          // Side by side rather than on top of each other
+          bridge.spawnUnit(unitType, x + (i % 5) * 1.5, y + Math.floor(i / 5) * 1.5, player);
         }
-
-        return {
-          success: true,
-          message: `Spawned ${count} ${unitType}(s) at (${x!.toFixed(1)}, ${y!.toFixed(1)})`,
-        };
+        return success(`Spawned ${count} ${unitType} at (${x.toFixed(1)}, ${y.toFixed(1)})`);
       }
 
       case 'spawnBuilding': {
         const buildingType = args.buildingType as string;
-        let x = args.x as number | undefined;
-        let y = args.y as number | undefined;
-        const player = (args.player as string) || ctx.playerId;
-
-        // Use cursor position if not specified
-        if (x === undefined || y === undefined) {
-          if (ctx.cursorWorldPos) {
-            x = x ?? ctx.cursorWorldPos.x;
-            y = y ?? ctx.cursorWorldPos.y;
-          } else {
-            x = x ?? ctx.game.config.mapWidth / 2;
-            y = y ?? ctx.game.config.mapHeight / 2;
-          }
+        if (!DefinitionRegistry.getBuilding(buildingType)) {
+          return failure(`Unknown building type: ${buildingType}. Use "buildings" to list them.`);
         }
-
-        // Validate building type
-        const buildingDef = DefinitionRegistry.getBuilding(buildingType);
-        if (!buildingDef) {
-          return {
-            success: false,
-            message: `Unknown building type: ${buildingType}. Use "buildings" command to list available types.`,
-          };
-        }
-
-        // Spawn building (completed)
-        ctx.game.eventBus.emit('building:spawn', {
-          buildingType,
-          x: x!,
-          y: y!,
-          playerId: player,
-          completed: true,
-        });
-
-        return {
-          success: true,
-          message: `Spawned ${buildingType} at (${x!.toFixed(1)}, ${y!.toFixed(1)})`,
-        };
+        const { x, y } = this.getSpawnPoint(args, ctx);
+        bridge.applyDebugAction({ kind: 'spawnBuilding', playerId: player, buildingType, x, y });
+        return success(`Spawned ${buildingType} at (${x.toFixed(1)}, ${y.toFixed(1)})`);
       }
 
-      case 'killUnits': {
-        const targetPlayer = args.player as string | undefined;
-        const worldAdapter = RenderStateWorldAdapter.getInstance();
-        if (!worldAdapter) {
-          return { success: false, message: 'Game not initialized' };
-        }
-
-        const units = worldAdapter.getEntitiesWith('Unit', 'Health', 'Selectable');
-        const entityIds: number[] = [];
-
-        for (const entity of units) {
-          const selectable = entity.get<{ playerId: string }>('Selectable');
-          const health = entity.get<{ isDead: () => boolean }>('Health');
-          if (targetPlayer && selectable?.playerId !== targetPlayer) continue;
-          if (health && !health.isDead()) {
-            entityIds.push(entity.id);
-          }
-        }
-
-        // Emit debug event - worker will handle the actual killing
-        for (const entityId of entityIds) {
-          ctx.game.eventBus.emit('debug:killEntity', { entityId });
-        }
-
-        return {
-          success: true,
-          message: `Killing ${entityIds.length} units${targetPlayer ? ` belonging to ${targetPlayer}` : ''}`,
-        };
-      }
-
+      case 'killUnits':
       case 'killBuildings': {
-        const targetPlayer = args.player as string | undefined;
-        const worldAdapter = RenderStateWorldAdapter.getInstance();
-        if (!worldAdapter) {
-          return { success: false, message: 'Game not initialized' };
-        }
-
-        const buildings = worldAdapter.getEntitiesWith('Building', 'Health', 'Selectable');
-        const entityIds: number[] = [];
-
-        for (const entity of buildings) {
-          const selectable = entity.get<{ playerId: string }>('Selectable');
-          const health = entity.get<{ isDead: () => boolean }>('Health');
-          if (targetPlayer && selectable?.playerId !== targetPlayer) continue;
-          if (health && !health.isDead()) {
-            entityIds.push(entity.id);
-          }
-        }
-
-        // Emit debug event - worker will handle the actual destruction
-        for (const entityId of entityIds) {
-          ctx.game.eventBus.emit('debug:killEntity', { entityId });
-        }
-
-        return {
-          success: true,
-          message: `Destroying ${entityIds.length} buildings${targetPlayer ? ` belonging to ${targetPlayer}` : ''}`,
-        };
+        const component = action.type === 'killUnits' ? 'Unit' : 'Building';
+        const target = args.player as string | undefined;
+        const entityIds = world
+          .getEntitiesWith(component)
+          .filter(
+            (entity) =>
+              !target || entity.get<{ playerId: string }>('Selectable')?.playerId === target
+          )
+          .map(({ id }) => id);
+        bridge.applyDebugAction({ kind: 'kill', entityIds });
+        return success(`Destroyed ${entityIds.length} ${component.toLowerCase()}s`);
       }
 
-      case 'damageEntity': {
-        const entityId = args.entityId as number;
-        const amount = args.amount as number;
-
-        const worldAdapter = RenderStateWorldAdapter.getInstance();
-        if (!worldAdapter) {
-          return { success: false, message: 'Game not initialized' };
-        }
-
-        const entity = worldAdapter.getEntity(entityId);
-        if (!entity) {
-          return { success: false, message: `Entity ${entityId} not found` };
-        }
-
-        // Emit debug event - worker will handle the damage
-        ctx.game.eventBus.emit('debug:damageEntity', { entityId, amount });
-
-        return {
-          success: true,
-          message: `Dealing ${amount} damage to entity ${entityId}`,
-        };
-      }
-
-      case 'healEntity': {
-        const entityId = args.entityId as number;
-        const amount = args.amount as number | undefined;
-
-        const worldAdapter = RenderStateWorldAdapter.getInstance();
-        if (!worldAdapter) {
-          return { success: false, message: 'Game not initialized' };
-        }
-
-        const entity = worldAdapter.getEntity(entityId);
-        if (!entity) {
-          return { success: false, message: `Entity ${entityId} not found` };
-        }
-
-        // Emit debug event - worker will handle the healing
-        ctx.game.eventBus.emit('debug:healEntity', { entityId, amount });
-
-        return {
-          success: true,
-          message: `Healing entity ${entityId}${amount ? ` for ${amount} HP` : ' to full'}`,
-        };
-      }
-
-      case 'teleportEntity': {
-        const entityId = args.entityId as number;
-        const x = args.x as number;
-        const y = args.y as number;
-
-        const worldAdapter = RenderStateWorldAdapter.getInstance();
-        if (!worldAdapter) {
-          return { success: false, message: 'Game not initialized' };
-        }
-
-        const entity = worldAdapter.getEntity(entityId);
-        if (!entity) {
-          return { success: false, message: `Entity ${entityId} not found` };
-        }
-
-        // Emit debug event - worker will handle the teleport
-        ctx.game.eventBus.emit('debug:teleportEntity', { entityId, x, y });
-
-        return {
-          success: true,
-          message: `Teleporting entity ${entityId} to (${x.toFixed(1)}, ${y.toFixed(1)})`,
-        };
-      }
-
+      case 'damageEntity':
+      case 'healEntity':
+      case 'teleportEntity':
       case 'selectEntity': {
         const entityId = args.entityId as number;
+        if (!world.getEntity(entityId)) return failure(`Entity ${entityId} not found`);
 
-        const worldAdapter = RenderStateWorldAdapter.getInstance();
-        if (!worldAdapter) {
-          return { success: false, message: 'Game not initialized' };
+        if (action.type === 'damageEntity') {
+          const amount = args.amount as number;
+          bridge.applyDebugAction({ kind: 'damage', entityId, amount });
+          return success(`Dealt ${amount} damage to entity ${entityId}`);
         }
-
-        const entity = worldAdapter.getEntity(entityId);
-        if (!entity) {
-          return { success: false, message: `Entity ${entityId} not found` };
+        if (action.type === 'healEntity') {
+          const amount = args.amount as number | undefined;
+          bridge.applyDebugAction({ kind: 'heal', entityId, amount });
+          return success(`Healed entity ${entityId}${amount ? ` for ${amount}` : ''}`);
         }
-
+        if (action.type === 'teleportEntity') {
+          const { x, y } = args as { x: number; y: number };
+          bridge.applyDebugAction({ kind: 'teleport', entityId, x, y });
+          return success(`Teleported entity ${entityId} to (${x.toFixed(1)}, ${y.toFixed(1)})`);
+        }
         useGameStore.getState().selectUnits([entityId]);
-
-        // Sync selection to worker
-        const bridge = getWorkerBridge();
-        if (bridge) {
-          bridge.setSelection([entityId], ctx.playerId);
-        }
-
-        return {
-          success: true,
-          message: `Selected entity ${entityId}`,
-        };
+        bridge.setSelection([entityId], ctx.playerId);
+        return success(`Selected entity ${entityId}`);
       }
+
+      case 'completeResearch':
+        bridge.applyDebugAction({ kind: 'completeResearch', playerId: ctx.playerId });
+        return success('Completed all research');
 
       case 'setGameSpeed': {
+        const { gameSpeed, setGameSpeed } = useGameStore.getState();
         const multiplier = args.multiplier as number | undefined;
-        const store = useGameStore.getState();
-
-        if (multiplier === undefined) {
-          return {
-            success: true,
-            message: `Current game speed: ${store.gameSpeed}x`,
-          };
-        }
-
-        if (multiplier <= 0 || multiplier > 10) {
-          return { success: false, message: 'Speed must be between 0.1 and 10' };
-        }
-
-        store.setGameSpeed(multiplier);
-        return {
-          success: true,
-          message: `Game speed set to ${multiplier}x`,
-        };
+        if (multiplier === undefined) return success(`Current game speed: ${gameSpeed}x`);
+        if (multiplier < 0.1 || multiplier > 10) return failure('Speed must be 0.1 to 10');
+        setGameSpeed(multiplier);
+        bridge.setGameSpeed(multiplier);
+        return success(`Game speed set to ${multiplier}x`);
       }
 
-      case 'pauseGame': {
-        const store = useGameStore.getState();
-        if (!store.isPaused) {
-          store.togglePause();
-        }
-        return { success: true, message: 'Game paused' };
-      }
+      case 'pauseGame':
+        useGameStore.setState({ isPaused: true });
+        return success('Game paused');
 
-      case 'resumeGame': {
-        const store = useGameStore.getState();
-        if (store.isPaused) {
-          store.togglePause();
-        }
-        return { success: true, message: 'Game resumed' };
-      }
+      case 'resumeGame':
+        useGameStore.setState({ isPaused: false });
+        return success('Game resumed');
 
       case 'endGame': {
-        const result = action.result as 'victory' | 'defeat';
-        const duration = ctx.game.getGameTime();
-
-        // Get opponent player ID from render state
-        const worldAdapter = RenderStateWorldAdapter.getInstance();
-        const allPlayers = new Set<string>();
-        if (worldAdapter) {
-          const allEntities = worldAdapter.getEntitiesWith('Selectable');
-          for (const entity of allEntities) {
-            const selectable = entity.get<{ playerId: string }>('Selectable');
-            if (selectable) allPlayers.add(selectable.playerId);
-          }
+        const losers =
+          action.result === 'defeat'
+            ? [ctx.playerId]
+            : useGameSetupStore
+                .getState()
+                .playerSlots.map(({ id }) => id)
+                .filter(isHostilePlayer);
+        for (const playerId of losers) {
+          bridge.applyDebugAction({ kind: 'defeatPlayer', playerId });
         }
-        const otherPlayers = [...allPlayers].filter(p => p !== ctx.playerId);
-        const opponent = otherPlayers[0] || 'opponent';
-
-        // Emit with correct structure: winner is local player for 'victory', opponent for 'defeat'
-        const winner = result === 'victory' ? ctx.playerId : opponent;
-        const loser = result === 'victory' ? opponent : ctx.playerId;
-
-        ctx.game.eventBus.emit('game:victory', {
-          winner,
-          loser,
-          reason: 'console',
-          duration,
-        });
-
-        return { success: true, message: `Triggered ${result} for ${ctx.playerId}` };
+        return success(`Defeated ${losers.join(', ')}`);
       }
 
       default:
-        return { success: false, message: `Unknown action type: ${action.type}` };
+        return failure(`Unknown action type: ${action.type}`);
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Flag Side Effects
-  // ---------------------------------------------------------------------------
+  private getSpawnPoint(args: ParsedArgs, ctx: GameContext): { x: number; y: number } {
+    const { mapWidth, mapHeight } = ctx.game.config;
+    const fallback = ctx.cursorWorldPos ?? { x: mapWidth / 2, y: mapHeight / 2 };
+    return {
+      x: (args.x as number | undefined) ?? fallback.x,
+      y: (args.y as number | undefined) ?? fallback.y,
+    };
+  }
 
-  /**
-   * Apply god mode to all units and buildings owned by the player.
-   * Emits debug event for worker to handle the actual state change.
-   */
-  private applyGodMode(game: Game, playerId: string, enabled: boolean): void {
-    // Emit debug event - worker will handle setting invincibility on entities
-    game.eventBus.emit('debug:setGodMode', { playerId, enabled });
+  private getFlagAction(flag: ConsoleFlag, isOn: boolean, playerId: string): DebugAction {
+    switch (flag) {
+      case 'godMode':
+        return { kind: 'setGodMode', playerId, enabled: isOn };
+      case 'fastBuild':
+        return { kind: 'setFastBuild', playerId, enabled: isOn };
+      case 'noCost':
+        return { kind: 'setFreeBuild', playerId, enabled: isOn };
+      case 'fogDisabled':
+        return { kind: 'setFogOfWar', enabled: !isOn };
+      case 'aiDisabled':
+        return { kind: 'setAIEnabled', enabled: !isOn };
+    }
   }
 
   // ---------------------------------------------------------------------------

@@ -19,11 +19,11 @@ import {
   getFormation,
 } from '@/data/formations/formations';
 import { MAGIC_BOX_MARGIN, FORMATION_BUFFER_SIZE } from '@/data/movement.config';
-import { integerSqrt } from '@/utils/DeterministicMath';
+import { integerSqrt, deterministicAtan2 } from '@/utils/DeterministicMath';
 import {
-  RecastNavigation,
   getRecastNavigation,
-  MovementDomain,
+  type MovementDomain,
+  type RecastNavigation,
 } from '../../pathfinding/RecastNavigation';
 
 // PERF: Pooled formation position buffer to avoid allocation per move command
@@ -78,54 +78,17 @@ export class FormationMovement {
   }
 
   /**
-   * Fast O(1) check if a position is on navigable water terrain for naval units.
-   * Uses terrain grid lookup instead of expensive navmesh queries.
-   *
-   * Only water_deep is valid for naval units. water_shallow represents beaches
-   * and shallow water where ground units can wade, but boats cannot navigate.
-   */
-  private isNavalWaterTerrain(x: number, y: number): boolean {
-    const cell = this.game.getTerrainAt(x, y);
-    if (!cell) return false;
-    const feature = cell.feature || 'none';
-    // Only deep water is valid for naval units - shallow water is for wading ground units
-    return feature === 'water_deep';
-  }
-
-  /**
-   * Validate and adjust target position for unit's movement domain.
-   * Prevents naval units from targeting land positions and vice versa.
-   * Returns adjusted target position, or null if no valid position can be found.
-   * PERF: Uses O(1) terrain lookup for naval units instead of expensive navmesh queries.
+   * Closest position to the target that the unit can stand on.
    */
   private validateTargetForDomain(
     targetX: number,
     targetY: number,
     domain: MovementDomain
   ): { x: number; y: number } | null {
-    // Air units can go anywhere
-    if (domain === 'air') {
+    if (!this.recast.isReady() || this.recast.isWalkable(targetX, targetY, domain)) {
       return { x: targetX, y: targetY };
     }
-
-    // Naval units: use fast O(1) terrain lookup
-    if (domain === 'water') {
-      const isWater = this.isNavalWaterTerrain(targetX, targetY);
-      if (isWater) {
-        return { x: targetX, y: targetY };
-      }
-      // Find nearest water point (only when target is invalid)
-      return this.recast.findNearestPointForDomain(targetX, targetY, 'water');
-    }
-
-    // Ground/amphibious units: use navmesh validation
-    const isValidTarget = this.recast.isWalkableForDomain(targetX, targetY, domain);
-    if (isValidTarget) {
-      return { x: targetX, y: targetY };
-    }
-
-    // Target is invalid - find nearest valid point for this domain
-    return this.recast.findNearestPointForDomain(targetX, targetY, domain);
+    return this.recast.findNearestPoint(targetX, targetY, domain);
   }
 
   /**
@@ -209,7 +172,7 @@ export class FormationMovement {
   ): number {
     const dx = targetX - centerX;
     const dy = targetY - centerY;
-    return Math.atan2(dy, dx);
+    return deterministicAtan2(dy, dx);
   }
 
   // ==================== MOVE COMMAND HANDLING ====================
@@ -274,7 +237,7 @@ export class FormationMovement {
         // Note: Y is negated for Three.js coordinate system
         const transform = entity.get<Transform>('Transform');
         if (transform) {
-          transform.rotation = Math.atan2(
+          transform.rotation = deterministicAtan2(
             -(validatedTarget.y - transform.y),
             validatedTarget.x - transform.x
           );
@@ -342,7 +305,7 @@ export class FormationMovement {
         // Note: Y is negated for Three.js coordinate system
         const transform = entity.get<Transform>('Transform');
         if (transform) {
-          transform.rotation = Math.atan2(
+          transform.rotation = deterministicAtan2(
             -(validatedTarget.y - transform.y),
             validatedTarget.x - transform.x
           );
@@ -403,7 +366,7 @@ export class FormationMovement {
 
         // Set initial rotation to face target direction
         // Note: Y is negated for Three.js coordinate system
-        transform.rotation = Math.atan2(
+        transform.rotation = deterministicAtan2(
           -(validatedTarget.y - transform.y),
           validatedTarget.x - transform.x
         );
@@ -520,7 +483,7 @@ export class FormationMovement {
         this.requestPathWithCooldown(entityId, validatedTarget.x, validatedTarget.y, true);
         // Set initial rotation to face target direction
         // Note: Y is negated for Three.js coordinate system
-        transform.rotation = Math.atan2(
+        transform.rotation = deterministicAtan2(
           -(validatedTarget.y - transform.y),
           validatedTarget.x - transform.x
         );
