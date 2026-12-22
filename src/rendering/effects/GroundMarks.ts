@@ -28,6 +28,11 @@ const SLOTS = 4;
 /** Marks lie this far above the ground, so that they do not sink into it. */
 const LIFT = 0.08;
 
+const EMBERS = new THREE.Color(0xff6a20);
+const NO_GLOW = new THREE.Color(0);
+const SOOT = vec3(0.012, 0.01, 0.009);
+const BLOOD = vec3(0.045, 0.006, 0.01);
+
 const SHAPE = { ring: 0, scorch: 1, target: 2 } as const;
 
 export interface RingOptions {
@@ -69,8 +74,19 @@ export class GroundMarks {
   }
 
   /** Burnt ground that glows for a moment and fades over the seconds given. */
-  public addScorch(x: number, y: number, radius: number, seconds: number): void {
-    this.add(x, y, 0, seconds, radius, radius, SHAPE.scorch, 0, new THREE.Color(0xff6a20));
+  public addScorch(
+    x: number,
+    y: number,
+    radius: number,
+    seconds: number,
+    glow: THREE.Color = EMBERS
+  ): void {
+    this.add(x, y, 0, seconds, radius, radius, SHAPE.scorch, 0, glow);
+  }
+
+  /** What is left of a creature. */
+  public addBlood(x: number, y: number, radius: number, seconds: number): void {
+    this.add(x, y, 0, seconds, radius, radius, SHAPE.scorch, 0, NO_GLOW, 1);
   }
 
   private add(
@@ -82,7 +98,8 @@ export class GroundMarks {
     to: number,
     shape: number,
     blink: number,
-    color: THREE.Color
+    color: THREE.Color,
+    blood = 0
   ): void {
     const { getHeightAt } = this;
     // Marks lean with the slope they are on
@@ -106,7 +123,7 @@ export class GroundMarks {
       color.r,
       color.g,
       color.b,
-      0,
+      blood,
     ]);
   }
 
@@ -186,7 +203,8 @@ function createMaterial(buffer: RingBuffer): THREE.Material {
     const cover = select(isScorch, burnt.mul(smoothstep(1, 0.6, vProgress)).mul(0.75), float(0));
     // The ground is never quite flat, so marks may lie a little below it
     const isSeen = smoothstep(-0.45, -0.3, getRoom());
-    return vec4(vec3(0.012, 0.01, 0.009).mul(cover).add(vTint.rgb.mul(light)), cover).mul(isSeen);
+    const stain = mix(SOOT, BLOOD, vTint.w);
+    return vec4(stain.mul(cover).add(vTint.rgb.mul(light)), cover).mul(isSeen);
   }, 'vec4')();
   return material;
 }

@@ -159,7 +159,9 @@ export class CombatEffects {
         faction?: string;
       }>('projectile:impact', ({ position, damageType, splashRadius, faction }) => {
         _point.set(position.x, position.z, position.y);
-        if (getNature(faction) === 'flesh') this.splash(_point, splashRadius);
+        const nature = getNature(faction);
+        if (nature === 'flesh') this.splash(_point, splashRadius);
+        else if (nature === 'light') this.flare(_point, splashRadius);
         else if (splashRadius > 0 || damageType === 'explosive') {
           this.explode(_point, Math.max(0.45, splashRadius * 0.45));
         } else {
@@ -259,7 +261,7 @@ export class CombatEffects {
     particles.emit('drop', position, 16 * root, { scale: root * 1.2, color: ICHOR_COLOR });
     particles.emit('drop', position, 7 * root, { scale: root, color: ACID_COLOR });
     if (!hasGround) return;
-    this.marks.addScorch(position.x, position.z, 1.1 * size, 12 + 4 * size);
+    this.marks.addBlood(position.x, position.z, 1.1 * size, 12 + 4 * size);
   }
 
   /** Acid lands on something. */
@@ -271,13 +273,24 @@ export class CombatEffects {
     this.lights.flash(position, ACID_COLOR, 25 * size, 4 + 2 * size, 0.2);
     if (radius <= 0) return;
     particles.emit('steam', position, 5 * size, { scale: size, color: ACID_COLOR, radius });
-    this.marks.addScorch(position.x, position.z, radius, 6);
+    this.marks.addScorch(position.x, position.z, radius, 6, ACID_COLOR);
     this.marks.addRing(position.x, position.z, {
       color: ACID_COLOR,
       from: 0.2 * radius,
       to: radius,
       seconds: 0.45,
     });
+  }
+
+  /** A shot of the Synthesis lands. */
+  private flare(position: THREE.Vector3, radius: number): void {
+    const size = Math.max(0.6, radius);
+    this.particles.emit('flash', position, 1, { scale: size, color: LIGHT_COLOR });
+    this.particles.emit('energy', position, 4 + 8 * radius, { scale: size, color: LIGHT_COLOR });
+    this.particles.emit('spark', position, 5 * size, { scale: 0.7 * size, color: LIGHT_COLOR });
+    this.lights.flash(position, LIGHT_COLOR, 30 * size, 4 + 2 * size, 0.15);
+    if (radius <= 0) return;
+    this.marks.addScorch(position.x, position.z, radius, 8, LIGHT_COLOR);
   }
 
   /** A machine of the Synthesis loses the light that holds it together. */
