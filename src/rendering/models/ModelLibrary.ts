@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { MODELS, type ModelSpec } from '@/data/models';
+import { getModelSize, MODELS, type ModelSpec } from '@/data/models';
 import { debugAssets } from '@/utils/debugLogger';
 import { createTextureLoader } from '../textureLoader';
 import { BakedAnimation } from './BakedAnimation';
@@ -57,11 +57,12 @@ function readModel(id: string, spec: ModelSpec, gltf: GLTF): Model {
       ? new BakedAnimation(gltf.scene, detailed, gltf.animations)
       : null;
   const maps = readMaps(detailed.material as THREE.Material);
-  const { glow = DEFAULT_GLOW, pulse, translucency, sway } = spec;
+  const { glow = DEFAULT_GLOW, pulse, translucency, sway, gait, breath } = spec;
+  const life = gait || breath ? { gait, breath, size: getModelSize(id) } : undefined;
   const tint = spec.tint === undefined ? undefined : new THREE.Color(spec.tint);
   const material = new ModelMaterial(
     maps,
-    { glow, pulse, translucency, sway, tint },
+    { glow, pulse, translucency, sway, tint, life },
     animation,
     spec.kind !== 'decorations'
   );

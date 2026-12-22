@@ -113,7 +113,7 @@ export const CommandCard = memo(function CommandCard() {
       {hovered && (
         <div className="absolute bottom-full right-0 mb-2 z-50 pointer-events-none">
           <CommandTooltip
-            icon={<GameIcon id={hovered.id} className="h-8 w-8" />}
+            icon={<GameIcon id={hovered.icon ?? hovered.id} className="h-8 w-8" />}
             label={hovered.label}
             shortcut={hovered.shortcut}
             description={hovered.tooltip}

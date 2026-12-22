@@ -107,6 +107,12 @@ export class EnvironmentManager {
     );
   }
 
+  /** How deep within living growth, in red, and within a power field, in green. */
+  public setTerritory(picture: THREE.Texture | null): void {
+    this.terrain.setTerritory(picture);
+    this.groundCover.setGrowth(picture);
+  }
+
   public dispose(): void {
     this.scene.environment = null;
     this.scene.fog = null;

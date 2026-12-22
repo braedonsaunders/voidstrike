@@ -18,6 +18,8 @@
  * Works with AIMicroSystem for unit-level micro (kiting, focus fire).
  */
 
+import { isFighter } from './isFighter';
+import { isBase } from '@/data/factions';
 import { Transform } from '../../components/Transform';
 import { Unit } from '../../components/Unit';
 import { Building } from '../../components/Building';
@@ -144,7 +146,6 @@ export class AITacticsManager {
     // Count buildings per enemy player (for hunt mode and elimination tracking)
     const enemyBuildingCounts = new Map<string, number>();
     const enemyHasHQ = new Map<string, boolean>();
-    const baseTypes = ai.config?.roles.baseTypes ?? [];
 
     for (const entity of buildings) {
       const selectable = entity.get<Selectable>('Selectable')!;
@@ -157,7 +158,7 @@ export class AITacticsManager {
 
       const ownerId = selectable.playerId;
       enemyBuildingCounts.set(ownerId, (enemyBuildingCounts.get(ownerId) || 0) + 1);
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         enemyHasHQ.set(ownerId, true);
       }
     }
@@ -192,7 +193,7 @@ export class AITacticsManager {
         const building = entity.get<Building>('Building')!;
         const transform = entity.get<Transform>('Transform')!;
         if (selectable.playerId !== enemyPlayerId) continue;
-        if (baseTypes.includes(building.buildingId)) {
+        if (isBase(building.buildingId)) {
           enemyBase = { x: transform.x, y: transform.y };
           break;
         }
@@ -643,7 +644,7 @@ export class AITacticsManager {
       const health = entity.get<Health>('Health')!;
 
       if (selectable.playerId !== playerId) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
       if (health.isDead()) continue;
       if (unit.attackDamage === 0) continue;
       if (unit.isNaval) continue; // Naval units can't attack land targets
@@ -667,7 +668,7 @@ export class AITacticsManager {
       const health = entity.get<Health>('Health')!;
 
       if (selectable.playerId !== playerId) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
       if (health.isDead()) continue;
       if (unit.attackDamage === 0) continue;
       if (unit.isFlying || unit.isNaval) continue;
@@ -691,7 +692,7 @@ export class AITacticsManager {
       const health = entity.get<Health>('Health')!;
 
       if (selectable.playerId !== playerId) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
       if (health.isDead()) continue;
       if (unit.attackDamage === 0) continue;
       if (!unit.isFlying) continue;
@@ -717,7 +718,7 @@ export class AITacticsManager {
       if (selectable.playerId !== playerId) continue;
       if (health.isDead()) continue;
       if (!unit.isFlying) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
       // Support air = flying + no attack damage
       if (unit.attackDamage > 0) continue;
 
@@ -762,9 +763,6 @@ export class AITacticsManager {
     ai: AIPlayer,
     targetPlayerId?: string
   ): { x: number; y: number; entityId?: number } | null {
-    const config = ai.config!;
-    const baseTypes = config.roles.baseTypes;
-
     const enemyToTarget = targetPlayerId ?? ai.primaryEnemyId;
 
     // Always query live buildings so we return an entityId for direct targeting.
@@ -783,7 +781,7 @@ export class AITacticsManager {
         if (selectable.playerId !== enemyToTarget) continue;
         if (health.isDead()) continue;
         if (!building.isOperational()) continue;
-        if (baseTypes.includes(building.buildingId)) {
+        if (isBase(building.buildingId)) {
           return { x: transform.x, y: transform.y, entityId: entity.id };
         }
       }
@@ -812,7 +810,7 @@ export class AITacticsManager {
       if (!isEnemy(ai.playerId, ai.teamId, selectable.playerId, selectable.teamId)) continue;
       if (health.isDead()) continue;
       if (!building.isOperational()) continue;
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         return { x: transform.x, y: transform.y, entityId: entity.id };
       }
     }
@@ -882,7 +880,7 @@ export class AITacticsManager {
       const health = entity.get<Health>('Health')!;
 
       if (selectable.playerId !== ai.playerId) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
       if (health.isDead()) continue;
       if (unit.state !== 'idle') continue;
       if (unit.isInAssaultMode) continue; // Don't recall units on attack operations
@@ -1830,7 +1828,7 @@ export class AITacticsManager {
       if (selectable.playerId === ai.playerId) continue;
       if (!isEnemy(ai.playerId, ai.teamId, selectable.playerId, selectable.teamId)) continue;
       if (health.isDead()) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
       if (unit.attackDamage === 0) continue;
 
       const dx = transform.x - centroidX;
@@ -1955,8 +1953,6 @@ export class AITacticsManager {
    */
   private findAnyEnemyBuilding(ai: AIPlayer): { x: number; y: number; entityId: number } | null {
     const buildings = this.world.getEntitiesWith('Building', 'Transform', 'Selectable', 'Health');
-    const config = ai.config!;
-    const baseTypes = config.roles.baseTypes;
 
     for (const entity of buildings) {
       const selectable = entity.get<Selectable>('Selectable')!;
@@ -1968,7 +1964,7 @@ export class AITacticsManager {
       if (health.isDead()) continue;
       if (!building.isOperational()) continue;
 
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         return { x: transform.x, y: transform.y, entityId: entity.id };
       }
     }
@@ -1998,8 +1994,6 @@ export class AITacticsManager {
     targetPlayerId: string
   ): { x: number; y: number; entityId: number } | null {
     const buildings = this.world.getEntitiesWith('Building', 'Transform', 'Selectable', 'Health');
-    const config = ai.config!;
-    const baseTypes = config.roles.baseTypes;
 
     // First pass: look for HQ buildings
     for (const entity of buildings) {
@@ -2012,7 +2006,7 @@ export class AITacticsManager {
       if (health.isDead()) continue;
       if (!building.isOperational()) continue;
 
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         return { x: transform.x, y: transform.y, entityId: entity.id };
       }
     }
@@ -2061,7 +2055,7 @@ export class AITacticsManager {
       // Skip own units, dead units, and workers
       if (selectable.playerId === ai.playerId) continue;
       if (health.isDead()) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
 
       // Use isEnemy check for proper team handling
       if (!isEnemy(ai.playerId, myTeamId, selectable.playerId, selectable.teamId)) continue;
@@ -2110,7 +2104,7 @@ export class AITacticsManager {
 
       if (selectable.playerId === ai.playerId) continue;
       if (health.isDead()) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
       if (!isEnemy(ai.playerId, myTeamId, selectable.playerId, selectable.teamId)) continue;
 
       return true;
@@ -2308,7 +2302,7 @@ export class AITacticsManager {
       const transform = entity.get<Transform>('Transform')!;
 
       if (selectable.playerId !== playerId) continue;
-      if (unit.isWorker) continue;
+      if (!isFighter(unit)) continue;
       if (health.isDead()) continue;
       if (unit.attackDamage === 0) continue;
 

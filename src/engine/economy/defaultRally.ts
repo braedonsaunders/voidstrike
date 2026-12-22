@@ -1,3 +1,4 @@
+import { trainsWorkers } from '@/data/factions';
 import type { World } from '../ecs/World';
 import type { Building } from '../components/Building';
 import { Resource } from '../components/Resource';
@@ -14,7 +15,7 @@ const RALLY_GAP = 3;
  */
 export function setDefaultRally(world: World, building: Building, position: Transform): void {
   const { x, y } = position;
-  if (building.canProduce.includes('fabricator')) {
+  if (trainsWorkers(building)) {
     let nearest: { id: number; x: number; y: number; gap: number } | null = null;
     for (const entity of world.getEntitiesWith('Resource', 'Transform')) {
       const resource = entity.get<Resource>('Resource')!;

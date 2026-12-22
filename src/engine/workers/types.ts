@@ -6,6 +6,7 @@
  * where performance is critical.
  */
 
+import type { TerritoryArea } from '../systems/TerritorySystem';
 import type { UnitState, DamageType } from '../components/Unit';
 import type { AddonType, BuildingState, ProductionQueueItem } from '../components/Building';
 import type { GateState, WallUpgradeType } from '@/data/buildings/walls';
@@ -189,6 +190,8 @@ export interface RenderState {
   resources: ResourceRenderState[];
   projectiles: ProjectileRenderState[];
   watchTowers: WatchTowerState[];
+  /** Power fields and growth the player can see. */
+  territory: TerritoryArea[];
   /**
    * Fog of war of the local player. Left out while unchanged, null without fog.
    */
@@ -294,11 +297,7 @@ export interface SelectionChangedEvent {
 export interface AlertEvent {
   type: 'alert';
   alertType:
-    | 'under_attack'
-    | 'unit_ready'
-    | 'research_complete'
-    | 'resources_low'
-    | 'base_destroyed';
+    'under_attack' | 'unit_ready' | 'research_complete' | 'resources_low' | 'base_destroyed';
   position?: { x: number; y: number };
   playerId: string;
   details?: string;

@@ -1,0 +1,245 @@
+{
+  "swarm_claws_1": {
+    "id": "swarm_claws_1",
+    "name": "Sharpened Claws Level 1",
+    "description": "Increases the attack damage of ground creatures.",
+    "faction": "swarm",
+    "mineralCost": 100,
+    "plasmaCost": 100,
+    "researchTime": 114,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 1,
+    "nextLevel": "swarm_claws_2"
+  },
+  "swarm_claws_2": {
+    "id": "swarm_claws_2",
+    "name": "Sharpened Claws Level 2",
+    "description": "Increases the attack damage of ground creatures.",
+    "faction": "swarm",
+    "mineralCost": 175,
+    "plasmaCost": 175,
+    "researchTime": 136,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 2,
+    "nextLevel": "swarm_claws_3",
+    "requirements": [
+      "swarm_claws_1",
+      "bone_forge"
+    ]
+  },
+  "swarm_claws_3": {
+    "id": "swarm_claws_3",
+    "name": "Sharpened Claws Level 3",
+    "description": "Increases the attack damage of ground creatures.",
+    "faction": "swarm",
+    "mineralCost": 250,
+    "plasmaCost": 250,
+    "researchTime": 157,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 3,
+    "requirements": [
+      "swarm_claws_2",
+      "bone_forge"
+    ]
+  },
+  "swarm_hide_1": {
+    "id": "swarm_hide_1",
+    "name": "Thickened Hide Level 1",
+    "description": "Increases the armor of ground creatures.",
+    "faction": "swarm",
+    "mineralCost": 100,
+    "plasmaCost": 100,
+    "researchTime": 114,
+    "effects": [
+      {
+        "type": "armor_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 1,
+    "nextLevel": "swarm_hide_2"
+  },
+  "swarm_hide_2": {
+    "id": "swarm_hide_2",
+    "name": "Thickened Hide Level 2",
+    "description": "Increases the armor of ground creatures.",
+    "faction": "swarm",
+    "mineralCost": 175,
+    "plasmaCost": 175,
+    "researchTime": 136,
+    "effects": [
+      {
+        "type": "armor_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 2,
+    "nextLevel": "swarm_hide_3",
+    "requirements": [
+      "swarm_hide_1",
+      "bone_forge"
+    ]
+  },
+  "swarm_hide_3": {
+    "id": "swarm_hide_3",
+    "name": "Thickened Hide Level 3",
+    "description": "Increases the armor of ground creatures.",
+    "faction": "swarm",
+    "mineralCost": 250,
+    "plasmaCost": 250,
+    "researchTime": 157,
+    "effects": [
+      {
+        "type": "armor_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 3,
+    "requirements": [
+      "swarm_hide_2",
+      "bone_forge"
+    ]
+  },
+  "swarm_wings_1": {
+    "id": "swarm_wings_1",
+    "name": "Venomous Wings Level 1",
+    "description": "Increases the attack damage of flying creatures.",
+    "faction": "swarm",
+    "mineralCost": 100,
+    "plasmaCost": 100,
+    "researchTime": 114,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "ship"
+        ]
+      }
+    ],
+    "level": 1,
+    "nextLevel": "swarm_wings_2"
+  },
+  "swarm_wings_2": {
+    "id": "swarm_wings_2",
+    "name": "Venomous Wings Level 2",
+    "description": "Increases the attack damage of flying creatures.",
+    "faction": "swarm",
+    "mineralCost": 175,
+    "plasmaCost": 175,
+    "researchTime": 136,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "ship"
+        ]
+      }
+    ],
+    "level": 2,
+    "nextLevel": "swarm_wings_3",
+    "requirements": [
+      "swarm_wings_1",
+      "aerie"
+    ]
+  },
+  "swarm_wings_3": {
+    "id": "swarm_wings_3",
+    "name": "Venomous Wings Level 3",
+    "description": "Increases the attack damage of flying creatures.",
+    "faction": "swarm",
+    "mineralCost": 250,
+    "plasmaCost": 250,
+    "researchTime": 157,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "ship"
+        ]
+      }
+    ],
+    "level": 3,
+    "requirements": [
+      "swarm_wings_2",
+      "aerie"
+    ]
+  },
+  "adrenal_glands": {
+    "id": "adrenal_glands",
+    "name": "Adrenal Glands",
+    "description": "Increases the speed of Rippers.",
+    "faction": "swarm",
+    "mineralCost": 100,
+    "plasmaCost": 100,
+    "researchTime": 79,
+    "effects": [
+      {
+        "type": "speed_bonus",
+        "value": 0.3,
+        "targets": [
+          "ripper"
+        ]
+      }
+    ]
+  },
+  "burrowing": {
+    "id": "burrowing",
+    "name": "Burrowing",
+    "description": "Lets Stalkers hide under the ground.",
+    "faction": "swarm",
+    "mineralCost": 100,
+    "plasmaCost": 100,
+    "researchTime": 71,
+    "effects": [
+      {
+        "type": "ability_unlock",
+        "value": 1,
+        "targets": [
+          "stalker"
+        ]
+      }
+    ]
+  }
+}

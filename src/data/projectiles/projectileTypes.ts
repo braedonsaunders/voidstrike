@@ -63,6 +63,26 @@ export const PROJECTILE_TYPES: Record<string, ProjectileDefinition> = {
     scale: 0.4,
   },
 
+  acid_spit: {
+    id: 'acid_spit',
+    behavior: 'homing',
+    speed: 32,
+    turnRate: Infinity,
+    arcHeight: 0.8,
+    trailType: 'acid',
+    scale: 0.4,
+  },
+
+  acid_mortar: {
+    id: 'acid_mortar',
+    behavior: 'ballistic',
+    speed: 20,
+    turnRate: 0,
+    arcHeight: 5,
+    trailType: 'acid',
+    scale: 0.9,
+  },
+
   // ============================================
   // VEHICLE PROJECTILES
   // ============================================

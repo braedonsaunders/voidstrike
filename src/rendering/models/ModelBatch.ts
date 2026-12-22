@@ -1,5 +1,4 @@
 import * as THREE from 'three/webgpu';
-import type { ClipPlayer } from './BakedAnimation';
 import type { ModelLevel } from './ModelLibrary';
 import { INSTANCE_SLOTS } from './ModelMaterial';
 
@@ -23,8 +22,10 @@ export interface InstanceLook {
   ghostFrom?: number;
   /** 0-1. */
   damage?: number;
+  /** Below 0 for a hit on its shield. */
   flash?: number;
-  player?: ClipPlayer;
+  /** What it is doing. */
+  player?: { write(target: Float32Array, offset: number): void };
   /** Of the entity, if it can move. */
   id?: number;
 }

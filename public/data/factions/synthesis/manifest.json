@@ -1,0 +1,45 @@
+{
+  "id": "synthesis",
+  "name": "Synthesis",
+  "description": "Machines that woke up and never slept again. Few and expensive, with shields that restore themselves.",
+  "color": "#35D6C4",
+  "roles": {
+    "worker": "attendant",
+    "base": "sanctum",
+    "supply": "conduit",
+    "extractor": "siphon"
+  },
+  "construction": "warp",
+  "buildMenu": {
+    "basic": [
+      "conduit",
+      "siphon",
+      "gateway",
+      "sanctum",
+      "archive",
+      "obelisk"
+    ],
+    "advanced": [
+      "foundry",
+      "reliquary",
+      "starforge"
+    ]
+  },
+  "unitsFile": "units.json",
+  "buildingsFile": "buildings.json",
+  "researchFile": "research.json",
+  "abilitiesFile": "abilities.json",
+  "unitTypes": {
+    "attendant": "infantry",
+    "acolyte": "infantry",
+    "sentinel": "vehicle",
+    "shade": "infantry",
+    "arbiter": "infantry",
+    "aegis": "vehicle",
+    "lancer": "vehicle",
+    "monolith": "vehicle",
+    "wisp": "ship",
+    "seraph": "ship",
+    "halo": "ship"
+  }
+}

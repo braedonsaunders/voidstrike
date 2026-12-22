@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { getAltitude, getModelRadius, getModelSize } from '@/data/models';
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import type { EventBus } from '@/engine/core/EventBus';
 import { getLocalPlayerId, isSpectatorMode } from '@/store/gameSetupStore';
 import type { SceneLights } from '../SceneLights';
@@ -30,6 +32,7 @@ interface AttackEvent {
   damageType: string;
   attackerIsFlying?: boolean;
   targetIsFlying?: boolean;
+  attackerFaction?: string;
 }
 
 /** Something that leaves a trail while it flies. */
@@ -54,6 +57,11 @@ const PSIONIC_COLOR = new THREE.Color(0xb070ff);
 const MOVE_COLOR = new THREE.Color(0x30ff90);
 const FOCUS_COLOR = new THREE.Color(0xff3010);
 const SHOCKWAVE_COLOR = new THREE.Color(0xffa860);
+const LIGHT_COLOR = new THREE.Color(0x38f0d8);
+const ACID_COLOR = new THREE.Color(0xa8f020);
+const SHELL_COLOR = new THREE.Color(0xb8a988);
+const FLESH_COLOR = new THREE.Color(0x3a0c14);
+const ICHOR_COLOR = new THREE.Color(0x5a1420);
 
 const TRAILS: Record<string, TrailStyle> = {
   shell: {
@@ -79,15 +87,33 @@ const TRAILS: Record<string, TrailStyle> = {
     ],
     light: { color: 0x4affa0, intensity: 25, distance: 6 },
   },
+  acid: {
+    spacing: 0.24,
+    puffs: [
+      { type: 'flash', scale: 0.32, color: ACID_COLOR },
+      { type: 'drop', scale: 0.8, color: ACID_COLOR },
+    ],
+    light: { color: 0xa8f020, intensity: 12, distance: 5 },
+  },
   none: { spacing: 0.5, puffs: [{ type: 'debris', scale: 0.8 }] },
 };
 
-const LARGE_BUILDINGS = new Set(['headquarters', 'orbital_station', 'bastion', 'forge', 'hangar']);
 /** Units whose weapon is a cloud of burning fuel. */
 const FLAMETHROWERS = new Set(['scorcher']);
-const TOOLS = new Set(['fabricator']);
+
+/** What units of a race look like when they shoot, and when they are hit or die. */
+type Nature = 'machine' | 'light' | 'flesh';
+
+function getNature(faction: string | undefined): Nature {
+  if (faction === 'synthesis') return 'light';
+  return faction === 'swarm' ? 'flesh' : 'machine';
+}
+
 /** They leave a body behind instead of blowing up. */
-const SOLDIERS = new Set(['fabricator', 'trooper', 'breacher', 'vanguard', 'operative']);
+function isSoldier(unitType: string | undefined): boolean {
+  const { category, isWorker } = UNIT_DEFINITIONS[unitType ?? ''] ?? {};
+  return category === 'infantry' || isWorker === true;
+}
 
 /** A target that several units shoot at is marked again this often. */
 const FOCUS_INTERVAL_SECONDS = 0.6;
@@ -120,22 +146,26 @@ export class CombatEffects {
         startPos: MapPosition;
         targetPos: MapPosition;
         trailType?: string;
+        faction?: string;
       }>('projectile:spawned', (event) => {
         _from.set(event.startPos.x, event.startPos.z, event.startPos.y);
         _to.set(event.targetPos.x, event.targetPos.z, event.targetPos.y);
-        this.launch(event.entityId, event.trailType ?? 'bullet');
+        this.launch(event.entityId, event.trailType ?? 'bullet', getNature(event.faction));
       }),
-      eventBus.on<{ position: MapPosition; damageType: string; splashRadius: number }>(
-        'projectile:impact',
-        ({ position, damageType, splashRadius }) => {
-          _point.set(position.x, position.z, position.y);
-          if (splashRadius > 0 || damageType === 'explosive') {
-            this.explode(_point, Math.max(0.45, splashRadius * 0.45));
-          } else {
-            this.showHit(_point);
-          }
+      eventBus.on<{
+        position: MapPosition;
+        damageType: string;
+        splashRadius: number;
+        faction?: string;
+      }>('projectile:impact', ({ position, damageType, splashRadius, faction }) => {
+        _point.set(position.x, position.z, position.y);
+        if (getNature(faction) === 'flesh') this.splash(_point, splashRadius);
+        else if (splashRadius > 0 || damageType === 'explosive') {
+          this.explode(_point, Math.max(0.45, splashRadius * 0.45));
+        } else {
+          this.showHit(_point);
         }
-      ),
+      }),
       eventBus.on<{
         entityId?: number;
         position?: MapPoint;
@@ -146,15 +176,24 @@ export class CombatEffects {
         if (!position) return;
         this.aimAt(_point, position, unitType, isFlying);
         const size = unitType ? getModelRadius(unitType) : 0.6;
-        if (unitType && SOLDIERS.has(unitType)) this.fall(_point);
-        else this.explode(_point, THREE.MathUtils.clamp(size * 0.75, 0.6, 2.4), !isFlying);
+        const strength = THREE.MathUtils.clamp(size * 0.75, 0.6, 2.4);
+        const nature = getNature(unitType && UNIT_DEFINITIONS[unitType]?.faction);
+        if (nature === 'flesh') this.burst(_point, strength, !isFlying);
+        else if (nature === 'light') this.dissolve(_point, strength, !isFlying);
+        else if (isSoldier(unitType)) this.fall(_point);
+        else this.explode(_point, strength, !isFlying);
       }),
       eventBus.on<{ entityId: number; buildingType: string; position: MapPoint }>(
         'building:destroyed',
         ({ entityId, buildingType, position }) => {
           this.forgetTarget(entityId);
           this.aimAt(_point, position);
-          this.explode(_point, LARGE_BUILDINGS.has(buildingType) ? 3.2 : 1.9);
+          const { width = 2, faction } = BUILDING_DEFINITIONS[buildingType] ?? {};
+          const size = 1.1 + width * 0.42;
+          const nature = getNature(faction);
+          if (nature === 'flesh') this.burst(_point, size);
+          else this.explode(_point, size);
+          if (nature === 'light') this.dissolve(_point, size);
         }
       ),
       eventBus.on<{ entityIds: number[]; targetPosition?: MapPoint; playerId?: string }>(
@@ -211,6 +250,58 @@ export class CombatEffects {
     this.particles.emit('dust', position, 3, { scale: 0.7, radius: 0.3 });
   }
 
+  /** A creature comes apart. */
+  public burst(position: THREE.Vector3, size: number, hasGround = true): void {
+    const { particles } = this;
+    const root = Math.sqrt(size);
+    particles.emit('debris', position, 14 * root, { scale: root, color: FLESH_COLOR });
+    particles.emit('smoke', position, 5 * root, { scale: size * 0.7, color: ICHOR_COLOR });
+    particles.emit('drop', position, 16 * root, { scale: root * 1.2, color: ICHOR_COLOR });
+    particles.emit('drop', position, 7 * root, { scale: root, color: ACID_COLOR });
+    if (!hasGround) return;
+    this.marks.addScorch(position.x, position.z, 1.1 * size, 12 + 4 * size);
+  }
+
+  /** Acid lands on something. */
+  public splash(position: THREE.Vector3, radius: number): void {
+    const { particles } = this;
+    const size = Math.max(0.5, radius * 0.7);
+    particles.emit('flash', position, 1, { scale: 0.9 * size, color: ACID_COLOR });
+    particles.emit('drop', position, 6 + 14 * radius, { scale: size, color: ACID_COLOR });
+    this.lights.flash(position, ACID_COLOR, 25 * size, 4 + 2 * size, 0.2);
+    if (radius <= 0) return;
+    particles.emit('steam', position, 5 * size, { scale: size, color: ACID_COLOR, radius });
+    this.marks.addScorch(position.x, position.z, radius, 6);
+    this.marks.addRing(position.x, position.z, {
+      color: ACID_COLOR,
+      from: 0.2 * radius,
+      to: radius,
+      seconds: 0.45,
+    });
+  }
+
+  /** A machine of the Synthesis loses the light that holds it together. */
+  public dissolve(position: THREE.Vector3, size: number, hasGround = true): void {
+    const { particles } = this;
+    const root = Math.sqrt(size);
+    particles.emit('flash', position, 1, { scale: 2.8 * size, color: LIGHT_COLOR });
+    particles.emit('energy', position, 16 * root, {
+      scale: size,
+      radius: 0.4 * size,
+      color: LIGHT_COLOR,
+    });
+    particles.emit('spark', position, 14 * root, { scale: root, color: LIGHT_COLOR });
+    particles.emit('debris', position, 7 * root, { scale: root * 0.9, color: SHELL_COLOR });
+    this.lights.flash(position, LIGHT_COLOR, 140 * size, 7 + 4 * size, 0.4);
+    if (!hasGround) return;
+    this.marks.addRing(position.x, position.z, {
+      color: LIGHT_COLOR,
+      from: 0.3 * size,
+      to: 2.8 * size,
+      seconds: 0.45,
+    });
+  }
+
   private showAttack(event: AttackEvent): void {
     const { attackerPos, targetPos, attackerId = '', attackerEntityId, targetId } = event;
     if (!attackerPos || !targetPos) return;
@@ -220,6 +311,9 @@ export class CombatEffects {
     // Shots leave from the muzzle, not from the middle of the unit
     _from.addScaledVector(_direction, getModelRadius(attackerId) * 0.7);
 
+    const { faction, isWorker, projectileType } = UNIT_DEFINITIONS[attackerId] ?? {};
+    const nature = getNature(faction ?? event.attackerFaction);
+    const isMelee = projectileType === 'instant_melee';
     if (FLAMETHROWERS.has(attackerId)) {
       const reach = _from.distanceTo(_to);
       this.particles.emit('fire', _from, 16, {
@@ -228,7 +322,16 @@ export class CombatEffects {
         scale: 0.55 + reach * 0.32,
       });
       this.lights.flash(_from, 0xff7a20, 60, 8, 0.4);
-    } else if (TOOLS.has(attackerId)) {
+    } else if (nature === 'flesh') {
+      const at = isMelee ? _to : _from;
+      this.particles.emit('drop', at, isMelee ? 4 : 3, {
+        color: isMelee ? ICHOR_COLOR : ACID_COLOR,
+        scale: 0.8,
+      });
+      if (isMelee) this.particles.emit('spark', _to, 3, { scale: 0.5 });
+    } else if (nature === 'light') {
+      this.showLight(isMelee, event.damage > 0);
+    } else if (isWorker) {
       this.particles.emit('spark', _to, 5, { scale: 0.7 });
     } else {
       this.particles.emit('flash', _from, 1, { scale: 0.7 });
@@ -239,6 +342,15 @@ export class CombatEffects {
     if (attackerEntityId !== undefined && targetId !== undefined) {
       this.trackFocus(attackerEntityId, targetId, targetPos, _to.y);
     }
+  }
+
+  /** Weapons of the Synthesis: blades that flash where they strike, and rays. */
+  private showLight(isMelee: boolean, isInstant: boolean): void {
+    const at = isMelee ? _to : _from;
+    this.particles.emit('flash', at, 1, { scale: 0.8, color: LIGHT_COLOR });
+    this.particles.emit('spark', at, isMelee ? 7 : 2, { scale: 0.7, color: LIGHT_COLOR });
+    this.lights.flash(at, LIGHT_COLOR, 25, 5, 0.12);
+    if (isInstant && !isMelee) this.shootInstantly('psionic');
   }
 
   /** For weapons that hit without a projectile. */
@@ -252,10 +364,11 @@ export class CombatEffects {
     this.showHit(_to);
   }
 
-  private launch(entityId: number, trailType: string): void {
+  private launch(entityId: number, trailType: string, nature: Nature): void {
     if (trailType === 'laser') {
-      this.particles.emitBeam(_from, _to, 0.34, LASER_COLOR);
-      this.lights.flash(_from, LASER_COLOR, 45, 7, 0.15);
+      const color = nature === 'light' ? LIGHT_COLOR : LASER_COLOR;
+      this.particles.emitBeam(_from, _to, 0.34, color);
+      this.lights.flash(_from, color, 45, 7, 0.15);
       return;
     }
     const style = TRAILS[trailType];

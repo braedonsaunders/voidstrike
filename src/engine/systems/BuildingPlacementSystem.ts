@@ -1,3 +1,7 @@
+import { Ability } from '../components/Ability';
+import { findMissingBuilding } from '../economy/requirements';
+import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import { getFaction, isExtractor } from '@/data/factions';
 import { System } from '../ecs/System';
 import { setDefaultRally } from '../economy/defaultRally';
 import type { IGameInstance } from '../core/IGameInstance';
@@ -159,7 +163,7 @@ export class BuildingPlacementSystem extends System {
 
     for (const pos of validPositions) {
       const wallEntity = this.world.createEntity();
-      const health = new Health(definition.maxHealth, definition.armor, 'structure');
+      const health = Health.for(definition, 'structure');
       health.current = definition.maxHealth * 0.1; // Start at 10% health
 
       const building = new Building(definition);
@@ -356,20 +360,23 @@ export class BuildingPlacementSystem extends System {
 
     // Check building dependencies (tech requirements)
     if (definition.requirements && definition.requirements.length > 0) {
-      const missingDep = this.checkBuildingDependencies(definition.requirements, playerId);
+      const missingDep = findMissingBuilding(this.world, playerId, definition.requirements);
       if (missingDep) {
-        this.game.eventBus.emit('ui:error', { message: `Requires ${missingDep}`, playerId });
+        this.game.eventBus.emit('ui:error', {
+          message: `Requires ${BUILDING_DEFINITIONS[missingDep]?.name ?? missingDep}`,
+          playerId,
+        });
         return;
       }
     }
 
     // Special handling for extractors: must be placed on plasma geysers
     let plasmaGeyserEntity: Entity | null = null;
-    if (buildingType === 'extractor') {
+    if (definition.isExtractor) {
       plasmaGeyserEntity = this.findPlasmaGeyserAt(snappedX, snappedY);
       if (!plasmaGeyserEntity) {
         this.game.eventBus.emit('ui:error', {
-          message: 'Extractor must be placed on a Plasma Geyser',
+          message: `${definition.name} must be placed on a Plasma Geyser`,
           playerId,
         });
         return;
@@ -379,11 +386,22 @@ export class BuildingPlacementSystem extends System {
       // This prevents duplicate extractor placement attempts while one is being built
       if (resource.extractorEntityId !== null) {
         this.game.eventBus.emit('ui:error', {
-          message: 'Plasma Geyser already has an Extractor',
+          message: 'This Plasma Geyser is already in use',
           playerId,
         });
         return;
       }
+    }
+
+    const { needsTerritory } = definition;
+    if (
+      needsTerritory &&
+      !this.game.territorySystem.isCovered(needsTerritory, snappedX, snappedY, playerId)
+    ) {
+      const message =
+        needsTerritory === 'power' ? 'Must be placed in a power field' : 'Must be placed on growth';
+      this.game.eventBus.emit('ui:error', { message, playerId });
+      return;
     }
 
     // Find a worker to assign to this construction FIRST (before placement check)
@@ -402,7 +420,7 @@ export class BuildingPlacementSystem extends System {
     // Check placement validity using center position (exclude builder from collision)
     // Skip collision check for extractors since they go on plasma geysers
     if (
-      buildingType !== 'extractor' &&
+      !definition.isExtractor &&
       !this.isValidPlacement(
         snappedX,
         snappedY,
@@ -428,7 +446,7 @@ export class BuildingPlacementSystem extends System {
     // Create the building entity at the snapped center position
     // Building starts at full max health but current health at 10% (under construction)
     const buildingEntity = this.world.createEntity();
-    const health = new Health(definition.maxHealth, definition.armor, 'structure');
+    const health = Health.for(definition, 'structure');
     health.current = definition.maxHealth * 0.1; // Start at 10% health (under construction)
     const teamId = this.game.getPlayerTeam(playerId);
     buildingEntity
@@ -436,14 +454,10 @@ export class BuildingPlacementSystem extends System {
       .add(new Building(definition))
       .add(health)
       .add(
-        new Selectable(
-          Math.max(definition.width, definition.height) * 0.6,
-          playerId,
-          1,
-          0,
-          teamId
-        )
+        new Selectable(Math.max(definition.width, definition.height) * 0.6, playerId, 1, 0, teamId)
       );
+    const ability = Ability.for(definition);
+    if (ability) buildingEntity.add(ability);
 
     // Building starts in 'waiting_for_worker' state (from constructor)
     // Construction will start when worker arrives at site
@@ -714,7 +728,7 @@ export class BuildingPlacementSystem extends System {
           ? 'production_module'
           : null;
 
-    const addonHealth = new Health(addonDef.maxHealth, addonDef.armor, 'structure');
+    const addonHealth = Health.for(addonDef, 'structure');
     addonHealth.current = addonDef.maxHealth * 0.1; // Start at 10% health like buildings
     const addonTeamId2 = this.game.getPlayerTeam(playerId);
 
@@ -969,36 +983,6 @@ export class BuildingPlacementSystem extends System {
     }
 
     return nearest;
-  }
-
-  /**
-   * Check if all required buildings exist for the player
-   */
-  private checkBuildingDependencies(requirements: string[], playerId: string): string | null {
-    const playerBuildings = this.world.getEntitiesWith('Building', 'Selectable');
-
-    for (const reqBuildingId of requirements) {
-      let found = false;
-
-      for (const entity of playerBuildings) {
-        const building = entity.get<Building>('Building')!;
-        const selectable = entity.get<Selectable>('Selectable')!;
-
-        if (selectable.playerId === playerId && building.buildingId === reqBuildingId) {
-          if (building.isComplete()) {
-            found = true;
-            break;
-          }
-        }
-      }
-
-      if (!found) {
-        const def = BUILDING_DEFINITIONS[reqBuildingId];
-        return def?.name || reqBuildingId;
-      }
-    }
-
-    return null;
   }
 
   private isValidPlacement(
@@ -1349,7 +1333,14 @@ export class BuildingPlacementSystem extends System {
         this.workerWanderState.delete(entity.id);
       } else {
         this.workerWanderState.delete(entity.id);
-        this.approachSite(entity.id, unit, transform, buildingEntity.id, buildingTransform, building);
+        this.approachSite(
+          entity.id,
+          unit,
+          transform,
+          buildingEntity.id,
+          buildingTransform,
+          building
+        );
       }
     }
   }
@@ -1412,12 +1403,23 @@ export class BuildingPlacementSystem extends System {
       const isAddon = buildingDef?.isAddon === true;
 
       // Check if any worker is actively constructing this building (not needed for addons)
-      const workerConstructing = isAddon || this.isWorkerConstructing(entity.id, buildingTransform);
+      const style = getFaction(building.faction).construction;
+      const buildsItself = isAddon || (style !== 'manual' && building.state === 'constructing');
+      const workerConstructing =
+        buildsItself || this.isWorkerConstructing(entity.id, buildingTransform);
 
       if (workerConstructing) {
         // If building was waiting for worker, start construction now
         if (building.state === 'waiting_for_worker') {
           building.startConstruction();
+          // Warped or grown buildings need their worker only to begin with
+          if (style === 'warp') {
+            const { width, height } = building;
+            const { x, y } = buildingTransform;
+            this.releaseWorkersFromBuilding(entity.id, x, y, width, height);
+          } else if (style === 'morph') {
+            this.absorbWorker(entity.id);
+          }
           this.game.eventBus.emit('building:construction_started', {
             entityId: entity.id,
             buildingType: building.buildingId,
@@ -1513,6 +1515,20 @@ export class BuildingPlacementSystem extends System {
           );
         }
       }
+    }
+  }
+
+  /** The worker turns into the building. */
+  private absorbWorker(siteId: number): void {
+    for (const entity of this.world.getEntitiesWith('Unit', 'Selectable')) {
+      const unit = entity.get<Unit>('Unit')!;
+      if (unit.constructingBuildingId !== siteId) continue;
+      const { playerId } = entity.get<Selectable>('Selectable')!;
+      const { supplyCost } = UNIT_DEFINITIONS[unit.unitId];
+      if (!this.getAISystem()?.isAIPlayer(playerId)) {
+        this.game.statePort.addSupply(-supplyCost, playerId);
+      }
+      this.world.destroyEntity(entity.id);
     }
   }
 
@@ -1802,7 +1818,7 @@ export class BuildingPlacementSystem extends System {
 
         // PERF: If this is an extractor/refinery, restore the plasma geyser visibility
         // Uses O(1) reverse lookup via linkedResourceId instead of O(n) scan
-        if (building.buildingId === 'extractor' || building.buildingId === 'refinery') {
+        if (isExtractor(building.buildingId)) {
           if (building.linkedResourceId !== null) {
             const resourceEntity = this.world.getEntity(building.linkedResourceId);
             if (resourceEntity) {

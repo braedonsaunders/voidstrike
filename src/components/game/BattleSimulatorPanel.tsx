@@ -4,6 +4,7 @@ import { GameIcon } from '@/components/ui/GameIcon';
 import { memo, useEffect, useState } from 'react';
 import { DefinitionRegistry } from '@/engine/definitions/DefinitionRegistry';
 import { getModelRadius } from '@/data/models';
+import { DEFAULT_RACE, RACES } from '@/data/races';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
 import { getPlayerColor, useGameSetupStore } from '@/store/gameSetupStore';
@@ -127,6 +128,7 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
   const setUnitType = useGameStore((state) => state.setSimulatorUnit);
   const isPaused = useGameStore((state) => state.isPaused);
   const [team, setTeam] = useState<Team>('player1');
+  const [race, setRace] = useState(DEFAULT_RACE);
   const [quantity, setQuantity] = useState<number>(5);
   const [isFighting, setIsFighting] = useState(false);
   const [commandedTeam, setCommandedTeam] = useState<Team | null>(null);
@@ -167,7 +169,9 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
     for (const id of getUnitIds()) bridge?.destroyEntity(id);
   };
 
-  const units = Object.values(DefinitionRegistry.getAllUnits()).filter(({ isWorker }) => !isWorker);
+  const units = Object.values(DefinitionRegistry.getAllUnits()).filter(
+    ({ isWorker, faction }) => !isWorker && faction === race
+  );
   const canFight = armies.player1.count > 0 && armies.player2.count > 0;
 
   return (
@@ -242,6 +246,23 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
             }`}
           >
             {count}
+          </button>
+        ))}
+      </div>
+
+      <div className="px-3 pt-2 flex gap-1" role="group" aria-label="Race">
+        {RACES.map(({ id, name }) => (
+          <button
+            key={id}
+            onClick={() => setRace(id)}
+            aria-pressed={race === id}
+            className={`flex-1 px-1 py-1 rounded text-xs transition-all ${
+              race === id
+                ? 'bg-void-600 text-white'
+                : 'bg-void-800/50 text-void-400 hover:bg-void-700 hover:text-white'
+            }`}
+          >
+            {name}
           </button>
         ))}
       </div>

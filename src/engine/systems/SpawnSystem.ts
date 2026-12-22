@@ -12,7 +12,6 @@ import { Velocity } from '../components/Velocity';
 import { Ability } from '../components/Ability';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
-import { DOMINION_ABILITIES } from '../components/Ability';
 import { debugSpawning } from '@/utils/debugLogger';
 import { getAltitude } from '@/data/models';
 import { deterministicDistance } from '@/utils/DeterministicMath';
@@ -113,26 +112,12 @@ export class SpawnSystem extends System {
     entity
       .add(new Transform(x, y, spawnHeight))
       .add(new Unit(definition))
-      .add(new Health(definition.maxHealth, definition.armor, this.getArmorType(definition)))
+      .add(Health.for(definition, this.getArmorType(definition)))
       .add(new Selectable(selectionRadius, playerId, visualScale, visualHeight, teamId))
       .add(new Velocity());
 
-    // Add abilities if the unit has any
-    if (definition.abilities && definition.abilities.length > 0) {
-      const maxEnergy = definition.maxEnergy ?? 0;
-      const energyRegen = definition.energyRegen ?? 0;
-      const abilityComponent = new Ability(maxEnergy, energyRegen);
-      abilityComponent.energy = definition.startingEnergy ?? maxEnergy;
-
-      for (const abilityId of definition.abilities) {
-        const abilityDef = DOMINION_ABILITIES[abilityId];
-        if (abilityDef) {
-          abilityComponent.addAbility(abilityDef);
-        }
-      }
-
-      entity.add(abilityComponent);
-    }
+    const ability = Ability.for(definition);
+    if (ability) entity.add(ability);
 
     if (data.lifetime !== undefined) {
       entity.get<Unit>('Unit')!.expiresAt = this.game.getGameTime() + data.lifetime;
@@ -228,7 +213,7 @@ export class SpawnSystem extends System {
     const entity = this.world.createEntity();
 
     // Create health component - full health if completed, 10% if under construction
-    const health = new Health(definition.maxHealth, definition.armor, 'structure');
+    const health = Health.for(definition, 'structure');
     if (completed) {
       health.current = definition.maxHealth;
     } else {
@@ -256,6 +241,8 @@ export class SpawnSystem extends System {
       .add(building)
       .add(health)
       .add(new Selectable(selectionRadius, playerId, 1, 0, teamId));
+    const ability = Ability.for(definition);
+    if (ability) entity.add(ability);
     if (WALL_DEFINITIONS[buildingType]) {
       entity.add(new Wall(WALL_DEFINITIONS[buildingType].isGate ?? false));
     }

@@ -1,3 +1,4 @@
+import { getFaction } from '@/data/factions';
 import { System } from '../ecs/System';
 import type { Entity } from '../ecs/Entity';
 import type { IGameInstance } from '../core/IGameInstance';
@@ -11,7 +12,12 @@ import { Unit } from '../components/Unit';
 import { isEnemy } from '../combat/TargetAcquisition';
 import { RecastNavigation } from '../pathfinding/RecastNavigation';
 import { getDamageMultiplier } from '@/data/combat/combat';
-import { deterministicDistance as distance } from '@/utils/DeterministicMath';
+import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import {
+  deterministicCos,
+  deterministicDistance as distance,
+  deterministicSin,
+} from '@/utils/DeterministicMath';
 
 interface Point {
   x: number;
@@ -63,6 +69,20 @@ const RANGE_TOLERANCE = 0.5;
 /** Jumping units may land at most this far from the requested point. */
 const MAX_LANDING_OFFSET = 3;
 
+/** A storm rages in bursts rather than striking once. */
+const STORM_BURSTS = 6;
+const BURROW_REGENERATION = 4;
+const SPAWNED_GNATS = 3;
+
+/** Orders that a buried creature has to come up for. */
+const SURFACING_ORDERS = new Set<GameCommand['type']>([
+  'MOVE',
+  'ATTACK',
+  'ATTACK_MOVE',
+  'PATROL',
+  'STOP',
+]);
+
 const SPEED_BUFF_ABILITIES = new Set(['afterburners', 'boost']);
 const MODE_ABILITIES = new Set([
   'transform_inferno',
@@ -70,6 +90,9 @@ const MODE_ABILITIES = new Set([
   'bombardment_mode',
   'high_impact_payload',
 ]);
+
+/** Abilities with which each unit moves itself. */
+const LEAPS = new Set(['jet_pack', 'phase_step']);
 
 export class AbilitySystem extends System {
   public readonly name = 'AbilitySystem';
@@ -82,7 +105,10 @@ export class AbilitySystem extends System {
     this.game.eventBus.on('command:ability', this.handleAbilityCommand.bind(this));
     this.game.eventBus.on('command:received', (command: GameCommand) => {
       if (command.queue) return;
-      for (const id of command.entityIds) this.pendingCasts.delete(id);
+      for (const id of command.entityIds) {
+        this.pendingCasts.delete(id);
+        if (SURFACING_ORDERS.has(command.type)) this.surface(this.world.getEntity(id));
+      }
     });
   }
 
@@ -106,7 +132,7 @@ export class AbilitySystem extends System {
     const isTargeted = definition.targetType !== 'self' && definition.targetType !== 'none';
     // One caster is enough for a targeted ability, except when each unit moves itself
     const chosen =
-      isTargeted && definition.id !== 'jet_pack' && target.position
+      isTargeted && !LEAPS.has(definition.id) && target.position
         ? [this.findClosest(casters, target.position)]
         : casters;
 
@@ -188,7 +214,13 @@ export class AbilitySystem extends System {
     switch (abilityId) {
       case 'snipe':
       case 'heal':
+      case 'mend':
         return unit?.isBiological ? null : 'Must target a biological unit';
+      case 'overcharge':
+      case 'quicken':
+        return target.get<Building>('Building')?.canProduce.length
+          ? null
+          : 'Must target a building that produces units';
       case 'interference_matrix':
         return unit?.isMechanical ? null : 'Must target a mechanical unit';
       case 'anti_armor_missile':
@@ -328,6 +360,56 @@ export class AbilitySystem extends System {
         });
         return true;
 
+      case 'psionic_storm':
+        this.rageStorm(point!, radius, damage, duration, playerId);
+        return true;
+
+      case 'acid_barrage':
+        this.strikeArea(id, 1.2, {
+          position: point!,
+          radius,
+          damage,
+          edgeFraction: 0.5,
+          attacker: playerId,
+          hits: { ground: true },
+        });
+        return true;
+
+      case 'detonate':
+        return this.detonate(caster, damage, radius, playerId);
+
+      case 'restore_shields':
+        return this.restoreShields(caster, radius, definition.damage ?? 0);
+
+      case 'overcharge':
+      case 'quicken': {
+        const building = target!.get<Building>('Building')!;
+        building.boostedUntil = this.game.getGameTime() + duration;
+        this.emitEffect(id, this.getPosition(target!), { duration, radius: building.width * 0.8 });
+        return true;
+      }
+
+      case 'recall':
+        return this.recall(caster, point!, radius);
+
+      case 'phase_step':
+        return point !== undefined && this.jump(caster, point, 'phase_step');
+
+      case 'burrow':
+        return this.toggleBurrow(caster, unit);
+
+      case 'mend':
+        target!.get<Health>('Health')!.heal(damage);
+        this.emitEffect('mend', this.getPosition(target!));
+        return true;
+
+      case 'plant_tendril':
+        return this.plantTendril(caster, point!);
+
+      case 'spawn_gnats':
+        this.spawnGnats(caster, duration, playerId);
+        return true;
+
       case 'nuke':
         this.launchNuke(point!, damage, radius, playerId);
         return true;
@@ -415,6 +497,148 @@ export class AbilitySystem extends System {
       entityId: caster.id,
       isCloaked: unit.isCloaked,
     });
+  }
+
+  private rageStorm(
+    position: Point,
+    radius: number,
+    damage: number,
+    duration: number,
+    attacker: string
+  ): void {
+    this.emitEffect('psionic_storm', position, { radius, duration });
+    for (let burst = 0; burst < STORM_BURSTS; burst++) {
+      this.schedule((burst / STORM_BURSTS) * duration, () =>
+        this.damageArea({
+          position,
+          radius,
+          damage: damage / STORM_BURSTS,
+          edgeFraction: 1,
+          attacker,
+          hitsEveryone: true,
+        })
+      );
+    }
+  }
+
+  private detonate(caster: Entity, damage: number, radius: number, attacker: string): boolean {
+    const position = { ...this.getPosition(caster) };
+    this.damageArea({
+      position,
+      radius,
+      damage,
+      edgeFraction: 0.4,
+      attacker,
+      hits: { ground: true },
+    });
+    this.emitEffect('detonate', position, { radius });
+    caster.get<Health>('Health')!.applyDamageRaw(Infinity, this.game.getGameTime());
+    return true;
+  }
+
+  private restoreShields(caster: Entity, radius: number, amount: number): boolean {
+    let isUseful = false;
+    for (const entity of this.getUnitsNear(this.getPosition(caster), radius)) {
+      const health = entity.get<Health>('Health')!;
+      if (this.isHostile(caster, entity) || health.isDead()) continue;
+      if (health.shield >= health.maxShield) continue;
+      health.shield = Math.min(health.maxShield, health.shield + amount);
+      isUseful = true;
+    }
+    if (!isUseful) {
+      this.reportError(caster, 'No shields to restore nearby');
+      return false;
+    }
+    this.emitEffect('restore_shields', this.getPosition(caster), { radius });
+    return true;
+  }
+
+  /** Brings a player's own units to the caster. */
+  private recall(caster: Entity, from: Point, radius: number): boolean {
+    const home = this.getPosition(caster);
+    const navigation = RecastNavigation.getInstance();
+    let count = 0;
+    for (const entity of this.getUnitsNear(from, radius)) {
+      const unit = entity.get<Unit>('Unit')!;
+      if (entity.id === caster.id || this.getOwner(entity) !== this.getOwner(caster)) continue;
+      // In rings around the caster, so that they do not land on top of each other
+      const ring = 1 + Math.floor(count / 8);
+      const angle = ((count % 8) / 8) * Math.PI * 2;
+      const wanted = {
+        x: home.x + deterministicCos(angle) * ring * 2,
+        y: home.y + deterministicSin(angle) * ring * 2,
+      };
+      const landing = unit.isFlying
+        ? wanted
+        : navigation.findNearestPoint(wanted.x, wanted.y, unit.movementDomain);
+      if (!landing) continue;
+      this.moveTo(entity, unit, landing);
+      count++;
+    }
+    if (count === 0) {
+      this.reportError(caster, 'None of your units are there');
+      return false;
+    }
+    this.emitEffect('recall', from, { radius });
+    this.emitEffect('recall', home, { radius });
+    return true;
+  }
+
+  private moveTo(entity: Entity, unit: Unit, { x, y }: Point): void {
+    const transform = entity.get<Transform>('Transform')!;
+    transform.x = x;
+    transform.y = y;
+    transform.z = this.game.getTerrainHeightAt(x, y);
+    unit.clearTarget();
+    this.world.unitGrid.update(entity.id, x, y, unit.collisionRadius);
+  }
+
+  /** Buried creatures cannot be seen, heal quickly and only strike what comes close. */
+  private toggleBurrow(caster: Entity, unit: Unit | undefined): boolean {
+    if (!unit?.canCloak) return false;
+    if (unit.isCloaked) {
+      this.surface(caster);
+      return true;
+    }
+    unit.clearTarget();
+    unit.setCloak(true);
+    unit.isHoldingPosition = true;
+    caster.get<Health>('Health')!.regeneration += BURROW_REGENERATION;
+    this.emitEffect('burrow', this.getPosition(caster));
+    return true;
+  }
+
+  private surface(entity: Entity | undefined): void {
+    const unit = entity?.get<Unit>('Unit');
+    if (!entity || !unit?.isCloaked || !UNIT_DEFINITIONS[unit.unitId]?.burrows) return;
+    unit.setCloak(false);
+    unit.isHoldingPosition = false;
+    entity.get<Health>('Health')!.regeneration -= BURROW_REGENERATION;
+    this.emitEffect('burrow', this.getPosition(entity));
+  }
+
+  private plantTendril(caster: Entity, { x, y }: Point): boolean {
+    const playerId = this.getOwner(caster);
+    const spot = { x: Math.round(x), y: Math.round(y) };
+    if (!this.game.territorySystem.isCovered('growth', spot.x, spot.y, playerId)) {
+      this.reportError(caster, 'Must be placed on growth');
+      return false;
+    }
+    if (!this.game.isValidBuildingPlacement(spot.x, spot.y, 1, 1, undefined, true)) {
+      this.reportError(caster, 'Cannot build there');
+      return false;
+    }
+    this.game.eventBus.emit('building:spawn', { buildingType: 'tendril', ...spot, playerId });
+    return true;
+  }
+
+  private spawnGnats(caster: Entity, lifetime: number, playerId: string): void {
+    const { x, y } = this.getPosition(caster);
+    for (let i = 0; i < SPAWNED_GNATS; i++) {
+      const position = { x: x + (i - 1) * 1.5, y: y + 1.5 };
+      this.game.eventBus.emit('unit:spawn', { unitType: 'gnat', ...position, playerId, lifetime });
+    }
+    this.emitEffect('spawn_gnats', { x, y });
   }
 
   private toggleSubmerge(caster: Entity, unit: Unit | undefined): boolean {
@@ -570,7 +794,7 @@ export class AbilitySystem extends System {
     const spot = RecastNavigation.getInstance().findNearestPoint(point.x, point.y, 'ground');
     const { x, y } = spot ?? point;
     this.game.eventBus.emit('unit:spawn', {
-      unitType: 'fabricator',
+      unitType: getFaction('dominion').roles.worker,
       x,
       y,
       playerId,

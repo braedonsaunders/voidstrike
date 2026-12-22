@@ -6,19 +6,20 @@ the graphics up again when the graphics card stops responding.
 
 ## What draws what (`src/rendering`)
 
-| File                                                   | Draws                                                   |
-| ------------------------------------------------------ | ------------------------------------------------------- |
-| `EnvironmentManager`                                   | Owns the light, ground, water, weather and scenery      |
-| `Terrain`, `tsl/TerrainMaterial`                       | The ground, cliffs, ramps and chasms                    |
-| `GroundCover`, `DecorationField`                       | Grass and pebbles; trees, rocks and watch towers        |
-| `EntityRenderer`                                       | Owns everything that takes part in the match            |
-| `UnitRenderer`, `BuildingRenderer`, `ResourceRenderer` | Models                                                  |
-| `EntityOverlays`                                       | Selection rings, health bars and dashed paths           |
-| `OrderPaths`, `OrderMarkers`, `RangeRings`             | Orders and ranges                                       |
-| `effects/`                                             | Shots, explosions, smoke, marks on the ground           |
-| `MapOverlay`                                           | Heights, threats and building sites, painted on the map |
-| `DamageNumbers`                                        | A 2D canvas on top, there only while it is needed       |
-| `tsl/GameRenderPipeline`                               | Turns all of it into the final image                    |
+| File                                                   | Draws                                                       |
+| ------------------------------------------------------ | ----------------------------------------------------------- |
+| `EnvironmentManager`                                   | Owns the light, ground, water, weather and scenery          |
+| `Terrain`, `tsl/TerrainMaterial`                       | The ground, cliffs, ramps and chasms                        |
+| `GroundCover`, `DecorationField`                       | Grass and pebbles; trees, rocks and watch towers            |
+| `EntityRenderer`                                       | Owns everything that takes part in the match                |
+| `UnitRenderer`, `BuildingRenderer`, `ResourceRenderer` | Models                                                      |
+| `EntityOverlays`                                       | Selection rings, health bars and dashed paths               |
+| `OrderPaths`, `OrderMarkers`, `RangeRings`             | Orders and ranges                                           |
+| `effects/`                                             | Shots, explosions, smoke, marks on the ground               |
+| `TerritoryLayer`                                       | Growth of the Swarm and power fields, painted on the ground |
+| `MapOverlay`                                           | Heights, threats and building sites, painted on the map     |
+| `DamageNumbers`                                        | A 2D canvas on top, there only while it is needed           |
+| `tsl/GameRenderPipeline`                               | Turns all of it into the final image                        |
 
 Announcements and the countdown are React components (`MatchAnnouncements`).
 
@@ -51,6 +52,8 @@ preset for players who never chose one if the game is slow.
   from values per instance.
 - `BakedAnimation` stores the poses of all clips in a texture, so that an army of
   animated soldiers is still one draw call.
+- Creatures have no skeleton. `models/gait.ts` swings their legs, beats their wings and
+  lets tentacles drift in the vertex shader, from four numbers per creature.
 
 Sizes come from the files into `src/data/modelSizes.json`. The simulation never looks
 at them: what affects a match is in `src/data/unitDimensions.ts`.
@@ -66,6 +69,10 @@ Cliffs are shaped into rock and cells marked `void` drop into chasms, for the ey
 
 Each biome has two compressed texture arrays in `public/textures/ground` with one layer
 per material (`groundTextures.ts`), since WebGL allows no more than 16 textures.
+
+Growth and power fields are areas that the simulation publishes (`TerritorySystem`).
+`TerritoryLayer` paints them into a small picture of the map, five times a second at
+most, and the ground material turns that into wet flesh or a glowing grid.
 
 ## Worth knowing
 

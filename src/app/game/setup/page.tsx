@@ -101,6 +101,7 @@ export default function GameSetupPage() {
     joinLobby,
     leaveLobby,
     kickGuest,
+    chooseRace,
   } = useLobbySync({ playerName, isPublicLobby });
 
   // Game start handling
@@ -122,6 +123,7 @@ export default function GameSetupPage() {
     setFogOfWar,
     setPlayerSlotType,
     setPlayerSlotColor,
+    setPlayerSlotFaction,
     setPlayerSlotAIDifficulty,
     setPlayerSlotTeam,
     setPlayerSlotName,
@@ -330,6 +332,10 @@ export default function GameSetupPage() {
                     onTypeChange={(type) => setPlayerSlotType(slot.id, type)}
                     onColorChange={(colorId) => setPlayerSlotColor(slot.id, colorId)}
                     onDifficultyChange={(diff) => setPlayerSlotAIDifficulty(slot.id, diff)}
+                    onRaceChange={(race) => {
+                      if (isGuestMode) chooseRace(race);
+                      else setPlayerSlotFaction(slot.id, race);
+                    }}
                     onTeamChange={(team) => setPlayerSlotTeam(slot.id, team)}
                     onRemove={() => {
                       const guest = slot.isGuest && guests.find(({ slotId }) => slotId === slot.id);

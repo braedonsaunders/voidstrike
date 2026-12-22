@@ -9,6 +9,7 @@
  * layer then asks for whatever turns were missed.
  */
 
+import { isRace } from '@/data/races';
 import { debugNetworking } from '@/utils/debugLogger';
 import { useMultiplayerStore, type GuestInfo } from '@/store/multiplayerStore';
 import { calculateInputDelay } from '../LockstepSession';
@@ -49,6 +50,7 @@ export interface LobbyCallbacks {
   /** Assign a slot to a new guest, or return null when the lobby is full. */
   onGuestJoin: (name: string) => string | null;
   onGuestLeave: (slotId: string) => void;
+  onGuestRace: (slotId: string, race: string) => void;
   /** Throws when the map is not usable. */
   onCustomMap: (map: MapJson) => void;
   onLobbyState: (state: LobbyState, slotId: string) => void;
@@ -139,7 +141,8 @@ class LobbySession {
     const existing = this.guests.get(from);
     const name = String(request.name || 'Guest').slice(0, 24);
     const slotId =
-      existing?.slotId ?? (this.isMatchRunning ? null : (this.callbacks?.onGuestJoin(name) ?? null));
+      existing?.slotId ??
+      (this.isMatchRunning ? null : (this.callbacks?.onGuestJoin(name) ?? null));
     if (!slotId) {
       const reason = this.isMatchRunning ? 'The game has already started' : 'The lobby is full';
       await signaling
@@ -154,7 +157,14 @@ class LobbySession {
       onMessage: (message) => this.handleGuestMessage(from, message),
       onLost: () => this.handleGuestLost(from, link),
     });
-    const guest: Guest = { pubkey: from, name, slotId, link, dropTimer: existing?.dropTimer ?? null, sentMap: null };
+    const guest: Guest = {
+      pubkey: from,
+      name,
+      slotId,
+      link,
+      dropTimer: existing?.dropTimer ?? null,
+      sentMap: null,
+    };
     this.guests.set(from, guest);
     this.publishGuests();
 
@@ -207,6 +217,11 @@ class LobbySession {
       case 'requestTurns':
         this.relay(message, pubkey);
         this.deliver(message);
+        break;
+      case 'chooseRace':
+        if (!this.isMatchRunning && isRace(message.race)) {
+          this.callbacks?.onGuestRace(guest.slotId, message.race);
+        }
         break;
       case 'leave':
         guest.link.close();
@@ -341,9 +356,7 @@ class LobbySession {
             link = this.createHostLink(() => finish());
             link
               .acceptOffer(content.sdp)
-              .then((sdp) =>
-                signaling.publish(EVENT_KINDS.answer, [['p', from]], { sdp, attempt })
-              )
+              .then((sdp) => signaling.publish(EVENT_KINDS.answer, [['p', from]], { sdp, attempt }))
               .catch(finish);
           }
         ),
@@ -400,6 +413,11 @@ class LobbySession {
       },
     });
     return link;
+  }
+
+  /** Ask the host to change what this guest plays. */
+  public chooseRace(race: string): void {
+    this.hostLink?.send({ type: 'chooseRace', race });
   }
 
   private handleHostMessage(message: PeerMessage): void {
@@ -523,9 +541,7 @@ class LobbySession {
       link.send({ type: 'relayLatency', rtt: worst });
     }
     const relayed = this.hostLink ? this.otherLinkRtt : 0;
-    this.matchHandler?.onInputDelay(
-      calculateInputDelay(rtt + relayed, jitter, SIMULATION_TICK_MS)
-    );
+    this.matchHandler?.onInputDelay(calculateInputDelay(rtt + relayed, jitter, SIMULATION_TICK_MS));
   }
 
   // ==================== LIFECYCLE ====================

@@ -63,6 +63,24 @@ export class Ability extends Component {
     }
   }
 
+  /** What a unit or building with this definition can do, if it can do anything. */
+  public static for(definition: {
+    abilities?: string[];
+    maxEnergy?: number;
+    energyRegen?: number;
+    startingEnergy?: number;
+  }): Ability | null {
+    const { abilities = [], maxEnergy = 0, energyRegen = 0, startingEnergy } = definition;
+    if (abilities.length === 0) return null;
+    const ability = new Ability(
+      maxEnergy,
+      energyRegen,
+      abilities.flatMap((id) => DOMINION_ABILITIES[id] ?? [])
+    );
+    ability.energy = startingEnergy ?? maxEnergy;
+    return ability;
+  }
+
   public addAbility(definition: AbilityDefinition): void {
     this.abilities.set(definition.id, {
       definition,

@@ -18,7 +18,13 @@ const SECONDARY_BUTTON =
   'rounded-md bg-black/35 px-6 py-3.5 text-sm font-medium text-white/90 backdrop-blur-xs ' +
   'transition-colors hover:bg-black/60 hover:text-white';
 
-const FACTS = ['19 units', '22 buildings', '6 maps and an editor', 'Computer and online opponents'];
+const FACTS = [
+  '3 races',
+  '42 units',
+  '40 buildings',
+  '6 maps and an editor',
+  'Computer and online opponents',
+];
 
 export default function Home() {
   // The server does not know the player's settings, so they apply once the page has loaded

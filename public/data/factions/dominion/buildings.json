@@ -21,7 +21,8 @@
     "canUpgradeTo": [
       "orbital_station",
       "bastion"
-    ]
+    ],
+    "isBase": true
   },
   "orbital_station": {
     "id": "orbital_station",
@@ -52,7 +53,8 @@
     ],
     "maxEnergy": 200,
     "energyRegen": 0.7875,
-    "startingEnergy": 50
+    "startingEnergy": 50,
+    "isBase": true
   },
   "bastion": {
     "id": "bastion",
@@ -77,7 +79,8 @@
     "attackDamage": 40,
     "attackSpeed": 0.71,
     "projectileType": "shell_tank",
-    "splashRadius": 1.25
+    "splashRadius": 1.25,
+    "isBase": true
   },
   "supply_cache": {
     "id": "supply_cache",
@@ -111,7 +114,8 @@
     "armor": 1,
     "sightRange": 16,
     "canProduce": [],
-    "canResearch": []
+    "canResearch": [],
+    "isExtractor": true
   },
   "infantry_bay": {
     "id": "infantry_bay",

@@ -1,0 +1,61 @@
+{
+  "phase_step": {
+    "id": "phase_step",
+    "name": "Phase Step",
+    "description": "Step through space to a nearby place",
+    "cooldown": 10,
+    "energyCost": 0,
+    "range": 8,
+    "targetType": "point",
+    "hotkey": "E",
+    "requiresResearch": "phase_step_training"
+  },
+  "psionic_storm": {
+    "id": "psionic_storm",
+    "name": "Psionic Storm",
+    "description": "A storm that hurts everything in an area for 3 seconds, friend and foe",
+    "cooldown": 2,
+    "energyCost": 75,
+    "range": 9,
+    "targetType": "point",
+    "hotkey": "T",
+    "damage": 65,
+    "aoeRadius": 2.2,
+    "duration": 3,
+    "requiresResearch": "storm_mastery"
+  },
+  "restore_shields": {
+    "id": "restore_shields",
+    "name": "Restore Shields",
+    "description": "Restore 60 shields to nearby units",
+    "cooldown": 5,
+    "energyCost": 50,
+    "range": 0,
+    "targetType": "self",
+    "hotkey": "R",
+    "damage": 60,
+    "aoeRadius": 6
+  },
+  "overcharge": {
+    "id": "overcharge",
+    "name": "Overcharge",
+    "description": "A production building works 60% faster for 15 seconds",
+    "cooldown": 1,
+    "energyCost": 50,
+    "range": 0,
+    "targetType": "ally",
+    "hotkey": "E",
+    "duration": 15
+  },
+  "recall": {
+    "id": "recall",
+    "name": "Recall",
+    "description": "Bring your units from anywhere to this ship",
+    "cooldown": 30,
+    "energyCost": 75,
+    "range": 0,
+    "targetType": "point",
+    "hotkey": "R",
+    "aoeRadius": 5
+  }
+}

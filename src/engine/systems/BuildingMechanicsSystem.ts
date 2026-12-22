@@ -190,13 +190,7 @@ export class BuildingMechanicsSystem extends System {
     const y = Math.round(command.position.y);
 
     if (
-      !this.game.isValidBuildingPlacement(
-        x,
-        y,
-        building.width,
-        building.height,
-        command.buildingId
-      )
+      !this.game.isValidBuildingPlacement(x, y, building.width, building.height, command.buildingId)
     ) {
       this.game.eventBus.emit('building:landingFailed', {
         buildingId: command.buildingId,
@@ -571,6 +565,8 @@ export class BuildingMechanicsSystem extends System {
     if (building.attackDamage <= 0 || building.attackRange <= 0) return;
     if (!building.canAttack(gameTime)) return;
     if (building.state !== 'complete') return;
+    const { playerId } = selectable;
+    if (!this.game.territorySystem.isSupplied(building, transform, playerId)) return;
 
     const target = findBuildingTarget(this.world, {
       transform,

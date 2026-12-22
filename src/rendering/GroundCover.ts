@@ -90,6 +90,9 @@ export class GroundCover {
   private readonly group = new THREE.Group();
   private readonly ground: THREE.DataTexture;
   private readonly uFocus = uniform(new THREE.Vector2());
+  private readonly nothing = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  /** Where the Swarm has overgrown everything else, in red. */
+  private readonly growth = texture(this.nothing);
   private readonly layers: Layer[];
 
   constructor(scene: THREE.Scene, map: MapData, terrain: Terrain) {
@@ -118,6 +121,10 @@ export class GroundCover {
       uSide.value = Math.ceil(AREA * Math.sqrt(density * amount));
       geometry.instanceCount = uSide.value ** 2;
     }
+  }
+
+  public setGrowth(picture: THREE.Texture | null): void {
+    this.growth.value = picture ?? this.nothing;
   }
 
   public update(focus: THREE.Vector3): void {
@@ -153,7 +160,8 @@ export class GroundCover {
       const ground = textureLoad(this.ground, texel).toVar();
       const patch: THREE.Node<'vec2'> = spot.div(23).add(vec2(seed * 0.37));
       const clumps = texture(getNoiseTexture(), patch, 0).r;
-      const cover = ground.g.mul(
+      const overgrown = this.growth.sample(spot.div(vec2(map.width, map.height))).level(float(0)).r;
+      const cover = ground.g.mul(step(overgrown, 0.3)).mul(
         step(
           random(3)
             .mul(0.35)
@@ -211,6 +219,7 @@ export class GroundCover {
   public dispose(): void {
     this.group.removeFromParent();
     this.ground.dispose();
+    this.nothing.dispose();
     for (const { mesh, geometry } of this.layers) {
       geometry.dispose();
       (mesh.material as THREE.Material).dispose();

@@ -47,6 +47,21 @@ export class Health extends Component {
     this.lastDamageTime = 0;
   }
 
+  /** For a unit or building with these properties. */
+  public static for(
+    definition: {
+      maxHealth: number;
+      armor: number;
+      regeneration?: number;
+      maxShield?: number;
+      shieldRegeneration?: number;
+    },
+    armorType: ArmorType
+  ): Health {
+    const { maxHealth, armor, regeneration, maxShield, shieldRegeneration } = definition;
+    return new Health(maxHealth, armor, armorType, regeneration, maxShield, shieldRegeneration);
+  }
+
   /** Armor after temporary effects. */
   public getArmor(): number {
     return Math.max(0, this.armor + this.armorModifier);
@@ -60,11 +75,7 @@ export class Health extends Component {
    * Apply damage directly without armor reduction.
    * Used when damage has already been calculated with armor factored in (e.g., projectile impacts).
    */
-  public applyDamageRaw(
-    amount: number,
-    gameTime: number,
-    attacker: string | null = null
-  ): number {
+  public applyDamageRaw(amount: number, gameTime: number, attacker: string | null = null): number {
     // God mode - no damage
     if (this.isInvincible) return 0;
 
@@ -98,6 +109,9 @@ export class Health extends Component {
   }
 
   public regenerate(deltaTime: number, gameTime: number): void {
+    // The dead are only removed at the end of a tick, and must not come back before
+    if (this.isDead()) return;
+
     // Health regeneration
     if (this.regeneration > 0 && this.current < this.max) {
       this.current = Math.min(this.max, this.current + this.regeneration * deltaTime);

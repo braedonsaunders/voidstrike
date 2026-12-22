@@ -37,48 +37,29 @@ function initializeTestDefinitions(): void {
     return;
   }
 
-  // Load the Dominion faction data
-  const manifest = loadJSON<FactionManifest>('factions/dominion/manifest.json');
-  const units = loadJSON<Record<string, UnitDefinition>>('factions/dominion/units.json');
-  const buildings = loadJSON<Record<string, BuildingDefinition>>('factions/dominion/buildings.json');
-  const research = loadJSON<Record<string, ResearchDefinition>>('factions/dominion/research.json');
-  const abilities = loadJSON<Record<string, AbilityDefinition>>('factions/dominion/abilities.json');
-  const wallUpgrades = loadJSON<Record<string, WallUpgradeDefinition>>('factions/dominion/wall_upgrades.json');
+  const { factions } = loadJSON<{ factions: string[] }>('game.json');
+  for (const id of factions) {
+    const load = <T>(file: string): T => loadJSON<T>(`factions/${id}/${file}`);
+    const manifest = load<FactionManifest>('manifest.json');
+    const buildings = load<Record<string, BuildingDefinition>>(manifest.buildingsFile);
+    const { researchModule = {}, productionModule = {} } = manifest.addonUnits ?? {};
 
-  // Extract wall definitions from buildings
-  const walls: Record<string, BuildingDefinition & { isWall: true }> = {};
-  for (const [id, building] of Object.entries(buildings)) {
-    if ((building as { isWall?: boolean }).isWall) {
-      walls[id] = building as BuildingDefinition & { isWall: true };
-    }
+    DefinitionRegistry.registerFaction(id, {
+      manifest,
+      units: load<Record<string, UnitDefinition>>(manifest.unitsFile),
+      buildings,
+      research: load<Record<string, ResearchDefinition>>(manifest.researchFile),
+      abilities: load<Record<string, AbilityDefinition>>(manifest.abilitiesFile),
+      walls: Object.fromEntries(
+        Object.entries(buildings).filter(([, building]) => 'isWall' in building && building.isWall)
+      ) as Record<string, BuildingDefinition & { isWall: true }>,
+      wallUpgrades: manifest.wallUpgradesFile
+        ? load<Record<string, WallUpgradeDefinition>>(manifest.wallUpgradesFile)
+        : undefined,
+      unitTypes: (manifest.unitTypes ?? {}) as Record<string, UnitCategory>,
+      addonUnits: { researchModule, productionModule },
+    });
   }
-
-  // Register the faction with the DefinitionRegistry
-  DefinitionRegistry.registerFaction('dominion', {
-    manifest: {
-      ...manifest,
-      // Ensure required fields are present
-      id: manifest.id || 'dominion',
-      name: manifest.name || 'Dominion',
-      description: manifest.description || '',
-      color: manifest.color || '#4A90D9',
-      unitsFile: manifest.unitsFile || 'units.json',
-      buildingsFile: manifest.buildingsFile || 'buildings.json',
-      researchFile: manifest.researchFile || 'research.json',
-      abilitiesFile: manifest.abilitiesFile || 'abilities.json',
-    },
-    units,
-    buildings,
-    research,
-    abilities,
-    walls,
-    wallUpgrades,
-    unitTypes: (manifest.unitTypes || {}) as Record<string, UnitCategory>,
-    addonUnits: {
-      researchModule: manifest.addonUnits?.researchModule || {},
-      productionModule: manifest.addonUnits?.productionModule || {},
-    },
-  });
 }
 
 // Initialize definitions when this module is loaded

@@ -26,6 +26,31 @@ const COLLISION_RADII: Record<string, number> = {
   leviathan: 2.2,
   hunter: 1.5,
   kraken: 1.5,
+
+  attendant: 0.5,
+  acolyte: 0.6,
+  sentinel: 0.8,
+  shade: 0.6,
+  arbiter: 0.6,
+  aegis: 1.1,
+  lancer: 1.1,
+  monolith: 1.3,
+  wisp: 0.5,
+  seraph: 1.2,
+  halo: 2.2,
+
+  grub: 0.5,
+  ripper: 0.5,
+  spitter: 0.7,
+  bloater: 0.6,
+  stalker: 0.9,
+  ravager: 1,
+  behemoth: 1.4,
+  matriarch: 1,
+  drifter: 0.9,
+  gnat: 0.9,
+  sporecaster: 1.3,
+  hivelord: 2.2,
 };
 
 /** Attack ranges are measured from this far away from the middle of a unit. */

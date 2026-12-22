@@ -128,6 +128,23 @@ export const PARTICLE_LOOKS = {
     start: new Color(0x3a332c),
     end: new Color(0x221e1a),
   },
+  /** Acid and blood. */
+  drop: {
+    ...BASE,
+    shape: SHAPE.spot,
+    lifetime: [0.35, 0.8],
+    speed: [2, 6],
+    size: [0.08, 0.2],
+    growth: 0.6,
+    gravity: -13,
+    drag: 0.8,
+    opacity: 0.95,
+    additive: 0.35,
+    stretch: 1.6,
+    glow: 2.2,
+    start: glowing(0xa8f020, 2),
+    end: glowing(0x406008, 1),
+  },
   flash: {
     ...BASE,
     shape: SHAPE.spot,

@@ -65,17 +65,30 @@ simulation code.
 
 ## Data
 
-| Path                             | Content                                              |
-| -------------------------------- | ---------------------------------------------------- |
-| `public/data/factions/dominion/` | Units, buildings, abilities, research, wall upgrades |
-| `src/data/models.ts`             | Models: glow, lamps, exhaust, flying heights         |
-| `src/data/graphicsSettings.ts`   | Low, medium, high, ultra                             |
-| `public/audio/*.config.json`     | Which sound plays when                               |
-| `src/data/`                      | Balance rules, AI plans, engine constants            |
-| `src/data/maps/json/`            | The included maps                                    |
+| Path                           | Content                                           |
+| ------------------------------ | ------------------------------------------------- |
+| `public/data/factions/{race}/` | Units, buildings, abilities, research, build menu |
+| `src/data/models.ts`           | Models: glow, lamps, exhaust, flying heights      |
+| `src/data/graphicsSettings.ts` | Low, medium, high, ultra                          |
+| `public/audio/*.config.json`   | Which sound plays when                            |
+| `src/data/`                    | Balance rules, AI plans, engine constants         |
+| `src/data/maps/json/`          | The included maps                                 |
 
 To add a unit or building, add its data and model there. The command card, the tech
 tree and the AI's lists come from the definitions.
+
+### Adding a race
+
+1. A folder in `public/data/factions/` with `manifest.json` and the files it names, and
+   its ID in `public/data/game.json`. IDs of units and buildings must be new.
+2. Its entry in `src/data/races.ts`, for the lobby.
+3. How the computer plays it, in `src/data/ai/factions/`, imported in `AICoordinator.ts`.
+4. Models and icons ([art guide](../reference/art.md)).
+
+The manifest says who the workers are, how buildings come about (`construction`) and what
+is in the build menu. Rules that only some races have hang on definitions, never on the
+race: `needsTerritory`, `territory`, `maxShield`, `regeneration`, `warpsUnits`,
+`broodSize`, `likesGrowth`, `burrows`. `tests/simulation/races.test.ts` covers them.
 
 ## Maps and the editor
 

@@ -7,6 +7,7 @@
  * that die or receive other orders can never keep a mining slot.
  */
 
+import { isBase } from '@/data/factions';
 import { System } from '../ecs/System';
 import type { Entity } from '../ecs/Entity';
 import type { World } from '../ecs/World';
@@ -35,12 +36,6 @@ const MINERAL_LINE_RADIUS = 15;
 
 /** Furthest a worker looks for a replacement when its resource runs out. */
 const REASSIGN_RADIUS = 60;
-
-const DROP_OFF_BUILDINGS: ReadonlySet<string> = new Set([
-  'headquarters',
-  'orbital_station',
-  'bastion',
-]);
 
 interface DropOff {
   transform: Transform;
@@ -204,7 +199,7 @@ export class ResourceSystem extends System {
     this.dropOffs = [];
     for (const entity of this.world.getEntitiesWith('Building', 'Transform', 'Selectable')) {
       const building = entity.get<Building>('Building')!;
-      if (!DROP_OFF_BUILDINGS.has(building.buildingId) || !building.isComplete()) continue;
+      if (!isBase(building.buildingId) || !building.isComplete()) continue;
       this.dropOffs.push({
         building,
         transform: entity.get<Transform>('Transform')!,

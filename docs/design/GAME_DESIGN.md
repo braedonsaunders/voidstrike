@@ -8,34 +8,115 @@ VOIDSTRIKE is a browser-based real-time strategy game built with modern web tech
 
 **"Zero-friction competitive RTS"** - Click and play from any browser, no downloads required.
 
-## Faction Design
+## Races
 
-### The Dominion (Humans)
+Three races share the same resources, workers and controls, and differ in how they
+build, survive and win. Everything about them is data in `public/data/factions/`.
 
-- **Theme**: Military industrial complex
-- **Playstyle**: Versatile, defensive, siege warfare
-- **Unique Mechanics**:
-  - Siege modes (units transform)
-  - Bunkers and fortifications
-  - Healing/repair units
+|                    | Dominion                         | Synthesis                                | Swarm                              |
+| ------------------ | -------------------------------- | ---------------------------------------- | ---------------------------------- |
+| **Theme**          | Military industry                | Machines that woke up                    | A hive that devours worlds         |
+| **Army**           | Versatile, best behind its tanks | Few units, strong and expensive          | Many units, cheap and fast         |
+| **Construction**   | A worker builds                  | Arrives by itself, the worker can leave  | The worker turns into the building |
+| **Where to build** | Anywhere                         | In a power field                         | On growth                          |
+| **Survival**       | Repair, healing, walls, bunkers  | Shields recover after 5 seconds of peace | Everything heals all the time      |
+| **Its own trick**  | Siege modes, buildings can fly   | Warps infantry into any power field      | Runs 30% faster on growth          |
 
-### The Synthesis (Machine Consciousness)
+### The Synthesis
 
-- **Theme**: Transcendent AI collective
-- **Playstyle**: Powerful but expensive, shield-based
-- **Unique Mechanics**:
-  - Warp-in (instant unit deployment)
-  - Shield regeneration
-  - Psionic abilities
+- **Power.** Sanctums and Conduits power the ground around them at once. A building
+  without power stands still: it neither trains, researches nor shoots. Losing one
+  Conduit can switch off half a base.
+- **Shields.** Damage hits shields first. They start to recover 5 seconds after the last
+  hit, health never does.
+- **Warping in.** Units of a Gateway or Foundry appear at its rally point if that lies in
+  a power field. Everywhere else they walk there.
 
-### The Swarm (Organic Hive)
+| Unit          | Cost      | Supply | HP        | Armor | Speed | Range | Damage      | Role                                                                 |
+| ------------- | --------- | ------ | --------- | ----- | ----- | ----- | ----------- | -------------------------------------------------------------------- |
+| **Attendant** | 50m       | 1      | 20 + 20   | 0     | 4.8   | 1     | 5 × 0.7/s   | Gathers resources and opens the gates through which buildings arrive |
+| **Acolyte**   | 100m      | 2      | 65 + 45   | 0     | 3.9   | 1     | 10 × 0.83/s | Sturdy swordsman                                                     |
+| **Sentinel**  | 125m/50p  | 2      | 70 + 50   | 1     | 4.1   | 6     | 11 × 0.75/s | Hovering marksman                                                    |
+| **Shade**     | 125m/125p | 2      | 40 + 80   | 1     | 4.2   | 1     | 45 × 0.6/s  | Assassin that is always cloaked                                      |
+| **Arbiter**   | 50m/150p  | 2      | 40 + 60   | 0     | 3.4   | 6     | 8 × 0.6/s   | Psionic sage                                                         |
+| **Aegis**     | 275m/100p | 4      | 190 + 90  | 1     | 3.6   | 6     | 20 × 1.0/s  | Towering guardian with twin cannons that shred armor                 |
+| **Lancer**    | 150m/125p | 3      | 110 + 80  | 1     | 5.4   | 7     | 20 × 0.62/s | Fast hover tank with a piercing beam                                 |
+| **Monolith**  | 300m/200p | 6      | 180 + 120 | 1     | 2.6   | 11    | 40 × 0.35/s | Slow siege engine that outranges every defense                       |
+| **Wisp**      | 25m/75p   | 1      | 30 + 20   | 0     | 3.6   | -     | -           | Tiny cloaked observer that sees hidden enemies                       |
+| **Seraph**    | 150m/100p | 2      | 85 + 70   | 0     | 5.6   | 6     | 11 × 0.9/s  | Swift fighter that hunts other aircraft                              |
+| **Halo**      | 350m/250p | 6      | 300 + 260 | 2     | 3.0   | 8     | 25 × 0.85/s | Majestic warship                                                     |
 
-- **Theme**: Adaptive biological horror
-- **Playstyle**: Cheap, fast, overwhelming
-- **Unique Mechanics**:
-  - Creep spread (terrain control)
-  - Unit morphing/evolution
-  - Passive regeneration
+| Building      | Cost      | Size | HP         | Requires | What it does                                                                   |
+| ------------- | --------- | ---- | ---------- | -------- | ------------------------------------------------------------------------------ |
+| **Sanctum**   | 400m      | 5×5  | 1000 + 750 | -        | Main structure. Summons Attendants and powers the ground around it.            |
+| **Conduit**   | 100m      | 2×2  | 200 + 200  | -        | Provides supply and the power that other buildings need.                       |
+| **Siphon**    | 75m       | 2×2  | 300 + 300  | -        | Draws plasma from a geyser.                                                    |
+| **Gateway**   | 175m      | 3×3  | 500 + 500  | Conduit  | Warps in infantry. Set its rally point in a power field and they appear there. |
+| **Archive**   | 150m      | 3×3  | 550 + 550  | Gateway  | Knowledge of ages. Improves weapons, armor and shields.                        |
+| **Foundry**   | 150m/100p | 3×3  | 550 + 550  | Gateway  | Assembles hovering war machines.                                               |
+| **Obelisk**   | 125m      | 2×2  | 150 + 150  | Archive  | Defense tower. Hits ground and air, and reveals hidden enemies.                |
+| **Reliquary** | 150m/100p | 3×3  | 500 + 500  | Gateway  | Home of the sages. Unlocks psionic warriors.                                   |
+| **Starforge** | 150m/150p | 3×3  | 600 + 600  | Foundry  | Shapes aircraft and warships out of light.                                     |
+
+| Ability             | Used by | Energy | Effect                                                                                  |
+| ------------------- | ------- | ------ | --------------------------------------------------------------------------------------- |
+| **Phase Step**      | Acolyte | -      | Step through space to a nearby place (research first)                                   |
+| **Psionic Storm**   | Arbiter | 75     | A storm that hurts everything in an area for 3 seconds, friend and foe (research first) |
+| **Restore Shields** | Arbiter | 50     | Restore 60 shields to nearby units                                                      |
+| **Overcharge**      | Sanctum | 50     | A production building works 60% faster for 15 seconds                                   |
+| **Recall**          | Halo    | 75     | Bring your units from anywhere to this ship                                             |
+
+### The Swarm
+
+- **Growth.** Hives and Tendrils spread living ground, slowly, and it dies when they do.
+  Creatures on it are 30% faster, no matter whose growth it is.
+- **Morphing.** Workers are used up by the building they turn into, so the Swarm has to
+  keep training them.
+- **Broods.** Rippers hatch in pairs.
+- **Regeneration.** Creatures and buildings heal slowly, buried Stalkers quickly.
+
+| Unit            | Cost      | Supply | HP  | Armor | Speed | Range | Damage      | Role                                                          |
+| --------------- | --------- | ------ | --- | ----- | ----- | ----- | ----------- | ------------------------------------------------------------- |
+| **Grub**        | 50m       | 1      | 40  | 0     | 4.8   | 1     | 5 × 0.7/s   | Gathers resources and grows into buildings                    |
+| **Ripper**      | 50m for 2 | 1      | 25  | 0     | 5.2   | 1     | 4 × 0.9/s   | Fast claws that hatch in pairs                                |
+| **Spitter**     | 75m/25p   | 1      | 75  | 0     | 4.4   | 5     | 9 × 0.75/s  | Sprays acid at ground and air                                 |
+| **Bloater**     | 25m/25p   | 0.5    | 30  | 0     | 4.9   | 1     | 30 × 1/s    | Runs at the enemy and bursts, dissolving everything around it |
+| **Stalker**     | 100m/75p  | 2      | 110 | 1     | 4.3   | 6     | 18 × 0.6/s  | Ambusher that strikes from under the ground                   |
+| **Ravager**     | 125m/100p | 3      | 140 | 1     | 3.4   | 8     | 20 × 0.55/s | Living artillery                                              |
+| **Behemoth**    | 300m/200p | 6      | 430 | 2     | 3.7   | 1.6   | 30 × 0.8/s  | A walking mountain                                            |
+| **Matriarch**   | 150m      | 2      | 175 | 1     | 2.6   | 5     | 9 × 0.9/s   | Mother of the brood                                           |
+| **Drifter**     | 75m       | 1      | 150 | 0     | 2.6   | -     | -           | Slow floating watcher that senses hidden enemies              |
+| **Gnat**        | 100m/75p  | 2      | 95  | 0     | 5.8   | 4     | 8 × 1.05/s  | Swarming flyer that dives on workers and stragglers           |
+| **Sporecaster** | 150m/125p | 3      | 130 | 1     | 3.2   | 9     | 20 × 0.5/s  | Floating bombardier                                           |
+| **Hivelord**    | 300m/250p | 6      | 450 | 2     | 2.5   | 7     | 26 × 0.75/s | Colossal beast of the sky that carries its own swarm          |
+
+| Building          | Cost      | Size | HP   | Requires     | What it does                                                       |
+| ----------------- | --------- | ---- | ---- | ------------ | ------------------------------------------------------------------ |
+| **Hive**          | 350m      | 5×5  | 1500 | -            | Heart of the brood. Hatches Grubs and feeds the growth around it.  |
+| **Warren**        | 75m       | 2×2  | 350  | -            | Burrows in which the brood sleeps. Provides supply.                |
+| **Gullet**        | 50m       | 2×2  | 500  | -            | Swallows plasma from a geyser.                                     |
+| **Spawning Pit**  | 175m      | 3×3  | 900  | Warren       | Hatches the small and the quick.                                   |
+| **Evolution Den** | 75m       | 3×3  | 750  | Spawning Pit | Breeds sharper claws and thicker hides.                            |
+| **Bone Forge**    | 150m/100p | 3×3  | 1100 | Spawning Pit | Raises the great beasts of the brood.                              |
+| **Aerie**         | 150m/125p | 3×3  | 850  | Spawning Pit | Nest of everything that flies.                                     |
+| **Thornspire**    | 100m      | 2×2  | 300  | Spawning Pit | Lashes out at anything that comes near, and senses hidden enemies. |
+| **Tendril**       | Matriarch | 1×1  | 75   | -            | Root node that spreads growth. Planted by a Matriarch.             |
+
+| Ability           | Used by   | Energy | Effect                                                                               |
+| ----------------- | --------- | ------ | ------------------------------------------------------------------------------------ |
+| **Burst**         | Bloater   | -      | Burst right here, dissolving everything around                                       |
+| **Burrow**        | Stalker   | -      | Hide under the ground, heal quickly and strike whatever comes close (research first) |
+| **Acid Barrage**  | Ravager   | -      | Lob acid that burns an area on the ground                                            |
+| **Plant Tendril** | Matriarch | 25     | Grow a root node that spreads growth                                                 |
+| **Mend**          | Matriarch | 50     | Heal 100 health of a creature                                                        |
+| **Quicken**       | Matriarch | 25     | A building hatches 60% faster for 25 seconds                                         |
+| **Release Gnats** | Hivelord  | 75     | Release three Gnats that live for 25 seconds                                         |
+
+### Balance
+
+`npx tsx scripts/duels.mts <race> <race>` lets equally expensive groups of units fight,
+`npx tsx scripts/balance.mts` whole matches between computers, on every map and from both
+sides. Neither replaces playing, but both show quickly when a number is far off.
 
 ## Resource System
 
@@ -140,32 +221,27 @@ The AI manages air units as an independent tactical arm:
 - Switches to Assault mode when ground threats dominate (1.5x threshold)
 - More aggressive mode-switching than previous 2x threshold
 
-**Air Production Priority**:
-
-- Valkyrie: priority 54 (primary air unit)
-- Specter: priority 52 (cloaked strike)
-- Dreadnought: priority 58 (capital ship)
-- Air Superiority response: priority 75 when enemy has air
-- Emergency anti-air: priority 95 on all difficulties
-
 ### AI Personality System
 
 Each AI player is assigned a personality that determines its strategic behavior, army composition, and build order selection. In multi-AI games, personalities are varied so no two AIs play identically.
 
-| Personality    | Style            | Early Game                             | Late Game                             |
-| -------------- | ---------------- | -------------------------------------- | ------------------------------------- |
-| **Balanced**   | Well-rounded     | Trooper/Breacher/Vanguard mix          | Diverse army with all unit types      |
-| **Aggressive** | Fast pressure    | Scorcher/Vanguard heavy, early attacks | Valkyrie/Specter focused              |
-| **Defensive**  | Fortify & tech   | Trooper/Breacher/Devastator            | Colossus/Dreadnought deathball        |
-| **Economic**   | Greedy expansion | Light defense, fast expand             | Colossus/Dreadnought/Operative heavy  |
-| **Cheese**     | All-in rush      | Scorcher/Vanguard rush                 | Pivots to Valkyrie/Devastator if held |
-| **Turtle**     | Slow & steady    | Trooper/Devastator behind defenses     | Colossus/Dreadnought siege force      |
+| Personality    | Style            | Army                                    |
+| -------------- | ---------------- | --------------------------------------- |
+| **Balanced**   | Well-rounded     | A bit of everything                     |
+| **Economic**   | Greedy expansion | The same, but later and from more bases |
+| **Aggressive** | Fast pressure    | Fast and cheap units, raids on workers  |
+| **Cheese**     | All-in rush      | The same, but at once                   |
+| **Defensive**  | Fortify and tech | Long range and heavy units              |
+| **Turtle**     | Slow and steady  | The same, behind towers                 |
+
+What each race wants is described in `src/data/ai/factions/`, and `createFactionAI` turns
+it into rules.
 
 Personality affects:
 
 - **Build order selection**: Each personality prefers matching build order styles (e.g., aggressive AI picks aggressive openers)
 - **Composition goals**: Per-phase army composition targets that drive production scoring
-- **Macro rules**: Personality-filtered rules for extra production buildings, earlier expansions, etc.
+- **Expansion**: Economic AIs take their second base earlier
 - **Attack timing**: More aggressive personalities attack earlier and with smaller armies
 
 ### Damage Types
@@ -181,7 +257,6 @@ Personality affects:
 - **Armored** - Vehicles, heavy units
 - **Massive** - Capital ships, structures
 - **Naval** - Ships and submarines
-- **Shields** - Synthesis units (regenerates)
 
 ## Naval Combat
 
@@ -452,9 +527,9 @@ The combat system uses the elevation system:
 
 ## Building Construction System
 
-### Dominion Construction Mechanics
+### Dominion Construction
 
-The Dominion faction uses worker-based construction where Fabricators physically construct buildings:
+Fabricators have to stay until a building is finished:
 
 **Construction Flow:**
 
@@ -477,12 +552,13 @@ The Dominion faction uses worker-based construction where Fabricators physically
 - If the building is destroyed, assigned workers are released
 
 **Building States:**
-| State | Description |
-|-------|-------------|
+
+| State                | Description                                       |
+| -------------------- | ------------------------------------------------- |
 | `waiting_for_worker` | Blueprint placed, worker assigned but not arrived |
-| `constructing` | Worker actively building, health increasing |
-| `paused` | Construction started but no worker present |
-| `complete` | Building finished, fully operational |
+| `constructing`       | Worker actively building, health increasing       |
+| `paused`             | Construction started but no worker present        |
+| `complete`           | Building finished, fully operational              |
 
 **Right-Click on Buildings:**
 

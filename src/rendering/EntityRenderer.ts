@@ -16,6 +16,7 @@ import { OrderMarkers } from './OrderMarkers';
 import { OrderPaths } from './OrderPaths';
 import { RangeRings } from './RangeRings';
 import { ResourceRenderer } from './ResourceRenderer';
+import { TerritoryLayer } from './TerritoryLayer';
 import { UnitRenderer } from './UnitRenderer';
 import { WatchTowers } from './WatchTowers';
 
@@ -37,6 +38,7 @@ export class EntityRenderer {
   private readonly orderMarkers: OrderMarkers;
   private readonly ranges: RangeRings;
   private readonly towers: WatchTowers;
+  private readonly territory: TerritoryLayer;
 
   constructor(
     scene: THREE.Scene,
@@ -71,7 +73,14 @@ export class EntityRenderer {
       getHeightAt,
       (entityId) => RenderStateWorldAdapter.getInstance().getProjectilePosition(entityId)
     );
-    this.abilities = new AbilityEffects(eventBus, this.combat, this.marks, getHeightAt);
+    this.abilities = new AbilityEffects(
+      eventBus,
+      this.combat,
+      this.particles,
+      this.marks,
+      lights,
+      getHeightAt
+    );
     this.trails = new UnitTrails(world, terrain, this.particles);
     this.orders = new OrderPaths(eventBus, world, this.overlays, getHeightAt);
     this.orderMarkers = new OrderMarkers(eventBus, world, this.marks);
@@ -82,6 +91,9 @@ export class EntityRenderer {
       this.overlays,
       getHeightAt,
       () => RenderStateWorldAdapter.getInstance().getWatchTowers()
+    );
+    this.territory = new TerritoryLayer(terrain.mapData, environment, world, () =>
+      RenderStateWorldAdapter.getInstance().getTerritory()
     );
     this.applySettings(settings);
   }
@@ -101,7 +113,9 @@ export class EntityRenderer {
     this.towers.update(deltaSeconds);
     this.overlays.end();
     this.trails.update(deltaSeconds, camera);
+    this.territory.update(deltaSeconds);
     this.combat.update(deltaSeconds);
+    this.abilities.update(deltaSeconds);
     this.particles.update(deltaSeconds);
     this.marks.update(deltaSeconds);
   }
@@ -110,6 +124,7 @@ export class EntityRenderer {
     this.orders.dispose();
     this.orderMarkers.dispose();
     this.towers.dispose();
+    this.territory.dispose();
     this.abilities.dispose();
     this.combat.dispose();
     this.units.dispose();

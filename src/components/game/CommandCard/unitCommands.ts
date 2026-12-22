@@ -2,7 +2,9 @@ import { InputManager } from '@/engine/input/InputManager';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { WALL_DEFINITIONS } from '@/data/buildings/walls';
 import { useGameStore, type CommandTargetMode } from '@/store/gameStore';
-import { ADVANCED_BUILDINGS, BASIC_BUILDINGS, WALL_BUILDINGS } from './constants';
+import type { FactionManifest } from '@/engine/definitions/types';
+import { getFaction } from '@/data/factions';
+import { WALL_BUILDINGS } from './constants';
 import {
   canAfford,
   getAbilityCommands,
@@ -13,16 +15,16 @@ import {
 import type { CommandButtonData, MenuMode } from './types';
 
 interface UnitComponent {
+  faction: string;
   isWorker: boolean;
   canRepair: boolean;
   autocastRepair: boolean;
 }
 
-const BUILD_MENUS: Record<Exclude<MenuMode, 'main'>, string[]> = {
-  build_basic: BASIC_BUILDINGS,
-  build_advanced: ADVANCED_BUILDINGS,
-  build_walls: WALL_BUILDINGS,
-};
+function getBuildings(menuMode: Exclude<MenuMode, 'main'>, race: FactionManifest): string[] {
+  if (menuMode === 'build_walls') return WALL_BUILDINGS;
+  return menuMode === 'build_basic' ? race.buildMenu.basic : race.buildMenu.advanced;
+}
 
 export function getUnitCommands(
   context: CommandContext,
@@ -103,10 +105,12 @@ export function getUnitCommands(
     );
   }
 
+  const race = getFaction(unit.faction);
   if (unit.isWorker) {
     commands.push(
       {
         id: 'build_basic',
+        icon: race.roles.supply,
         label: 'Build',
         shortcut: 'B',
         action: () => setMenuMode('build_basic'),
@@ -114,19 +118,22 @@ export function getUnitCommands(
       },
       {
         id: 'build_advanced',
+        icon: race.buildMenu.advanced[0],
         label: 'Advanced',
         shortcut: 'V',
         action: () => setMenuMode('build_advanced'),
         tooltip: 'Advanced structures',
-      },
-      {
+      }
+    );
+    if (race.hasWalls) {
+      commands.push({
         id: 'build_walls',
         label: 'Walls',
         shortcut: 'W',
         action: () => setMenuMode('build_walls'),
         tooltip: 'Walls and gates',
-      }
-    );
+      });
+    }
   }
   return commands;
 }
@@ -138,7 +145,8 @@ function getBuildMenu(
 ): CommandButtonData[] {
   const completed = getCompletedBuildings();
 
-  const buildings = BUILD_MENUS[menuMode].flatMap((id): CommandButtonData[] => {
+  const race = getFaction(context.entity.get<UnitComponent>('Unit')!.faction);
+  const buildings = getBuildings(menuMode, race).flatMap((id): CommandButtonData[] => {
     const definition = BUILDING_DEFINITIONS[id] ?? WALL_DEFINITIONS[id];
     if (!definition) return [];
 

@@ -227,7 +227,9 @@ describe('Projectile Type Definitions', () => {
         expect(typeof def.speed).toBe('number');
         expect(typeof def.turnRate).toBe('number');
         expect(typeof def.arcHeight).toBe('number');
-        expect(['bullet', 'plasma', 'missile', 'shell', 'laser', 'none']).toContain(def.trailType);
+        expect(['bullet', 'plasma', 'missile', 'shell', 'laser', 'acid', 'none']).toContain(
+          def.trailType
+        );
         expect(typeof def.scale).toBe('number');
       }
     });

@@ -1,3 +1,4 @@
+import { isBase } from '@/data/factions';
 import { System } from '../ecs/System';
 import { Transform } from '../components/Transform';
 import { Unit } from '../components/Unit';
@@ -13,15 +14,15 @@ import { BehaviorTreeRunner, globalBlackboard } from '../ai/BehaviorTree';
 import { UnitBehaviorType, createBehaviorTree } from '../ai/UnitBehaviors';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 // Import data-driven AI configuration for micro behavior
-import { DOMINION_AI_CONFIG } from '@/data/ai/factions/dominion';
+import { SHARED_AI } from '@/data/ai/shared';
 // Import AI Worker Manager for off-thread micro decisions
 
 // Configuration - now uses data-driven config where available
 // PERF: Increased from 5 to 8 ticks (400ms at 20 TPS) to reduce behavior tree evaluation frequency
-const MICRO_UPDATE_INTERVAL = DOMINION_AI_CONFIG.micro.global.updateInterval;
+const MICRO_UPDATE_INTERVAL = SHARED_AI.micro.updateInterval;
 const KITE_COOLDOWN_TICKS = 10; // Will be per-unit from config.micro.unitBehaviors
-const THREAT_ASSESSMENT_INTERVAL = DOMINION_AI_CONFIG.micro.global.threatUpdateInterval;
-const FOCUS_FIRE_THRESHOLD = DOMINION_AI_CONFIG.micro.global.focusFireThreshold;
+const THREAT_ASSESSMENT_INTERVAL = SHARED_AI.micro.threatUpdateInterval;
+const FOCUS_FIRE_THRESHOLD = SHARED_AI.micro.focusFireThreshold;
 const TRANSFORM_DECISION_INTERVAL = 20; // Update transform decision every 20 ticks (1 second at 20 TPS)
 /** A deployed Devastator can hit targets this far away. */
 const DEPLOYED_RANGE = 13;
@@ -56,9 +57,6 @@ interface ThreatInfo {
   dps: number;
   unitType: string;
 }
-
-// Unit priority for focus fire (higher = more important to kill) - from data-driven config
-const UNIT_PRIORITY: Record<string, number> = DOMINION_AI_CONFIG.tactical.unitPriorities;
 
 export class AIMicroSystem extends System {
   public readonly name = 'AIMicroSystem';
@@ -417,7 +415,7 @@ export class AIMicroSystem extends System {
 
       if (selectable.playerId !== playerId) continue;
 
-      if (building.buildingId === 'headquarters' || building.buildingId === 'orbital_station') {
+      if (isBase(building.buildingId)) {
         return { x: transform.x, y: transform.y };
       }
     }
@@ -470,11 +468,11 @@ export class AIMicroSystem extends System {
       const dist = distance(transform.x, transform.y, nearbyTransform.x, nearbyTransform.y);
 
       const dps = nearbyUnit.attackDamage * nearbyUnit.attackSpeed;
-      const priority = UNIT_PRIORITY[nearbyUnit.unitId] || 50;
+      const priority = UNIT_DEFINITIONS[nearbyUnit.unitId]?.targetPriority ?? 50;
       const healthPercent = nearbyHealth.getHealthPercent();
 
       // Threat score calculation using data-driven weights from config
-      const threatWeights = DOMINION_AI_CONFIG.tactical.threatWeights;
+      const threatWeights = SHARED_AI.threatWeights;
       const distanceFactor = Math.max(0, 1 - dist / threatRange) * threatWeights.distance;
       const damageFactor = (dps / 20) * threatWeights.damage;
       const priorityFactor = (priority / 100) * threatWeights.priority;
@@ -859,14 +857,6 @@ export class AIMicroSystem extends System {
 
 // ==================== COUNTER-BUILDING LOGIC ====================
 
-export interface EnemyComposition {
-  infantry: number;
-  vehicles: number;
-  air: number;
-  workers: number;
-  total: number;
-}
-
 export interface ThreatAnalysis {
   // Number of enemy air units attacking our units that can't fight back
   uncounterableAirThreats: number;
@@ -878,22 +868,9 @@ export interface ThreatAnalysis {
   antiAirUnitCount: number;
 }
 
-export interface CounterRecommendation {
-  unitsToBuild: Array<{ unitId: string; priority: number }>;
-  buildingsToBuild: Array<{ buildingId: string; priority: number }>;
-}
-
-// Counter matrix: what counters what - from data-driven config
-const _COUNTER_MATRIX: Record<string, string[]> = DOMINION_AI_CONFIG.tactical.counterMatrix;
-
 // PERF: Cache for enemy composition analysis (avoids O(n) scan every AI decision)
 const COMPOSITION_CACHE_DURATION = 40; // Ticks before cache expires
-const compositionCache: Map<string, { tick: number; composition: EnemyComposition }> = new Map();
 const threatGapsCache: Map<string, { tick: number; analysis: ThreatAnalysis }> = new Map();
-const counterRecommendationCache: Map<
-  string,
-  { tick: number; recommendation: CounterRecommendation }
-> = new Map();
 
 /**
  * Get current game tick from the global game instance
@@ -911,57 +888,6 @@ function getCachedGameTick(): number {
  */
 export function setAnalysisCacheGameInstance(game: IGameInstance): void {
   _cachedGameInstance = game;
-}
-
-export function analyzeEnemyComposition(
-  world: import('../ecs/World').World,
-  myPlayerId: string
-): EnemyComposition {
-  // PERF: Check cache first
-  const currentTick = getCachedGameTick();
-  const cached = compositionCache.get(myPlayerId);
-  if (cached && currentTick - cached.tick < COMPOSITION_CACHE_DURATION) {
-    return cached.composition;
-  }
-
-  const composition: EnemyComposition = {
-    infantry: 0,
-    vehicles: 0,
-    air: 0,
-    workers: 0,
-    total: 0,
-  };
-
-  const units = world.getEntitiesWith('Unit', 'Selectable', 'Health');
-
-  for (const entity of units) {
-    const unit = entity.get<Unit>('Unit')!;
-    const selectable = entity.get<Selectable>('Selectable')!;
-    const health = entity.get<Health>('Health')!;
-
-    if (selectable.playerId === myPlayerId) continue;
-    if (health.isDead()) continue;
-
-    const def = UNIT_DEFINITIONS[unit.unitId];
-    if (!def) continue;
-
-    composition.total++;
-
-    if (unit.isWorker) {
-      composition.workers++;
-    } else if (unit.isFlying) {
-      composition.air++;
-    } else if (def.isMechanical) {
-      composition.vehicles++;
-    } else {
-      composition.infantry++;
-    }
-  }
-
-  // PERF: Cache result for future calls
-  compositionCache.set(myPlayerId, { tick: currentTick, composition });
-
-  return composition;
 }
 
 /**
@@ -1056,108 +982,4 @@ export function analyzeThreatGaps(
   threatGapsCache.set(myPlayerId, { tick: currentTick, analysis });
 
   return analysis;
-}
-
-export function getCounterRecommendation(
-  world: import('../ecs/World').World,
-  myPlayerId: string,
-  myBuildingCounts: Map<string, number>
-): CounterRecommendation {
-  // PERF: Check cache first - recommendation depends on enemy composition which changes slowly
-  // Building counts are passed in but change infrequently, so tick-based cache is still valid
-  const currentTick = getCachedGameTick();
-  const cached = counterRecommendationCache.get(myPlayerId);
-  if (cached && currentTick - cached.tick < COMPOSITION_CACHE_DURATION) {
-    return cached.recommendation;
-  }
-
-  const enemyComp = analyzeEnemyComposition(world, myPlayerId);
-  const threatGaps = analyzeThreatGaps(world, myPlayerId);
-  const recommendation: CounterRecommendation = {
-    unitsToBuild: [],
-    buildingsToBuild: [],
-  };
-
-  // URGENT: Being attacked by air units we can't hit - highest priority!
-  // This triggers when enemy air is actively threatening our ground-only units
-  if (threatGaps.uncounterableAirThreats > 0 || (enemyComp.air > 0 && !threatGaps.hasAntiAir)) {
-    // Calculate urgency based on how many threats we can't counter
-    const urgency = Math.min(15, 10 + threatGaps.uncounterableAirThreats);
-
-    // Prioritize units that can attack air
-    // Trooper is cheapest and most accessible anti-air
-    recommendation.unitsToBuild.push({ unitId: 'trooper', priority: urgency });
-    // Valkyrie is dedicated anti-air (in fighter mode, air-only)
-    recommendation.unitsToBuild.push({ unitId: 'valkyrie', priority: urgency - 1 });
-    // Colossus can attack both ground and air with heavy damage
-    recommendation.unitsToBuild.push({ unitId: 'colossus', priority: urgency - 2 });
-    // Specter can attack both as well
-    recommendation.unitsToBuild.push({ unitId: 'specter', priority: urgency - 3 });
-
-    // If we don't have a hangar, we need one urgently for valkyries/specters
-    if (!myBuildingCounts.get('hangar')) {
-      recommendation.buildingsToBuild.push({ buildingId: 'hangar', priority: urgency });
-    }
-    // Infantry bay for troopers (usually already have, but just in case)
-    if (!myBuildingCounts.get('infantry_bay')) {
-      recommendation.buildingsToBuild.push({ buildingId: 'infantry_bay', priority: urgency - 1 });
-    }
-  }
-
-  // Heavy air -> Build valkyries, colossus, troopers (general counter, lower priority than urgent)
-  if (enemyComp.air > enemyComp.total * 0.3) {
-    recommendation.unitsToBuild.push({ unitId: 'valkyrie', priority: 10 });
-    recommendation.unitsToBuild.push({ unitId: 'trooper', priority: 8 });
-    recommendation.unitsToBuild.push({ unitId: 'colossus', priority: 7 });
-
-    if (!myBuildingCounts.get('hangar')) {
-      recommendation.buildingsToBuild.push({ buildingId: 'hangar', priority: 10 });
-    }
-  }
-
-  // Heavy vehicles -> Build devastators, breachers
-  if (enemyComp.vehicles > enemyComp.total * 0.4) {
-    recommendation.unitsToBuild.push({ unitId: 'devastator', priority: 10 });
-    recommendation.unitsToBuild.push({ unitId: 'breacher', priority: 8 });
-
-    if (!myBuildingCounts.get('forge')) {
-      recommendation.buildingsToBuild.push({ buildingId: 'forge', priority: 10 });
-    }
-  }
-
-  // Heavy infantry -> Build scorchers, infernos
-  if (enemyComp.infantry > enemyComp.total * 0.5) {
-    recommendation.unitsToBuild.push({ unitId: 'scorcher', priority: 9 });
-    recommendation.unitsToBuild.push({ unitId: 'inferno', priority: 8 });
-    recommendation.unitsToBuild.push({ unitId: 'devastator', priority: 7 });
-  }
-
-  // Balanced -> Mixed composition (but favor units that can attack air for versatility)
-  if (recommendation.unitsToBuild.length === 0) {
-    recommendation.unitsToBuild.push({ unitId: 'trooper', priority: 7 }); // Can attack air
-    recommendation.unitsToBuild.push({ unitId: 'breacher', priority: 6 }); // Can attack air
-    recommendation.unitsToBuild.push({ unitId: 'lifter', priority: 5 }); // Support
-  }
-
-  // Sort by priority and remove duplicates (keep highest priority version)
-  const seenUnits = new Set<string>();
-  recommendation.unitsToBuild.sort((a, b) => b.priority - a.priority);
-  recommendation.unitsToBuild = recommendation.unitsToBuild.filter((u) => {
-    if (seenUnits.has(u.unitId)) return false;
-    seenUnits.add(u.unitId);
-    return true;
-  });
-
-  const seenBuildings = new Set<string>();
-  recommendation.buildingsToBuild.sort((a, b) => b.priority - a.priority);
-  recommendation.buildingsToBuild = recommendation.buildingsToBuild.filter((b) => {
-    if (seenBuildings.has(b.buildingId)) return false;
-    seenBuildings.add(b.buildingId);
-    return true;
-  });
-
-  // PERF: Cache result for future calls
-  counterRecommendationCache.set(myPlayerId, { tick: currentTick, recommendation });
-
-  return recommendation;
 }

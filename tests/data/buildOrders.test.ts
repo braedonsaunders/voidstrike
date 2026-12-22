@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   FACTION_BUILD_ORDERS,
-  FACTION_UNIT_COMPOSITIONS,
   getBuildOrders,
   getRandomBuildOrder,
-  getUnitComposition,
-  selectUnitToBuild,
   getFactionsWithBuildOrders,
   validateBuildOrder,
   AIDifficulty,
@@ -83,44 +80,6 @@ describe('AI Build Orders', () => {
     });
   });
 
-  describe('FACTION_UNIT_COMPOSITIONS', () => {
-    it('defines compositions for factions with build orders', () => {
-      for (const faction of Object.keys(FACTION_BUILD_ORDERS)) {
-        expect(FACTION_UNIT_COMPOSITIONS[faction]).toBeDefined();
-      }
-    });
-
-    it('each faction has compositions for all difficulties', () => {
-      for (const faction of Object.keys(FACTION_UNIT_COMPOSITIONS)) {
-        const factionCompositions = FACTION_UNIT_COMPOSITIONS[faction];
-        for (const difficulty of difficulties) {
-          expect(factionCompositions[difficulty]).toBeDefined();
-          expect(typeof factionCompositions[difficulty]).toBe('object');
-        }
-      }
-    });
-
-    it('composition weights are positive numbers', () => {
-      for (const faction of Object.keys(FACTION_UNIT_COMPOSITIONS)) {
-        for (const difficulty of difficulties) {
-          const composition = FACTION_UNIT_COMPOSITIONS[faction][difficulty];
-          for (const [, weight] of Object.entries(composition)) {
-            expect(typeof weight).toBe('number');
-            expect(weight).toBeGreaterThan(0);
-          }
-        }
-      }
-    });
-
-    it('harder difficulties have more unit variety', () => {
-      for (const faction of Object.keys(FACTION_UNIT_COMPOSITIONS)) {
-        const easyUnits = Object.keys(FACTION_UNIT_COMPOSITIONS[faction].easy).length;
-        const insaneUnits = Object.keys(FACTION_UNIT_COMPOSITIONS[faction].insane).length;
-        expect(insaneUnits).toBeGreaterThanOrEqual(easyUnits);
-      }
-    });
-  });
-
   describe('getBuildOrders', () => {
     it('returns build orders for valid faction and difficulty', () => {
       const factions = Object.keys(FACTION_BUILD_ORDERS);
@@ -177,95 +136,6 @@ describe('AI Build Orders', () => {
           }
           // With enough seeds, we should see variety (though not guaranteed)
           expect(results.size).toBeGreaterThanOrEqual(1);
-        }
-      }
-    });
-  });
-
-  describe('getUnitComposition', () => {
-    it('returns composition for valid faction and difficulty', () => {
-      const factions = Object.keys(FACTION_UNIT_COMPOSITIONS);
-      if (factions.length > 0) {
-        const composition = getUnitComposition(factions[0], 'hard');
-        expect(typeof composition).toBe('object');
-        expect(Object.keys(composition).length).toBeGreaterThan(0);
-      }
-    });
-
-    it('returns empty object for unknown faction', () => {
-      const composition = getUnitComposition('unknown_faction', 'hard');
-      expect(composition).toEqual({});
-    });
-  });
-
-  describe('selectUnitToBuild', () => {
-    it('selects from available units with weights', () => {
-      const factions = Object.keys(FACTION_UNIT_COMPOSITIONS);
-      if (factions.length > 0) {
-        const random = createSeededRandom(12345);
-        const composition = FACTION_UNIT_COMPOSITIONS[factions[0]].hard;
-        const availableUnits = Object.keys(composition);
-
-        if (availableUnits.length > 0) {
-          const selected = selectUnitToBuild(factions[0], 'hard', availableUnits, random);
-          expect(availableUnits).toContain(selected);
-        }
-      }
-    });
-
-    it('returns first available if none have weights', () => {
-      const random = createSeededRandom(12345);
-      const selected = selectUnitToBuild('unknown_faction', 'hard', ['unit1', 'unit2'], random);
-      expect(selected).toBe('unit1');
-    });
-
-    it('returns null if no units available', () => {
-      const random = createSeededRandom(12345);
-      const selected = selectUnitToBuild('unknown_faction', 'hard', [], random);
-      expect(selected).toBeNull();
-    });
-
-    it('respects weight distribution', () => {
-      const factions = Object.keys(FACTION_UNIT_COMPOSITIONS);
-      if (factions.length > 0) {
-        const composition = FACTION_UNIT_COMPOSITIONS[factions[0]].insane;
-        const availableUnits = Object.keys(composition);
-
-        if (availableUnits.length > 1) {
-          // Run many selections and verify distribution roughly matches weights
-          const counts: Record<string, number> = {};
-          for (let seed = 0; seed < 1000; seed++) {
-            const random = createSeededRandom(seed);
-            const selected = selectUnitToBuild(factions[0], 'insane', availableUnits, random);
-            if (selected) {
-              counts[selected] = (counts[selected] || 0) + 1;
-            }
-          }
-
-          // Verify higher-weighted units appear more often (rough check)
-          const totalWeight = availableUnits.reduce((sum, u) => sum + (composition[u] || 0), 0);
-          for (const unit of availableUnits) {
-            const expectedRatio = (composition[unit] || 0) / totalWeight;
-            const actualRatio = (counts[unit] || 0) / 1000;
-            // Allow 20% deviation from expected ratio
-            expect(Math.abs(actualRatio - expectedRatio)).toBeLessThan(0.2);
-          }
-        }
-      }
-    });
-
-    it('filters to only available units', () => {
-      const factions = Object.keys(FACTION_UNIT_COMPOSITIONS);
-      if (factions.length > 0) {
-        const random = createSeededRandom(12345);
-        const composition = FACTION_UNIT_COMPOSITIONS[factions[0]].hard;
-        const allUnits = Object.keys(composition);
-
-        if (allUnits.length > 0) {
-          // Only allow first unit
-          const limitedUnits = [allUnits[0]];
-          const selected = selectUnitToBuild(factions[0], 'hard', limitedUnits, random);
-          expect(selected).toBe(allUnits[0]);
         }
       }
     });

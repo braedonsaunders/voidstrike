@@ -33,7 +33,13 @@ import { AudioManager } from '@/audio/AudioManager';
 import { loadGraphicsSettings, useUIStore } from '@/store/uiStore';
 import { DEFAULT_PRESET, findPreset } from '@/data/graphicsSettings';
 import { useGameStore } from '@/store/gameStore';
-import { isBattleSimulatorMode, isSpectatorMode, useGameSetupStore } from '@/store/gameSetupStore';
+import {
+  getLocalPlayerId,
+  isBattleSimulatorMode,
+  isSpectatorMode,
+  useGameSetupStore,
+} from '@/store/gameSetupStore';
+import { isCovered } from '@/engine/systems/TerritorySystem';
 import { canPlaceBuilding } from '@/engine/workers/placement';
 import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import { DamageNumbers } from '@/rendering/DamageNumbers';
@@ -329,6 +335,15 @@ export function useWebGPURenderer({
           (centerX: number, centerY: number, w: number, h: number) => {
             return canPlaceBuilding(game, getWorldProvider(), centerX, centerY, w, h);
           }
+        );
+        placementPreviewRef.current.setTerritoryCheck((kind, x, y) =>
+          isCovered(
+            RenderStateWorldAdapter.getInstance().getTerritory(),
+            kind,
+            x,
+            y,
+            getLocalPlayerId() ?? ''
+          )
         );
         scene.add(placementPreviewRef.current.group);
 

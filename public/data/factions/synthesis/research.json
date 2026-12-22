@@ -1,0 +1,263 @@
+{
+  "syn_weapons_1": {
+    "id": "syn_weapons_1",
+    "name": "Focused Energy Level 1",
+    "description": "Increases the attack damage of ground units.",
+    "faction": "synthesis",
+    "mineralCost": 100,
+    "plasmaCost": 100,
+    "researchTime": 114,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 1,
+    "nextLevel": "syn_weapons_2"
+  },
+  "syn_weapons_2": {
+    "id": "syn_weapons_2",
+    "name": "Focused Energy Level 2",
+    "description": "Increases the attack damage of ground units.",
+    "faction": "synthesis",
+    "mineralCost": 175,
+    "plasmaCost": 175,
+    "researchTime": 136,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 2,
+    "nextLevel": "syn_weapons_3",
+    "requirements": [
+      "syn_weapons_1",
+      "reliquary"
+    ]
+  },
+  "syn_weapons_3": {
+    "id": "syn_weapons_3",
+    "name": "Focused Energy Level 3",
+    "description": "Increases the attack damage of ground units.",
+    "faction": "synthesis",
+    "mineralCost": 250,
+    "plasmaCost": 250,
+    "researchTime": 157,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 3,
+    "requirements": [
+      "syn_weapons_2",
+      "reliquary"
+    ]
+  },
+  "syn_armor_1": {
+    "id": "syn_armor_1",
+    "name": "Hardened Ceramics Level 1",
+    "description": "Increases the armor of ground units.",
+    "faction": "synthesis",
+    "mineralCost": 100,
+    "plasmaCost": 100,
+    "researchTime": 114,
+    "effects": [
+      {
+        "type": "armor_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 1,
+    "nextLevel": "syn_armor_2"
+  },
+  "syn_armor_2": {
+    "id": "syn_armor_2",
+    "name": "Hardened Ceramics Level 2",
+    "description": "Increases the armor of ground units.",
+    "faction": "synthesis",
+    "mineralCost": 175,
+    "plasmaCost": 175,
+    "researchTime": 136,
+    "effects": [
+      {
+        "type": "armor_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 2,
+    "nextLevel": "syn_armor_3",
+    "requirements": [
+      "syn_armor_1",
+      "reliquary"
+    ]
+  },
+  "syn_armor_3": {
+    "id": "syn_armor_3",
+    "name": "Hardened Ceramics Level 3",
+    "description": "Increases the armor of ground units.",
+    "faction": "synthesis",
+    "mineralCost": 250,
+    "plasmaCost": 250,
+    "researchTime": 157,
+    "effects": [
+      {
+        "type": "armor_bonus",
+        "value": 1,
+        "unitTypes": [
+          "infantry",
+          "vehicle"
+        ]
+      }
+    ],
+    "level": 3,
+    "requirements": [
+      "syn_armor_2",
+      "reliquary"
+    ]
+  },
+  "syn_hulls_1": {
+    "id": "syn_hulls_1",
+    "name": "Radiant Hulls Level 1",
+    "description": "Increases the attack damage of aircraft and warships.",
+    "faction": "synthesis",
+    "mineralCost": 100,
+    "plasmaCost": 100,
+    "researchTime": 114,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "ship"
+        ]
+      }
+    ],
+    "level": 1,
+    "nextLevel": "syn_hulls_2"
+  },
+  "syn_hulls_2": {
+    "id": "syn_hulls_2",
+    "name": "Radiant Hulls Level 2",
+    "description": "Increases the attack damage of aircraft and warships.",
+    "faction": "synthesis",
+    "mineralCost": 175,
+    "plasmaCost": 175,
+    "researchTime": 136,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "ship"
+        ]
+      }
+    ],
+    "level": 2,
+    "nextLevel": "syn_hulls_3",
+    "requirements": [
+      "syn_hulls_1",
+      "starforge"
+    ]
+  },
+  "syn_hulls_3": {
+    "id": "syn_hulls_3",
+    "name": "Radiant Hulls Level 3",
+    "description": "Increases the attack damage of aircraft and warships.",
+    "faction": "synthesis",
+    "mineralCost": 250,
+    "plasmaCost": 250,
+    "researchTime": 157,
+    "effects": [
+      {
+        "type": "damage_bonus",
+        "value": 1,
+        "unitTypes": [
+          "ship"
+        ]
+      }
+    ],
+    "level": 3,
+    "requirements": [
+      "syn_hulls_2",
+      "starforge"
+    ]
+  },
+  "phase_step_training": {
+    "id": "phase_step_training",
+    "name": "Phase Step",
+    "description": "Lets Acolytes step through space over a short distance.",
+    "faction": "synthesis",
+    "mineralCost": 150,
+    "plasmaCost": 150,
+    "researchTime": 100,
+    "effects": [
+      {
+        "type": "ability_unlock",
+        "value": 1,
+        "targets": [
+          "acolyte"
+        ]
+      }
+    ]
+  },
+  "storm_mastery": {
+    "id": "storm_mastery",
+    "name": "Storm Mastery",
+    "description": "Lets Arbiters call down psionic storms.",
+    "faction": "synthesis",
+    "mineralCost": 150,
+    "plasmaCost": 150,
+    "researchTime": 79,
+    "effects": [
+      {
+        "type": "ability_unlock",
+        "value": 1,
+        "targets": [
+          "arbiter"
+        ]
+      }
+    ]
+  },
+  "seraph_engines": {
+    "id": "seraph_engines",
+    "name": "Light Engines",
+    "description": "Increases the speed of Seraphs.",
+    "faction": "synthesis",
+    "mineralCost": 100,
+    "plasmaCost": 100,
+    "researchTime": 79,
+    "effects": [
+      {
+        "type": "speed_bonus",
+        "value": 0.2,
+        "targets": [
+          "seraph"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,222 @@
+{
+  "hive": {
+    "id": "hive",
+    "name": "Hive",
+    "description": "Heart of the brood. Hatches Grubs and feeds the growth around it.",
+    "faction": "swarm",
+    "mineralCost": 350,
+    "plasmaCost": 0,
+    "buildTime": 71,
+    "width": 5,
+    "height": 5,
+    "maxHealth": 1500,
+    "armor": 1,
+    "sightRange": 26,
+    "canProduce": [
+      "grub",
+      "matriarch"
+    ],
+    "canResearch": [],
+    "regeneration": 1.5,
+    "supplyProvided": 11,
+    "isBase": true,
+    "territory": {
+      "kind": "growth",
+      "radius": 12
+    }
+  },
+  "warren": {
+    "id": "warren",
+    "name": "Warren",
+    "description": "Burrows in which the brood sleeps. Provides supply.",
+    "faction": "swarm",
+    "mineralCost": 75,
+    "plasmaCost": 0,
+    "buildTime": 18,
+    "width": 2,
+    "height": 2,
+    "maxHealth": 350,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [],
+    "canResearch": [],
+    "regeneration": 1.5,
+    "supplyProvided": 8,
+    "needsTerritory": "growth"
+  },
+  "gullet": {
+    "id": "gullet",
+    "name": "Gullet",
+    "description": "Swallows plasma from a geyser.",
+    "faction": "swarm",
+    "mineralCost": 50,
+    "plasmaCost": 0,
+    "buildTime": 21,
+    "width": 2,
+    "height": 2,
+    "maxHealth": 500,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [],
+    "canResearch": [],
+    "regeneration": 1.5,
+    "isExtractor": true
+  },
+  "spawning_pit": {
+    "id": "spawning_pit",
+    "name": "Spawning Pit",
+    "description": "Hatches the small and the quick.",
+    "faction": "swarm",
+    "mineralCost": 175,
+    "plasmaCost": 0,
+    "buildTime": 43,
+    "width": 3,
+    "height": 3,
+    "maxHealth": 900,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [
+      "ripper",
+      "spitter",
+      "bloater",
+      "stalker"
+    ],
+    "canResearch": [],
+    "regeneration": 1.5,
+    "requirements": [
+      "warren"
+    ],
+    "needsTerritory": "growth"
+  },
+  "evolution_den": {
+    "id": "evolution_den",
+    "name": "Evolution Den",
+    "description": "Breeds sharper claws and thicker hides.",
+    "faction": "swarm",
+    "mineralCost": 75,
+    "plasmaCost": 0,
+    "buildTime": 25,
+    "width": 3,
+    "height": 3,
+    "maxHealth": 750,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [],
+    "canResearch": [
+      "swarm_claws_1",
+      "swarm_claws_2",
+      "swarm_claws_3",
+      "swarm_hide_1",
+      "swarm_hide_2",
+      "swarm_hide_3",
+      "swarm_wings_1",
+      "swarm_wings_2",
+      "swarm_wings_3",
+      "adrenal_glands",
+      "burrowing"
+    ],
+    "regeneration": 1.5,
+    "requirements": [
+      "spawning_pit"
+    ],
+    "needsTerritory": "growth"
+  },
+  "bone_forge": {
+    "id": "bone_forge",
+    "name": "Bone Forge",
+    "description": "Raises the great beasts of the brood.",
+    "faction": "swarm",
+    "mineralCost": 150,
+    "plasmaCost": 100,
+    "buildTime": 43,
+    "width": 3,
+    "height": 3,
+    "maxHealth": 1100,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [
+      "ravager",
+      "behemoth"
+    ],
+    "canResearch": [],
+    "regeneration": 1.5,
+    "requirements": [
+      "spawning_pit"
+    ],
+    "needsTerritory": "growth"
+  },
+  "aerie": {
+    "id": "aerie",
+    "name": "Aerie",
+    "description": "Nest of everything that flies.",
+    "faction": "swarm",
+    "mineralCost": 150,
+    "plasmaCost": 125,
+    "buildTime": 43,
+    "width": 3,
+    "height": 3,
+    "maxHealth": 850,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [
+      "drifter",
+      "gnat",
+      "sporecaster",
+      "hivelord"
+    ],
+    "canResearch": [],
+    "regeneration": 1.5,
+    "requirements": [
+      "spawning_pit"
+    ],
+    "needsTerritory": "growth"
+  },
+  "thornspire": {
+    "id": "thornspire",
+    "name": "Thornspire",
+    "description": "Lashes out at anything that comes near, and senses hidden enemies.",
+    "faction": "swarm",
+    "mineralCost": 100,
+    "plasmaCost": 0,
+    "buildTime": 22,
+    "width": 2,
+    "height": 2,
+    "maxHealth": 300,
+    "armor": 1,
+    "sightRange": 20,
+    "canProduce": [],
+    "canResearch": [],
+    "regeneration": 1.5,
+    "attackRange": 7,
+    "attackDamage": 18,
+    "attackSpeed": 0.8,
+    "projectileType": "acid_spit",
+    "isDetector": true,
+    "detectionRange": 9,
+    "requirements": [
+      "spawning_pit"
+    ],
+    "needsTerritory": "growth"
+  },
+  "tendril": {
+    "id": "tendril",
+    "name": "Tendril",
+    "description": "Root node that spreads growth. Planted by a Matriarch.",
+    "faction": "swarm",
+    "mineralCost": 0,
+    "plasmaCost": 0,
+    "buildTime": 10,
+    "width": 1,
+    "height": 1,
+    "maxHealth": 75,
+    "armor": 0,
+    "sightRange": 10,
+    "canProduce": [],
+    "canResearch": [],
+    "regeneration": 1.5,
+    "territory": {
+      "kind": "growth",
+      "radius": 9
+    }
+  }
+}

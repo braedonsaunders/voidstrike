@@ -10,6 +10,7 @@
  * Uses simulation-based economy (real worker gathering, no passive income).
  */
 
+import { isBase } from '@/data/factions';
 import { Entity } from '../../ecs/Entity';
 import { Transform } from '../../components/Transform';
 import { Unit } from '../../components/Unit';
@@ -59,6 +60,10 @@ function closestSite(sites: readonly MiningSite[], x: number, y: number): Mining
   }
   return closest;
 }
+
+const MIN_REPAIR_MINERALS = 50;
+/** Of all workers. */
+const MAX_REPAIR_SHARE = 0.15;
 
 export class AIEconomyManager {
   private game: IGameInstance;
@@ -223,6 +228,10 @@ export class AIEconomyManager {
    * Assign workers to repair damaged buildings and mechanical units.
    */
   public assignWorkersToRepair(ai: AIPlayer): void {
+    // Repairs cost money, and someone has to earn it
+    if (ai.minerals < MIN_REPAIR_MINERALS) return;
+    let helpers = Math.max(2, Math.floor(ai.workerCount * MAX_REPAIR_SHARE));
+
     const damagedBuildings: Array<{
       entityId: number;
       x: number;
@@ -295,7 +304,10 @@ export class AIEconomyManager {
       if (!unit.isWorker) continue;
       if (!unit.canRepair) continue;
       if (health.isDead()) continue;
-      if (unit.isRepairing) continue;
+      if (unit.isRepairing) {
+        helpers--;
+        continue;
+      }
       if (unit.constructingBuildingId !== null) continue;
       if (unit.state === 'building') continue;
 
@@ -316,6 +328,7 @@ export class AIEconomyManager {
 
     availableWorkers.sort((a, b) => (b.isIdle ? 1 : 0) - (a.isIdle ? 1 : 0));
 
+    availableWorkers.length = Math.min(availableWorkers.length, Math.max(0, helpers));
     let workerIndex = 0;
 
     for (const building of damagedBuildings) {
@@ -404,12 +417,11 @@ export class AIEconomyManager {
   }
 
   private getMiningSites(ai: AIPlayer): MiningSite[] {
-    const { baseTypes } = ai.config!.roles;
     const sites: MiningSite[] = [];
     for (const entity of this.coordinator.getCachedBuildingsWithTransform()) {
       const building = entity.get<Building>('Building')!;
       if (entity.get<Selectable>('Selectable')!.playerId !== ai.playerId) continue;
-      if (!baseTypes.includes(building.buildingId) || !building.isComplete()) continue;
+      if (!isBase(building.buildingId) || !building.isComplete()) continue;
       const { x, y } = entity.get<Transform>('Transform')!;
       sites.push({
         x,
@@ -458,11 +470,7 @@ export class AIEconomyManager {
     const hasRoom = withMinerals.filter((site) => mineralRoom(site) > 0);
     const site = closestSite(hasRoom.length > 0 ? hasRoom : withMinerals, x, y);
     if (!site) return;
-    this.sendToGather(
-      entity,
-      site.minerals[0],
-      entity.get<Selectable>('Selectable')!.playerId
-    );
+    this.sendToGather(entity, site.minerals[0], entity.get<Selectable>('Selectable')!.playerId);
     site.mineralWorkers++;
   }
 
@@ -506,15 +514,13 @@ export class AIEconomyManager {
     let moves = MAX_TRANSFERS_PER_UPDATE;
     for (const from of sites) {
       while (moves > 0 && mineralRoom(from) < 0) {
-        const to = sites.reduce((best, site) => (mineralRoom(site) > mineralRoom(best) ? site : best));
+        const to = sites.reduce((best, site) =>
+          mineralRoom(site) > mineralRoom(best) ? site : best
+        );
         const worker = from.movableMineralWorkers[from.movableMineralWorkers.length - 1];
         if (!worker || mineralRoom(to) <= 0) break;
         from.movableMineralWorkers.pop();
-        this.sendToGather(
-          worker,
-          to.minerals[0],
-          worker.get<Selectable>('Selectable')!.playerId
-        );
+        this.sendToGather(worker, to.minerals[0], worker.get<Selectable>('Selectable')!.playerId);
         from.mineralWorkers--;
         to.mineralWorkers++;
         moves--;
@@ -531,9 +537,6 @@ export class AIEconomyManager {
     ai: AIPlayer,
     _basePos: { x: number; y: number }
   ): { x: number; y: number } | null {
-    const config = ai.config!;
-    const baseTypes = config.roles.baseTypes;
-
     const basePositions: Array<{ x: number; y: number }> = [];
     const buildings = this.coordinator.getCachedBuildingsWithTransform();
 
@@ -543,7 +546,7 @@ export class AIEconomyManager {
       const transform = entity.get<Transform>('Transform')!;
 
       if (selectable.playerId !== ai.playerId) continue;
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         basePositions.push({ x: transform.x, y: transform.y });
       }
     }
@@ -582,9 +585,6 @@ export class AIEconomyManager {
    * Count the number of available plasma geysers near AI bases.
    */
   public countAvailablePlasmaGeysers(ai: AIPlayer): number {
-    const config = ai.config!;
-    const baseTypes = config.roles.baseTypes;
-
     const basePositions: Array<{ x: number; y: number }> = [];
     const buildings = this.coordinator.getCachedBuildingsWithTransform();
 
@@ -594,7 +594,7 @@ export class AIEconomyManager {
       const transform = entity.get<Transform>('Transform')!;
 
       if (selectable.playerId !== ai.playerId) continue;
-      if (baseTypes.includes(building.buildingId)) {
+      if (isBase(building.buildingId)) {
         basePositions.push({ x: transform.x, y: transform.y });
       }
     }

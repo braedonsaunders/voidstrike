@@ -9,6 +9,7 @@
  * building placement, and command processing stay synchronized.
  */
 
+import { TerritorySystem } from '../systems/TerritorySystem';
 import { World } from '../ecs/World';
 import { EventBus } from '../core/EventBus';
 import { SystemRegistry, SystemDefinition } from '../core/SystemRegistry';
@@ -82,6 +83,7 @@ export abstract class GameCore implements IGameInstance {
   public visionSystem: VisionSystem;
   public gameStateSystem: GameStateSystem;
   public pathfindingSystem: PathfindingSystem;
+  public readonly territorySystem: TerritorySystem;
   public aiMicroSystem: AIMicroSystem;
 
   /**
@@ -153,6 +155,7 @@ export abstract class GameCore implements IGameInstance {
     // Cast to IGameInstance since GameCore implements the interface
     this.visionSystem = new VisionSystem(this as IGameInstance);
     this.gameStateSystem = new GameStateSystem(this as IGameInstance);
+    this.territorySystem = new TerritorySystem(this as unknown as IGameInstance);
     this.pathfindingSystem = new PathfindingSystem(
       this as IGameInstance,
       this.config.mapWidth,

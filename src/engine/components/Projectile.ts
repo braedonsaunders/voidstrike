@@ -12,7 +12,8 @@ export type ProjectileBehavior = 'homing' | 'ballistic' | 'linear';
 /**
  * Trail visual types for BattleEffectsRenderer
  */
-export type ProjectileTrailType = 'bullet' | 'plasma' | 'missile' | 'shell' | 'laser' | 'none';
+export type ProjectileTrailType =
+  'bullet' | 'plasma' | 'missile' | 'shell' | 'laser' | 'acid' | 'none';
 
 /**
  * Projectile definition - static data for projectile types

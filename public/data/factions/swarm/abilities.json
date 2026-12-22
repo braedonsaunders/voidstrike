@@ -1,0 +1,80 @@
+{
+  "detonate": {
+    "id": "detonate",
+    "name": "Burst",
+    "description": "Burst right here, dissolving everything around",
+    "cooldown": 0,
+    "energyCost": 0,
+    "range": 0,
+    "targetType": "self",
+    "hotkey": "E",
+    "damage": 55,
+    "aoeRadius": 2.2
+  },
+  "burrow": {
+    "id": "burrow",
+    "name": "Burrow",
+    "description": "Hide under the ground, heal quickly and strike whatever comes close",
+    "cooldown": 1,
+    "energyCost": 0,
+    "range": 0,
+    "targetType": "self",
+    "hotkey": "E",
+    "requiresResearch": "burrowing"
+  },
+  "acid_barrage": {
+    "id": "acid_barrage",
+    "name": "Acid Barrage",
+    "description": "Lob acid that burns an area on the ground",
+    "cooldown": 12,
+    "energyCost": 0,
+    "range": 11,
+    "targetType": "point",
+    "hotkey": "E",
+    "damage": 60,
+    "aoeRadius": 2
+  },
+  "plant_tendril": {
+    "id": "plant_tendril",
+    "name": "Plant Tendril",
+    "description": "Grow a root node that spreads growth",
+    "cooldown": 1,
+    "energyCost": 25,
+    "range": 8,
+    "targetType": "point",
+    "hotkey": "E"
+  },
+  "mend": {
+    "id": "mend",
+    "name": "Mend",
+    "description": "Heal 100 health of a creature",
+    "cooldown": 1,
+    "energyCost": 50,
+    "range": 7,
+    "targetType": "ally",
+    "hotkey": "R",
+    "damage": 100
+  },
+  "quicken": {
+    "id": "quicken",
+    "name": "Quicken",
+    "description": "A building hatches 60% faster for 25 seconds",
+    "cooldown": 1,
+    "energyCost": 25,
+    "range": 7,
+    "targetType": "ally",
+    "hotkey": "T",
+    "duration": 25
+  },
+  "spawn_gnats": {
+    "id": "spawn_gnats",
+    "name": "Release Gnats",
+    "description": "Release three Gnats that live for 25 seconds",
+    "cooldown": 10,
+    "energyCost": 75,
+    "range": 0,
+    "targetType": "self",
+    "hotkey": "E",
+    "duration": 25
+  }
+}

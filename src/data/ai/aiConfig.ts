@@ -10,7 +10,6 @@
  * - UtilityScoring: Weighted decision-making for macro choices
  * - MacroRules: Dynamic production/building rules with conditions
  * - TacticalConfig: Combat priorities, counters, threat assessment
- * - MicroConfig: Unit-level behaviors (kiting, abilities, retreating)
  *
  * Usage:
  * 1. Define a FactionAIConfig for your faction
@@ -22,19 +21,9 @@
 
 export type AIDifficulty = 'easy' | 'medium' | 'hard' | 'very_hard' | 'insane';
 export type AIPersonality =
-  | 'aggressive'
-  | 'defensive'
-  | 'economic'
-  | 'balanced'
-  | 'cheese'
-  | 'turtle';
+  'aggressive' | 'defensive' | 'economic' | 'balanced' | 'cheese' | 'turtle';
 export type AIState =
-  | 'building'
-  | 'expanding'
-  | 'attacking'
-  | 'defending'
-  | 'scouting'
-  | 'harassing';
+  'building' | 'expanding' | 'attacking' | 'defending' | 'scouting' | 'harassing';
 
 // ==================== UTILITY AI SCORING ====================
 
@@ -147,15 +136,6 @@ export interface MacroAction {
  * - Army composition goals
  */
 export interface TacticalConfig {
-  /** Priority values for focus fire targeting (higher = kill first) */
-  unitPriorities: Record<string, number>;
-
-  /** What units counter what (unitId -> list of counters) */
-  counterMatrix: Record<string, string[]>;
-
-  /** Weights for threat score calculation */
-  threatWeights: ThreatWeights;
-
   /** Army composition goals by game phase (default/fallback) */
   compositionGoals: CompositionGoal[];
 
@@ -184,8 +164,6 @@ export interface ThreatWeights {
   distance: number;
   /** Weight for health (lower health = higher priority to finish) */
   health: number;
-  /** Weight for targeting units attacking us */
-  aggression: number;
 }
 
 export interface CompositionGoal {
@@ -197,141 +175,14 @@ export interface CompositionGoal {
   minArmySupply: number;
 }
 
-// ==================== MICRO CONFIG ====================
-
-/**
- * MicroConfig defines individual unit behaviors.
- * This is evaluated per-unit during combat.
- */
-export interface MicroConfig {
-  /** Unit-specific micro behaviors */
-  unitBehaviors: Record<string, UnitMicroBehavior>;
-
-  /** Global micro settings */
-  global: GlobalMicroSettings;
-}
-
-export interface UnitMicroBehavior {
-  /** Should this unit kite (maintain distance from melee) */
-  kiting: KitingConfig | false;
-
-  /** Health threshold to retreat (0 = never retreat) */
-  retreatThreshold: number;
-
-  /** Should focus on low-health targets */
-  focusFire: boolean;
-
-  /** Focus fire health threshold (switch target if current above this) */
-  focusFireThreshold: number;
-
-  /** Special ability usage */
-  abilities?: AbilityUsageConfig[];
-
-  /** Transform decision logic (for transformable units) */
-  transformLogic?: TransformLogic;
-
-  /** Preferred engagement range (for positioning) */
-  preferredRange?: number;
-}
-
-export interface KitingConfig {
-  /** Enable kiting behavior */
-  enabled: true;
-  /** Distance to maintain from melee enemies */
-  distance: number;
-  /** Cooldown between kite commands (ticks) */
-  cooldownTicks: number;
-  /** Only kite from these unit types (empty = all melee) */
-  kiteFrom?: string[];
-}
-
-export interface AbilityUsageConfig {
-  abilityId: string;
-  /** Conditions to use ability */
-  conditions: RuleCondition[];
-  /** Target selection strategy */
-  targeting: 'self' | 'enemy' | 'ally' | 'ground' | 'cluster';
-  /** Cooldown override (uses ability cooldown if not set) */
-  cooldownTicks?: number;
-}
-
-export interface TransformLogic {
-  /** Conditions to transform to mode A */
-  modeA: {
-    name: string;
-    conditions: RuleCondition[];
-  };
-  /** Conditions to transform to mode B */
-  modeB: {
-    name: string;
-    conditions: RuleCondition[];
-  };
-}
-
-export interface GlobalMicroSettings {
-  /** Update interval for micro decisions (ticks) */
-  updateInterval: number;
-  /** Threat assessment update interval (ticks) */
-  threatUpdateInterval: number;
-  /** Range to scan for nearby enemies */
-  scanRange: number;
-  /** Focus fire health threshold (global default) */
-  focusFireThreshold: number;
-}
-
 // ==================== ECONOMY CONFIG ====================
 
 /**
  * EconomyConfig defines economic behavior and thresholds.
  */
 export interface EconomyConfig {
-  /** Optimal workers per mineral line */
-  optimalWorkersPerMineral: number;
-  /** Optimal workers per gas */
-  optimalWorkersPerGas: number;
   /** Total optimal workers per base */
   optimalWorkersPerBase: number;
-  /** Supply provided by main base */
-  supplyPerMainBase: number;
-  /** Supply provided by supply building */
-  supplyPerSupplyBuilding: number;
-  /** Build supply when within this amount of max */
-  supplyBuildBuffer: number;
-  /** Minimum minerals to start expansion */
-  expansionMineralThreshold: number;
-  /** Worker saturation ratio to trigger expansion (0-1) */
-  saturationExpansionRatio: number;
-}
-
-// ==================== PRODUCTION CONFIG ====================
-
-/**
- * ProductionConfig defines how production buildings scale.
- * This replaces hardcoded limits like "max 2 infantry bays".
- */
-export interface ProductionConfig {
-  /** Production buildings to scale */
-  buildings: ProductionBuildingConfig[];
-  /** Research module (tech lab) priorities */
-  researchModulePriority: string[];
-  /** Max research modules total */
-  maxResearchModules: number;
-}
-
-export interface ProductionBuildingConfig {
-  buildingId: string;
-  /** Workers needed for first building */
-  firstAt: number;
-  /** Additional workers needed for each subsequent */
-  additionalEvery: number;
-  /** Max buildings per base */
-  maxPerBase: number;
-  /** Absolute max buildings */
-  maxTotal: number;
-  /** Required buildings before this can be built */
-  requires?: string[];
-  /** Minimum plasma to consider building */
-  minPlasma?: number;
 }
 
 // ==================== FACTION AI CONFIG ====================
@@ -351,17 +202,8 @@ export interface FactionAIConfig {
     mainBase: string;
     supplyBuilding: string;
     gasExtractor: string;
-    basicProduction: string;
-    basicUnit: string;
-    scout: string;
     /** Anti-air capable units */
     antiAir: string[];
-    /** Siege/heavy damage units */
-    siege: string[];
-    /** Fast harassment units */
-    harass: string[];
-    /** All base types (for counting) */
-    baseTypes: string[];
   };
 
   // === Difficulty Scaling ===
@@ -370,8 +212,8 @@ export interface FactionAIConfig {
   // === Economy ===
   economy: EconomyConfig;
 
-  // === Production Scaling ===
-  production: ProductionConfig;
+  /** Buildings that train an army */
+  productionBuildings: string[];
 
   // === Macro Rules ===
   // Evaluated in priority order for build decisions
@@ -379,9 +221,6 @@ export interface FactionAIConfig {
 
   // === Tactical ===
   tactical: TacticalConfig;
-
-  // === Micro ===
-  micro: MicroConfig;
 
   // === Build Orders ===
   // Initial build orders by difficulty (from buildOrders.ts)

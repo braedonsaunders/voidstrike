@@ -58,7 +58,8 @@ interface AbilityComponent {
 /** Toggles are named after what pressing them does next. */
 function getAbilityLabel({ id, name }: { id: string; name: string }, isHidden: boolean): string {
   if (!isHidden) return name;
-  return id === 'cloak' ? 'Decloak' : id === 'submerge' ? 'Surface' : name;
+  if (id === 'cloak') return 'Decloak';
+  return id === 'submerge' || id === 'burrow' ? 'Surface' : name;
 }
 
 /** Buttons for everything an entity can actively use. */

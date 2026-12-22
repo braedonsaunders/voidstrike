@@ -29,6 +29,26 @@ export interface UnitTrail {
   isConstant?: boolean;
 }
 
+/** How a creature moves. Lengths are in meters, places are shares of its size. */
+export interface Gait {
+  legs?: {
+    /** Height at which legs begin. */
+    hips: number;
+    /** How far from the middle legs are, as a share of half the width. */
+    inner: number;
+    stride: number;
+    lift: number;
+    pairs?: number;
+  };
+  /** Moves up and down by `beat` meters per meter, outside of the share `from` of its width. */
+  wings?: { from: number; beat: number };
+  tentacles?: { below: number; drift: number };
+  /** The share `from` of its length, counted from the back. */
+  tail?: { from: number; beat: number };
+  /** For wings and tails. */
+  beatsPerSecond?: number;
+}
+
 export interface ModelSpec {
   kind: ModelKind;
   /** Brightness of lamps and other glowing parts. */
@@ -44,6 +64,11 @@ export interface ModelSpec {
   trails?: readonly UnitTrail[];
   /** Height at which flying units fly. */
   altitude?: number;
+  /** Floats this far above the ground without being an aircraft. */
+  hover?: number;
+  gait?: Gait;
+  /** Living buildings swell by this share of their size. */
+  breath?: number;
 }
 
 const both = (x: number, y: number, z: number): [number, number, number][] => [
@@ -121,6 +146,94 @@ export const MODELS: Record<string, ModelSpec> = {
     trails: [{ type: 'bubbles', points: [[-0.48, 0.3, 0]], perSecond: 10, scale: 0.7 }],
   },
 
+  attendant: { kind: 'units', hover: 0.25 },
+  acolyte: { kind: 'units' },
+  sentinel: { kind: 'units', hover: 0.2 },
+  shade: { kind: 'units' },
+  arbiter: { kind: 'units' },
+  aegis: {
+    kind: 'units',
+    trails: [{ type: 'dust', points: both(0, 0, 0.25), perSecond: 4, scale: 1 }],
+  },
+  lancer: {
+    kind: 'units',
+    hover: 0.45,
+    trails: [{ type: 'dust', points: both(-0.3, 0.02, 0.35), perSecond: 7, scale: 0.9 }],
+  },
+  monolith: { kind: 'units', hover: 0.5, pulse: { amount: 0.35, speed: 0.4 } },
+  wisp: { kind: 'units', altitude: 5, pulse: { amount: 0.4, speed: 0.6 } },
+  seraph: { kind: 'units', altitude: 8, trails: jet(both(-0.44, 0.6, 0.08), 0.6) },
+  halo: {
+    kind: 'units',
+    altitude: 10,
+    pulse: { amount: 0.25, speed: 0.4 },
+    trails: jet(both(-0.48, 0.5, 0.06), 1.3),
+  },
+
+  grub: {
+    kind: 'units',
+    gait: { legs: { hips: 0.35, inner: 0.45, stride: 0.22, lift: 0.14 } },
+  },
+  ripper: {
+    kind: 'units',
+    gait: { legs: { hips: 0.55, inner: 0.25, stride: 0.42, lift: 0.3 } },
+  },
+  spitter: {
+    kind: 'units',
+    gait: { legs: { hips: 0.45, inner: 0.35, stride: 0.38, lift: 0.25 } },
+  },
+  bloater: {
+    kind: 'units',
+    glow: 6,
+    pulse: { amount: 0.35, speed: 1.2 },
+    gait: { legs: { hips: 0.4, inner: 0.45, stride: 0.26, lift: 0.18 } },
+  },
+  stalker: {
+    kind: 'units',
+    gait: { legs: { hips: 0.4, inner: 0.4, stride: 0.32, lift: 0.22, pairs: 4 } },
+  },
+  ravager: {
+    kind: 'units',
+    gait: { legs: { hips: 0.42, inner: 0.45, stride: 0.42, lift: 0.26 } },
+  },
+  behemoth: {
+    kind: 'units',
+    gait: { legs: { hips: 0.42, inner: 0.3, stride: 0.6, lift: 0.4 } },
+    trails: [{ type: 'dust', points: both(0, 0, 0.3), perSecond: 6, scale: 1.3 }],
+  },
+  matriarch: {
+    kind: 'units',
+    gait: { legs: { hips: 0.4, inner: 0.35, stride: 0.34, lift: 0.22, pairs: 3 } },
+  },
+  drifter: {
+    kind: 'units',
+    altitude: 5,
+    gait: { tentacles: { below: 0.65, drift: 0.22 }, beatsPerSecond: 0.4 },
+  },
+  gnat: {
+    kind: 'units',
+    altitude: 7,
+    gait: { wings: { from: 0.2, beat: 0.6 }, beatsPerSecond: 5 },
+  },
+  sporecaster: {
+    kind: 'units',
+    altitude: 8,
+    gait: {
+      tentacles: { below: 0.5, drift: 0.2 },
+      wings: { from: 0.4, beat: 0.18 },
+      beatsPerSecond: 0.7,
+    },
+  },
+  hivelord: {
+    kind: 'units',
+    altitude: 10,
+    gait: {
+      wings: { from: 0.3, beat: 0.4 },
+      tail: { from: 0.6, beat: 1.6 },
+      beatsPerSecond: 0.45,
+    },
+  },
+
   headquarters: { kind: 'buildings' },
   orbital_station: { kind: 'buildings', pulse: { amount: 0.35, speed: 0.4 } },
   bastion: { kind: 'buildings' },
@@ -148,6 +261,48 @@ export const MODELS: Record<string, ModelSpec> = {
   wall_gate: { kind: 'buildings' },
   offshore_platform: { kind: 'buildings' },
   offshore_platform_armed: { kind: 'buildings' },
+
+  sanctum: {
+    kind: 'buildings',
+    pulse: { amount: 0.3, speed: 0.3 },
+    lamp: { color: 0x40ffe0, intensity: 50, distance: 13, at: 0.7 },
+  },
+  conduit: {
+    kind: 'buildings',
+    pulse: { amount: 0.35, speed: 0.4 },
+    lamp: { color: 0x40ffe0, intensity: 22, distance: 8, at: 0.8 },
+  },
+  siphon: { kind: 'buildings' },
+  gateway: {
+    kind: 'buildings',
+    pulse: { amount: 0.35, speed: 0.5 },
+    lamp: { color: 0x40ffe0, intensity: 30, distance: 9, at: 0.5 },
+  },
+  archive: { kind: 'buildings', pulse: { amount: 0.25, speed: 0.3 } },
+  foundry: { kind: 'buildings' },
+  obelisk: { kind: 'buildings', pulse: { amount: 0.35, speed: 0.6 } },
+  reliquary: { kind: 'buildings', pulse: { amount: 0.35, speed: 0.25 } },
+  starforge: { kind: 'buildings', pulse: { amount: 0.25, speed: 0.4 } },
+
+  hive: {
+    kind: 'buildings',
+    breath: 0.025,
+    pulse: { amount: 0.35, speed: 0.35 },
+    lamp: { color: 0xc8ff40, intensity: 45, distance: 13, at: 0.95 },
+  },
+  warren: { kind: 'buildings', breath: 0.03 },
+  gullet: { kind: 'buildings', breath: 0.05 },
+  spawning_pit: {
+    kind: 'buildings',
+    breath: 0.025,
+    pulse: { amount: 0.3, speed: 0.5 },
+    lamp: { color: 0xc8ff40, intensity: 25, distance: 8, at: 0.7 },
+  },
+  evolution_den: { kind: 'buildings', breath: 0.035, pulse: { amount: 0.4, speed: 0.4 } },
+  bone_forge: { kind: 'buildings', breath: 0.02 },
+  aerie: { kind: 'buildings', breath: 0.02, pulse: { amount: 0.3, speed: 0.35 } },
+  thornspire: { kind: 'buildings', breath: 0.04 },
+  tendril: { kind: 'buildings', breath: 0.05, pulse: { amount: 0.4, speed: 0.5 } },
 
   minerals: {
     kind: 'resources',

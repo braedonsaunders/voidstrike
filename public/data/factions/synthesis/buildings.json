@@ -1,0 +1,244 @@
+{
+  "sanctum": {
+    "id": "sanctum",
+    "name": "Sanctum",
+    "description": "Main structure. Summons Attendants and powers the ground around it.",
+    "faction": "synthesis",
+    "mineralCost": 400,
+    "plasmaCost": 0,
+    "buildTime": 71,
+    "width": 5,
+    "height": 5,
+    "maxHealth": 1000,
+    "armor": 1,
+    "sightRange": 26,
+    "canProduce": [
+      "attendant"
+    ],
+    "canResearch": [],
+    "maxShield": 750,
+    "shieldRegeneration": 3,
+    "supplyProvided": 11,
+    "isBase": true,
+    "territory": {
+      "kind": "power",
+      "radius": 9
+    },
+    "abilities": [
+      "overcharge"
+    ],
+    "maxEnergy": 200,
+    "energyRegen": 0.7875,
+    "startingEnergy": 50
+  },
+  "conduit": {
+    "id": "conduit",
+    "name": "Conduit",
+    "description": "Provides supply and the power that other buildings need.",
+    "faction": "synthesis",
+    "mineralCost": 100,
+    "plasmaCost": 0,
+    "buildTime": 18,
+    "width": 2,
+    "height": 2,
+    "maxHealth": 200,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [],
+    "canResearch": [],
+    "maxShield": 200,
+    "shieldRegeneration": 3,
+    "supplyProvided": 8,
+    "territory": {
+      "kind": "power",
+      "radius": 6.5
+    }
+  },
+  "siphon": {
+    "id": "siphon",
+    "name": "Siphon",
+    "description": "Draws plasma from a geyser.",
+    "faction": "synthesis",
+    "mineralCost": 75,
+    "plasmaCost": 0,
+    "buildTime": 21,
+    "width": 2,
+    "height": 2,
+    "maxHealth": 300,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [],
+    "canResearch": [],
+    "maxShield": 300,
+    "shieldRegeneration": 3,
+    "isExtractor": true
+  },
+  "gateway": {
+    "id": "gateway",
+    "name": "Gateway",
+    "description": "Warps in infantry. Set its rally point in a power field and they appear there.",
+    "faction": "synthesis",
+    "mineralCost": 175,
+    "plasmaCost": 0,
+    "buildTime": 48,
+    "width": 3,
+    "height": 3,
+    "maxHealth": 500,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [
+      "acolyte",
+      "shade",
+      "arbiter"
+    ],
+    "canResearch": [],
+    "maxShield": 500,
+    "shieldRegeneration": 3,
+    "requirements": [
+      "conduit"
+    ],
+    "warpsUnits": true,
+    "needsTerritory": "power"
+  },
+  "archive": {
+    "id": "archive",
+    "name": "Archive",
+    "description": "Knowledge of ages. Improves weapons, armor and shields.",
+    "faction": "synthesis",
+    "mineralCost": 150,
+    "plasmaCost": 0,
+    "buildTime": 32,
+    "width": 3,
+    "height": 3,
+    "maxHealth": 550,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [],
+    "canResearch": [
+      "syn_weapons_1",
+      "syn_weapons_2",
+      "syn_weapons_3",
+      "syn_armor_1",
+      "syn_armor_2",
+      "syn_armor_3",
+      "syn_hulls_1",
+      "syn_hulls_2",
+      "syn_hulls_3"
+    ],
+    "maxShield": 550,
+    "shieldRegeneration": 3,
+    "requirements": [
+      "gateway"
+    ],
+    "needsTerritory": "power"
+  },
+  "foundry": {
+    "id": "foundry",
+    "name": "Foundry",
+    "description": "Assembles hovering war machines.",
+    "faction": "synthesis",
+    "mineralCost": 150,
+    "plasmaCost": 100,
+    "buildTime": 46,
+    "width": 3,
+    "height": 3,
+    "maxHealth": 550,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [
+      "sentinel",
+      "lancer",
+      "aegis",
+      "monolith"
+    ],
+    "canResearch": [],
+    "maxShield": 550,
+    "shieldRegeneration": 3,
+    "requirements": [
+      "gateway"
+    ],
+    "warpsUnits": true,
+    "needsTerritory": "power"
+  },
+  "obelisk": {
+    "id": "obelisk",
+    "name": "Obelisk",
+    "description": "Defense tower. Hits ground and air, and reveals hidden enemies.",
+    "faction": "synthesis",
+    "mineralCost": 125,
+    "plasmaCost": 0,
+    "buildTime": 28,
+    "width": 2,
+    "height": 2,
+    "maxHealth": 150,
+    "armor": 0,
+    "sightRange": 20,
+    "canProduce": [],
+    "canResearch": [],
+    "maxShield": 150,
+    "shieldRegeneration": 3,
+    "attackRange": 7,
+    "attackDamage": 20,
+    "attackSpeed": 0.8,
+    "projectileType": "laser_heavy",
+    "isDetector": true,
+    "detectionRange": 9,
+    "requirements": [
+      "archive"
+    ],
+    "needsTerritory": "power"
+  },
+  "reliquary": {
+    "id": "reliquary",
+    "name": "Reliquary",
+    "description": "Home of the sages. Unlocks psionic warriors.",
+    "faction": "synthesis",
+    "mineralCost": 150,
+    "plasmaCost": 100,
+    "buildTime": 36,
+    "width": 3,
+    "height": 3,
+    "maxHealth": 500,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [],
+    "canResearch": [
+      "phase_step_training",
+      "storm_mastery"
+    ],
+    "maxShield": 500,
+    "shieldRegeneration": 3,
+    "requirements": [
+      "gateway"
+    ],
+    "needsTerritory": "power"
+  },
+  "starforge": {
+    "id": "starforge",
+    "name": "Starforge",
+    "description": "Shapes aircraft and warships out of light.",
+    "faction": "synthesis",
+    "mineralCost": 150,
+    "plasmaCost": 150,
+    "buildTime": 43,
+    "width": 3,
+    "height": 3,
+    "maxHealth": 600,
+    "armor": 1,
+    "sightRange": 16,
+    "canProduce": [
+      "wisp",
+      "seraph",
+      "halo"
+    ],
+    "canResearch": [
+      "seraph_engines"
+    ],
+    "maxShield": 600,
+    "shieldRegeneration": 3,
+    "requirements": [
+      "foundry"
+    ],
+    "needsTerritory": "power"
+  }
+}
