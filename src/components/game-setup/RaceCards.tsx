@@ -14,6 +14,7 @@ export function RaceCards({ race, isReadOnly, onChange }: RaceCardsProps) {
         <button
           key={id}
           data-race={id}
+          data-sound={`race_${id}`}
           aria-label={name}
           aria-pressed={race === id}
           disabled={isReadOnly}

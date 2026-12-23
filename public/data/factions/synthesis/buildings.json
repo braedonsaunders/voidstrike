@@ -180,6 +180,7 @@
     "attackRange": 7,
     "attackDamage": 20,
     "attackSpeed": 0.8,
+    "weaponSound": "attack_obelisk",
     "projectileType": "laser_heavy",
     "isDetector": true,
     "detectionRange": 9,

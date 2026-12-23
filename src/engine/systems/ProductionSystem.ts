@@ -557,6 +557,7 @@ export class ProductionSystem extends System {
     this.game.eventBus.emit('building:upgraded', {
       buildingId,
       newType: newBuildingType,
+      playerId: entity?.get<Selectable>('Selectable')?.playerId,
     });
 
     debugProduction.log(`[ProductionSystem] Building ${buildingId} upgraded to ${newDef.name}`);

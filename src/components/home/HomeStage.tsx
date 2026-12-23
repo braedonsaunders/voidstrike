@@ -11,19 +11,30 @@ import { useUIStore } from '@/store/uiStore';
 /** Frames until shaders are ready and light and the temporal filter have settled. */
 const WARM_UP_MS = 900;
 
+interface HomeStageProps {
+  /** Called once, with whether there is a battle to look at. */
+  onSettled: (isPlaying: boolean) => void;
+}
+
 /** The battle behind the menu. Until it is ready, whatever is behind it stays visible. */
-export function HomeStage() {
+export function HomeStage({ onSettled }: HomeStageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      onSettled(false);
+      return;
+    }
     let scene: HomeScene | null = null;
     let hasLeft = false;
     let timer = 0;
 
     const open = async (): Promise<void> => {
-      if (!(await requestAdapter())) return;
+      if (!(await requestAdapter())) {
+        onSettled(false);
+        return;
+      }
       await Promise.all([
         initializeDefinitions(),
         loadModels(HOME_MODELS),
@@ -36,16 +47,19 @@ export function HomeStage() {
         return;
       }
       scene.start();
-      timer = window.setTimeout(() => setIsOpen(true), WARM_UP_MS);
+      timer = window.setTimeout(() => {
+        setIsOpen(true);
+        onSettled(true);
+      }, WARM_UP_MS);
     };
-    void open();
+    open().catch(() => onSettled(false));
 
     return () => {
       hasLeft = true;
       window.clearTimeout(timer);
       scene?.dispose();
     };
-  }, []);
+  }, [onSettled]);
 
   return (
     <canvas

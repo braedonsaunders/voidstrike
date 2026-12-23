@@ -28,8 +28,9 @@
     "isMechanical": true,
     "isWorker": true,
     "audio": {
-      "voiceGroupId": "synthesis_drone",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "attendant",
+      "weaponSound": "attack_spark",
+      "deathSound": "death_synth_small"
     }
   },
   "acolyte": {
@@ -63,9 +64,9 @@
       "phase_step"
     ],
     "audio": {
-      "voiceGroupId": "synthesis_warrior",
-      "weaponSound": "attack_sniper",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "acolyte",
+      "weaponSound": "attack_blade",
+      "deathSound": "death_synth_small"
     }
   },
   "sentinel": {
@@ -96,9 +97,9 @@
     "shieldRegeneration": 1.5,
     "isMechanical": true,
     "audio": {
-      "voiceGroupId": "synthesis_warrior",
-      "weaponSound": "attack_laser",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "sentinel",
+      "weaponSound": "attack_pulse",
+      "deathSound": "death_synth_small"
     }
   },
   "shade": {
@@ -132,9 +133,9 @@
     "startsCloaked": true,
     "cloakEnergyCost": 0,
     "audio": {
-      "voiceGroupId": "synthesis_shade",
-      "weaponSound": "attack_sniper",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "shade",
+      "weaponSound": "attack_phase_blade",
+      "deathSound": "death_synth_small"
     },
     "requirements": [
       "reliquary"
@@ -175,9 +176,9 @@
     "energyRegen": 0.7875,
     "startingEnergy": 50,
     "audio": {
-      "voiceGroupId": "synthesis_warrior",
-      "weaponSound": "attack_laser_battery",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "arbiter",
+      "weaponSound": "attack_psi_bolt",
+      "deathSound": "death_synth_small"
     },
     "requirements": [
       "reliquary"
@@ -211,9 +212,9 @@
     "shieldRegeneration": 1.5,
     "isMechanical": true,
     "audio": {
-      "voiceGroupId": "synthesis_warrior",
-      "weaponSound": "attack_cannon",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "aegis",
+      "weaponSound": "attack_shredder",
+      "deathSound": "death_synth_large"
     },
     "requirements": [
       "archive"
@@ -249,9 +250,9 @@
     "movementDomain": "amphibious",
     "canAttackNaval": true,
     "audio": {
-      "voiceGroupId": "synthesis_craft",
-      "weaponSound": "attack_laser_battery",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "lancer",
+      "weaponSound": "attack_beam",
+      "deathSound": "death_synth_large"
     }
   },
   "monolith": {
@@ -283,9 +284,9 @@
     "isMechanical": true,
     "splashRadius": 1.4,
     "audio": {
-      "voiceGroupId": "synthesis_craft",
-      "weaponSound": "attack_power_cannon",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "monolith",
+      "weaponSound": "attack_siege_beam",
+      "deathSound": "death_synth_large"
     },
     "requirements": [
       "archive"
@@ -325,8 +326,8 @@
     "startsCloaked": true,
     "cloakEnergyCost": 0,
     "audio": {
-      "voiceGroupId": "synthesis_drone",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "wisp",
+      "deathSound": "death_synth_small"
     }
   },
   "seraph": {
@@ -358,9 +359,9 @@
     "isMechanical": true,
     "isFlying": true,
     "audio": {
-      "voiceGroupId": "synthesis_craft",
-      "weaponSound": "attack_laser",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "seraph",
+      "weaponSound": "attack_light_bolt",
+      "deathSound": "death_synth_large"
     }
   },
   "halo": {
@@ -400,9 +401,9 @@
     "energyRegen": 0.7875,
     "startingEnergy": 75,
     "audio": {
-      "voiceGroupId": "synthesis_craft",
-      "weaponSound": "attack_laser_battery",
-      "deathSound": "unit_death_mech"
+      "voiceGroupId": "halo",
+      "weaponSound": "attack_halo_volley",
+      "deathSound": "death_synth_large"
     },
     "requirements": [
       "archive"

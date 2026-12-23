@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { MUSIC_BUTTON_ATTRIBUTE, MusicPlayer } from '@/audio/MusicPlayer';
+import { TitleLogo } from '@/components/home/TitleLogo';
 import { InstallAppButton } from '@/components/pwa/InstallPrompt';
 import { KeyArt } from '@/components/ui/KeyArt';
 import { useHomeMusic } from '@/hooks/useHomeMusic';
@@ -20,9 +21,17 @@ const HomeStage = dynamic(
 const ICON_BUTTON =
   'flex h-10 w-10 items-center justify-center rounded-md bg-black/30 text-white/80 ' +
   'backdrop-blur-xs transition-colors hover:bg-black/60 hover:text-white';
+
+/** The logo has the screen to itself until the battle is ready, but not for longer than this. */
+const LONGEST_INTRO_MS = 4500;
+/** How long it takes to appear. */
+const SHORTEST_INTRO_MS = 1900;
+
 export default function Home() {
   // The server does not know the player's settings, so they apply once the page has loaded
   const [hasMounted, setHasMounted] = useState(false);
+  const [isIntro, setIsIntro] = useState(true);
+  const [hasBattle, setHasBattle] = useState<boolean | null>(null);
   const router = useRouter();
   const startBattleSimulator = useGameSetupStore((state) => state.startBattleSimulator);
   const isMusicWanted = useUIStore((state) => state.musicEnabled);
@@ -49,6 +58,19 @@ export default function Home() {
     return () => document.removeEventListener('fullscreenchange', update);
   }, [setFullscreen]);
 
+  // Anyone who has seen it before can go straight to the menu
+  useEffect(() => {
+    const end = (): void => setIsIntro(false);
+    const timer = window.setTimeout(end, hasBattle === null ? LONGEST_INTRO_MS : SHORTEST_INTRO_MS);
+    window.addEventListener('pointerdown', end);
+    window.addEventListener('keydown', end);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', end);
+      window.removeEventListener('keydown', end);
+    };
+  }, [hasBattle]);
+
   const handleMusicToggle = () => {
     if (isMusicBlocked) {
       MusicPlayer.unblock();
@@ -61,67 +83,69 @@ export default function Home() {
   };
 
   return (
-    <main data-race="dominion" className="race-theme relative h-screen">
-      <KeyArt name="home" focus="70% 50%">
-        <HomeStage />
-        <div className="absolute inset-0 bg-linear-to-r from-black/65 via-black/10 to-transparent" />
+    <main
+      data-race="dominion"
+      data-intro={isIntro}
+      className="race-theme home-page relative h-screen overflow-hidden bg-black"
+    >
+      <div className="home-void" />
+      {/* Only for those who cannot see the battle, or asked for less movement */}
+      {hasBattle === false && <KeyArt name="home" focus="70% 50%" />}
+      <HomeStage onSettled={setHasBattle} />
+      <div className="home-shade" />
 
-        <nav className="absolute right-6 top-6 flex gap-2">
+      <nav className="absolute right-6 top-6 flex gap-2">
+        <button
+          onClick={handleMusicToggle}
+          {...{ [MUSIC_BUTTON_ATTRIBUTE]: true }}
+          className={ICON_BUTTON}
+          aria-label={isMusicOn ? 'Mute music' : 'Play music'}
+          title={isMusicOn ? 'Mute music' : 'Play music'}
+        >
+          {isMusicOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+        </button>
+        <button
+          onClick={toggleFullscreen}
+          className={ICON_BUTTON}
+          aria-label={isFullscreen ? 'Leave full screen' : 'Full screen'}
+          title={isFullscreen ? 'Leave full screen' : 'Full screen'}
+        >
+          {isFullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
+        </button>
+        <InstallAppButton className={ICON_BUTTON} iconClassName="h-4 w-4" />
+      </nav>
+
+      <div className="absolute inset-y-0 left-0 flex w-full max-w-xl flex-col justify-between p-[clamp(32px,3.6vw,56px)]">
+        <TitleLogo isCentered={isIntro} />
+
+        <nav
+          aria-label="Main menu"
+          inert={isIntro}
+          className="home-menu flex w-full max-w-sm flex-col gap-3"
+        >
+          <Link href="/game/setup" className="home-button home-button-primary">
+            <span>Play</span>
+            <small>Against the computer or friends</small>
+          </Link>
           <button
-            onClick={handleMusicToggle}
-            {...{ [MUSIC_BUTTON_ATTRIBUTE]: true }}
-            className={ICON_BUTTON}
-            aria-label={isMusicOn ? 'Mute music' : 'Play music'}
-            title={isMusicOn ? 'Mute music' : 'Play music'}
+            onClick={() => {
+              startBattleSimulator();
+              router.push('/game');
+            }}
+            className="home-button"
           >
-            {isMusicOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+            <span>Battle Simulator</span>
+            <small>Pit any armies against each other</small>
           </button>
           <button
-            onClick={toggleFullscreen}
-            className={ICON_BUTTON}
-            aria-label={isFullscreen ? 'Leave full screen' : 'Full screen'}
-            title={isFullscreen ? 'Leave full screen' : 'Full screen'}
+            onClick={() => router.push('/game/setup/editor?new=true')}
+            className="home-button"
           >
-            {isFullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
+            <span>Map Editor</span>
+            <small>Build your own battlefield</small>
           </button>
-          <InstallAppButton className={ICON_BUTTON} iconClassName="h-4 w-4" />
         </nav>
-
-        <div className="absolute inset-y-0 left-0 flex w-full max-w-xl flex-col justify-between p-8 md:p-14">
-          <header>
-            <h1 className="home-title font-display text-5xl font-bold tracking-tight sm:text-7xl lg:text-8xl">
-              VOIDSTRIKE
-            </h1>
-            <p className="mt-4 max-w-md text-lg leading-relaxed text-white/80 drop-shadow-[0_1px_6px_black]">
-              Build a base, raise an army and break your opponent.
-            </p>
-          </header>
-
-          <nav aria-label="Main menu" className="flex w-full max-w-sm flex-col gap-3">
-            <Link href="/game/setup" className="home-button home-button-primary">
-              <span>Play</span>
-              <small>Against the computer or friends</small>
-            </Link>
-            <button
-              onClick={() => {
-                startBattleSimulator();
-                router.push('/game');
-              }}
-              className="home-button"
-            >
-              <span>Battle Simulator</span>
-              <small>Pit any armies against each other</small>
-            </button>
-            <button
-              onClick={() => router.push('/game/setup/editor?new=true')}
-              className="home-button"
-            >
-              <span>Map Editor</span>
-              <small>Build your own battlefield</small>
-            </button>
-          </nav>
-        </div>
-      </KeyArt>
+      </div>
     </main>
   );
 }

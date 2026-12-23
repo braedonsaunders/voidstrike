@@ -19,8 +19,13 @@ export enum SoundPriority {
 
 export interface SoundConfig {
   id: string;
-  url: string;
+  /** Versions of the same sound, of which one is picked at random. */
+  urls: readonly string[];
   category: SoundCategory;
+  /** The race it belongs to, for sounds that other races do without. */
+  race?: string;
+  /** How far the pitch may stray, so that a hundred rifles do not sound like one. */
+  pitch?: number;
   volume?: number;
   loop?: boolean;
   spatial?: boolean;
@@ -47,7 +52,12 @@ interface SoundInstance {
   priority: SoundPriority;
 }
 
+type VoiceKind = 'select' | 'move' | 'attack' | 'annoyed' | 'ready';
+
 // Configuration constants
+const PARALLEL_DOWNLOADS = 6;
+/** Assumed for sounds that have not been loaded yet, in seconds. */
+const TYPICAL_DURATION = 1.8;
 const POOL_SIZE = 96;
 const MAX_CONCURRENT_SOUNDS = 64;
 const FADE_OUT_DURATION = 100;
@@ -68,7 +78,9 @@ class AudioManagerClass {
   private audioContext: AudioContext | null = null;
   private listener: THREE.AudioListener | null = null;
   private listenerPosition: THREE.Vector3 = new THREE.Vector3();
+  /** By address, since sounds share files. */
   private loadedBuffers: Map<string, AudioBuffer> = new Map();
+  private lastPicked: Map<string, string> = new Map();
 
   // Audio source pool for spatial sounds
   private audioPool: PooledAudioSource[] = [];
@@ -131,7 +143,9 @@ class AudioManagerClass {
 
         this.soundConfigs.set(soundId, {
           id: soundId,
-          url: soundDef.url,
+          urls: typeof soundDef.url === 'string' ? [soundDef.url] : soundDef.url,
+          race: soundDef.race,
+          pitch: soundDef.pitch,
           category: category as SoundCategory,
           volume: soundDef.volume ?? soundsConfig.defaults.volume,
           loop: soundDef.loop ?? soundsConfig.defaults.loop,
@@ -151,53 +165,23 @@ class AudioManagerClass {
     const voiceVolume = voicesConfig.defaults.volume;
 
     for (const [groupId, group] of Object.entries(voicesConfig.voiceGroups)) {
-      // Add select voices
-      group.select.forEach((file, index) => {
-        const id = `voice_${groupId}_select_${index + 1}`;
+      const add = (id: string, file: string, volume: number): void => {
         this.soundConfigs.set(id, {
           id,
-          url: `${group.basePath}/${file}`,
+          urls: [`${group.basePath}/${file}`],
           category: 'voice',
-          volume: voiceVolume,
+          race: group.race,
+          volume,
           priority: voicePriority,
         });
-      });
-
-      // Add move voices
-      group.move.forEach((file, index) => {
-        const id = `voice_${groupId}_move_${index + 1}`;
-        this.soundConfigs.set(id, {
-          id,
-          url: `${group.basePath}/${file}`,
-          category: 'voice',
-          volume: voiceVolume,
-          priority: voicePriority,
-        });
-      });
-
-      // Add attack voices
-      group.attack.forEach((file, index) => {
-        const id = `voice_${groupId}_attack_${index + 1}`;
-        this.soundConfigs.set(id, {
-          id,
-          url: `${group.basePath}/${file}`,
-          category: 'voice',
-          volume: voiceVolume,
-          priority: voicePriority,
-        });
-      });
-
-      // Add ready voice
-      if (group.ready) {
-        const id = `voice_${groupId}_ready`;
-        this.soundConfigs.set(id, {
-          id,
-          url: `${group.basePath}/${group.ready}`,
-          category: 'voice',
-          volume: voiceVolume + 0.1, // Ready voices slightly louder
-          priority: voicePriority,
-        });
+      };
+      for (const kind of ['select', 'move', 'attack', 'annoyed'] as const) {
+        group[kind].forEach((file, i) =>
+          add(`voice_${groupId}_${kind}_${i + 1}`, file, voiceVolume)
+        );
       }
+      // Arriving is worth hearing over the noise of battle
+      if (group.ready) add(`voice_${groupId}_ready`, group.ready, voiceVolume + 0.1);
     }
 
     this.configLoaded = true;
@@ -211,34 +195,18 @@ class AudioManagerClass {
     return this.soundConfigs.get(soundId);
   }
 
-  /**
-   * Get voice line IDs for a unit
-   */
-  public getVoiceLines(voiceGroupId: string): {
-    select: string[];
-    move: string[];
-    attack: string[];
-    ready?: string;
-  } {
-    const select: string[] = [];
-    const move: string[] = [];
-    const attack: string[] = [];
-    let ready: string | undefined;
-
-    // Find all voice lines for this group
-    for (const [id] of this.soundConfigs) {
-      if (id.startsWith(`voice_${voiceGroupId}_select_`)) {
-        select.push(id);
-      } else if (id.startsWith(`voice_${voiceGroupId}_move_`)) {
-        move.push(id);
-      } else if (id.startsWith(`voice_${voiceGroupId}_attack_`)) {
-        attack.push(id);
-      } else if (id === `voice_${voiceGroupId}_ready`) {
-        ready = id;
-      }
-    }
-
-    return { select, move, attack, ready };
+  /** The ids of what a group of voices can say. */
+  public getVoiceLines(voiceGroupId: string): Record<VoiceKind, string[]> {
+    const group = this.configLoaded ? audioConfig.getVoiceGroup(voiceGroupId) : undefined;
+    const list = (kind: Exclude<VoiceKind, 'ready'>): string[] =>
+      (group?.[kind] ?? []).map((_, i) => `voice_${voiceGroupId}_${kind}_${i + 1}`);
+    return {
+      select: list('select'),
+      move: list('move'),
+      attack: list('attack'),
+      annoyed: list('annoyed'),
+      ready: group?.ready ? [`voice_${voiceGroupId}_ready`] : [],
+    };
   }
 
   /**
@@ -356,43 +324,56 @@ class AudioManagerClass {
   // PRELOADING
   // ============================================================================
 
-  public async preload(soundIds: string[]): Promise<void> {
+  public async preload(soundIds: readonly string[]): Promise<void> {
     const audioLoader = new THREE.AudioLoader();
-
-    const loadPromises = soundIds.map(async (soundId) => {
-      const config = this.soundConfigs.get(soundId);
-      if (!config) {
-        debugAudio.warn(`Unknown sound: ${soundId}`);
-        return;
+    const urls = new Set(soundIds.flatMap((id) => this.soundConfigs.get(id)?.urls ?? []));
+    const queue = [...urls].filter((url) => !this.loadedBuffers.has(url));
+    // A few at a time, since the match has already started
+    const work = async (): Promise<void> => {
+      for (let url = queue.shift(); url; url = queue.shift()) {
+        try {
+          this.loadedBuffers.set(url, await audioLoader.loadAsync(url));
+        } catch {
+          debugAudio.warn(`Failed to load sound: ${url}`);
+        }
       }
-
-      try {
-        const buffer = await new Promise<AudioBuffer>((resolve, reject) => {
-          audioLoader.load(config.url, resolve, undefined, reject);
-        });
-        this.loadedBuffers.set(soundId, buffer);
-      } catch {
-        debugAudio.warn(`Failed to load sound: ${config.url}`);
-      }
-    });
-
-    await Promise.all(loadPromises);
+    };
+    await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, work));
     debugAudio.log(`Preloaded ${this.loadedBuffers.size} sounds`);
   }
 
   /**
-   * Get all sound IDs that should be preloaded
+   * What a match between these races needs. Units only speak to their own player,
+   * so nobody waits for the voices of the others.
    */
-  public getPreloadSoundIds(): string[] {
-    return Array.from(this.soundConfigs.keys());
+  public getPreloadSoundIds(races: ReadonlySet<string>, ownRace: string): string[] {
+    const isNeeded = ({ category, race }: SoundConfig): boolean => {
+      if (!race) return true;
+      return category === 'voice' || category === 'alert' ? race === ownRace : races.has(race);
+    };
+    return [...this.soundConfigs.values()].filter(isNeeded).map(({ id }) => id);
+  }
+
+  /** One of the versions of a sound, but not the one that was heard last. */
+  private pickUrl({ id, urls }: SoundConfig): string {
+    if (urls.length === 1) return urls[0];
+    const choices = urls.filter((url) => url !== this.lastPicked.get(id));
+    const url = choices[Math.floor(Math.random() * choices.length)];
+    this.lastPicked.set(id, url);
+    return url;
+  }
+
+  private pickRate({ pitch = 0 }: SoundConfig): number {
+    return 1 + (Math.random() * 2 - 1) * pitch;
   }
 
   // ============================================================================
   // 2D SOUND PLAYBACK
   // ============================================================================
 
-  public play(soundId: string, volumeMultiplier = 1): void {
-    if (this.muted) return;
+  /** Returns how many seconds it lasts, or 0 when it is not played. */
+  public play(soundId: string, volumeMultiplier = 1): number {
+    if (this.muted) return 0;
 
     // Proactively try to resume suspended AudioContext
     // This ensures audio works even if visibility/interaction events haven't fired
@@ -403,11 +384,11 @@ class AudioManagerClass {
     const config = this.soundConfigs.get(soundId);
     if (!config) {
       debugAudio.warn(`Unknown sound: ${soundId}`);
-      return;
+      return 0;
     }
 
     // Check cooldown
-    if (!this.checkCooldown(soundId, config)) return;
+    if (!this.checkCooldown(soundId, config)) return 0;
 
     // Check global budget (except for critical sounds)
     if (
@@ -415,7 +396,7 @@ class AudioManagerClass {
       this.activeSoundCount >= MAX_CONCURRENT_SOUNDS
     ) {
       if (!this.stealLowestPrioritySound(config.priority ?? SoundPriority.NORMAL)) {
-        return;
+        return 0;
       }
     }
 
@@ -425,13 +406,15 @@ class AudioManagerClass {
       this.stopOldestInstance(soundId, instances);
     }
 
-    const buffer = this.loadedBuffers.get(soundId);
+    const url = this.pickUrl(config);
+    const buffer = this.loadedBuffers.get(url);
 
     if (buffer && this.listener) {
       const sound = new THREE.Audio(this.listener);
       sound.setBuffer(buffer);
       sound.setVolume(this.getEffectiveVolume(config) * volumeMultiplier);
       sound.setLoop(config.loop || false);
+      sound.setPlaybackRate(this.pickRate(config));
       sound.play();
 
       const instance: SoundInstance = {
@@ -453,18 +436,24 @@ class AudioManagerClass {
           }
         };
       }
-    } else {
-      // No buffer loaded - play directly from URL
-      this.playFromUrl(soundId, config, volumeMultiplier);
+      return buffer.duration;
     }
+    // Not loaded yet, so it plays straight from its file
+    this.playFromUrl(soundId, url, config, volumeMultiplier);
+    return TYPICAL_DURATION;
   }
 
   /**
    * Play sound directly from URL (when not preloaded)
    */
-  private playFromUrl(soundId: string, config: SoundConfig, volumeMultiplier: number): void {
-    const audio = new Audio(config.url);
-    audio.volume = this.getEffectiveVolume(config) * volumeMultiplier;
+  private playFromUrl(
+    soundId: string,
+    url: string,
+    config: SoundConfig,
+    volumeMultiplier: number
+  ): void {
+    const audio = new Audio(url);
+    audio.volume = clamp(this.getEffectiveVolume(config) * volumeMultiplier, 0, 1);
     audio.loop = config.loop || false;
 
     const instance: SoundInstance = {
@@ -552,7 +541,7 @@ class AudioManagerClass {
       }
     }
 
-    const buffer = this.loadedBuffers.get(soundId);
+    const buffer = this.loadedBuffers.get(this.pickUrl(config));
     if (!buffer) {
       this.play(soundId, volumeMultiplier);
       return;
@@ -576,6 +565,7 @@ class AudioManagerClass {
     sound.setVolume(attenuatedVolume);
 
     sound.setLoop(config.loop || false);
+    sound.setPlaybackRate(this.pickRate(config));
     sound.position.copy(position);
     sound.play();
 
@@ -891,6 +881,7 @@ class AudioManagerClass {
     this.activeInstances.clear();
     this.spatialClusters.clear();
     this.soundConfigs.clear();
+    this.lastPicked.clear();
     this.configLoaded = false;
 
     for (const source of this.audioPool) {

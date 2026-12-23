@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono, Orbitron } from 'next/font/google';
 import './globals.css';
+import { InterfaceSounds } from '@/components/audio/InterfaceSounds';
 import { ServiceWorkerRegistrar } from '@/components/pwa/ServiceWorkerRegistrar';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`dark ${inter.variable} ${orbitron.variable} ${mono.variable}`}>
       <body className="font-sans bg-black text-white antialiased">
         <ServiceWorkerRegistrar />
+        <InterfaceSounds />
         {children}
       </body>
     </html>

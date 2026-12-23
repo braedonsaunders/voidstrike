@@ -190,6 +190,7 @@
     "attackRange": 7,
     "attackDamage": 18,
     "attackSpeed": 0.8,
+    "weaponSound": "attack_thorns",
     "projectileType": "acid_spit",
     "isDetector": true,
     "detectionRange": 9,

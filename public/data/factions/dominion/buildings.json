@@ -78,6 +78,7 @@
     "attackRange": 6,
     "attackDamage": 40,
     "attackSpeed": 0.71,
+    "weaponSound": "attack_cannon",
     "projectileType": "shell_tank",
     "splashRadius": 1.25,
     "isBase": true
@@ -361,6 +362,7 @@
     "attackRange": 7,
     "attackDamage": 12,
     "attackSpeed": 0.61,
+    "weaponSound": "attack_turret",
     "projectileType": "missile_ground"
   },
   "research_module": {
@@ -492,6 +494,7 @@
     "attackRange": 8,
     "attackDamage": 15,
     "attackSpeed": 0.7,
+    "weaponSound": "attack_cannon",
     "isDetector": true,
     "detectionRange": 10,
     "requiresDeepWater": true,

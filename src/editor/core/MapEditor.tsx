@@ -315,7 +315,7 @@ export function MapEditor({
   const closeContextMenu = useCallback(() => setContextRequest(null), []);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-black text-white">
+    <div data-sound="none" className="flex h-screen flex-col overflow-hidden bg-black text-white">
       <EditorHeader
         mapName={map?.name || 'Untitled Map'}
         mapId={map?.id}

@@ -147,12 +147,211 @@
   }
 }
 
-.home-title {
+/* The first screen: the logo alone in the void, then the battle and the menu */
+.home-void {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(38% 30% at 42% 46%, rgb(255 110 40 / 0.2), transparent 70%),
+    radial-gradient(46% 40% at 64% 58%, rgb(70 60 200 / 0.24), transparent 72%),
+    radial-gradient(60% 55% at 30% 66%, rgb(20 60 120 / 0.22), transparent 75%);
+  animation: void-drift 14s ease-in-out infinite alternate;
+}
+
+@keyframes void-drift {
+  from {
+    transform: translate(-3%, 2%) scale(1);
+  }
+  to {
+    transform: translate(4%, -3%) scale(1.15);
+  }
+}
+
+.home-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.1) 50%, transparent),
+    linear-gradient(0deg, black, rgb(0 0 0 / 0.1) 50%, rgb(0 0 0 / 0.4));
+  transition: opacity 1.2s;
+}
+
+.home-page[data-intro='true'] .home-shade {
+  opacity: 0;
+}
+
+.home-menu > * {
+  transition:
+    opacity 0.7s ease-out,
+    transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1),
+    translate 0.16s ease-out,
+    background-color 0.16s;
+
+  &:nth-child(1) {
+    transition-delay: 0.45s, 0.45s, 0s, 0s;
+  }
+
+  &:nth-child(2) {
+    transition-delay: 0.57s, 0.57s, 0s, 0s;
+  }
+
+  &:nth-child(3) {
+    transition-delay: 0.69s, 0.69s, 0s, 0s;
+  }
+}
+
+.home-page[data-intro='true'] .home-menu > * {
+  opacity: 0;
+  transform: translateX(-48px);
+}
+
+.title-logo {
+  --title-inset: clamp(32px, 3.6vw, 56px);
   width: max-content;
+  font-size: clamp(40px, 6.6vw, 104px);
+  transform-origin: 0 0;
+  transition: transform 1.25s cubic-bezier(0.65, 0, 0.15, 1);
+
+  /* From its corner to the middle of the screen */
+  &[data-centered='true'] {
+    transform: translate(
+        calc(50vw - var(--title-inset) - 50% * var(--title-growth)),
+        calc(48vh - var(--title-inset) - 50% * var(--title-growth))
+      )
+      scale(var(--title-growth));
+    --title-growth: 1.2;
+  }
+}
+
+.title-name {
+  position: relative;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 0.7)) drop-shadow(0 0 26px rgb(255 120 40 / 0.45));
+}
+
+.title-letter {
+  display: inline-block;
   background: linear-gradient(180deg, white 30%, #ffd9b0 52%, #c8703a 78%);
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 0.7)) drop-shadow(0 0 26px rgb(255 120 40 / 0.45));
+  animation: title-letter 0.62s cubic-bezier(0.1, 0.8, 0.2, 1) both;
+}
+
+@keyframes title-letter {
+  from {
+    opacity: 0;
+    transform: translateY(0.16em) scale(1.5);
+    filter: blur(14px) brightness(4);
+  }
+  60% {
+    opacity: 1;
+    filter: blur(0) brightness(2.2);
+  }
+  to {
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Light that runs over the letters now and then */
+.title-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 44%, white 50%, transparent 56%) 130% 0 / 300%
+    100% no-repeat;
+  background-clip: text;
+  color: transparent;
+  animation: title-sheen 5.5s ease-in-out 1.5s infinite;
+}
+
+@keyframes title-sheen {
+  0% {
+    background-position: 130% 0;
+  }
+  32%,
+  100% {
+    background-position: -30% 0;
+  }
+}
+
+/* The blade that follows the letters as they appear */
+.title-strike {
+  position: absolute;
+  top: 48%;
+  left: -12%;
+  width: 124%;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #ffb066 30%, white 50%, #ffb066 70%, transparent);
+  box-shadow: 0 0 24px 4px rgb(255 140 60 / 0.8);
+  opacity: 0;
+  animation: title-strike 0.7s cubic-bezier(0.3, 0, 0.1, 1) 0.42s;
+}
+
+@keyframes title-strike {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
+  45% {
+    opacity: 1;
+    transform: scaleX(1);
+    transform-origin: 0 50%;
+  }
+  46% {
+    transform-origin: 100% 50%;
+  }
+  to {
+    opacity: 0;
+    transform: scaleX(0);
+    transform-origin: 100% 50%;
+  }
+}
+
+.title-line {
+  height: 2px;
+  margin: 0.14em 0 0.13em;
+  background: linear-gradient(90deg, #ffa040, rgb(255 160 64 / 0.55) 55%, transparent);
+  transform-origin: 0 50%;
+  animation: title-line 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.85s both;
+}
+
+@keyframes title-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.title-genre {
+  /* As wide as the name above it */
+  font-size: 0.27em;
+  font-weight: 500;
+  letter-spacing: 0.71em;
+  text-transform: uppercase;
+  color: #ffe2c4;
+  text-shadow: 0 1px 6px black;
+  animation: title-genre 1.1s ease-out 1s both;
+}
+
+@keyframes title-genre {
+  from {
+    opacity: 0;
+    letter-spacing: 0.9em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-void,
+  .title-letter,
+  .title-sheen,
+  .title-strike,
+  .title-line,
+  .title-genre {
+    animation: none;
+  }
 }
 
 /* Plates of armor with a light on the left that comes on when pointed at */

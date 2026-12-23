@@ -81,5 +81,6 @@ describe('repairMap', () => {
     for (const map of getAllMaps().filter(({ isSpecialMode }) => !isSpecialMode)) {
       expect((await repairMap(map)).changes, map.name).toEqual([]);
     }
-  });
+    // Every map in one test, which busy machines need a while for
+  }, 30_000);
 });

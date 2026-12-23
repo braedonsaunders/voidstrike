@@ -501,6 +501,7 @@ export default function GameSetupPage() {
               <button
                 onClick={handleStartGame}
                 disabled={startGameButtonState.disabled}
+                data-sound="confirm"
                 className="menu-button menu-button-primary shrink-0 !px-14 !py-4 !text-[19px] font-semibold disabled:pointer-events-none disabled:opacity-40"
               >
                 Start Game
