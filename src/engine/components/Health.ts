@@ -102,6 +102,11 @@ export class Health extends Component {
     return damage;
   }
 
+  /** In seconds of the match. */
+  public wasHitSince(gameTime: number): boolean {
+    return this.lastDamageTime > 0 && this.lastDamageTime >= gameTime;
+  }
+
   public heal(amount: number): number {
     const actualHeal = Math.min(amount, this.max - this.current);
     this.current += actualHeal;

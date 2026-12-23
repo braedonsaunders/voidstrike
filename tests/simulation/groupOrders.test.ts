@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Health } from '@/engine/components/Health';
 import { Resource } from '@/engine/components/Resource';
 import { Selectable } from '@/engine/components/Selectable';
 import { Transform } from '@/engine/components/Transform';
@@ -87,5 +88,67 @@ describe('workers', () => {
     runTicks(game, 200);
     const miners = workers.filter((worker) => unitOf(worker).isMining);
     expect(miners.length).toBeGreaterThan(4);
+  });
+});
+
+describe('units that were sent to attack', () => {
+  it.each(['LOAD', 'MOVE'] as const)(
+    'drop it when told to %s, even with enemies near',
+    async (type) => {
+      const { spawnUnit, order, seconds, arena } = await createSandbox();
+      const squad = Array.from({ length: 4 }, (_, i) =>
+        spawnUnit('trooper', 'player1', -6 + i * 1.2, 0)
+      );
+      const lifter = spawnUnit('lifter', 'player1', -8, 4);
+      // Too tough to be gone before the order comes
+      spawnUnit('behemoth', 'player2', 6, 0).get<Unit>('Unit')!.isHoldingPosition = true;
+      const entityIds = squad.map(({ id }) => id);
+      order('player1', {
+        type: 'ATTACK_MOVE',
+        entityIds,
+        targetPosition: { x: arena.x + 6, y: arena.y },
+      });
+      seconds(2.5);
+      const targetPosition = { x: arena.x - 9, y: arena.y };
+      order('player1', { type, entityIds, transportId: lifter.id, targetPosition });
+      seconds(1);
+      expect(squad.map((unit) => unitOf(unit).isInAssaultMode)).toEqual(squad.map(() => false));
+      seconds(5);
+      for (const unit of squad) {
+        if (type === 'LOAD') expect(unitOf(unit).state).toBe('loaded');
+        else expect(at(unit).x).toBeLessThan(arena.x - 5);
+      }
+    }
+  );
+});
+
+describe('units that stand around', () => {
+  const place = async (distance: number, enemy = 'trooper') => {
+    const box = await createSandbox();
+    const guard = box.spawnUnit('trooper', 'player1', -8, 0);
+    const other = box.spawnUnit(enemy, 'player2', -8 + distance, 0);
+    unitOf(other).isHoldingPosition = true;
+    return { ...box, guard, other };
+  };
+
+  it('stay when they only see somebody', async () => {
+    const { guard, seconds, arena } = await place(14);
+    seconds(5);
+    expect(unitOf(guard).state).toBe('idle');
+    expect(at(guard).x).toBeCloseTo(arena.x - 8, 1);
+  });
+
+  it('fight whoever comes close', async () => {
+    const { guard, seconds } = await place(9);
+    seconds(3);
+    expect(unitOf(guard).state).toBe('attacking');
+  });
+
+  it('go after whoever shoots at them from far away', async () => {
+    const { guard, seconds, game } = await place(14);
+    seconds(1);
+    guard.get<Health>('Health')!.takeDamage(5, game.getGameTime(), 'player2');
+    seconds(2);
+    expect(unitOf(guard).state).toBe('attacking');
   });
 });

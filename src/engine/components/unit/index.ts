@@ -147,7 +147,11 @@ export class Unit extends WithTransform {
     this.patrolPoints = [];
     this.isHoldingPosition = false;
     this.currentSpeed = 0;
-    // RTS-style: Explicit stop clears assault mode
+    this.leaveAssault();
+  }
+
+  /** Forget about an attack-move. */
+  public leaveAssault(): void {
     this.assaultDestination = null;
     this.isInAssaultMode = false;
     this.assaultIdleTicks = 0;

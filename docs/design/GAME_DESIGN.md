@@ -165,12 +165,12 @@ AI prioritizes filling extractors to 3 workers first, then distributes workers e
 
 Units automatically engage enemies based on their state:
 
-| Unit State        | Target Acquisition            | Notes                               |
-| ----------------- | ----------------------------- | ----------------------------------- |
-| **Idle**          | Immediate within attack range | Instant response, no throttle delay |
-| **Hold Position** | Within attack range only      | Won't move to engage                |
-| **Patrolling**    | Within sight range            | Engages then resumes patrol         |
-| **Attack-Moving** | Within sight range            | Engages then resumes move           |
+| Unit State        | Target Acquisition        | Notes                                                                          |
+| ----------------- | ------------------------- | ------------------------------------------------------------------------------ |
+| **Idle**          | Within attack range + 5 m | Further when others fight close by, and everybody in sight for 3 s after a hit |
+| **Hold Position** | Within attack range only  | Won't move to engage                                                           |
+| **Patrolling**    | Within sight range        | Engages then resumes patrol                                                    |
+| **Attack-Moving** | Within sight range        | Engages then resumes move                                                      |
 
 **Targeting Priority** (higher = attacked first):
 

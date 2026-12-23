@@ -73,6 +73,8 @@ interface DetectorSource {
   radius: number;
 }
 
+/** Orders that units carry out without giving up what they are doing. */
+const ALONGSIDE = new Set<GameCommand['type']>(['ABILITY', 'CLOAK', 'TRANSFORM', 'UNLOAD']);
 /** How close a worker must be to repair a unit. */
 const UNIT_REPAIR_RANGE = 2;
 /** A full repair costs this share of what the target cost to make. */
@@ -144,6 +146,8 @@ export class UnitMechanicsSystem extends System {
       unit.boardingTargetId = null;
       unit.clearRepairTarget();
       unit.clearHealTarget();
+      // Or they would turn around for the next enemy they see. An attack sets this again
+      if (!ALONGSIDE.has(command.type)) unit.leaveAssault();
     }
   }
 
