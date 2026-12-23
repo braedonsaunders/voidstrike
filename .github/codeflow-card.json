@@ -1020,6 +1020,108 @@
           "total": 638
         }
       ]
+    },
+    {
+      "at": "2026-12-23T01:11:14.378Z",
+      "sha": "be17b845fc0c72ed7426cb6090bddf13dead72e5",
+      "pr": null,
+      "actor": "braedonsaunders",
+      "files": 526,
+      "functions": 2897,
+      "loc": 138305,
+      "languages": 8,
+      "topLanguages": [
+        {
+          "ext": "ts",
+          "pct": 80,
+          "lines": 110600
+        },
+        {
+          "ext": "tsx",
+          "pct": 9,
+          "lines": 12275
+        },
+        {
+          "ext": "json",
+          "pct": 9,
+          "lines": 12015
+        },
+        {
+          "ext": "md",
+          "pct": 1,
+          "lines": 1886
+        },
+        {
+          "ext": "js",
+          "pct": 1,
+          "lines": 795
+        }
+      ],
+      "dead": 40,
+      "deadPct": 1.4,
+      "circular": 1,
+      "godObjects": 1,
+      "avgCoupling": 8,
+      "securityIssues": 9,
+      "patterns": 8,
+      "duplicates": 17,
+      "layerViolations": 615,
+      "connections": 4224,
+      "avgFnLines": 15.4,
+      "longestFn": 16,
+      "testFiles": 90,
+      "testRatio": 17.1,
+      "topFolders": [
+        {
+          "name": "src",
+          "count": 381
+        },
+        {
+          "name": "tests",
+          "count": 93
+        },
+        {
+          "name": "public",
+          "count": 28
+        },
+        {
+          "name": "root",
+          "count": 13
+        },
+        {
+          "name": "docs",
+          "count": 7
+        }
+      ],
+      "folders": 5,
+      "grade": "D",
+      "score": 61,
+      "topBlast": {
+        "path": "public/basis/basis_transcoder.js",
+        "direct": 307,
+        "transitive": 443,
+        "total": 750
+      },
+      "fragility": [
+        {
+          "path": "public/basis/basis_transcoder.js",
+          "direct": 307,
+          "transitive": 443,
+          "total": 750
+        },
+        {
+          "path": "src/engine/workers/RenderStateAdapter.ts",
+          "direct": 257,
+          "transitive": 444,
+          "total": 701
+        },
+        {
+          "path": "src/engine/ecs/World.ts",
+          "direct": 195,
+          "transitive": 443,
+          "total": 638
+        }
+      ]
     }
   ]
 }
