@@ -24,7 +24,8 @@ const LOOKS: Record<TrailType, TrailLook> = {
     particle: 'energy',
     direction: new THREE.Vector3(-1, 0, 0),
     spread: 0.1,
-    color: new THREE.Color(0x5aa8ff),
+    // Several overlap and add up, so that each of them is dim
+    color: new THREE.Color(0x5aa8ff).multiplyScalar(0.45),
   },
   vapor: { particle: 'steam', direction: new THREE.Vector3(-1, 0, 0), spread: 0.2 },
   wake: {
