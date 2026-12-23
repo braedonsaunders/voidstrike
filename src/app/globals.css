@@ -429,6 +429,39 @@
   }
 }
 
+/* One task at a time, for a first match */
+.first-steps {
+  width: 290px;
+  padding: 10px 14px 13px;
+  animation: first-steps 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes first-steps {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+.first-steps-mark {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  border: 1.5px solid var(--console-glow);
+  border-radius: 4px;
+  color: #04121e;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+
+  &[data-done='true'] {
+    background: var(--console-glow);
+    box-shadow: 0 0 14px var(--console-glow);
+  }
+}
+
 /* Glass in a frame with the race's light on its corners */
 .setup-panel {
   position: relative;

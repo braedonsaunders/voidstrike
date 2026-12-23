@@ -115,7 +115,7 @@ export default function Home() {
         <InstallAppButton className={ICON_BUTTON} iconClassName="h-4 w-4" />
       </nav>
 
-      <div className="absolute inset-y-0 left-0 flex w-full max-w-xl flex-col justify-between p-[clamp(32px,3.6vw,56px)]">
+      <div className="absolute inset-y-0 left-0 flex w-full max-w-xl max-sm:pt-20! flex-col justify-between p-[clamp(32px,3.6vw,56px)]">
         <TitleLogo isCentered={isIntro} />
 
         <nav

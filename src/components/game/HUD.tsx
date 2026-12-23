@@ -9,6 +9,7 @@ import { ConnectionIndicator } from './MultiplayerOverlay';
 import { setEdgeScrollEnabled } from '@/store/cameraStore';
 import { ResourcePanel } from './ResourcePanel';
 import { GameConsole } from './console/GameConsole';
+import { FirstSteps } from './FirstSteps';
 import { GameMenu } from './GameMenu';
 import { TechTreePanel } from './TechTreePanel';
 import { IdleWorkerButton } from './IdleWorkerButton';
@@ -104,6 +105,7 @@ export const HUD = memo(function HUD() {
   const showOptionsMenu = useUIStore((state) => state.showOptionsMenu);
   const setShowOptionsMenu = useUIStore((state) => state.setShowOptionsMenu);
   const showPlayerStatus = useUIStore((state) => state.showPlayerStatus);
+  const showFirstSteps = useUIStore((state) => state.showFirstSteps);
   const activeOverlay = useUIStore((state) => state.overlaySettings.activeOverlay);
   const consoleEnabled = useUIStore((state) => state.consoleEnabled);
   const setFullscreen = useUIStore((state) => state.setFullscreen);
@@ -164,11 +166,10 @@ export const HUD = memo(function HUD() {
           <PlayerStatusPanel />
         </div>
       )}
-      {activeOverlay !== 'none' && (
-        <div className="pointer-events-auto absolute left-2 top-14">
-          <OverlayLegend overlayType={activeOverlay} />
-        </div>
-      )}
+      <div className="pointer-events-auto absolute left-2 top-14 flex flex-col items-start gap-2">
+        {showFirstSteps && !isBattleSimulator && <FirstSteps />}
+        {activeOverlay !== 'none' && <OverlayLegend overlayType={activeOverlay} />}
+      </div>
 
       {isBattleSimulator && <BattleSimulatorPanel />}
       <GameMenu />
