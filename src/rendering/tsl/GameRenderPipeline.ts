@@ -75,6 +75,9 @@ const NEW_FRAME_SHARE = 0.07;
 /** Pixel ratio from which on single pixels cannot be seen. */
 const SHARP_SCREEN = 1.5;
 
+/** With less than this share of the pixels to go by, the temporal filter leaves jagged edges. */
+const LOWEST_RENDER_SCALE = 0.5;
+
 /** What gives the tone mapping its punch, on top of what the player sets. */
 const FILM_EXPOSURE = 1.3;
 const FILM_SATURATION = 1.22;
@@ -204,7 +207,7 @@ export class GameRenderPipeline {
     const { renderScale } = this.settings;
     const wanted =
       this.renderer.getPixelRatio() < SHARP_SCREEN ? Math.min(1, renderScale * 1.2) : renderScale;
-    return wanted * this.resolutionShare;
+    return Math.max(wanted * this.resolutionShare, Math.min(wanted, LOWEST_RENDER_SCALE));
   }
 
   /** Draw only this share of the width and height that was asked for, 0-1. */
