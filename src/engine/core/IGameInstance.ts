@@ -8,6 +8,7 @@
  * This eliminates the need for 'this as any' casts in GameCore and GameWorker.
  */
 
+import type { BuildingSite } from '@/data/maps/coast';
 import type { TerritorySystem } from '../systems/TerritorySystem';
 import type { World } from '../ecs/World';
 import type { EventBus } from './EventBus';
@@ -121,7 +122,8 @@ export interface IGameInstance {
     centerX: number,
     centerY: number,
     width: number,
-    height: number
+    height: number,
+    site?: BuildingSite
   ): boolean;
 
   /** Full building placement validation */
@@ -131,7 +133,8 @@ export interface IGameInstance {
     width: number,
     height: number,
     excludeEntityId?: number,
-    skipUnitCheck?: boolean
+    skipUnitCheck?: boolean,
+    site?: BuildingSite
   ): boolean;
 
   // ============================================================================

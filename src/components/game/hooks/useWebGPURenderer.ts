@@ -346,10 +346,8 @@ export function useWebGPURenderer({
           }
           return false;
         });
-        placementPreviewRef.current.setPlacementValidator(
-          (centerX: number, centerY: number, w: number, h: number) => {
-            return canPlaceBuilding(game, getWorldProvider(), centerX, centerY, w, h);
-          }
+        placementPreviewRef.current.setPlacementValidator((centerX, centerY, w, h, site) =>
+          canPlaceBuilding(game, getWorldProvider(), centerX, centerY, w, h, site)
         );
         placementPreviewRef.current.setTerritoryCheck((kind, x, y) =>
           isCovered(

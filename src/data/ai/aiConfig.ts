@@ -59,6 +59,8 @@ export type ConditionType =
   | 'depletedPatchesNearBases' // number of resource patches depleted near bases
   | 'armySupply'
   | 'armyValue'
+  | 'fleetSupply'
+  | 'hasSea' // Whether there is water that ships can sail
   | 'bases'
   | 'buildingCount' // requires buildingId parameter
   | 'unitCount' // requires unitId parameter
@@ -306,6 +308,12 @@ export function evaluateCondition(condition: RuleCondition, state: AIStateSnapsh
     case 'armyValue':
       value = state.armyValue;
       break;
+    case 'fleetSupply':
+      value = state.fleetSupply;
+      break;
+    case 'hasSea':
+      value = state.hasSea;
+      break;
     case 'bases':
       value = state.baseCount;
       break;
@@ -493,6 +501,9 @@ export interface AIStateSnapshot {
   workerReplacementPriority: number; // 0-1, urgency of replacing lost workers
   armySupply: number;
   armyValue: number;
+  /** Of ships, which do not count as army: they fight a war of their own. */
+  fleetSupply: number;
+  hasSea: boolean;
   unitCounts: Map<string, number>;
 
   // Economy health

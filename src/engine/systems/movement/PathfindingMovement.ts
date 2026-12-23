@@ -46,10 +46,12 @@ export class PathfindingMovement {
     return true;
   }
 
-  public getTerrainSpeedModifier(x: number, y: number, isFlying: boolean): number {
-    if (isFlying) return 1.0;
-    const cell = this.game.getTerrainAt(x, y);
-    return cell ? TERRAIN_FEATURE_CONFIG[cell.feature ?? 'none'].speedModifier : 1.0;
+  public getTerrainSpeedModifier(x: number, y: number, unit: Unit): number {
+    if (unit.isFlying) return 1.0;
+    const feature = this.game.getTerrainAt(x, y)?.feature ?? 'none';
+    // What stops everyone else is what ships are built for
+    if (feature === 'water_deep' && unit.movementDomain !== 'ground') return 1.0;
+    return TERRAIN_FEATURE_CONFIG[feature].speedModifier;
   }
 
   /**

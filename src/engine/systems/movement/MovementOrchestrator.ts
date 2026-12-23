@@ -871,7 +871,7 @@ export class MovementOrchestrator {
     const terrainSpeedMod = this.pathfinding.getTerrainSpeedModifier(
       transform.x,
       transform.y,
-      unit.isFlying
+      unit
     );
     targetSpeed *= terrainSpeedMod;
 

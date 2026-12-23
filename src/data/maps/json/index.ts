@@ -21,11 +21,13 @@ import battleArenaJson from './battle_arena.json';
 import contestedFrontierJson from './contested_frontier.json';
 import crystalCavernsJson from './crystal_caverns.json';
 import scorchedBasinJson from './scorched_basin.json';
+import tidefallJson from './tidefall.json';
 import titansColosseumJson from './titans_colosseum.json';
 import voidAssaultJson from './void_assault.json';
 
 // All map JSON files - add new maps here
 const MAP_JSON_FILES: MapJson[] = [
+  tidefallJson as MapJson,
   battleArenaJson as MapJson,
   contestedFrontierJson as MapJson,
   crystalCavernsJson as MapJson,
@@ -106,8 +108,5 @@ export function getAllMaps(): MapData[] {
   return [...loadedMaps];
 }
 
-// Default map for quick play (prefer ranked 2-player map)
-export const DEFAULT_MAP =
-  RANKED_MAPS.find(m => m.playerCount === 2) ||
-  MAPS_BY_PLAYER_COUNT[2][0] ||
-  loadedMaps[0];
+/** Shows what is special about the game: battles on land, at sea and in the air. */
+export const DEFAULT_MAP = getMapById('tidefall') ?? loadedMaps[0];

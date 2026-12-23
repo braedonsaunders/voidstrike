@@ -1,6 +1,7 @@
 import { InputManager } from '@/engine/input/InputManager';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { WALL_DEFINITIONS } from '@/data/buildings/walls';
+import { getBuildingSite } from '@/data/maps/coast';
 import { useGameStore, type CommandTargetMode } from '@/store/gameStore';
 import type { FactionManifest } from '@/engine/definitions/types';
 import { getFaction } from '@/data/factions';
@@ -19,11 +20,24 @@ interface UnitComponent {
   isWorker: boolean;
   canRepair: boolean;
   autocastRepair: boolean;
+  isNaval: boolean;
 }
 
-function getBuildings(menuMode: Exclude<MenuMode, 'main'>, race: FactionManifest): string[] {
+/** What a worker can build. Those at sea do not get to the land, and the other way round. */
+function getBuildings(
+  menuMode: Exclude<MenuMode, 'main'>,
+  race: FactionManifest,
+  isNaval: boolean
+): string[] {
   if (menuMode === 'build_walls') return WALL_BUILDINGS;
-  return menuMode === 'build_basic' ? race.buildMenu.basic : race.buildMenu.advanced;
+  const { basic, advanced } = race.buildMenu;
+  const isPossible = (id: string): boolean => {
+    const site = getBuildingSite(BUILDING_DEFINITIONS[id] ?? {});
+    return site === 'coast' || (site === 'sea') === isNaval;
+  };
+  // There is so little to build at sea that one menu is enough
+  if (isNaval) return [...basic, ...advanced].filter(isPossible);
+  return (menuMode === 'build_basic' ? basic : advanced).filter(isPossible);
 }
 
 export function getUnitCommands(
@@ -116,16 +130,20 @@ export function getUnitCommands(
         action: () => setMenuMode('build_basic'),
         tooltip: 'Basic structures',
       },
-      {
-        id: 'build_advanced',
-        icon: race.buildMenu.advanced[0],
-        label: 'Advanced',
-        shortcut: 'V',
-        action: () => setMenuMode('build_advanced'),
-        tooltip: 'Advanced structures',
-      }
+      ...(unit.isNaval
+        ? []
+        : [
+            {
+              id: 'build_advanced',
+              icon: race.buildMenu.advanced[0],
+              label: 'Advanced',
+              shortcut: 'V',
+              action: () => setMenuMode('build_advanced'),
+              tooltip: 'Advanced structures',
+            },
+          ])
     );
-    if (race.hasWalls) {
+    if (race.hasWalls && !unit.isNaval) {
       commands.push({
         id: 'build_walls',
         label: 'Walls',
@@ -145,8 +163,9 @@ function getBuildMenu(
 ): CommandButtonData[] {
   const completed = getCompletedBuildings();
 
-  const race = getFaction(context.entity.get<UnitComponent>('Unit')!.faction);
-  const buildings = getBuildings(menuMode, race).flatMap((id): CommandButtonData[] => {
+  const { faction, isNaval } = context.entity.get<UnitComponent>('Unit')!;
+  const race = getFaction(faction);
+  const buildings = getBuildings(menuMode, race, isNaval).flatMap((id): CommandButtonData[] => {
     const definition = BUILDING_DEFINITIONS[id] ?? WALL_DEFINITIONS[id];
     if (!definition) return [];
 

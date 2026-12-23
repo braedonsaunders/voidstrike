@@ -20,6 +20,8 @@
 import type { TerritoryArea } from '../TerritorySystem';
 import type { TerritoryKind } from '../../components/Building';
 import { AIAbilityUser } from './AIAbilityUser';
+import { AIFleetManager } from './AIFleetManager';
+import { hasSea } from '@/data/maps/coast';
 import { getFaction, isBase } from '@/data/factions';
 import { System } from '../../ecs/System';
 import { Entity } from '../../ecs/Entity';
@@ -233,6 +235,8 @@ export interface AIPlayer {
 
   // Army
   armyValue: number;
+  /** Supply of all ships. */
+  fleetSupply: number;
   armySupply: number;
   armyComposition: Map<string, number>;
 
@@ -325,6 +329,7 @@ export class AICoordinator extends System {
   private positionalAnalysisInitialized: boolean = false;
 
   private readonly abilityUser: AIAbilityUser;
+  private readonly fleetManager: AIFleetManager;
 
   constructor(game: IGameInstance) {
     super(game);
@@ -335,6 +340,7 @@ export class AICoordinator extends System {
     this.tacticsManager = new AITacticsManager(game, this);
     this.scoutingManager = new AIScoutingManager(game, this);
     this.abilityUser = new AIAbilityUser(game, game.world);
+    this.fleetManager = new AIFleetManager(game);
 
     // Initialize shared AI primitives
     this.influenceMap = new InfluenceMap(game.config.mapWidth, game.config.mapHeight, 4);
@@ -773,6 +779,7 @@ export class AICoordinator extends System {
       lastDepletionTick: 0,
 
       armyValue: 0,
+      fleetSupply: 0,
       armySupply: 0,
       armyComposition: new Map(),
 
@@ -935,6 +942,8 @@ export class AICoordinator extends System {
       workerReplacementPriority: ai.workerReplacementPriority,
       armySupply: ai.armySupply,
       armyValue: ai.armyValue,
+      fleetSupply: ai.fleetSupply,
+      hasSea: hasSea(this.game.getTerrainGrid() ?? []),
       unitCounts: ai.armyComposition,
 
       depletedPatchesNearBases: ai.depletedPatchesNearBases,
@@ -1073,6 +1082,7 @@ export class AICoordinator extends System {
 
     let workerCount = 0;
     let armySupply = 0;
+    let fleetSupply = 0;
     const armyComposition = new Map<string, number>();
     const buildingCounts = new Map<string, number>();
     const currentWorkerIds = new Set<number>();
@@ -1093,7 +1103,8 @@ export class AICoordinator extends System {
       } else {
         const def = UNIT_DEFINITIONS[unit.unitId];
         if (def) {
-          armySupply += def.supplyCost;
+          if (unit.isNaval) fleetSupply += def.supplyCost;
+          else armySupply += def.supplyCost;
           armyComposition.set(unit.unitId, (armyComposition.get(unit.unitId) || 0) + 1);
         }
       }
@@ -1162,12 +1173,13 @@ export class AICoordinator extends System {
 
     ai.workerCount = workerCount;
     ai.armySupply = armySupply;
+    ai.fleetSupply = fleetSupply;
     ai.armyValue = armySupply * 10;
     ai.armyComposition = armyComposition;
     ai.buildingCounts = buildingCounts;
     ai.buildingsInProgress = buildingsInProgress;
     // Include queued supply to prevent infinite unit queuing
-    ai.supply = workerCount + armySupply + queuedSupply;
+    ai.supply = workerCount + armySupply + fleetSupply + queuedSupply;
   }
 
   private updateMaxSupply(ai: AIPlayer): void {
@@ -1361,5 +1373,7 @@ export class AICoordinator extends System {
     // Always recover orphaned assault units regardless of AI state
     // This prevents units from sitting forever after assault mode timeout
     this.tacticsManager.recoverStuckAssaultUnits(ai, currentTick);
+
+    this.fleetManager.update(ai, currentTick);
   }
 }
