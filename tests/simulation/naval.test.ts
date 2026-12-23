@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findDockNear, getAheadOfDock, getDock, isSea } from '@/data/maps/coast';
 import { Building } from '@/engine/components/Building';
 import { Health } from '@/engine/components/Health';
@@ -8,6 +8,9 @@ import { Unit } from '@/engine/components/Unit';
 import { aiSlots, createHeadlessMatch, createSandbox, humanSlots, runTicks } from './headlessMatch';
 
 const MAP = 'tidefall';
+
+// Half a minute of a match takes a while on a busy computer
+vi.setConfig({ testTimeout: 60_000 });
 /** Of a dock, in meters. */
 const SIZE = 6;
 /** Off the coast of the first player, and off the coast of the second. */

@@ -50,6 +50,8 @@ export class SceneLights {
   }
 
   public setMaxLights(count: number): void {
+    // The oldest ones first. Each flash that is left needs a light of its own
+    this.flashes.splice(0, Math.max(0, this.flashes.length - count));
     while (this.lights.length > count) {
       const light = this.lights.pop()!;
       this.scene.remove(light);

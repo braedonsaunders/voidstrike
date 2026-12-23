@@ -71,6 +71,44 @@ describe('moving', () => {
   });
 });
 
+describe('orders one after the other', () => {
+  it.each(['MOVE', 'ATTACK_MOVE'] as const)(
+    '%s starts even with nothing to do before',
+    async (type) => {
+      const yard = await createSandbox();
+      const soldier = yard.spawnUnit('trooper', 'player1');
+      yard.seconds(1);
+      const at = soldier.get<Transform>('Transform')!;
+      const places = [6, 12].map((x) => ({ x: yard.arena.x + x, y: yard.arena.y }));
+      for (const targetPosition of places) {
+        yard.order('player1', { type, entityIds: [soldier.id], targetPosition, queue: true });
+      }
+      yard.seconds(2);
+      expect(at.x).toBeGreaterThan(yard.arena.x + 3);
+      yard.seconds(4);
+      expect(Math.abs(at.x - places[1].x)).toBeLessThan(1.5);
+    }
+  );
+
+  it('a patrol after a walk goes back and forth', async () => {
+    const yard = await createSandbox();
+    const soldier = yard.spawnUnit('trooper', 'player1');
+    const at = soldier.get<Transform>('Transform')!;
+    const to = (x: number) => ({ x: yard.arena.x + x, y: yard.arena.y });
+    const entityIds = [soldier.id];
+    yard.order('player1', { type: 'MOVE', entityIds, targetPosition: to(4) });
+    yard.order('player1', { type: 'PATROL', entityIds, targetPosition: to(12), queue: true });
+    const seen: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      yard.seconds(0.5);
+      seen.push(at.x - yard.arena.x);
+    }
+    const far = seen.findIndex((x) => x > 10.5);
+    expect(far).toBeGreaterThan(0);
+    expect(seen.slice(far).some((x) => x < 6)).toBe(true);
+  });
+});
+
 describe('economy', () => {
   it('gives the money back when the builder is sent elsewhere before it got there', () => {
     const { x, y } = box.arena;

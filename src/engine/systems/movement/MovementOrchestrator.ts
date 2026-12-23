@@ -355,6 +355,22 @@ export class MovementOrchestrator {
     }
   }
 
+  /** Go on with what was lined up with Shift. Returns false if there is nothing left. */
+  private startNextCommand(entityId: number, transform: Transform, unit: Unit): boolean {
+    const [next] = unit.commandQueue;
+    // Back and forth between there and where it is now
+    if (next?.type === 'patrol' && unit.state !== 'patrolling') {
+      unit.patrolPoints = [{ x: transform.x, y: transform.y }];
+    }
+    if (!unit.executeNextCommand()) return false;
+    if (unit.targetX !== null && unit.targetY !== null) {
+      unit.path = [];
+      unit.pathIndex = 0;
+      this.pathfinding.requestPathWithCooldown(entityId, unit.targetX, unit.targetY, true);
+    }
+    return true;
+  }
+
   /** Keep an immobile unit where it is, turning to face what it is shooting at. */
   private holdInPlace(transform: Transform, unit: Unit, velocity: Velocity): void {
     velocity.zero();
@@ -414,6 +430,8 @@ export class MovementOrchestrator {
       unit.state === 'building';
 
     if (!canMove) {
+      // Orders can be lined up for units that have nothing to do yet
+      if (unit.state === 'idle' && this.startNextCommand(entity.id, transform, unit)) return;
       this.processIdleUnit(entity.id, transform, unit, velocity, dt);
       return;
     }
@@ -463,9 +481,7 @@ export class MovementOrchestrator {
         targetX = next.x;
         targetY = next.y;
       } else {
-        if (!unit.executeNextCommand()) {
-          unit.clearTarget();
-        }
+        if (!this.startNextCommand(entity.id, transform, unit)) unit.clearTarget();
         velocity.zero();
         transform.syncPrevious();
         return;
@@ -473,13 +489,7 @@ export class MovementOrchestrator {
     }
 
     if (targetX === null || targetY === null) {
-      if (unit.executeNextCommand()) {
-        if (unit.targetX !== null && unit.targetY !== null) {
-          unit.path = [];
-          unit.pathIndex = 0;
-          this.pathfinding.requestPathWithCooldown(entity.id, unit.targetX, unit.targetY, true);
-        }
-      } else {
+      if (!this.startNextCommand(entity.id, transform, unit)) {
         unit.currentSpeed = Math.max(0, unit.currentSpeed - unit.deceleration * dt);
       }
       velocity.zero();
@@ -831,13 +841,7 @@ export class MovementOrchestrator {
         return true;
       }
 
-      if (unit.executeNextCommand()) {
-        if (unit.targetX !== null && unit.targetY !== null) {
-          unit.path = [];
-          unit.pathIndex = 0;
-          this.pathfinding.requestPathWithCooldown(entityId, unit.targetX, unit.targetY, true);
-        }
-      } else {
+      if (!this.startNextCommand(entityId, transform, unit)) {
         unit.clearTarget();
       }
       velocity.zero();
