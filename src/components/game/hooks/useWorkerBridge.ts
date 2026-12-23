@@ -163,14 +163,17 @@ export function useWorkerBridge({ map }: UseWorkerBridgeProps): UseWorkerBridgeR
         eventBusRef.current = bridge.eventBus;
 
         const { playerSlots } = setup;
+        const getRace = (id: string | null): string =>
+          playerSlots.find((slot) => slot.id === id)?.faction ?? DEFAULT_RACE;
+        const played = new Set(playerSlots.map((slot) => slot.faction));
+        // Anything can be put on the field in the simulator, and be ordered around
+        const everyone = new Set(RACES.map(({ id }) => id));
         const audio = new GameAudio(bridge, localPlayerId, {
-          getRace: (id) => playerSlots.find((slot) => slot.id === id)?.faction ?? DEFAULT_RACE,
-          // Anything can be put on the field in the simulator
-          races: new Set(
-            isBattleSimulatorMode()
-              ? RACES.map(({ id }) => id)
-              : playerSlots.map((slot) => slot.faction)
-          ),
+          getRace,
+          races: isBattleSimulatorMode() ? everyone : played,
+          commanded: isBattleSimulatorMode()
+            ? everyone
+            : new Set(localPlayerId ? [getRace(localPlayerId)] : played),
         });
         audioRef.current = audio;
 
