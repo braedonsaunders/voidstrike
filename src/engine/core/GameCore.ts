@@ -9,6 +9,7 @@
  * building placement, and command processing stay synchronized.
  */
 
+import { findLaunchPoint, isSea, type BuildingSite } from '@/data/maps/coast';
 import { TerritorySystem } from '../systems/TerritorySystem';
 import { World } from '../ecs/World';
 import { EventBus } from '../core/EventBus';
@@ -315,13 +316,15 @@ export abstract class GameCore implements IGameInstance {
 
   /**
    * Check if terrain is valid for building placement.
-   * Returns true if all tiles are buildable ground at the same elevation.
+   * Returns true if all tiles are buildable ground at the same elevation, which docks
+   * need next to the sea, or if all are open sea for what stands in it.
    */
   public isValidTerrainForBuilding(
     centerX: number,
     centerY: number,
     width: number,
-    height: number
+    height: number,
+    site: BuildingSite = 'ground'
   ): boolean {
     if (!this.terrainGrid) {
       // No terrain data - allow placement (legacy behavior)
@@ -351,6 +354,10 @@ export abstract class GameCore implements IGameInstance {
 
         const cell = this.terrainGrid[tileY][tileX];
 
+        if (site === 'sea') {
+          if (!isSea(this.terrainGrid, tileX, tileY)) return false;
+          continue;
+        }
         if (cell.terrain !== 'ground' && cell.terrain !== 'platform') {
           return false;
         }
@@ -363,7 +370,8 @@ export abstract class GameCore implements IGameInstance {
       }
     }
 
-    return true;
+    const place = { x: centerX, y: centerY, width, height };
+    return site !== 'coast' || findLaunchPoint(this.terrainGrid, place) !== null;
   }
 
   /**
@@ -376,7 +384,8 @@ export abstract class GameCore implements IGameInstance {
     width: number,
     height: number,
     excludeEntityId?: number,
-    skipUnitCheck: boolean = false
+    skipUnitCheck: boolean = false,
+    site: BuildingSite = 'ground'
   ): boolean {
     const halfW = width / 2;
     const halfH = height / 2;
@@ -392,7 +401,7 @@ export abstract class GameCore implements IGameInstance {
     }
 
     // Check terrain validity
-    if (!this.isValidTerrainForBuilding(centerX, centerY, width, height)) {
+    if (!this.isValidTerrainForBuilding(centerX, centerY, width, height, site)) {
       return false;
     }
 

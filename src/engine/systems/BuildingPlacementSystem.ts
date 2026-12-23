@@ -1,5 +1,6 @@
 import { Ability } from '../components/Ability';
 import { findMissingBuilding } from '../economy/requirements';
+import { getBuildingSite, type BuildingSite } from '@/data/maps/coast';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getFaction, isExtractor } from '@/data/factions';
 import { System } from '../ecs/System';
@@ -40,6 +41,12 @@ const SITE_APPROACH_DISTANCE = 1;
 
 /** How long a worker welds at one spot, roughly. */
 const WELD_SECONDS = 2.4;
+
+const SITE_ERRORS: Record<BuildingSite, string> = {
+  ground: 'Cannot build here - area blocked',
+  coast: 'Must be placed on the coast, next to open water',
+  sea: 'Must be placed in open water',
+};
 
 /** How far from the middle of a site a worker can stand and still build it. */
 function getConstructionRange(building: Building, isWall: boolean): number {
@@ -414,13 +421,16 @@ export class BuildingPlacementSystem extends System {
       return;
     }
 
+    const site = getBuildingSite(definition);
+
     // Find a worker to assign to this construction FIRST (before placement check)
     // so we can exclude them from collision detection
     const worker = this.findWorkerForConstruction(
       data.workerIds ?? [],
       playerId,
       snappedX,
-      snappedY
+      snappedY,
+      site
     );
     if (!worker) {
       this.game.eventBus.emit('ui:error', { message: 'No worker available', playerId });
@@ -436,13 +446,11 @@ export class BuildingPlacementSystem extends System {
         snappedY,
         definition.width,
         definition.height,
-        worker.entity.id
+        worker.entity.id,
+        site
       )
     ) {
-      this.game.eventBus.emit('ui:error', {
-        message: 'Cannot build here - area blocked',
-        playerId,
-      });
+      this.game.eventBus.emit('ui:error', { message: SITE_ERRORS[site], playerId });
       return;
     }
 
@@ -556,8 +564,11 @@ export class BuildingPlacementSystem extends System {
     preferredIds: readonly number[],
     playerId: string,
     x: number,
-    y: number
+    y: number,
+    site: BuildingSite
   ): { entity: Entity } | null {
+    const canReach = ({ isNaval }: Unit): boolean =>
+      site === 'coast' || (isNaval ? site === 'sea' : site === 'ground');
     const findClosest = (
       candidates: Iterable<Entity>,
       states: readonly UnitState[]
@@ -568,6 +579,7 @@ export class BuildingPlacementSystem extends System {
         const unit = entity.get<Unit>('Unit');
         const transform = entity.get<Transform>('Transform');
         if (!unit?.isWorker || !transform || !states.includes(unit.state)) continue;
+        if (!canReach(unit)) continue;
         if (unit.constructingBuildingId !== null) continue;
         if (entity.get<Selectable>('Selectable')?.playerId !== playerId) continue;
 
@@ -990,7 +1002,8 @@ export class BuildingPlacementSystem extends System {
     centerY: number,
     width: number,
     height: number,
-    excludeEntityId?: number
+    excludeEntityId?: number,
+    site: BuildingSite = 'ground'
   ): boolean {
     // Debug: log placement attempt
     debugBuildingPlacement.log(
@@ -1005,7 +1018,8 @@ export class BuildingPlacementSystem extends System {
       width,
       height,
       excludeEntityId,
-      true
+      true,
+      site
     );
 
     if (!isValid) {

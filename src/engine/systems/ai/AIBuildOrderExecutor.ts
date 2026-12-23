@@ -27,9 +27,11 @@ import { isEnemy } from '../../combat/TargetAcquisition';
 import { Ability, DOMINION_ABILITIES } from '../../components/Ability';
 import { Resource } from '../../components/Resource';
 import type { IGameInstance } from '../../core/IGameInstance';
+import { RecastNavigation } from '../../pathfinding/RecastNavigation';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { canTrain, getTrainingSupply } from '@/engine/economy/training';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { getBuildingSite } from '@/data/maps/coast';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { debugAI } from '@/utils/debugLogger';
 import type { AICoordinator, AIPlayer } from './AICoordinator';
@@ -61,6 +63,8 @@ const RAMP_CLEARANCE = 4;
 
 /** How far from a base to look for a building site. */
 const MAX_BASE_RADIUS = 40;
+/** The same for docks, which have less of a choice. */
+const MAX_SHORE_DISTANCE = 56;
 /** Room between buildings that have to share a power field or a patch of growth. */
 const TIGHT_SPACING = 2;
 
@@ -639,6 +643,10 @@ export class AIBuildOrderExecutor {
     const isCovered = ({ x, y }: { x: number; y: number }): boolean =>
       !needed || this.game.territorySystem.isCovered(needed, x, y, playerId);
 
+    if (buildingDef && getBuildingSite(buildingDef) === 'coast') {
+      return this.findCoastalSpot(playerId, buildingDef, excludeEntityId);
+    }
+
     // Defenses belong near chokes
     const isDefensiveBuilding = (buildingDef?.attackDamage ?? 0) > 0 || buildingDef?.isBunker;
 
@@ -751,6 +759,39 @@ export class AIBuildOrderExecutor {
    * Enforces extra spacing on the +X side of production buildings to keep
    * the unit spawn/rally corridor clear.
    */
+  /** The shore closest to one of the bases, for a dock. */
+  private findCoastalSpot(
+    playerId: string,
+    { width, height }: { width: number; height: number },
+    excludeEntityId?: number
+  ): { x: number; y: number } | null {
+    const ai = this.coordinator.getAIPlayer(playerId);
+    if (!ai) return null;
+    for (const base of this.coordinator.getAIBasePositions(ai)) {
+      for (let radius = 8; radius <= MAX_SHORE_DISTANCE; radius += 2) {
+        const angles = Math.round(radius * 1.5);
+        for (let i = 0; i < angles; i++) {
+          const theta = (i * Math.PI * 2) / angles;
+          const x = Math.round(base.x + deterministicCos(theta) * radius);
+          const y = Math.round(base.y + deterministicSin(theta) * radius);
+          const isFree = this.game.isValidBuildingPlacement(
+            x,
+            y,
+            width,
+            height,
+            excludeEntityId,
+            true,
+            'coast'
+          );
+          if (isFree && this.hasAdequateBuildingSpacing(x, y, width, height, 2, true)) {
+            return { x, y };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   private hasAdequateBuildingSpacing(
     centerX: number,
     centerY: number,
@@ -978,7 +1019,12 @@ export class AIBuildOrderExecutor {
     const goal = this.getCompositionGoals(ai).find(
       ({ timeRange: [from, to] }) => currentTick >= from && currentTick < to
     );
-    const total = [...ai.armyComposition.values()].reduce((sum, count) => sum + count, 0);
+    // Ships are no part of the army that is planned
+    if (UNIT_DEFINITIONS[unitId].isNaval) return weight;
+    const total = [...ai.armyComposition].reduce(
+      (sum, [id, count]) => sum + (UNIT_DEFINITIONS[id]?.isNaval ? 0 : count),
+      0
+    );
     if (!goal || total === 0) return weight;
 
     const target = goal.composition[unitId] ?? 0;
@@ -1492,12 +1538,15 @@ export class AIBuildOrderExecutor {
       }))
       .sort((a, b) => a.distance - b.distance);
 
+    const navigation = RecastNavigation.getInstance();
+    const [home] = ownBases;
+    // Islands are for those who can get there
+    const canWalkTo = ({ x, y }: { x: number; y: number }): boolean =>
+      navigation.findPath(home.x, home.y, x, y).complete;
     for (const { location } of candidates) {
-      if (
-        this.game.isValidBuildingPlacement(location.x, location.y, width, height, undefined, true)
-      ) {
-        return location;
-      }
+      const { x, y } = location;
+      if (!this.game.isValidBuildingPlacement(x, y, width, height, undefined, true)) continue;
+      if (canWalkTo(location)) return location;
     }
     return null;
   }

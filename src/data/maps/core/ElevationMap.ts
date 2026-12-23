@@ -100,11 +100,11 @@ export const BIOME_THEMES: Record<BiomeType, BiomeTheme> = {
 
 /** Standard elevation levels mapped to 0-255 range */
 export const ELEVATION = {
-  VOID: 0,        // Below terrain (chasms)
-  WATER: 25,      // Water surface level (must be > LOW - CLIFF_THRESHOLD to avoid shoreline cliffs)
-  LOW: 60,        // Ground level
-  MID: 140,       // Natural expansion level
-  HIGH: 220,      // Main base level
+  VOID: 0, // Below terrain (chasms)
+  WATER: 25, // Water surface level (must be > LOW - CLIFF_THRESHOLD to avoid shoreline cliffs)
+  LOW: 60, // Ground level
+  MID: 140, // Natural expansion level
+  HIGH: 220, // Main base level
 } as const;
 
 /**
@@ -136,7 +136,9 @@ export type Point = { x: number; y: number } | [number, number];
 /** Helper to normalize point format. Throws if input is undefined/null. */
 export function toXY(p: Point): { x: number; y: number } {
   if (p === undefined || p === null) {
-    throw new Error('toXY: received undefined/null point. Check that ramp from/to coordinates are defined.');
+    throw new Error(
+      'toXY: received undefined/null point. Check that ramp from/to coordinates are defined.'
+    );
   }
   if (Array.isArray(p)) return { x: p[0], y: p[1] };
   return p;
@@ -270,14 +272,7 @@ export type PaintCommand =
 export type BaseType = 'main' | 'natural' | 'third' | 'fourth' | 'fifth' | 'gold' | 'pocket';
 
 export type ResourceDirection =
-  | 'up'
-  | 'down'
-  | 'left'
-  | 'right'
-  | 'up_left'
-  | 'up_right'
-  | 'down_left'
-  | 'down_right';
+  'up' | 'down' | 'left' | 'right' | 'up_left' | 'up_right' | 'down_left' | 'down_right';
 
 export interface BaseLocation {
   x: number;
@@ -324,6 +319,8 @@ export interface ScatterDecorationRule {
   alienTrees?: number;
   grass?: number;
   debris?: number;
+  /** Meters along the water that stay free, for docks. */
+  clearShore?: number;
 }
 
 export interface BaseRingDecorationRule {
@@ -383,7 +380,6 @@ export interface MapBlueprint {
   /** Watch towers */
   watchTowers?: WatchTowerDef[];
 
-
   /** Decoration rules (procedural) */
   decorationRules?: DecorationRules;
 
@@ -396,27 +392,48 @@ export interface MapBlueprint {
 // ============================================================================
 
 /** Create a main base with standard resources */
-export function mainBase(x: number, y: number, playerSlot: number, mineralDir: ResourceDirection = 'down'): BaseLocation {
+export function mainBase(
+  x: number,
+  y: number,
+  playerSlot: number,
+  mineralDir: ResourceDirection = 'down'
+): BaseLocation {
   return { x, y, type: 'main', playerSlot, mineralDirection: mineralDir };
 }
 
 /** Create a natural expansion */
-export function naturalBase(x: number, y: number, mineralDir: ResourceDirection = 'down'): BaseLocation {
+export function naturalBase(
+  x: number,
+  y: number,
+  mineralDir: ResourceDirection = 'down'
+): BaseLocation {
   return { x, y, type: 'natural', mineralDirection: mineralDir };
 }
 
 /** Create a third expansion */
-export function thirdBase(x: number, y: number, mineralDir: ResourceDirection = 'down'): BaseLocation {
+export function thirdBase(
+  x: number,
+  y: number,
+  mineralDir: ResourceDirection = 'down'
+): BaseLocation {
   return { x, y, type: 'third', mineralDirection: mineralDir };
 }
 
 /** Create a fourth expansion */
-export function fourthBase(x: number, y: number, mineralDir: ResourceDirection = 'down'): BaseLocation {
+export function fourthBase(
+  x: number,
+  y: number,
+  mineralDir: ResourceDirection = 'down'
+): BaseLocation {
   return { x, y, type: 'fourth', mineralDirection: mineralDir };
 }
 
 /** Create a gold expansion */
-export function goldBase(x: number, y: number, mineralDir: ResourceDirection = 'down'): BaseLocation {
+export function goldBase(
+  x: number,
+  y: number,
+  mineralDir: ResourceDirection = 'down'
+): BaseLocation {
   return { x, y, type: 'gold', mineralDirection: mineralDir, isGold: true };
 }
 
@@ -435,7 +452,13 @@ export function plateau(x: number, y: number, radius: number, elevation: number)
 }
 
 /** Paint a rectangular area */
-export function rect(x: number, y: number, width: number, height: number, elevation: number): RectCommand {
+export function rect(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  elevation: number
+): RectCommand {
   return { cmd: 'rect', x, y, width, height, elevation };
 }
 
@@ -445,22 +468,44 @@ export function ramp(from: Point, to: Point, width: number): RampCommand {
 }
 
 /** Paint a water area (circle) */
-export function water(x: number, y: number, radius: number, depth: 'shallow' | 'deep' = 'shallow'): WaterCommand {
+export function water(
+  x: number,
+  y: number,
+  radius: number,
+  depth: 'shallow' | 'deep' = 'shallow'
+): WaterCommand {
   return { cmd: 'water', x, y, radius, depth };
 }
 
 /** Paint a water rectangle */
-export function waterRect(x: number, y: number, width: number, height: number, depth: 'shallow' | 'deep' = 'shallow'): WaterCommand {
+export function waterRect(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  depth: 'shallow' | 'deep' = 'shallow'
+): WaterCommand {
   return { cmd: 'water', x, y, width, height, depth };
 }
 
 /** Paint a forest area (circle) */
-export function forest(x: number, y: number, radius: number, density: ForestCommand['density'] = 'medium'): ForestCommand {
+export function forest(
+  x: number,
+  y: number,
+  radius: number,
+  density: ForestCommand['density'] = 'medium'
+): ForestCommand {
   return { cmd: 'forest', x, y, radius, density };
 }
 
 /** Paint a forest rectangle */
-export function forestRect(x: number, y: number, width: number, height: number, density: ForestCommand['density'] = 'medium'): ForestCommand {
+export function forestRect(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  density: ForestCommand['density'] = 'medium'
+): ForestCommand {
   return { cmd: 'forest', x, y, width, height, density };
 }
 
@@ -485,7 +530,12 @@ export function unwalkable(x: number, y: number, radius: number): UnwalkableComm
 }
 
 /** Paint an unwalkable rectangle */
-export function unwalkableRect(x: number, y: number, width: number, height: number): UnwalkableCommand {
+export function unwalkableRect(
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): UnwalkableCommand {
   return { cmd: 'unwalkable', x, y, width, height };
 }
 

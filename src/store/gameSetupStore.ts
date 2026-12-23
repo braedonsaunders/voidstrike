@@ -173,7 +173,7 @@ const defaultPlayerSlots: PlayerSlot[] = [
 ];
 
 const initialState = {
-  selectedMapId: 'crystal_caverns',
+  selectedMapId: 'tidefall',
   customMapData: null as MapData | null,
   editorMapData: null as EditorMapData | null,
   isEditorPreview: false,

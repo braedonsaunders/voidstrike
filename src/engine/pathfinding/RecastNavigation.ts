@@ -87,7 +87,7 @@ export class RecastNavigation {
       dynamic: true,
     });
 
-    const waterGeometry = generateWaterNavmeshGeometry({ terrain, width, height });
+    const waterGeometry = generateWaterNavmeshGeometry({ terrain, width, height, blockers });
     this.water = NavMeshSurface.build({
       ...waterGeometry,
       heightAt: (x, y) => this.getGroundHeight(x, y),

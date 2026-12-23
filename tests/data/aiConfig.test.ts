@@ -43,6 +43,8 @@ function createTestState(overrides: Partial<AIStateSnapshot> = {}): AIStateSnaps
     workerCount: 20,
     workerReplacementPriority: 0,
     armySupply: 30,
+    fleetSupply: 0,
+    hasSea: false,
     armyValue: 1000,
     unitCounts: new Map(),
     depletedPatchesNearBases: 0,

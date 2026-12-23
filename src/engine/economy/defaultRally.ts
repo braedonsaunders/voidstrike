@@ -15,6 +15,8 @@ const RALLY_GAP = 3;
  */
 export function setDefaultRally(world: World, building: Building, position: Transform): void {
   const { x, y } = position;
+  // Ships wait where they were launched
+  if (building.requiresWaterAdjacent) return;
   if (trainsWorkers(building)) {
     let nearest: { id: number; x: number; y: number; gap: number } | null = null;
     for (const entity of world.getEntitiesWith('Resource', 'Transform')) {

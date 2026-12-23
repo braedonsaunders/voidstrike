@@ -5,6 +5,7 @@
  * every player can reach every base, build on it and mine it.
  */
 
+import { hasSea } from './coast';
 import { RecastNavigation } from '@/engine/pathfinding/RecastNavigation';
 import { WALKABLE_CLIMB_ELEVATION } from '@/data/pathfinding.config';
 import { getSimulationTerrain } from './simulationMap';
@@ -101,7 +102,8 @@ function listUnreachable(map: MapData, navigation: RecastNavigation): Destinatio
     others.some((spawn) => spawn.x === x && spawn.y === y);
   return [
     ...others.map(({ x, y, playerSlot }) => ({ name: `player ${playerSlot}`, x, y })),
-    ...map.expansions.filter((base) => !isSpawn(base)),
+    // Islands are for those who come by ship or by air
+    ...(hasSea(map.terrain) ? [] : map.expansions.filter((base) => !isSpawn(base))),
   ].filter(({ x, y }) => !navigation.findPath(origin.x, origin.y, x, y).complete);
 }
 

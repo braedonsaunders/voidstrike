@@ -28,6 +28,16 @@ registerFactionAIConfig(
         plasma: 75,
         priority: 78,
       },
+      {
+        id: 'research_module',
+        armySupply: 8,
+        after: ['drydock'],
+        minerals: 50,
+        plasma: 25,
+        perBase: 3,
+        total: 5,
+        priority: 76,
+      },
       { id: 'tech_center', armySupply: 8, minerals: 125, priority: 74 },
       {
         id: 'research_module',
@@ -64,6 +74,20 @@ registerFactionAIConfig(
       { id: 'infantry_armor_3', armySupply: 46 },
       { id: 'vehicle_weapons_3', armySupply: 50 },
     ],
+    fleet: {
+      dock: {
+        id: 'drydock',
+        workers: 16,
+        armySupply: 8,
+        after: ['forge'],
+        minerals: 200,
+        plasma: 100,
+        perBase: 1,
+        total: 2,
+        priority: 77,
+      },
+      ships: { stingray: 25, corsair: 20, leviathan: 40, hunter: 20, kraken: 15 },
+    },
     antiAir: ['trooper', 'breacher', 'valkyrie', 'colossus'],
     support: [
       { id: 'lifter', count: 2, armySupply: 14 },

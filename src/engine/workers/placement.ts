@@ -5,6 +5,7 @@
  * player can see, so the preview turns red before they click.
  */
 
+import type { BuildingSite } from '@/data/maps/coast';
 import type { GameCore } from '../core/GameCore';
 import type { IWorldProvider } from '../ecs/IWorldProvider';
 
@@ -22,11 +23,12 @@ export function canPlaceBuilding(
   x: number,
   y: number,
   width: number,
-  height: number
+  height: number,
+  site?: BuildingSite
 ): boolean {
   const halfWidth = width / 2;
   const halfHeight = height / 2;
-  if (!game.isValidTerrainForBuilding(x, y, width, height)) return false;
+  if (!game.isValidTerrainForBuilding(x, y, width, height, site)) return false;
 
   for (const entity of world.getEntitiesWith('Building', 'Transform')) {
     const other = entity.get<{ width: number; height: number; isFlying: boolean }>('Building');

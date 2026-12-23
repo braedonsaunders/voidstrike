@@ -917,6 +917,17 @@ function generateDecorations(
     return false;
   };
 
+  const isOnShore = (x: number, y: number, width: number): boolean => {
+    for (let dy = -width; dy <= width; dy++) {
+      for (let dx = -width; dx <= width; dx++) {
+        if (dx * dx + dy * dy > width * width) continue;
+        if (terrain[Math.floor(y + dy)]?.[Math.floor(x + dx)]?.feature === 'water_deep')
+          return true;
+      }
+    }
+    return false;
+  };
+
   // Helper to check if position is walkable
   const isWalkable = (x: number, y: number): boolean => {
     const px = Math.floor(x);
@@ -1111,6 +1122,7 @@ function generateDecorations(
       const y = 15 + random.next() * (height - 30);
 
       if (isNearBase(x, y, 20) || isOnRamp(x, y) || !isWalkable(x, y)) continue;
+      if (isOnShore(x, y, rules.scatter.clearShore ?? 0)) continue;
 
       // Pick random type based on weights
       const r = random.next() * totalDensity;

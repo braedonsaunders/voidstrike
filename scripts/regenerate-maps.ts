@@ -7,6 +7,7 @@
 import { generateMap } from '../src/data/maps/core/ElevationMapGenerator';
 import { mapDataToJson } from '../src/data/maps/serialization/serialize';
 import type { MapBlueprint } from '../src/data/maps/core/ElevationMap';
+import { tidefall } from './maps/tidefall';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -599,13 +600,16 @@ const titansColosseum: MapBlueprint = {
 // GENERATE ALL MAPS
 // ============================================================================
 
+// All of them, or those named on the command line
+const wanted = process.argv.slice(2);
 for (const blueprint of [
+  tidefall,
   crystalCaverns,
   voidAssault,
   scorchedBasin,
   contestedFrontier,
   titansColosseum,
-]) {
+].filter(({ meta }) => wanted.length === 0 || wanted.includes(meta.id))) {
   const mapData = generateMap(blueprint);
   const file = path.join(OUTPUT_DIR, `${blueprint.meta.id}.json`);
   fs.writeFileSync(file, `${JSON.stringify(mapDataToJson(mapData))}\n`);

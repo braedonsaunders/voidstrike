@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { isExtractor } from '@/data/factions';
 import type { MapData } from '@/data/maps';
+import { findLaunchPoint, getBuildingSite, isSea, type BuildingSite } from '@/data/maps/coast';
 import type { TerritoryKind } from '@/engine/components/Building';
 import { RENDER_ORDER } from '@/data/rendering.config';
 import { ModelBatches } from './models/ModelBatch';
@@ -13,6 +14,14 @@ interface Placement {
   x: number;
   y: number;
 }
+
+type PlacementCheck = (
+  centerX: number,
+  centerY: number,
+  width: number,
+  height: number,
+  site: BuildingSite
+) => boolean;
 
 const EVERYTHING = -1000;
 const TILE_LIFT = 0.12;
@@ -39,7 +48,7 @@ export class BuildingPlacementPreview {
   private isValid = false;
   private isOnGeyser: (x: number, y: number) => boolean = () => false;
   private isCovered: (kind: TerritoryKind, x: number, y: number) => boolean = () => true;
-  private isFree: (x: number, y: number, width: number, height: number) => boolean = () => true;
+  private isFree: PlacementCheck = () => true;
 
   constructor(
     private readonly map: MapData,
@@ -62,9 +71,7 @@ export class BuildingPlacementPreview {
     this.isOnGeyser = check;
   }
 
-  public setPlacementValidator(
-    check: (centerX: number, centerY: number, width: number, height: number) => boolean
-  ): void {
+  public setPlacementValidator(check: PlacementCheck): void {
     this.isFree = check;
   }
 
@@ -118,13 +125,21 @@ export class BuildingPlacementPreview {
     const hasTerritory =
       !definition.needsTerritory || this.isCovered(definition.needsTerritory, x, y);
 
+    const site = getBuildingSite(definition);
+    const isOnCoast =
+      site !== 'coast' || findLaunchPoint(this.map.terrain, { x, y, width, height }) !== null;
+
     let count = 0;
     let isLevel = true;
     for (let row = 0; row < height; row++) {
       for (let column = 0; column < width; column++) {
         const tileX = x - width / 2 + column + 0.5;
         const tileY = y - height / 2 + row + 0.5;
-        const isUsable = needsGeyser || this.isGround(tileX, tileY);
+        const isUsable =
+          needsGeyser ||
+          (site === 'sea'
+            ? isSea(this.map.terrain, tileX, tileY)
+            : this.isGround(tileX, tileY) && isOnCoast);
         isLevel &&= isUsable && hasTerritory;
         _position.set(tileX, this.getHeightAt(tileX, tileY) + TILE_LIFT, tileY);
         _matrix.compose(_position, FLAT, _scale.setScalar(TILE_SIZE));
@@ -138,7 +153,7 @@ export class BuildingPlacementPreview {
     if (this.tiles.instanceColor) this.tiles.instanceColor.needsUpdate = true;
     this.isValid = needsGeyser
       ? this.isOnGeyser(x, y)
-      : isLevel && this.isFree(x, y, width, height);
+      : isLevel && this.isFree(x, y, width, height, site);
 
     this.models.begin();
     this.addHologram({ buildingType: this.buildingType, x, y }, this.isValid);

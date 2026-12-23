@@ -8,6 +8,7 @@ import { Selectable } from '../components/Selectable';
 import { Ability } from '../components/Ability';
 import type { IGameInstance } from '../core/IGameInstance';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
+import { findLaunchPoint } from '@/data/maps/coast';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { BUILDING_DEFINITIONS, PRODUCTION_MODULE_UNITS } from '@/data/buildings/dominion';
 import { debugProduction, debugSpawning } from '@/utils/debugLogger';
@@ -439,6 +440,10 @@ export class ProductionSystem extends System {
 
       const count = item.produceCount * (UNIT_DEFINITIONS[item.id]?.broodSize ?? 1);
       const warp = this.getWarpPoint(building, ownerPlayerId);
+      const launch = this.getLaunchPoint(item.id, building, buildingTransform);
+      // Next to a dock there is only so much water
+      const spread = launch ? 0.1 : 1;
+      const start = warp ?? launch ?? { x: baseSpawnX, y: baseSpawnY };
 
       for (let i = 0; i < count; i++) {
         // Alternate perpendicular spread: units fan out along Y axis to avoid
@@ -446,8 +451,8 @@ export class ProductionSystem extends System {
         const spawnIndex = spawnCount + i;
         const side = spawnIndex % 2 === 0 ? 1 : -1;
         const tier = Math.floor(spawnIndex / 2);
-        const spawnX = (warp?.x ?? baseSpawnX) + tier * 0.8;
-        const spawnY = (warp?.y ?? baseSpawnY) + side * (tier + 1) * 1.2;
+        const spawnX = start.x + tier * 0.8 * spread;
+        const spawnY = start.y + side * (tier + 1) * 1.2 * spread;
 
         // Diagnostic: log when units are spawned (helps debug AI production issues)
         debugSpawning.log(
@@ -503,6 +508,17 @@ export class ProductionSystem extends System {
         }
       }
     }
+  }
+
+  /** Where a ship touches water for the first time. */
+  private getLaunchPoint(
+    unitId: string,
+    { width, height }: Building,
+    { x, y }: Transform
+  ): { x: number; y: number } | null {
+    const terrain = this.game.getTerrainGrid();
+    if (UNIT_DEFINITIONS[unitId]?.movementDomain !== 'water' || !terrain) return null;
+    return findLaunchPoint(terrain, { x, y, width, height });
   }
 
   /** Where a warp gate puts its units, if its rally point is within a power field. */

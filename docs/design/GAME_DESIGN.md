@@ -276,9 +276,20 @@ Units have a movement domain that determines where they can move:
 | Domain         | Land | Shallow Water   | Deep Water | Air |
 | -------------- | ---- | --------------- | ---------- | --- |
 | **Ground**     | ✅   | ✅ (0.6x speed) | ❌         | ❌  |
-| **Water**      | ❌   | ✅              | ✅         | ❌  |
+| **Water**      | ❌   | ❌              | ✅         | ❌  |
 | **Amphibious** | ✅   | ✅              | ✅         | ❌  |
 | **Air**        | ✅   | ✅              | ✅         | ✅  |
+
+### Docks and ships
+
+- Docks stand on the coast, within three meters of open water, and launch their ships there.
+  Platforms stand in open water, and only Mariners get there to build them.
+- Waters of less than 600 square meters are ponds and do not count (`src/data/maps/coast.ts`).
+- Rocks in the water are obstacles.
+- Islands cannot be reached on foot. Buildings that fly and transports get there.
+- The computer builds docks on maps with a sea. Its fleet does not march with the army:
+  it gathers off the dock, raids whatever stands closest to the water, and turns back
+  when most of it is lost (`AIFleetManager.ts`).
 
 ### Naval Targeting
 
@@ -498,6 +509,7 @@ Each map now includes:
 
 | Map                | Players | Size    | Biome    | Terrain Features                              |
 | ------------------ | ------- | ------- | -------- | --------------------------------------------- |
+| Tidefall           | 4       | 280×280 | Ocean    | One sea with islands between four coasts      |
 | Crystal Caverns    | 2       | 200×180 | Frozen   | Frozen lakes, ice corridors, icy slow zones   |
 | Void Assault       | 2       | 220×220 | Void     | Void chasms, alien forests, energy pools      |
 | Scorched Basin     | 4       | 280×280 | Desert   | Lava lakes, scorched forests, sand slow zones |

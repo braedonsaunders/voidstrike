@@ -58,11 +58,16 @@ interface FactionPlan {
   harassUnits: string[];
   scoutUnit: string;
   armies: Record<'balanced' | 'aggressive' | 'heavy', ArmyPlan>;
+  /** Where ships come from, and how much each kind is wanted. Only for maps with a sea. */
+  fleet?: { dock: BuildingPlan; ships: Record<string, number> };
 }
 
 /** Ticks at which the opening and the midgame end. */
 const PHASES = [2200, 5200];
 const MIN_ARMY_SUPPLY = [6, 15, 30];
+
+/** Any more would only be missing from the army. */
+const MOST_WORKERS = 60;
 
 const NOT_EASY: MacroRule['difficulties'] = ['medium', 'hard', 'very_hard', 'insane'];
 
@@ -119,6 +124,7 @@ function getEconomyRules(plan: FactionPlan): MacroRule[] {
       priority: 95,
       conditions: [
         { type: 'workerSaturation', operator: '<', value: 1.2 },
+        { type: 'workers', operator: '<', value: MOST_WORKERS },
         atLeast('minerals', 50),
         { type: 'supplyRatio', operator: '<', value: 0.9 },
       ],
@@ -204,27 +210,29 @@ function getEconomyRules(plan: FactionPlan): MacroRule[] {
   ];
 }
 
+function getBuildingRule(plan: BuildingPlan): MacroRule {
+  const { id, workers = 0, armySupply = 0, after = [], minerals, plasma = 0 } = plan;
+  const { perBase = 1, total = 1, priority } = plan;
+  return {
+    id: `build_${id}_${priority}`,
+    name: `Build ${id}`,
+    priority,
+    conditions: [
+      atLeast('workers', workers),
+      atLeast('armySupply', armySupply),
+      atLeast('minerals', minerals),
+      atLeast('plasma', plasma),
+      ...after.map((required) => count(required, '>=', 1)),
+      count(id, '<', total),
+      { ...count(id, '<', perBase), compareRef: 'bases', compareMultiplier: perBase },
+    ],
+    action: { type: 'build', targetId: id },
+    cooldownTicks: 150,
+  };
+}
+
 function getBuildingRules({ buildings, tower }: FactionPlan): MacroRule[] {
-  const rules = buildings.map((plan): MacroRule => {
-    const { id, workers = 0, armySupply = 0, after = [], minerals, plasma = 0 } = plan;
-    const { perBase = 1, total = 1, priority } = plan;
-    return {
-      id: `build_${id}_${priority}`,
-      name: `Build ${id}`,
-      priority,
-      conditions: [
-        atLeast('workers', workers),
-        atLeast('armySupply', armySupply),
-        atLeast('minerals', minerals),
-        atLeast('plasma', plasma),
-        ...after.map((required) => count(required, '>=', 1)),
-        count(id, '<', total),
-        { ...count(id, '<', perBase), compareRef: 'bases', compareMultiplier: perBase },
-      ],
-      action: { type: 'build', targetId: id },
-      cooldownTicks: 150,
-    };
-  });
+  const rules = buildings.map(getBuildingRule);
   rules.push({
     id: 'counter_rush_defense',
     name: 'Defend against a rush',
@@ -286,6 +294,39 @@ function getArmyRules({ antiAir, support, armies, barracks }: FactionPlan): Macr
   ];
 }
 
+function getFleetRules({ fleet }: FactionPlan): MacroRule[] {
+  if (!fleet) return [];
+  const { dock, ships } = fleet;
+  const hasSea: RuleCondition = { type: 'hasSea', operator: '==', value: true };
+  const build = getBuildingRule(dock);
+  return [
+    { ...build, conditions: [hasSea, ...build.conditions] },
+    {
+      id: 'train_fleet',
+      name: 'Train ships',
+      priority: 58,
+      conditions: [
+        hasSea,
+        count(dock.id, '>=', 1),
+        // The army comes first, but not without company
+        {
+          type: 'fleetSupply',
+          operator: '<',
+          value: 0,
+          compareRef: 'armySupply',
+          compareMultiplier: 1.4,
+        },
+        atLeast('minerals', 100),
+      ],
+      action: {
+        type: 'train',
+        options: Object.entries(ships).map(([id, share]) => ({ id, weight: 2 + share / 10 })),
+      },
+      cooldownTicks: 10,
+    },
+  ];
+}
+
 function getUpgradeRules({ upgrades }: FactionPlan): MacroRule[] {
   return upgrades.map(({ id, armySupply }, index) => ({
     id: `research_${id}`,
@@ -327,6 +368,7 @@ export function createFactionAI(plan: FactionPlan): FactionAIConfig {
       ...getEconomyRules(plan),
       ...getBuildingRules(plan),
       ...getArmyRules(plan),
+      ...getFleetRules(plan),
       ...getUpgradeRules(plan),
     ],
     tactical: {
