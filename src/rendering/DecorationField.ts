@@ -2,15 +2,16 @@ import * as THREE from 'three/webgpu';
 import type { MapData } from '@/data/maps';
 import { getModelSize, MODELS } from '@/data/models';
 import { getMagnification } from './models/LodSelector';
-import { getModel, type DetailLevel } from './models/ModelLibrary';
+import { getModel, type DetailLevel, type ModelLevel } from './models/ModelLibrary';
 import { FADE_ATTRIBUTE } from './models/ModelMaterial';
 import type { SceneLights } from './SceneLights';
+import { SHADOW_LAYER } from './layers';
 import { TreeCover, type GroundPoints } from './TreeCover';
 
 /** Side of the squares decorations are grouped in, in meters. */
 const CHUNK_SIZE = 32;
 /** Distances from the camera up to which the two better versions are used. */
-const DETAIL_LIMITS = [30, 90] as const;
+const DETAIL_LIMITS = [14, 55] as const;
 /** The map's edge is densely overgrown, far away and always in the dark. */
 const BORDER_MARGIN = 15;
 
@@ -39,7 +40,7 @@ interface Chunk {
   /** How far each has faded, for trees that can hide somebody. */
   fades: THREE.InstancedBufferAttribute | null;
   /** One mesh per level of detail, created when it is needed first. */
-  levels: (THREE.InstancedMesh | null)[];
+  levels: (THREE.Group | null)[];
 }
 
 /**
@@ -121,16 +122,34 @@ export class DecorationField {
         Math.max(0, camera.position.distanceTo(chunk.center) - CHUNK_SIZE / 2) * scale;
       const level: DetailLevel =
         distance > DETAIL_LIMITS[1] ? 2 : chunk.isBorder || distance > DETAIL_LIMITS[0] ? 1 : 0;
-      chunk.levels[level] ??= this.createMesh(chunk, level);
+      chunk.levels[level] ??= this.createMeshes(chunk, level);
       chunk.levels.forEach((mesh, index) => {
         if (mesh) mesh.visible = index === level;
       });
     }
   }
 
-  private createMesh(chunk: Chunk, level: DetailLevel): THREE.InstancedMesh {
-    const { type, isBorder, matrices, fades } = chunk;
-    const { geometry, material } = getModel(type)!.levels[level];
+  /** What is seen of a group of decorations, and what casts their shadows. */
+  private createMeshes(chunk: Chunk, level: DetailLevel): THREE.Group {
+    const model = getModel(chunk.type)!.levels[level];
+    const mesh = this.createMesh(chunk, model);
+    mesh.receiveShadow = true;
+    const group = new THREE.Group().add(mesh);
+    // Nobody misses the shadows of what stands in the dark
+    if (!chunk.isBorder) {
+      const shadow = this.createMesh(chunk, model.shadow ?? model);
+      shadow.castShadow = true;
+      shadow.layers.set(SHADOW_LAYER);
+      group.add(shadow);
+    }
+    this.group.add(group);
+    return group;
+  }
+
+  private createMesh(
+    { matrices, fades }: Chunk,
+    { geometry, material }: ModelLevel
+  ): THREE.InstancedMesh {
     const mesh = new THREE.InstancedMesh(
       fades ? withFades(geometry, fades) : geometry,
       material,
@@ -138,17 +157,15 @@ export class DecorationField {
     );
     matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
     mesh.computeBoundingSphere();
-    // Nobody misses the shadows of what stands in the dark
-    mesh.castShadow = !isBorder;
-    mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
-    this.group.add(mesh);
     return mesh;
   }
 
   public dispose(): void {
     for (const { levels } of this.chunks.values()) {
-      for (const mesh of levels) mesh?.dispose();
+      for (const group of levels) {
+        for (const mesh of group?.children ?? []) (mesh as THREE.InstancedMesh).dispose();
+      }
     }
     this.chunks.clear();
     this.group.clear();

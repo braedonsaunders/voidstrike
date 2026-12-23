@@ -23,6 +23,7 @@ import type { MapData } from '@/data/maps';
 import type { BiomeType } from './Biomes';
 import { getNoiseTexture } from './effects/noiseTexture';
 import { SteadyMaterial } from './motion';
+import { COVER_LAYER } from './layers';
 import type { Terrain } from './Terrain';
 
 interface CoverLook {
@@ -108,6 +109,7 @@ export class GroundCover {
       const mesh = new THREE.Mesh(geometry, this.createMaterial(look, uSide, index, map));
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
+      mesh.layers.set(COVER_LAYER);
       this.group.add(mesh);
       return { mesh, geometry, density: look.density, uSide };
     });
@@ -268,12 +270,12 @@ function createTuft(): THREE.BufferGeometry {
     const tall = 0.6 + ((blade * 53) % 10) / 25;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     const first = positions.length / 3;
+    // From above nobody sees that a blade is a single triangle, and there are half a million
     for (const [height, width] of [
-      [0, 0.055],
-      [0.55, 0.045],
+      [0, 0.06],
       [1, 0],
     ]) {
-      const out = 0.08 + lean * height * height;
+      const out = 0.08 + lean * height;
       for (const side of width > 0 ? [-1, 1] : [0]) {
         positions.push(
           cos * out - sin * width * side,
@@ -283,17 +285,7 @@ function createTuft(): THREE.BufferGeometry {
         normals.push(cos * 0.6, 0.8, sin * 0.6);
       }
     }
-    indices.push(
-      first,
-      first + 1,
-      first + 2,
-      first + 2,
-      first + 1,
-      first + 3,
-      first + 2,
-      first + 3,
-      first + 4
-    );
+    indices.push(first, first + 1, first + 2);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

@@ -12,12 +12,14 @@ import { useUIStore } from '@/store/uiStore';
 const WARM_UP_MS = 900;
 
 interface HomeStageProps {
+  /** It can get ready before anybody is meant to see it. */
+  isShown: boolean;
   /** Called once, with whether there is a battle to look at. */
   onSettled: (isPlaying: boolean) => void;
 }
 
 /** The battle behind the menu. Until it is ready, whatever is behind it stays visible. */
-export function HomeStage({ onSettled }: HomeStageProps) {
+export function HomeStage({ isShown, onSettled }: HomeStageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -65,8 +67,8 @@ export function HomeStage({ onSettled }: HomeStageProps) {
     <canvas
       ref={canvasRef}
       aria-hidden
-      className="absolute inset-0 h-full w-full transition-opacity duration-[1800ms]"
-      style={{ opacity: isOpen ? 1 : 0 }}
+      className="absolute inset-0 h-full w-full transition-opacity duration-[1200ms]"
+      style={{ opacity: isOpen && isShown ? 1 : 0 }}
     />
   );
 }

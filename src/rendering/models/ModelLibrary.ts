@@ -13,6 +13,8 @@ export type DetailLevel = 0 | 1 | 2;
 export interface ModelLevel {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
+  /** The next simpler version, which casts the shadow. Nobody sees the details of one. */
+  shadow?: ModelLevel;
 }
 
 export interface Model {
@@ -75,6 +77,8 @@ function readModel(id: string, spec: ModelSpec, gltf: GLTF): Model {
     return { geometry, material };
   });
   const [high, medium = high, low = medium] = levels;
+  high.shadow = medium;
+  medium.shadow = low;
   return { id, spec, levels: [high, medium, low], maps, animation };
 }
 

@@ -22,6 +22,9 @@ export function TitleLogo({ isCentered }: TitleLogoProps) {
             </span>
           ))}
         </span>
+        <span aria-hidden className="title-glow">
+          {TITLE}
+        </span>
         <span aria-hidden className="title-sheen">
           {TITLE}
         </span>

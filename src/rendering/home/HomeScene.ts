@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { GraphicsSettings } from '@/data/graphicsSettings';
 import { EventBus } from '@/engine/core/EventBus';
+import { AdaptiveResolution } from '../AdaptiveResolution';
 import { BuildingRenderer } from '../BuildingRenderer';
 import { CombatEffects } from '../effects/CombatEffects';
 import { GroundMarks } from '../effects/GroundMarks';
@@ -34,6 +35,8 @@ const DRIFT = 1.1;
 const PARALLAX = 1.5;
 const MOUSE_SECONDS = 0.9;
 const MAX_FPS = 60;
+/** Behind a menu, more than this is not worth the electricity. */
+const MAX_PIXEL_RATIO = 1.5;
 
 const HAZE = 0xa04a26;
 const SUN: [number, number, number] = [-0.75, 0.24, -0.62];
@@ -47,6 +50,7 @@ export class HomeScene {
   private readonly mouse = new THREE.Vector2();
   private readonly lag = new THREE.Vector2();
   private readonly focus = new THREE.Vector3();
+  private readonly resolution = new AdaptiveResolution();
   private readonly stage: Stage;
   private readonly parts: {
     environment: EnvironmentManager;
@@ -130,10 +134,12 @@ export class HomeScene {
   private readonly resize = (): void => {
     const width = window.innerWidth;
     const height = window.innerHeight;
+    const { maxPixelRatio } = this.settings;
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio || 1, this.settings.maxPixelRatio)
+      Math.min(window.devicePixelRatio || 1, maxPixelRatio, MAX_PIXEL_RATIO)
     );
     this.renderer.setSize(width, height, false);
+    this.parts.pipeline.updateResolution();
     this.camera.aspect = width / height;
     // Portrait screens would only see the middle of the line
     this.camera.fov = width > height ? FIELD_OF_VIEW : FIELD_OF_VIEW * 1.5;
@@ -164,6 +170,8 @@ export class HomeScene {
     this.frameId = requestAnimationFrame(this.draw);
     // A menu does not need more, and the fans will be grateful
     if (now - this.lastFrame < 1000 / MAX_FPS - 1) return;
+    const share = this.resolution.measure(now - this.lastFrame);
+    if (share !== null) this.parts.pipeline.setResolutionShare(share);
     const deltaSeconds = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     this.time += deltaSeconds;
