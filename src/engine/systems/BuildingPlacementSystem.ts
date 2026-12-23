@@ -1,6 +1,6 @@
 import { Ability } from '../components/Ability';
 import { findMissingBuilding } from '../economy/requirements';
-import { getBuildingSite, type BuildingSite } from '@/data/maps/coast';
+import { getBuildingRotation, getBuildingSite, type BuildingSite } from '@/data/maps/coast';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getFaction, isExtractor } from '@/data/factions';
 import { System } from '../ecs/System';
@@ -44,13 +44,16 @@ const WELD_SECONDS = 2.4;
 
 const SITE_ERRORS: Record<BuildingSite, string> = {
   ground: 'Cannot build here - area blocked',
-  coast: 'Must be placed on the coast, next to open water',
+  coast: 'Must be placed in open water, right at the shore',
   sea: 'Must be placed in open water',
 };
 
 /** How far from the middle of a site a worker can stand and still build it. */
 function getConstructionRange(building: Building, isWall: boolean): number {
-  return isWall ? 3 : 2.5 + Math.max(building.width / 2, 3);
+  if (isWall) return 3;
+  // The beach does not come close to every dock
+  const gap = building.requiresWaterAdjacent ? 4.5 : 2.5;
+  return gap + Math.max(building.width / 2, 3);
 }
 
 export class BuildingPlacementSystem extends System {
@@ -468,7 +471,14 @@ export class BuildingPlacementSystem extends System {
     health.current = definition.maxHealth * 0.1; // Start at 10% health (under construction)
     const teamId = this.game.getPlayerTeam(playerId);
     buildingEntity
-      .add(new Transform(snappedX, snappedY, this.game.getTerrainHeightAt(snappedX, snappedY)))
+      .add(
+        new Transform(
+          snappedX,
+          snappedY,
+          this.game.getTerrainHeightAt(snappedX, snappedY),
+          getBuildingRotation(this.game.getTerrainGrid(), definition, snappedX, snappedY)
+        )
+      )
       .add(new Building(definition))
       .add(health)
       .add(

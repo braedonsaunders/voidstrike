@@ -421,19 +421,23 @@
   "drydock": {
     "id": "drydock",
     "name": "Drydock",
-    "description": "Naval production facility. Must be placed on coastline. Produces naval units.",
+    "description": "Builds ships. Stands in the water with its back to the shore.",
     "faction": "dominion",
     "mineralCost": 200,
     "plasmaCost": 100,
     "buildTime": 38,
-    "width": 4,
-    "height": 4,
+    "width": 6,
+    "height": 6,
     "maxHealth": 1500,
     "armor": 1,
     "sightRange": 20,
     "canProduce": [
       "mariner",
-      "stingray"
+      "stingray",
+      "corsair",
+      "hunter",
+      "kraken",
+      "leviathan"
     ],
     "canResearch": [
       "naval_weapons_1",
@@ -448,7 +452,6 @@
     "requirements": [
       "forge"
     ],
-    "canHaveAddon": true,
     "requiresWaterAdjacent": true
   },
   "offshore_platform": {

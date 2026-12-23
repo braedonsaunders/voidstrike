@@ -16,6 +16,7 @@ import type { WallRenderState } from '@/engine/workers/types';
 import { getLocalPlayerId, getPlayerColor } from '@/store/gameSetupStore';
 import type { Particles } from './effects/Particles';
 import type { EntityOverlays } from './EntityOverlays';
+import { BUILDING_HEADING, FACING, getFacing } from './buildingFacing';
 import { FrustumCuller } from './FrustumCuller';
 import { isHovered } from './hover';
 import { MachinePlayer } from './models/machine';
@@ -36,9 +37,6 @@ import type { Terrain } from './Terrain';
 const FLYING_HEIGHT = 4.5;
 /** How much of a lowered building disappears into the ground. */
 const LOWERED_SHARE = 0.85;
-/** Models face +X. Their fronts look better towards the camera. */
-const HEADING = -Math.PI / 2;
-const FACING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), HEADING);
 
 /** Buildings smoke below the first share of their health and burn below the second. */
 const SMOKING_SHARE = 0.66;
@@ -81,6 +79,7 @@ interface Site {
   /** Height of its base: in the air while it flies, below ground while it is lowered. */
   base: number;
   modelHeight: number;
+  facing: THREE.Quaternion;
   color: THREE.Color;
   style: ConstructionStyle;
   hasPower: boolean;
@@ -146,6 +145,7 @@ export class BuildingRenderer {
         ground,
         base: ground + lift * FLYING_HEIGHT - sunk,
         modelHeight,
+        facing: getFacing(building.buildingId, transform.rotation),
         color: this.getColor(ownerId),
         style: getStyle(building.buildingId),
         hasPower: hasPower(building.buildingId, x, y, ownerId),
@@ -181,7 +181,7 @@ export class BuildingRenderer {
 
   private place(site: Site, scale = 1, raise = 0): THREE.Matrix4 {
     _position.set(site.x, site.base + raise, site.y);
-    return _matrix.compose(_position, FACING, _scale.setScalar(scale));
+    return _matrix.compose(_position, site.facing, _scale.setScalar(scale));
   }
 
   private drawModel(site: Site, healthShare: number, camera: THREE.Camera): void {
@@ -239,7 +239,7 @@ export class BuildingRenderer {
       player = new MachinePlayer(turret.facesBack ? Math.PI : 0);
       this.turrets.set(id, player);
     }
-    player.update(this.deltaSeconds, HEADING, 0);
+    player.update(this.deltaSeconds, BUILDING_HEADING, 0);
     return player;
   }
 

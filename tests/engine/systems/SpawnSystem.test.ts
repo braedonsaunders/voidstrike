@@ -84,6 +84,7 @@ describe('SpawnSystem', () => {
         emit: vi.fn(),
       },
       getTerrainHeightAt: vi.fn().mockReturnValue(0),
+      getTerrainGrid: () => null,
       getPlayerTeam: vi.fn().mockReturnValue(0),
       statePort: {
         addSupply: vi.fn(),

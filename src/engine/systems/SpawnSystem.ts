@@ -13,6 +13,7 @@ import { Ability } from '../components/Ability';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { debugSpawning } from '@/utils/debugLogger';
+import { getBuildingRotation } from '@/data/maps/coast';
 import { getAltitude } from '@/data/models';
 import { deterministicDistance } from '@/utils/DeterministicMath';
 import { EnhancedAISystem } from './EnhancedAISystem';
@@ -69,6 +70,8 @@ export class SpawnSystem extends System {
     x: number;
     y: number;
     playerId: string;
+    /** Which way it looks. */
+    rotation?: number;
     rallyX?: number | null;
     rallyY?: number | null;
     rallyTargetId?: number | null;
@@ -110,7 +113,7 @@ export class SpawnSystem extends System {
 
     // Add core components
     entity
-      .add(new Transform(x, y, spawnHeight))
+      .add(new Transform(x, y, spawnHeight, data.rotation))
       .add(new Unit(definition))
       .add(Health.for(definition, this.getArmorType(definition)))
       .add(new Selectable(selectionRadius, playerId, visualScale, visualHeight, teamId))
@@ -235,9 +238,10 @@ export class SpawnSystem extends System {
 
     // Get team from authoritative player team registry
     const teamId = this.game.getPlayerTeam(playerId);
+    const rotation = getBuildingRotation(this.game.getTerrainGrid(), definition, x, y);
 
     entity
-      .add(new Transform(x, y, this.game.getTerrainHeightAt(x, y)))
+      .add(new Transform(x, y, this.game.getTerrainHeightAt(x, y), rotation))
       .add(building)
       .add(health)
       .add(new Selectable(selectionRadius, playerId, 1, 0, teamId));

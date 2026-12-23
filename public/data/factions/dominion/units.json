@@ -773,7 +773,10 @@
       "weaponSound": "attack_naval_gun",
       "deathSound": "death_ship"
     },
-    "startingEnergy": 50
+    "startingEnergy": 50,
+    "requirements": [
+      "arsenal"
+    ]
   },
   "hunter": {
     "id": "hunter",
@@ -816,7 +819,10 @@
       "voiceGroupId": "hunter",
       "weaponSound": "attack_torpedo",
       "deathSound": "death_ship"
-    }
+    },
+    "requirements": [
+      "arsenal"
+    ]
   },
   "kraken": {
     "id": "kraken",

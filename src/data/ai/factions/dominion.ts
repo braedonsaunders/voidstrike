@@ -28,16 +28,6 @@ registerFactionAIConfig(
         plasma: 75,
         priority: 78,
       },
-      {
-        id: 'research_module',
-        armySupply: 8,
-        after: ['drydock'],
-        minerals: 50,
-        plasma: 25,
-        perBase: 3,
-        total: 5,
-        priority: 76,
-      },
       { id: 'tech_center', armySupply: 8, minerals: 125, priority: 74 },
       {
         id: 'research_module',

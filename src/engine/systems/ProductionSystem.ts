@@ -8,7 +8,7 @@ import { Selectable } from '../components/Selectable';
 import { Ability } from '../components/Ability';
 import type { IGameInstance } from '../core/IGameInstance';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
-import { findLaunchPoint } from '@/data/maps/coast';
+import { getAheadOfDock } from '@/data/maps/coast';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { BUILDING_DEFINITIONS, PRODUCTION_MODULE_UNITS } from '@/data/buildings/dominion';
 import { debugProduction, debugSpawning } from '@/utils/debugLogger';
@@ -17,6 +17,8 @@ import { validateEntityAlive } from '@/utils/EntityValidator';
 
 /** How much faster production runs with a boost. */
 const BOOST_FACTOR = 1.6;
+/** From the middle of a dock forward to where a new ship lies, in meters. */
+const SLIPWAY = 1;
 
 export class ProductionSystem extends System {
   public readonly name = 'ProductionSystem';
@@ -440,9 +442,12 @@ export class ProductionSystem extends System {
 
       const count = item.produceCount * (UNIT_DEFINITIONS[item.id]?.broodSize ?? 1);
       const warp = this.getWarpPoint(building, ownerPlayerId);
-      const launch = this.getLaunchPoint(item.id, building, buildingTransform);
-      // Next to a dock there is only so much water
-      const spread = launch ? 0.1 : 1;
+      const { isNaval, movementDomain } = UNIT_DEFINITIONS[item.id] ?? {};
+      // Ships are built in the dock and sail out of it. What also drives on land would
+      // choose the beach from there, so it starts in front.
+      const ahead = movementDomain === 'water' ? SLIPWAY : building.width / 2 + 2.5;
+      const launch = isNaval ? getAheadOfDock(buildingTransform, ahead) : null;
+      const spread = launch ? 0 : 1;
       const start = warp ?? launch ?? { x: baseSpawnX, y: baseSpawnY };
 
       for (let i = 0; i < count; i++) {
@@ -464,6 +469,7 @@ export class ProductionSystem extends System {
           x: spawnX,
           y: spawnY,
           playerId: ownerPlayerId,
+          rotation: launch ? buildingTransform.rotation : 0,
           // Pass rally point coordinates so unit walks there after spawn
           rallyX: warp ? null : building.rallyX,
           rallyY: warp ? null : building.rallyY,
@@ -508,17 +514,6 @@ export class ProductionSystem extends System {
         }
       }
     }
-  }
-
-  /** Where a ship touches water for the first time. */
-  private getLaunchPoint(
-    unitId: string,
-    { width, height }: Building,
-    { x, y }: Transform
-  ): { x: number; y: number } | null {
-    const terrain = this.game.getTerrainGrid();
-    if (UNIT_DEFINITIONS[unitId]?.movementDomain !== 'water' || !terrain) return null;
-    return findLaunchPoint(terrain, { x, y, width, height });
   }
 
   /** Where a warp gate puts its units, if its rally point is within a power field. */

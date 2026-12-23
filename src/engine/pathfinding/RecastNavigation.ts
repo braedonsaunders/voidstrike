@@ -91,7 +91,7 @@ export class RecastNavigation {
     this.water = NavMeshSurface.build({
       ...waterGeometry,
       heightAt: (x, y) => this.getGroundHeight(x, y),
-      dynamic: false,
+      dynamic: true,
     });
 
     debugInitialization.log(
@@ -214,10 +214,12 @@ export class RecastNavigation {
 
   public addObstacle(id: number, x: number, y: number, width: number, height: number): void {
     this.ground?.addObstacle(id, x, y, width, height);
+    this.water?.addObstacle(id, x, y, width, height);
   }
 
   public removeObstacle(id: number): void {
     this.ground?.removeObstacle(id);
+    this.water?.removeObstacle(id);
   }
 
   public dispose(): void {

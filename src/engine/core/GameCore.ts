@@ -9,7 +9,7 @@
  * building placement, and command processing stay synchronized.
  */
 
-import { findLaunchPoint, isSea, type BuildingSite } from '@/data/maps/coast';
+import { getDock, isSea, type BuildingSite } from '@/data/maps/coast';
 import { TerritorySystem } from '../systems/TerritorySystem';
 import { World } from '../ecs/World';
 import { EventBus } from '../core/EventBus';
@@ -316,8 +316,8 @@ export abstract class GameCore implements IGameInstance {
 
   /**
    * Check if terrain is valid for building placement.
-   * Returns true if all tiles are buildable ground at the same elevation, which docks
-   * need next to the sea, or if all are open sea for what stands in it.
+   * Returns true if all tiles are buildable ground at the same elevation, or if all are
+   * open sea for what stands in it. Docks need the sea in front and the beach behind.
    */
   public isValidTerrainForBuilding(
     centerX: number,
@@ -329,6 +329,10 @@ export abstract class GameCore implements IGameInstance {
     if (!this.terrainGrid) {
       // No terrain data - allow placement (legacy behavior)
       return true;
+    }
+
+    if (site === 'coast') {
+      return getDock(this.terrainGrid, { x: centerX, y: centerY, width, height }) !== null;
     }
 
     const halfWidth = width / 2;
@@ -370,8 +374,7 @@ export abstract class GameCore implements IGameInstance {
       }
     }
 
-    const place = { x: centerX, y: centerY, width, height };
-    return site !== 'coast' || findLaunchPoint(this.terrainGrid, place) !== null;
+    return true;
   }
 
   /**

@@ -5,6 +5,7 @@
  * the player is positioning a building to construct.
  */
 
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { getWorkerBridge } from '@/engine/workers/WorkerBridge';
 import type {
   InputHandler,
@@ -158,7 +159,11 @@ export class BuildingInputHandler implements InputHandler {
         }
       } else if (!isValid) {
         // Placing goes on, so that a near miss does not mean starting over
-        getWorkerBridge()?.eventBus.emit('ui:error', { message: 'Cannot build there' });
+        const isDock = BUILDING_DEFINITIONS[buildingType]?.requiresWaterAdjacent;
+        const message = isDock
+          ? 'Docks stand in the water, right at the shore'
+          : 'Cannot build there';
+        getWorkerBridge()?.eventBus.emit('ui:error', { message });
       }
 
       return true;
