@@ -19,14 +19,11 @@ import { Game } from '@/engine/core/Game';
 import type { EventBus } from '@/engine/core/EventBus';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { initializeDefinitions, definitionsReady } from '@/engine/definitions/bootstrap';
-import {
-  WorkerBridge,
-  RenderStateWorldAdapter,
-  type RenderState,
-} from '@/engine/workers';
+import { WorkerBridge, RenderStateWorldAdapter, type RenderState } from '@/engine/workers';
 import {
   useGameSetupStore,
   getLocalPlayerId,
+  isBattleSimulatorMode,
   GAME_SPEED_VALUES,
   STARTING_RESOURCES_VALUES,
   type GameSetupState,
@@ -37,6 +34,7 @@ import { isMultiplayerMode } from '@/store/multiplayerStore';
 import { getSimulationTerrain } from '@/data/maps/simulationMap';
 import type { GameConfig } from '@/engine/core/GameCore';
 import { MapData } from '@/data/maps';
+import { DEFAULT_RACE, RACES } from '@/data/races';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { debugInitialization } from '@/utils/debugLogger';
 import { syncWorkerPlayerResources } from './syncWorkerPlayerResources';
@@ -164,7 +162,16 @@ export function useWorkerBridge({ map }: UseWorkerBridgeProps): UseWorkerBridgeR
         worldProviderRef.current = RenderStateWorldAdapter.getInstance();
         eventBusRef.current = bridge.eventBus;
 
-        const audio = new GameAudio(bridge, localPlayerId);
+        const { playerSlots } = setup;
+        const audio = new GameAudio(bridge, localPlayerId, {
+          getRace: (id) => playerSlots.find((slot) => slot.id === id)?.faction ?? DEFAULT_RACE,
+          // Anything can be put on the field in the simulator
+          races: new Set(
+            isBattleSimulatorMode()
+              ? RACES.map(({ id }) => id)
+              : playerSlots.map((slot) => slot.faction)
+          ),
+        });
         audioRef.current = audio;
 
         const unsubscribeLocalPlayer = useGameSetupStore.subscribe(
@@ -201,7 +208,14 @@ export function useWorkerBridge({ map }: UseWorkerBridgeProps): UseWorkerBridgeR
             const outcome = player === null ? 'over' : isWinner ? 'victory' : 'defeat';
             const { reason, duration, stats } = event;
             useGameStore.setState({
-              matchResult: { outcome, reason, isStillRunning: false, duration, winningPlayers, stats },
+              matchResult: {
+                outcome,
+                reason,
+                isStillRunning: false,
+                duration,
+                winningPlayers,
+                stats,
+              },
             });
           }),
           bridge.eventBus.on<PlayerEliminatedEvent>('game:playerEliminated', (event) => {

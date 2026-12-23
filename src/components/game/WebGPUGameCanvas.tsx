@@ -207,7 +207,12 @@ export function WebGPUGameCanvas() {
         await spawnEntities();
 
         // Initialize audio system with camera and biome, then start music
-        await audioRef.current?.initialize(refs.camera.current?.camera, currentMap.biome);
+        const camera = refs.camera.current;
+        const getFocus = (): { x: number; y: number } => {
+          const { x, z } = camera?.target ?? { x: 0, z: 0 };
+          return { x, y: z };
+        };
+        await audioRef.current?.initialize(camera?.camera, getFocus, currentMap.biome);
         void audioRef.current?.startMusic();
 
         setProgress(100, 'Ready');

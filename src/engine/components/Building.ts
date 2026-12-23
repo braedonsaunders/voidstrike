@@ -50,6 +50,7 @@ export interface BuildingDefinition {
   attackDamage?: number;
   attackSpeed?: number;
   projectileType?: string;
+  weaponSound?: string;
   splashRadius?: number;
   // Energy abilities (e.g., Orbital Station)
   abilities?: string[];

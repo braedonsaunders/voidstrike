@@ -248,6 +248,7 @@ export class BuildingMechanicsSystem extends System {
     );
 
     this.game.eventBus.emit('rally:set', {
+      playerId: entity.get<Selectable>('Selectable')?.playerId,
       buildingId: command.buildingId,
       x: command.targetPosition.x,
       y: command.targetPosition.y,

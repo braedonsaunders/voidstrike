@@ -28,8 +28,8 @@
     "armorType": "light",
     "audio": {
       "voiceGroupId": "fabricator",
-      "weaponSound": "attack_rifle",
-      "deathSound": "unit_death"
+      "weaponSound": "attack_welder",
+      "deathSound": "death_soldier"
     }
   },
   "trooper": {
@@ -63,7 +63,7 @@
     "audio": {
       "voiceGroupId": "trooper",
       "weaponSound": "attack_rifle",
-      "deathSound": "unit_death_bio"
+      "deathSound": "death_soldier"
     }
   },
   "breacher": {
@@ -98,7 +98,7 @@
     "audio": {
       "voiceGroupId": "breacher",
       "weaponSound": "attack_grenade",
-      "deathSound": "unit_death_bio"
+      "deathSound": "death_soldier"
     }
   },
   "vanguard": {
@@ -133,7 +133,7 @@
     "audio": {
       "voiceGroupId": "vanguard",
       "weaponSound": "attack_gatling",
-      "deathSound": "unit_death_bio"
+      "deathSound": "death_soldier"
     }
   },
   "operative": {
@@ -172,7 +172,7 @@
     "audio": {
       "voiceGroupId": "operative",
       "weaponSound": "attack_sniper",
-      "deathSound": "unit_death_bio"
+      "deathSound": "death_soldier"
     },
     "maxEnergy": 200,
     "energyRegen": 0.7875,
@@ -244,7 +244,7 @@
     "audio": {
       "voiceGroupId": "scorcher",
       "weaponSound": "attack_flamethrower",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_vehicle"
     }
   },
   "devastator": {
@@ -313,7 +313,7 @@
     "audio": {
       "voiceGroupId": "devastator",
       "weaponSound": "attack_cannon",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_vehicle"
     }
   },
   "colossus": {
@@ -347,7 +347,7 @@
     "audio": {
       "voiceGroupId": "colossus",
       "weaponSound": "attack_laser_battery",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_vehicle"
     },
     "canTransform": true,
     "defaultMode": "battery",
@@ -424,7 +424,7 @@
     "armorType": "light",
     "audio": {
       "voiceGroupId": "lifter",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_aircraft"
     },
     "maxEnergy": 200,
     "energyRegen": 0.7875,
@@ -496,7 +496,7 @@
     "audio": {
       "voiceGroupId": "valkyrie",
       "weaponSound": "attack_missile",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_aircraft"
     }
   },
   "specter": {
@@ -533,7 +533,7 @@
     "audio": {
       "voiceGroupId": "specter",
       "weaponSound": "attack_laser",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_aircraft"
     },
     "maxEnergy": 200,
     "energyRegen": 0.7875,
@@ -575,7 +575,7 @@
     "audio": {
       "voiceGroupId": "dreadnought",
       "weaponSound": "attack_laser",
-      "deathSound": "explosion_large"
+      "deathSound": "building_down_dominion"
     },
     "startingEnergy": 50
   },
@@ -613,7 +613,7 @@
     "armorType": "light",
     "audio": {
       "voiceGroupId": "overseer",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_aircraft"
     },
     "maxEnergy": 200,
     "energyRegen": 0.7875,
@@ -651,8 +651,8 @@
     "armorType": "light",
     "audio": {
       "voiceGroupId": "mariner",
-      "weaponSound": "attack_rifle",
-      "deathSound": "unit_death_mech"
+      "weaponSound": "attack_welder",
+      "deathSound": "death_ship"
     }
   },
   "stingray": {
@@ -689,7 +689,7 @@
     "audio": {
       "voiceGroupId": "stingray",
       "weaponSound": "attack_gatling",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_ship"
     }
   },
   "corsair": {
@@ -728,7 +728,7 @@
     "audio": {
       "voiceGroupId": "corsair",
       "weaponSound": "attack_missile",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_ship"
     },
     "startingEnergy": 50
   },
@@ -770,8 +770,8 @@
     "armorType": "massive",
     "audio": {
       "voiceGroupId": "leviathan",
-      "weaponSound": "attack_cannon",
-      "deathSound": "explosion_large"
+      "weaponSound": "attack_naval_gun",
+      "deathSound": "death_ship"
     },
     "startingEnergy": 50
   },
@@ -815,7 +815,7 @@
     "audio": {
       "voiceGroupId": "hunter",
       "weaponSound": "attack_torpedo",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_ship"
     }
   },
   "kraken": {
@@ -855,7 +855,7 @@
     "audio": {
       "voiceGroupId": "kraken",
       "weaponSound": "attack_cannon",
-      "deathSound": "unit_death_mech"
+      "deathSound": "death_ship"
     }
   }
 }

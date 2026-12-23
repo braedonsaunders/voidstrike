@@ -8,23 +8,761 @@
   },
   "voiceGroups": {
     "fabricator": {
+      "race": "dominion",
       "basePath": "/audio/voice/fabricator",
       "select": [
         "select1.mp3",
         "select2.mp3",
-        "select3.mp3"
+        "select3.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
       ],
       "move": [
         "move1.mp3",
-        "move2.mp3"
+        "move2.mp3",
+        "more_move1.mp3"
       ],
       "attack": [
-        "attack1.mp3"
+        "attack1.mp3",
+        "more_attack1.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "trooper": {
+      "race": "dominion",
+      "basePath": "/audio/voice/trooper",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "more_move1.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "more_attack1.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3",
+        "more_annoyed3.mp3"
+      ]
+    },
+    "breacher": {
+      "race": "dominion",
+      "basePath": "/audio/voice/breacher",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [
+        "attack.mp3",
+        "more_attack1.mp3",
+        "more_attack2.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "vanguard": {
+      "race": "dominion",
+      "basePath": "/audio/voice/vanguard",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "more_attack1.mp3",
+        "more_attack2.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "operative": {
+      "race": "dominion",
+      "basePath": "/audio/voice/operative",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "more_attack1.mp3",
+        "more_attack2.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "scorcher": {
+      "race": "dominion",
+      "basePath": "/audio/voice/scorcher",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "more_attack1.mp3",
+        "more_attack2.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "devastator": {
+      "race": "dominion",
+      "basePath": "/audio/voice/devastator",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "more_attack1.mp3",
+        "more_attack2.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "colossus": {
+      "race": "dominion",
+      "basePath": "/audio/voice/colossus",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "more_attack1.mp3",
+        "more_attack2.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "lifter": {
+      "race": "dominion",
+      "basePath": "/audio/voice/lifter",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "valkyrie": {
+      "race": "dominion",
+      "basePath": "/audio/voice/valkyrie",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "more_attack1.mp3",
+        "more_attack2.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "specter": {
+      "race": "dominion",
+      "basePath": "/audio/voice/specter",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "more_attack1.mp3",
+        "more_attack2.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "dreadnought": {
+      "race": "dominion",
+      "basePath": "/audio/voice/dreadnought",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "more_attack1.mp3",
+        "more_attack2.mp3"
+      ],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "overseer": {
+      "race": "dominion",
+      "basePath": "/audio/voice/overseer",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "more_select1.mp3",
+        "more_select2.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "more_move1.mp3",
+        "more_move2.mp3"
+      ],
+      "attack": [],
+      "ready": "ready.mp3",
+      "annoyed": [
+        "more_annoyed1.mp3",
+        "more_annoyed2.mp3"
+      ]
+    },
+    "attendant": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/attendant",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
       ],
       "ready": "ready.mp3"
     },
-    "trooper": {
-      "basePath": "/audio/voice/trooper",
+    "acolyte": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/acolyte",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "sentinel": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/sentinel",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "shade": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/shade",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "arbiter": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/arbiter",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "aegis": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/aegis",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "lancer": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/lancer",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "monolith": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/monolith",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "wisp": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/wisp",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "seraph": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/seraph",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "halo": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/halo",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "mariner": {
+      "race": "dominion",
+      "basePath": "/audio/voice/mariner",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "stingray": {
+      "race": "dominion",
+      "basePath": "/audio/voice/stingray",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "corsair": {
+      "race": "dominion",
+      "basePath": "/audio/voice/corsair",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "leviathan": {
+      "race": "dominion",
+      "basePath": "/audio/voice/leviathan",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "hunter": {
+      "race": "dominion",
+      "basePath": "/audio/voice/hunter",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "kraken": {
+      "race": "dominion",
+      "basePath": "/audio/voice/kraken",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "grub": {
+      "race": "swarm",
+      "basePath": "/audio/voice/grub",
       "select": [
         "select1.mp3",
         "select2.mp3",
@@ -38,217 +776,253 @@
         "attack1.mp3",
         "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "breacher": {
-      "basePath": "/audio/voice/breacher",
+    "ripper": {
+      "race": "swarm",
+      "basePath": "/audio/voice/ripper",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
         "move1.mp3",
         "move2.mp3"
       ],
       "attack": [
-        "attack.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "vanguard": {
-      "basePath": "/audio/voice/vanguard",
+    "spitter": {
+      "race": "swarm",
+      "basePath": "/audio/voice/spitter",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
       "attack": [
-        "attack1.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "operative": {
-      "basePath": "/audio/voice/operative",
+    "bloater": {
+      "race": "swarm",
+      "basePath": "/audio/voice/bloater",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
       "attack": [
-        "attack1.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "scorcher": {
-      "basePath": "/audio/voice/scorcher",
+    "stalker": {
+      "race": "swarm",
+      "basePath": "/audio/voice/stalker",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
       "attack": [
-        "attack1.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "devastator": {
-      "basePath": "/audio/voice/devastator",
+    "ravager": {
+      "race": "swarm",
+      "basePath": "/audio/voice/ravager",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
       "attack": [
-        "attack1.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "colossus": {
-      "basePath": "/audio/voice/colossus",
+    "behemoth": {
+      "race": "swarm",
+      "basePath": "/audio/voice/behemoth",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
       "attack": [
-        "attack1.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "lifter": {
-      "basePath": "/audio/voice/lifter",
+    "matriarch": {
+      "race": "swarm",
+      "basePath": "/audio/voice/matriarch",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
-      "attack": [],
-      "ready": "ready.mp3"
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "valkyrie": {
-      "basePath": "/audio/voice/valkyrie",
+    "drifter": {
+      "race": "swarm",
+      "basePath": "/audio/voice/drifter",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
       "attack": [
-        "attack1.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "specter": {
-      "basePath": "/audio/voice/specter",
+    "gnat": {
+      "race": "swarm",
+      "basePath": "/audio/voice/gnat",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
       "attack": [
-        "attack1.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "dreadnought": {
-      "basePath": "/audio/voice/dreadnought",
+    "sporecaster": {
+      "race": "swarm",
+      "basePath": "/audio/voice/sporecaster",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
       "attack": [
-        "attack1.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "ready.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
     },
-    "overseer": {
-      "basePath": "/audio/voice/overseer",
+    "hivelord": {
+      "race": "swarm",
+      "basePath": "/audio/voice/hivelord",
       "select": [
         "select1.mp3",
-        "select2.mp3"
+        "select2.mp3",
+        "select3.mp3"
       ],
       "move": [
-        "move1.mp3"
-      ],
-      "attack": [],
-      "ready": "ready.mp3"
-    },
-    "synthesis_drone": {
-      "basePath": "/audio/voice",
-      "select": [
-        "overseer/select2.mp3",
-        "colossus/select2.mp3"
-      ],
-      "move": [
-        "overseer/move1.mp3",
-        "valkyrie/move1.mp3"
-      ],
-      "attack": [],
-      "ready": "colossus/select2.mp3"
-    },
-    "synthesis_warrior": {
-      "basePath": "/audio/voice",
-      "select": [
-        "colossus/select2.mp3"
-      ],
-      "move": [
-        "colossus/move1.mp3",
-        "valkyrie/move1.mp3"
+        "move1.mp3",
+        "move2.mp3"
       ],
       "attack": [
-        "colossus/attack1.mp3",
-        "operative/attack1.mp3"
+        "attack1.mp3",
+        "attack2.mp3"
       ],
-      "ready": "colossus/select2.mp3"
-    },
-    "synthesis_shade": {
-      "basePath": "/audio/voice",
-      "select": [
-        "operative/select2.mp3",
-        "specter/select2.mp3"
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
       ],
-      "move": [
-        "operative/move1.mp3",
-        "specter/move1.mp3"
-      ],
-      "attack": [
-        "specter/attack1.mp3"
-      ],
-      "ready": "operative/select2.mp3"
-    },
-    "synthesis_craft": {
-      "basePath": "/audio/voice",
-      "select": [
-        "dreadnought/select2.mp3",
-        "colossus/select2.mp3"
-      ],
-      "move": [
-        "dreadnought/move1.mp3",
-        "valkyrie/move1.mp3"
-      ],
-      "attack": [
-        "valkyrie/attack1.mp3",
-        "devastator/attack1.mp3"
-      ],
-      "ready": "dreadnought/select2.mp3"
+      "ready": "ready1.mp3"
     }
   }
 }

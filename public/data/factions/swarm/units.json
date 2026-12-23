@@ -28,8 +28,9 @@
     "likesGrowth": true,
     "isWorker": true,
     "audio": {
-      "weaponSound": "attack_flamethrower",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "grub",
+      "weaponSound": "attack_nibble",
+      "deathSound": "death_grub"
     }
   },
   "ripper": {
@@ -61,8 +62,9 @@
     "likesGrowth": true,
     "broodSize": 2,
     "audio": {
-      "weaponSound": "attack_sniper",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "ripper",
+      "weaponSound": "attack_claws",
+      "deathSound": "death_ripper"
     }
   },
   "spitter": {
@@ -93,8 +95,9 @@
     "isBiological": true,
     "likesGrowth": true,
     "audio": {
-      "weaponSound": "attack_flamethrower",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "spitter",
+      "weaponSound": "attack_acid_spit",
+      "deathSound": "death_spitter"
     }
   },
   "bloater": {
@@ -130,8 +133,9 @@
       "detonate"
     ],
     "audio": {
-      "weaponSound": "attack_flamethrower",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "bloater",
+      "weaponSound": "attack_burst",
+      "deathSound": "death_bloater"
     },
     "requirements": [
       "evolution_den"
@@ -171,8 +175,9 @@
       "burrow"
     ],
     "audio": {
-      "weaponSound": "attack_flamethrower",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "stalker",
+      "weaponSound": "attack_impale",
+      "deathSound": "death_stalker"
     },
     "requirements": [
       "evolution_den"
@@ -210,8 +215,9 @@
       "acid_barrage"
     ],
     "audio": {
-      "weaponSound": "attack_grenade",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "ravager",
+      "weaponSound": "attack_acid_lob",
+      "deathSound": "death_ravager"
     }
   },
   "behemoth": {
@@ -243,8 +249,9 @@
     "likesGrowth": true,
     "splashRadius": 1.6,
     "audio": {
-      "weaponSound": "attack_grenade",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "behemoth",
+      "weaponSound": "attack_tusks",
+      "deathSound": "death_behemoth"
     },
     "requirements": [
       "evolution_den"
@@ -287,8 +294,9 @@
     "energyRegen": 0.7875,
     "startingEnergy": 50,
     "audio": {
-      "weaponSound": "attack_flamethrower",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "matriarch",
+      "weaponSound": "attack_spines",
+      "deathSound": "death_matriarch"
     },
     "requirements": [
       "spawning_pit"
@@ -325,7 +333,8 @@
     "isDetector": true,
     "detectionRange": 11,
     "audio": {
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "drifter",
+      "deathSound": "death_drifter"
     }
   },
   "gnat": {
@@ -357,8 +366,9 @@
     "likesGrowth": true,
     "isFlying": true,
     "audio": {
-      "weaponSound": "attack_flamethrower",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "gnat",
+      "weaponSound": "attack_gnat_bite",
+      "deathSound": "death_gnat"
     }
   },
   "sporecaster": {
@@ -391,8 +401,9 @@
     "splashRadius": 1,
     "isFlying": true,
     "audio": {
-      "weaponSound": "attack_grenade",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "sporecaster",
+      "weaponSound": "attack_spore_drop",
+      "deathSound": "death_sporecaster"
     },
     "requirements": [
       "evolution_den"
@@ -435,8 +446,9 @@
     "energyRegen": 0.7875,
     "startingEnergy": 50,
     "audio": {
-      "weaponSound": "attack_grenade",
-      "deathSound": "unit_death_bio"
+      "voiceGroupId": "hivelord",
+      "weaponSound": "attack_hive_swarm",
+      "deathSound": "death_hivelord"
     },
     "requirements": [
       "evolution_den"

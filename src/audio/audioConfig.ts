@@ -42,7 +42,12 @@ export interface MusicConfig {
 export type SoundPriorityName = 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL';
 
 export interface SoundDefinition {
-  url: string;
+  /** One file, or several versions of the same sound. */
+  url: string | string[];
+  /** The race it belongs to, for sounds that other races do without. */
+  race?: string;
+  /** How far the pitch may stray, such as 0.05. */
+  pitch?: number;
   volume?: number;
   priority?: SoundPriorityName;
   loop?: boolean;
@@ -75,10 +80,13 @@ export interface SoundsConfig {
 // ============================================================================
 
 export interface VoiceGroupConfig {
+  race: string;
   basePath: string;
   select: string[];
   move: string[];
   attack: string[];
+  /** For somebody who keeps selecting the same unit. */
+  annoyed: string[];
   ready?: string;
 }
 
@@ -137,13 +145,6 @@ class AudioConfigLoader {
   }
 
   /**
-   * Check if config has been loaded
-   */
-  public isLoaded(): boolean {
-    return this.musicConfig !== null && this.soundsConfig !== null && this.voicesConfig !== null;
-  }
-
-  /**
    * Get music configuration
    */
   public getMusic(): MusicConfig {
@@ -195,60 +196,10 @@ class AudioConfigLoader {
   }
 
   /**
-   * Get all sound IDs as a flat list
-   */
-  public getAllSoundIds(): string[] {
-    const sounds = this.getSounds();
-    const ids: string[] = [];
-    for (const category of Object.values(sounds.sounds)) {
-      ids.push(...Object.keys(category));
-    }
-    return ids;
-  }
-
-  /**
-   * Get a sound definition by ID
-   */
-  public getSound(soundId: string): (SoundDefinition & { id: string; category: string }) | undefined {
-    const sounds = this.getSounds();
-    for (const [category, categorySounds] of Object.entries(sounds.sounds)) {
-      if (soundId in categorySounds) {
-        return {
-          ...sounds.defaults,
-          ...categorySounds[soundId],
-          id: soundId,
-          category,
-        };
-      }
-    }
-    return undefined;
-  }
-
-  /**
    * Get a voice group by ID
    */
   public getVoiceGroup(voiceGroupId: string): VoiceGroupConfig | undefined {
     return this.getVoices().voiceGroups[voiceGroupId];
-  }
-
-  /**
-   * Build full URLs for a voice group's sounds
-   */
-  public getVoiceUrls(voiceGroupId: string): {
-    select: string[];
-    move: string[];
-    attack: string[];
-    ready?: string;
-  } | undefined {
-    const group = this.getVoiceGroup(voiceGroupId);
-    if (!group) return undefined;
-
-    return {
-      select: group.select.map(f => `${group.basePath}/${f}`),
-      move: group.move.map(f => `${group.basePath}/${f}`),
-      attack: group.attack.map(f => `${group.basePath}/${f}`),
-      ready: group.ready ? `${group.basePath}/${group.ready}` : undefined,
-    };
   }
 
   /**

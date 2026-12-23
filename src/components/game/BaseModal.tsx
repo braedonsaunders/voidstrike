@@ -2,6 +2,7 @@
 
 import { X } from 'lucide-react';
 import React, { memo, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { playInterfaceSound } from '@/audio/interfaceSounds';
 
 export interface BaseModalProps {
   /** Modal title displayed in header */
@@ -75,6 +76,12 @@ export const BaseModal = memo(function BaseModal({
     };
     document.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => document.removeEventListener('keydown', handleKeyDown, { capture: true });
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    playInterfaceSound('open');
+    return () => playInterfaceSound('close');
   }, [isOpen]);
 
   // Handle backdrop click
