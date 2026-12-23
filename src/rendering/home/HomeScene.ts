@@ -91,7 +91,7 @@ export class HomeScene {
         skyIntensity: 2.4,
         cloudShade: 0.15,
       },
-      haze: { color: HAZE, near: 14, far: 84 },
+      haze: { color: HAZE, near: 24, far: 135 },
       weather: 'embers',
     });
     const { terrain, lights } = environment;

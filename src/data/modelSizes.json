@@ -41,7 +41,7 @@
   },
   "bastion": {
     "length": 4.86,
-    "width": 4.9,
+    "width": 4.89,
     "height": 3.29
   },
   "behemoth": {
@@ -265,14 +265,14 @@
     "height": 1.47
   },
   "orbital_station": {
-    "length": 4.88,
+    "length": 4.87,
     "width": 4.9,
-    "height": 6.51
+    "height": 6.4
   },
   "overseer": {
-    "length": 1.9,
-    "width": 2.48,
-    "height": 0.94
+    "length": 1.66,
+    "width": 2.05,
+    "height": 0.89
   },
   "plasma": {
     "length": 2.93,

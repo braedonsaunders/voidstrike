@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useCallback, useState } from 'react';
+import { BaseModal } from '@/components/game/BaseModal';
 import { SettingSelect } from '@/components/game-setup';
 import type { StartingResources, GameSpeed, AIDifficulty } from '@/store/gameSetupStore';
 
@@ -30,15 +31,6 @@ export function MapPreviewModal({ maxPlayers, onLaunch, onCancel }: MapPreviewMo
     onLaunch({ startingResources, gameSpeed, fogOfWar, aiDifficulty, numPlayers });
   }, [startingResources, gameSpeed, fogOfWar, aiDifficulty, numPlayers, onLaunch]);
 
-  // Close on Escape
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onCancel]);
-
   // Build player count options from 2 to maxPlayers
   const playerOptions = [];
   for (let i = 2; i <= maxPlayers; i++) {
@@ -46,20 +38,9 @@ export function MapPreviewModal({ maxPlayers, onLaunch, onCancel }: MapPreviewMo
   }
 
   return (
-    <div className="fixed inset-0 z-100 flex items-center justify-center">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-xs" onClick={onCancel} />
-
-      {/* Modal */}
-      <div className="relative bg-void-800 border border-void-700/50 rounded-xl shadow-2xl shadow-void-900/50 w-full max-w-sm mx-4">
-        {/* Header */}
-        <div className="px-5 pt-5 pb-3 border-b border-void-800/50">
-          <h2 className="font-display text-lg text-white">Preview Settings</h2>
-          <p className="text-void-400 text-xs mt-0.5">Configure your map test</p>
-        </div>
-
-        {/* Settings */}
-        <div className="px-5 py-4 space-y-1">
+    <div data-race="dominion" className="race-theme">
+      <BaseModal title="Test this map" isOpen onClose={onCancel} width="340px">
+        <div className="space-y-3">
           {maxPlayers > 2 && (
             <SettingSelect
               label="Players"
@@ -104,42 +85,23 @@ export function MapPreviewModal({ maxPlayers, onLaunch, onCancel }: MapPreviewMo
             onChange={setGameSpeed}
           />
 
-          <div className="flex items-center justify-between py-1">
-            <span className="text-void-300 text-xs">Fog of War</span>
-            <button
-              onClick={() => setFogOfWar(!fogOfWar)}
-              role="switch"
-              aria-checked={fogOfWar}
-              aria-label="Fog of war"
-              className={`w-10 h-5 rounded-full transition-all duration-200 relative
-                ${fogOfWar ? 'bg-accent' : 'bg-void-800'}`}
-            >
-              <div
-                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all duration-200
-                ${fogOfWar ? 'left-5' : 'left-0.5'}`}
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="px-5 pb-5 pt-2 flex gap-3">
-          <button
-            onClick={onCancel}
-            className="flex-1 px-4 py-2 bg-void-800 hover:bg-void-700 text-void-300 hover:text-white
-                       text-sm rounded-lg border border-void-700 transition-colors"
-          >
-            Cancel
-          </button>
+          <label className="flex cursor-pointer items-center justify-between py-1 text-sm text-white/70">
+            Fog of war
+            <input
+              type="checkbox"
+              checked={fogOfWar}
+              onChange={(event) => setFogOfWar(event.target.checked)}
+              className="h-4 w-4 accent-(--console-glow)"
+            />
+          </label>
           <button
             onClick={handleLaunch}
-            className="flex-1 px-4 py-2 bg-plasma-600 hover:bg-plasma-500 text-white
-                       text-sm rounded-lg border border-plasma-500 transition-colors font-display"
+            className="menu-button menu-button-primary w-full !justify-center"
           >
-            Launch Preview
+            Play
           </button>
         </div>
-      </div>
+      </BaseModal>
     </div>
   );
 }

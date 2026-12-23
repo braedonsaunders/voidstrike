@@ -112,8 +112,8 @@ const WAVES: readonly (readonly [unit: string, share: number, health: number])[]
   ['ravager', 0.97, 130],
   ['behemoth', 1, 520],
 ];
-const MAX_ATTACKERS = 34;
-const SPAWN_SECONDS = 0.42;
+const MAX_ATTACKERS = 60;
+const SPAWN_SECONDS = 0.26;
 const SPAWN_Y = 14;
 const TURN_PER_SECOND = 5;
 
@@ -147,16 +147,16 @@ export class Stage implements IWorldProvider {
   ) {
     const north = Math.PI / 2;
     for (const [unit, x, y, turn = 0] of [
-      ['colossus', 97.5, RIDGE_Y + 0.6, 0.35],
-      ['devastator', 88, RIDGE_Y + 1.6, 0.15],
+      ['colossus', 96.6, RIDGE_Y - 2.6, 0.1],
+      ['devastator', 90, RIDGE_Y - 1.2, -0.75],
       ['devastator', 107.5, RIDGE_Y + 2.6, 0.5],
-      ['trooper', 82.2, RIDGE_Y - 0.8],
-      ['trooper', 83.6, RIDGE_Y + 0.2],
-      ['trooper', 85, RIDGE_Y - 1.4, 0.2],
-      ['trooper', 91.2, RIDGE_Y - 1.6],
-      ['trooper', 92.8, RIDGE_Y - 0.6, 0.2],
-      ['trooper', 94.2, RIDGE_Y - 1.8, 0.3],
-      ['breacher', 90.6, RIDGE_Y + 0.4],
+      ['trooper', 84.6, RIDGE_Y - 3.4],
+      ['trooper', 86, RIDGE_Y - 2.4],
+      ['trooper', 87.4, RIDGE_Y - 3.8, 0.2],
+      ['trooper', 92.9, RIDGE_Y - 2.9],
+      ['trooper', 93.9, RIDGE_Y - 1.4, 0.2],
+      ['trooper', 94.4, RIDGE_Y - 3.6, 0.3],
+      ['breacher', 92.6, RIDGE_Y - 0.4],
       ['breacher', 102, RIDGE_Y - 0.6, 0.4],
       ['trooper', 101, RIDGE_Y - 1.9, 0.4],
       ['trooper', 103.6, RIDGE_Y - 1.4, 0.4],
@@ -173,7 +173,7 @@ export class Stage implements IWorldProvider {
       this.addBuilding(building, x, y, size);
     }
     // So that the valley is not empty when the curtain rises
-    for (let i = 0; i < 22; i++) this.spawnAttacker(between(SPAWN_Y, RIDGE_Y - 24));
+    for (let i = 0; i < 40; i++) this.spawnAttacker(between(SPAWN_Y, RIDGE_Y - 24));
   }
 
   // ==================== WHAT THE RENDERERS ASK FOR ====================

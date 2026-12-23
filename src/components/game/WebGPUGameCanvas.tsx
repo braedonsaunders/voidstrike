@@ -59,6 +59,9 @@ import {
   useLoadingState,
 } from './hooks';
 
+/** At the same time, during a match. More would make it stutter. */
+const QUIET_DOWNLOADS = 2;
+
 export function WebGPUGameCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const threeCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -164,14 +167,14 @@ export function WebGPUGameCanvas() {
         const { playerSlots, isBattleSimulator } = useGameSetupStore.getState();
         // The simulator lets players fight with everything
         const races = isBattleSimulator ? RACES.map(({ id }) => id) : getPlayedRaces(playerSlots);
-        const needed = getMatchModels(races, currentMap);
+        const { opening, later } = getMatchModels(races, currentMap);
         const progressTimer = setInterval(
-          () => setProgress(10 + getModelProgress(needed) * 40, 'Loading 3D models'),
+          () => setProgress(10 + getModelProgress(opening) * 40, 'Loading 3D models'),
           100
         );
         try {
           await Promise.all([
-            loadModels(needed),
+            loadModels(opening),
             loadGroundTextures(currentMap.biome ?? 'grassland'),
           ]);
         } finally {
@@ -208,6 +211,7 @@ export function WebGPUGameCanvas() {
         void audioRef.current?.startMusic();
 
         setProgress(100, 'Ready');
+        void loadModels(later, QUIET_DOWNLOADS);
       } catch (error) {
         debugInitialization.error('[WebGPUGameCanvas] Initialization failed:', error);
         initializationStartedRef.current = false;

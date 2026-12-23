@@ -130,10 +130,10 @@ export const MODELS: Record<string, ModelSpec> = {
     ],
   },
   kraken: { kind: 'units', trails: wake(1.2) },
-  valkyrie: { kind: 'units', altitude: 8, trails: jet(both(-0.46, 0.5, 0.12), 0.7) },
+  valkyrie: { kind: 'units', altitude: 4, trails: jet(both(-0.46, 0.5, 0.12), 0.7) },
   lifter: {
     kind: 'units',
-    altitude: 6,
+    altitude: 3,
     trails: [
       {
         type: 'thruster',
@@ -144,11 +144,11 @@ export const MODELS: Record<string, ModelSpec> = {
       },
     ],
   },
-  specter: { kind: 'units', altitude: 8, trails: jet(both(-0.46, 0.5, 0.1), 0.7) },
-  overseer: { kind: 'units', altitude: 6, pulse: { amount: 0.4, speed: 0.6 } },
+  specter: { kind: 'units', altitude: 4, trails: jet(both(-0.46, 0.5, 0.1), 0.7) },
+  overseer: { kind: 'units', altitude: 3, pulse: { amount: 0.4, speed: 0.6 } },
   dreadnought: {
     kind: 'units',
-    altitude: 10,
+    altitude: 5,
     trails: jet([...both(-0.48, 0.45, 0.28), ...both(-0.48, 0.45, 0.1)], 1.5),
   },
   mariner: { kind: 'units', trails: wake(0.8) },
@@ -184,11 +184,11 @@ export const MODELS: Record<string, ModelSpec> = {
     trails: [{ type: 'dust', points: both(-0.3, 0.02, 0.35), perSecond: 7, scale: 0.9 }],
   },
   monolith: { kind: 'units', hover: 0.5, pulse: { amount: 0.35, speed: 0.4 } },
-  wisp: { kind: 'units', altitude: 5, pulse: { amount: 0.4, speed: 0.6 } },
-  seraph: { kind: 'units', altitude: 8, trails: jet(both(-0.44, 0.6, 0.08), 0.6) },
+  wisp: { kind: 'units', altitude: 2.6, pulse: { amount: 0.4, speed: 0.6 } },
+  seraph: { kind: 'units', altitude: 4, trails: jet(both(-0.44, 0.6, 0.08), 0.6) },
   halo: {
     kind: 'units',
-    altitude: 10,
+    altitude: 5,
     pulse: { amount: 0.25, speed: 0.4 },
     trails: jet(both(-0.48, 0.5, 0.06), 1.3),
   },
@@ -230,17 +230,17 @@ export const MODELS: Record<string, ModelSpec> = {
   },
   drifter: {
     kind: 'units',
-    altitude: 5,
+    altitude: 2.6,
     gait: { tentacles: { below: 0.65, drift: 0.22 }, beatsPerSecond: 0.4 },
   },
   gnat: {
     kind: 'units',
-    altitude: 7,
+    altitude: 3.5,
     gait: { wings: { from: 0.2, beat: 0.6 }, beatsPerSecond: 5 },
   },
   sporecaster: {
     kind: 'units',
-    altitude: 8,
+    altitude: 4,
     gait: {
       tentacles: { below: 0.5, drift: 0.2 },
       wings: { from: 0.4, beat: 0.18 },
@@ -249,7 +249,7 @@ export const MODELS: Record<string, ModelSpec> = {
   },
   hivelord: {
     kind: 'units',
-    altitude: 10,
+    altitude: 5,
     gait: {
       wings: { from: 0.3, beat: 0.4 },
       tail: { from: 0.6, beat: 1.6 },
