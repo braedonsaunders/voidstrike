@@ -110,7 +110,7 @@ export class ResourceRenderer {
     _position.set(x, height, y);
     _rotation.setFromAxisAngle(Y_AXIS, variation * Math.PI * 2);
     _matrix.compose(_position, _rotation, _scale.setScalar(size * (0.9 + variation * 0.2)));
-    const level = this.lods.select(camera, id, x, height, y);
+    const level = this.lods.select(camera, id, resourceType, x, height, y);
     const model = getModelLevel(resourceType, level);
     this.batches.add(`${resourceType}/${level}`, model, _matrix, { color: WHITE, teamAmount: 0 });
 

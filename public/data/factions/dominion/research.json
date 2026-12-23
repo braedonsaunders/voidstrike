@@ -6,7 +6,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 114,
+    "researchTime": 86,
     "level": 1,
     "nextLevel": "infantry_weapons_2",
     "effects": [
@@ -26,7 +26,7 @@
     "faction": "dominion",
     "mineralCost": 175,
     "plasmaCost": 175,
-    "researchTime": 136,
+    "researchTime": 102,
     "level": 2,
     "nextLevel": "infantry_weapons_3",
     "requirements": [
@@ -50,7 +50,7 @@
     "faction": "dominion",
     "mineralCost": 250,
     "plasmaCost": 250,
-    "researchTime": 157,
+    "researchTime": 118,
     "level": 3,
     "requirements": [
       "infantry_weapons_2",
@@ -73,7 +73,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 114,
+    "researchTime": 86,
     "level": 1,
     "nextLevel": "infantry_armor_2",
     "effects": [
@@ -93,7 +93,7 @@
     "faction": "dominion",
     "mineralCost": 175,
     "plasmaCost": 175,
-    "researchTime": 136,
+    "researchTime": 102,
     "level": 2,
     "nextLevel": "infantry_armor_3",
     "requirements": [
@@ -117,7 +117,7 @@
     "faction": "dominion",
     "mineralCost": 250,
     "plasmaCost": 250,
-    "researchTime": 157,
+    "researchTime": 118,
     "level": 3,
     "requirements": [
       "infantry_armor_2",
@@ -140,7 +140,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 114,
+    "researchTime": 86,
     "level": 1,
     "nextLevel": "vehicle_weapons_2",
     "effects": [
@@ -160,7 +160,7 @@
     "faction": "dominion",
     "mineralCost": 175,
     "plasmaCost": 175,
-    "researchTime": 136,
+    "researchTime": 102,
     "level": 2,
     "nextLevel": "vehicle_weapons_3",
     "requirements": [
@@ -183,7 +183,7 @@
     "faction": "dominion",
     "mineralCost": 250,
     "plasmaCost": 250,
-    "researchTime": 157,
+    "researchTime": 118,
     "level": 3,
     "requirements": [
       "vehicle_weapons_2"
@@ -205,7 +205,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 114,
+    "researchTime": 86,
     "level": 1,
     "nextLevel": "vehicle_armor_2",
     "effects": [
@@ -225,7 +225,7 @@
     "faction": "dominion",
     "mineralCost": 175,
     "plasmaCost": 175,
-    "researchTime": 136,
+    "researchTime": 102,
     "level": 2,
     "nextLevel": "vehicle_armor_3",
     "requirements": [
@@ -248,7 +248,7 @@
     "faction": "dominion",
     "mineralCost": 250,
     "plasmaCost": 250,
-    "researchTime": 157,
+    "researchTime": 118,
     "level": 3,
     "requirements": [
       "vehicle_armor_2"
@@ -270,7 +270,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 114,
+    "researchTime": 86,
     "level": 1,
     "nextLevel": "ship_weapons_2",
     "effects": [
@@ -290,7 +290,7 @@
     "faction": "dominion",
     "mineralCost": 175,
     "plasmaCost": 175,
-    "researchTime": 136,
+    "researchTime": 102,
     "level": 2,
     "nextLevel": "ship_weapons_3",
     "requirements": [
@@ -313,7 +313,7 @@
     "faction": "dominion",
     "mineralCost": 250,
     "plasmaCost": 250,
-    "researchTime": 157,
+    "researchTime": 118,
     "level": 3,
     "requirements": [
       "ship_weapons_2"
@@ -335,7 +335,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 114,
+    "researchTime": 86,
     "level": 1,
     "nextLevel": "ship_armor_2",
     "effects": [
@@ -355,7 +355,7 @@
     "faction": "dominion",
     "mineralCost": 175,
     "plasmaCost": 175,
-    "researchTime": 136,
+    "researchTime": 102,
     "level": 2,
     "nextLevel": "ship_armor_3",
     "requirements": [
@@ -378,7 +378,7 @@
     "faction": "dominion",
     "mineralCost": 250,
     "plasmaCost": 250,
-    "researchTime": 157,
+    "researchTime": 118,
     "level": 3,
     "requirements": [
       "ship_armor_2"
@@ -400,7 +400,7 @@
     "faction": "dominion",
     "mineralCost": 150,
     "plasmaCost": 150,
-    "researchTime": 100,
+    "researchTime": 75,
     "effects": [
       {
         "type": "ability_unlock",
@@ -418,7 +418,7 @@
     "faction": "dominion",
     "mineralCost": 150,
     "plasmaCost": 150,
-    "researchTime": 100,
+    "researchTime": 75,
     "effects": [
       {
         "type": "attack_speed",
@@ -436,7 +436,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 100,
+    "researchTime": 75,
     "effects": [
       {
         "type": "ability_unlock",
@@ -455,7 +455,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 79,
+    "researchTime": 59,
     "effects": [
       {
         "type": "health_bonus",
@@ -473,7 +473,7 @@
     "faction": "dominion",
     "mineralCost": 50,
     "plasmaCost": 50,
-    "researchTime": 43,
+    "researchTime": 32,
     "effects": [
       {
         "type": "ability_unlock",
@@ -491,7 +491,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 79,
+    "researchTime": 59,
     "effects": [
       {
         "type": "ability_unlock",
@@ -509,7 +509,7 @@
     "faction": "dominion",
     "mineralCost": 75,
     "plasmaCost": 75,
-    "researchTime": 79,
+    "researchTime": 59,
     "effects": [
       {
         "type": "transform_speed",
@@ -527,7 +527,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 79,
+    "researchTime": 59,
     "effects": [
       {
         "type": "ability_unlock",
@@ -545,7 +545,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 57,
+    "researchTime": 43,
     "effects": [
       {
         "type": "energy_regen",
@@ -563,7 +563,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 57,
+    "researchTime": 43,
     "effects": [
       {
         "type": "range_bonus",
@@ -582,7 +582,7 @@
     "faction": "dominion",
     "mineralCost": 150,
     "plasmaCost": 150,
-    "researchTime": 100,
+    "researchTime": 75,
     "effects": [
       {
         "type": "armor_bonus",
@@ -600,7 +600,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 79,
+    "researchTime": 59,
     "effects": [
       {
         "type": "damage_bonus",
@@ -618,7 +618,7 @@
     "faction": "dominion",
     "mineralCost": 150,
     "plasmaCost": 150,
-    "researchTime": 100,
+    "researchTime": 75,
     "effects": [
       {
         "type": "ability_unlock",
@@ -636,7 +636,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 79,
+    "researchTime": 59,
     "effects": [
       {
         "type": "starting_energy",
@@ -654,7 +654,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 79,
+    "researchTime": 59,
     "effects": [
       {
         "type": "ability_unlock",
@@ -672,7 +672,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 79,
+    "researchTime": 59,
     "effects": [
       {
         "type": "ability_unlock",
@@ -690,7 +690,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 114,
+    "researchTime": 86,
     "level": 1,
     "nextLevel": "naval_weapons_2",
     "effects": [
@@ -710,7 +710,7 @@
     "faction": "dominion",
     "mineralCost": 175,
     "plasmaCost": 175,
-    "researchTime": 136,
+    "researchTime": 102,
     "level": 2,
     "nextLevel": "naval_weapons_3",
     "requirements": [
@@ -733,7 +733,7 @@
     "faction": "dominion",
     "mineralCost": 250,
     "plasmaCost": 250,
-    "researchTime": 157,
+    "researchTime": 118,
     "level": 3,
     "requirements": [
       "naval_weapons_2"
@@ -755,7 +755,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 114,
+    "researchTime": 86,
     "level": 1,
     "nextLevel": "naval_armor_2",
     "effects": [
@@ -775,7 +775,7 @@
     "faction": "dominion",
     "mineralCost": 175,
     "plasmaCost": 175,
-    "researchTime": 136,
+    "researchTime": 102,
     "level": 2,
     "nextLevel": "naval_armor_3",
     "requirements": [
@@ -798,7 +798,7 @@
     "faction": "dominion",
     "mineralCost": 250,
     "plasmaCost": 250,
-    "researchTime": 157,
+    "researchTime": 118,
     "level": 3,
     "requirements": [
       "naval_armor_2"
@@ -820,7 +820,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
-    "researchTime": 79,
+    "researchTime": 59,
     "effects": [
       {
         "type": "detection",
@@ -841,7 +841,7 @@
     "faction": "dominion",
     "mineralCost": 150,
     "plasmaCost": 150,
-    "researchTime": 100,
+    "researchTime": 75,
     "effects": [
       {
         "type": "health_bonus",
@@ -859,7 +859,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 50,
-    "researchTime": 30,
+    "researchTime": 22,
     "effects": [
       {
         "type": "ability_unlock",
@@ -877,7 +877,7 @@
     "faction": "dominion",
     "mineralCost": 150,
     "plasmaCost": 100,
-    "researchTime": 45,
+    "researchTime": 34,
     "effects": [
       {
         "type": "ability_unlock",
@@ -895,7 +895,7 @@
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 75,
-    "researchTime": 40,
+    "researchTime": 30,
     "effects": [
       {
         "type": "ability_unlock",
@@ -913,7 +913,7 @@
     "faction": "dominion",
     "mineralCost": 150,
     "plasmaCost": 75,
-    "researchTime": 50,
+    "researchTime": 38,
     "effects": [
       {
         "type": "ability_unlock",

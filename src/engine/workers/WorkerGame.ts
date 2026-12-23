@@ -116,6 +116,7 @@ const PERSONAL_EVENTS: ReadonlySet<string> = new Set([
   'warning:supplyBlocked',
 ]);
 
+/** Enough that the first minute is about decisions, not about waiting. */
 const STARTING_WORKER_OFFSETS = [
   { dx: -4, dy: -4 },
   { dx: 0, dy: -4 },
@@ -123,6 +124,12 @@ const STARTING_WORKER_OFFSETS = [
   { dx: -4, dy: 0 },
   { dx: 4, dy: 0 },
   { dx: 0, dy: 4 },
+  { dx: -4, dy: 4 },
+  { dx: 4, dy: 4 },
+  { dx: -2, dy: -4 },
+  { dx: 2, dy: -4 },
+  { dx: -2, dy: 4 },
+  { dx: 2, dy: 4 },
 ];
 
 interface PlayerResources {

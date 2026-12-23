@@ -10,6 +10,7 @@
  * Priority weights are data-driven from unit categories.
  */
 
+import type { SpatialEntityData } from '../core/SpatialGrid';
 import { World } from '../ecs/World';
 import { Entity } from '../ecs/Entity';
 import { Transform } from '../components/Transform';
@@ -114,6 +115,9 @@ export interface TargetResult {
   isBuilding: boolean;
 }
 
+/** Filled again by every search, instead of a new list for each. */
+const _nearby: SpatialEntityData[] = [];
+
 /**
  * Find the best target using spatial grid queries.
  * Uses O(nearby) complexity instead of O(all entities).
@@ -139,9 +143,19 @@ export function findBestTarget(world: World, options: TargetQueryOptions): Targe
   let bestTarget: TargetResult | null = null;
 
   // Query units from spatial grid
-  const nearbyUnitIds = world.unitGrid.queryRadius(options.x, options.y, options.range);
-
-  for (const entityId of nearbyUnitIds) {
+  // Most of whom is nearby is on the same side, and the grid knows without looking them up
+  const ownSide =
+    options.excludeEntityId === undefined
+      ? undefined
+      : world.unitGrid.getEntityData(options.excludeEntityId)?.playerId;
+  const { x: fromX, y: fromY, range } = options;
+  for (const { id: entityId, playerId } of world.unitGrid.queryRadiusWithData(
+    fromX,
+    fromY,
+    range,
+    _nearby
+  )) {
+    if (playerId !== 0 && playerId === ownSide) continue;
     if (options.excludeEntityId !== undefined && entityId === options.excludeEntityId) {
       continue;
     }

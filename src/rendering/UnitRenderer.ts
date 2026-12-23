@@ -6,6 +6,7 @@ import {
   getModelSize,
   MODELS,
   RUN_FROM,
+  type ModelSize,
 } from '@/data/models';
 import { RENDER_ORDER } from '@/data/rendering.config';
 import type { Health } from '@/engine/components/Health';
@@ -25,7 +26,7 @@ import { getAngleBetween, MachinePlayer } from './models/machine';
 import { isHovered } from './hover';
 import { LodSelector } from './models/LodSelector';
 import { ModelBatches } from './models/ModelBatch';
-import { getModel, getModelLevel } from './models/ModelLibrary';
+import { getBoxLevel, getModel, getModelLevel } from './models/ModelLibrary';
 import type { Terrain } from './Terrain';
 
 /** Turning covers most of the way to the new direction in this time. */
@@ -45,6 +46,11 @@ const CLIP_FADE_SECONDS = 0.18;
 
 /** Below any ground, so that all of a cloaked unit is a hologram. */
 const NOWHERE = -1000;
+
+/** Of the crystals on the ground, and of a cube of one meter. */
+const CRYSTAL_SCALE = 0.2;
+const CANISTER_SCALE = 0.3;
+const PLASMA_COLOR = new THREE.Color(0.25, 1.6, 0.3);
 
 const WRECK_SECONDS = 4;
 const SINK_SECONDS = 1.2;
@@ -108,6 +114,7 @@ const _lean = new THREE.Quaternion();
 const _roll = new THREE.Quaternion();
 const _pitch = new THREE.Quaternion();
 const _scale = new THREE.Vector3(1, 1, 1);
+const _loadScale = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -260,7 +267,7 @@ export class UnitRenderer {
       _scale
     );
 
-    const level = this.lods.select(camera, entityId, x, height, y);
+    const level = this.lods.select(camera, entityId, unit.unitId, x, height, y);
     this.batches.add(`${unit.unitId}/${level}`, getModelLevel(unit.unitId, level), view.matrix, {
       color: unit.isCloaked ? HOLOGRAM_COLOR : view.color,
       ghostFrom: unit.isCloaked ? NOWHERE : undefined,
@@ -269,6 +276,8 @@ export class UnitRenderer {
       player: view.player ?? view.gait ?? view.machine ?? undefined,
       id: entityId,
     });
+
+    if (unit.carryingMinerals > 0 || unit.carryingPlasma > 0) this.drawLoad(view, unit, size);
 
     const radius = getModelRadius(unit.unitId);
     const isPointedAt = isHovered(entityId);
@@ -289,6 +298,23 @@ export class UnitRenderer {
       if (health?.maxShield) {
         this.overlays.addBar(x, top + SHIELD_BAR_GAP, y, width, shield, SHIELD_COLOR);
       }
+    }
+  }
+
+  /** What a worker brings home, held in front of it. */
+  private drawLoad(view: UnitView, unit: Unit, { height, length }: ModelSize): void {
+    const isMinerals = unit.carryingMinerals > 0;
+    _position.set(length * 0.5 + 0.12, height * 0.5, 0).applyMatrix4(view.matrix);
+    _facing.setFromAxisAngle(Y_AXIS, view.heading);
+    const scale = isMinerals ? CRYSTAL_SCALE : CANISTER_SCALE;
+    _matrix.compose(_position, _facing, _loadScale.setScalar(scale));
+    if (isMinerals) {
+      this.batches.add('minerals/2', getModelLevel('minerals', 2), _matrix, { color: view.color });
+    } else {
+      this.batches.add('canister', getBoxLevel(), _matrix, {
+        color: PLASMA_COLOR,
+        ghostFrom: NOWHERE,
+      });
     }
   }
 
@@ -378,7 +404,14 @@ export class UnitRenderer {
         _scale.setScalar(1);
       }
       _matrix.elements[13] -= sunk * sunk * getModelSize(view.unitId).height;
-      const level = this.lods.select(camera, entityId, _position.x, _position.y, _position.z);
+      const level = this.lods.select(
+        camera,
+        entityId,
+        view.unitId,
+        _position.x,
+        _position.y,
+        _position.z
+      );
       this.batches.add(`${view.unitId}/${level}`, getModelLevel(view.unitId, level), _matrix, {
         color: view.color,
         damage: view.player ? 0.3 : view.gait ? 0.6 : 1,

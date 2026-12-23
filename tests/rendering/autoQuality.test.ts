@@ -24,6 +24,17 @@ describe('AutoQuality', () => {
     expect(run(new AutoQuality('high'), 12, 60, 'high')).toEqual(['medium', 'low']);
   });
 
+  it('keeps medium as long as it can be played', () => {
+    expect(run(new AutoQuality('high'), 40, 120, 'high')).toEqual(['medium']);
+  });
+
+  it('forgives a machine that was busy for a moment', () => {
+    const quality = new AutoQuality('high');
+    run(quality, 60, 20, 'high');
+    expect(run(quality, 20, 8, 'high')).toEqual([]);
+    expect(run(quality, 60, 30, 'high')).toEqual([]);
+  });
+
   it('ignores the slow first seconds', () => {
     const quality = new AutoQuality('high');
     expect(run(quality, 5, 6, 'high')).toEqual([]);

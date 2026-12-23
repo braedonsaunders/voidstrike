@@ -1,3 +1,4 @@
+import { MAX_SUPPLY } from '@/data/gameRules';
 import type { GameStatePort } from '../GameStatePort';
 import type { UpgradeEffect } from '@/data/research/dominion';
 
@@ -101,7 +102,7 @@ export class MockStatePort implements GameStatePort {
 
   addMaxSupply(delta: number, playerId?: string): void {
     const resources = this.getPlayerResources(playerId);
-    resources.maxSupply = Math.max(0, Math.min(200, resources.maxSupply + delta));
+    resources.maxSupply = Math.max(0, Math.min(MAX_SUPPLY, resources.maxSupply + delta));
     if (resources.supply > resources.maxSupply) {
       resources.supply = resources.maxSupply;
     }

@@ -15,6 +15,13 @@ interface InitialMap {
   isDirty: boolean;
 }
 
+async function isUnsaved(map: EditorMapData): Promise<boolean> {
+  await useCustomMaps.getState().load();
+  const saved = findMap(map.id);
+  const describe = (data: EditorMapData): string => JSON.stringify(toGameMap(data));
+  return !saved || describe(toEditorMap(saved)) !== describe(map);
+}
+
 /**
  * Opens the map named in the address, a new one with `?new=true`, or without
  * either the one that was just being test played.
@@ -27,7 +34,7 @@ async function findInitialMap(id: string | null, isNew: boolean): Promise<Initia
     if (map) return { map: toEditorMap(map), isDirty: false };
   } else {
     const map = await loadEditorMapDataFromStorage();
-    if (map) return { map, isDirty: true };
+    if (map) return { map, isDirty: await isUnsaved(map) };
   }
   return { map: createBlankMap(), isDirty: false };
 }

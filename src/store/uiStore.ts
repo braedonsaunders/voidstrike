@@ -92,7 +92,7 @@ interface AudioSettings {
 type SavedAudioState = AudioSettings & { version: number };
 
 /** Raised when settings are added or change their meaning. Older ones are dropped. */
-const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 3;
 const AUDIO_SETTINGS_VERSION = 1;
 
 function saveGraphicsSettings(settings: GraphicsSettings): void {

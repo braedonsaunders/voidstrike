@@ -175,9 +175,12 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
   const canFight = armies.player1.count > 0 && armies.player2.count > 0;
 
   return (
-    <div className="absolute top-12 left-2 w-64 max-h-[calc(100vh-18rem)] flex flex-col bg-void-950/95 border border-void-700 rounded-lg shadow-xl pointer-events-auto">
-      <div className="px-3 py-2 border-b border-void-800 flex items-center justify-between">
-        <h3 className="font-display text-sm text-white">Battle Simulator</h3>
+    <div
+      data-race={race}
+      className="race-theme setup-panel pointer-events-auto !absolute left-2 top-14 flex max-h-[calc(74vh-4.5rem)] w-72 flex-col"
+    >
+      <div className="px-3 py-2 border-b border-(--console-edge) flex items-center justify-between">
+        <h3 className="console-readout font-display text-sm font-semibold">Battle Simulator</h3>
         <div className="flex gap-1">
           <button
             onClick={() => useGameStore.getState().togglePause()}
@@ -196,13 +199,13 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
         </div>
       </div>
 
-      <div className="px-3 py-2 border-b border-void-800 grid grid-cols-2 gap-2">
+      <div className="px-3 py-2 border-b border-(--console-edge) grid grid-cols-2 gap-2">
         {TEAMS.map((id, index) => (
           <button
             key={id}
             onClick={() => setTeam(id)}
             aria-pressed={team === id}
-            className={`px-2 py-1.5 rounded text-xs text-white text-left border-l-4 bg-void-800 transition-all ${
+            className={`px-2 py-1.5 rounded text-xs text-white text-left border-l-4 bg-black/40 transition-all ${
               team === id ? 'ring-1 ring-white' : 'opacity-60 hover:opacity-90'
             }`}
             style={{ borderLeftColor: teamColor(id) }}
@@ -216,7 +219,7 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
         <button
           onClick={fight}
           disabled={!canFight}
-          className="col-span-2 px-4 py-2 text-sm font-bold bg-orange-700 hover:bg-orange-600 text-white rounded-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="menu-button menu-button-primary col-span-2 !justify-center font-semibold disabled:cursor-not-allowed disabled:opacity-40"
         >
           Fight
         </button>
@@ -226,13 +229,13 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
             setCommandedTeam(commandedTeam === team ? null : team);
             if (commandedTeam !== team) takeControl(team);
           }}
-          className="col-span-2 px-2 py-1 text-xs bg-void-800 hover:bg-void-700 text-void-200 rounded-sm transition-colors"
+          className="menu-button col-span-2 !justify-center !py-1.5 !text-[12px]"
         >
           {commandedTeam === team ? 'Let this team fight on its own' : 'Command this team yourself'}
         </button>
       </div>
 
-      <div className="px-3 py-2 border-b border-void-800 flex items-center gap-1">
+      <div className="px-3 py-2 border-b border-(--console-edge) flex items-center gap-1">
         <span className="text-void-400 text-xs mr-1">Place</span>
         {QUANTITIES.map((count) => (
           <button
@@ -241,8 +244,8 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
             aria-pressed={quantity === count}
             className={`flex-1 px-2 py-1 rounded text-xs transition-all ${
               quantity === count
-                ? 'bg-void-600 text-white'
-                : 'bg-void-800/50 text-void-400 hover:bg-void-700 hover:text-white'
+                ? 'bg-(--console-glow)/30 text-white ring-1 ring-(--console-glow)/60'
+                : 'bg-black/40 text-white/60 hover:bg-white/15 hover:text-white'
             }`}
           >
             {count}
@@ -258,8 +261,8 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
             aria-pressed={race === id}
             className={`flex-1 px-1 py-1 rounded text-xs transition-all ${
               race === id
-                ? 'bg-void-600 text-white'
-                : 'bg-void-800/50 text-void-400 hover:bg-void-700 hover:text-white'
+                ? 'bg-(--console-glow)/30 text-white ring-1 ring-(--console-glow)/60'
+                : 'bg-black/40 text-white/60 hover:bg-white/15 hover:text-white'
             }`}
           >
             {name}
@@ -275,8 +278,8 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
             aria-pressed={unitType === id}
             className={`flex items-center gap-1.5 rounded p-1 text-left text-xs transition-all ${
               unitType === id
-                ? 'bg-void-600 text-white ring-1 ring-accent-bright'
-                : 'bg-void-800/50 text-void-300 hover:bg-void-700 hover:text-white'
+                ? 'bg-(--console-glow)/30 text-white ring-1 ring-(--console-glow)'
+                : 'bg-black/40 text-white/75 hover:bg-white/15 hover:text-white'
             }`}
           >
             <GameIcon id={id} className="h-9 w-9 shrink-0" />
@@ -290,7 +293,7 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
         ))}
       </div>
 
-      <div className="px-3 py-2 border-t border-void-800 text-void-400 text-[11px]">
+      <div className="px-3 py-2 border-t border-(--console-edge) text-void-400 text-[11px]">
         {unitType
           ? `Click the map to place ${quantity} ${UNIT_DEFINITIONS[unitType]?.name} for Team ${TEAMS.indexOf(team) + 1}`
           : 'Pick a unit, place it for each team, then start the fight'}

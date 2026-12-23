@@ -135,6 +135,12 @@ export function getModelProgress(ids: readonly string[]): number {
   return ids.filter((id) => models.has(id)).length / Math.max(1, ids.length);
 }
 
+/** For drawing a model by itself instead of in a batch. */
+export function createSceneryMaterial({ maps, spec }: Model): THREE.Material {
+  const { glow = DEFAULT_GLOW, translucency } = spec;
+  return new ModelMaterial(maps, { glow, translucency }, null, false);
+}
+
 let placeholder: ModelLevel | null = null;
 
 /** A plain box, so that a missing file does not make a unit invisible. */

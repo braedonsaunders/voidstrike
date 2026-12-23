@@ -91,7 +91,7 @@ export class GroundCover {
   private readonly ground: THREE.DataTexture;
   private readonly uFocus = uniform(new THREE.Vector2());
   private readonly nothing = new THREE.DataTexture(new Uint8Array(4), 1, 1);
-  /** Where the Swarm has overgrown everything else, in red. */
+  /** Where the Swarm has overgrown everything else, in red, and what is worn down, in blue. */
   private readonly growth = texture(this.nothing);
   private readonly layers: Layer[];
 
@@ -160,8 +160,9 @@ export class GroundCover {
       const ground = textureLoad(this.ground, texel).toVar();
       const patch: THREE.Node<'vec2'> = spot.div(23).add(vec2(seed * 0.37));
       const clumps = texture(getNoiseTexture(), patch, 0).r;
-      const overgrown = this.growth.sample(spot.div(vec2(map.width, map.height))).level(float(0)).r;
-      const cover = ground.g.mul(step(overgrown, 0.3)).mul(
+      const covered = this.growth.sample(spot.div(vec2(map.width, map.height))).level(float(0));
+      const isFree = step(covered.r, 0.3).mul(step(covered.b, random(7).mul(0.5).add(0.12)));
+      const cover = ground.g.mul(isFree).mul(
         step(
           random(3)
             .mul(0.35)
