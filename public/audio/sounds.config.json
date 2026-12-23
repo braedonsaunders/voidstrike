@@ -58,7 +58,7 @@
       },
       "ui_go": {
         "url": "/audio/ui/go.mp3",
-        "volume": 0.8,
+        "volume": 0.6,
         "priority": "CRITICAL"
       }
     },
