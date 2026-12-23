@@ -13,6 +13,7 @@ import type {
   MouseInputEvent,
 } from '../types';
 import { MouseButton } from '../types';
+import type { IEntity } from '@/engine/ecs/IWorldProvider';
 import { InputManager } from '../InputManager';
 import type { Selectable } from '@/engine/components/Selectable';
 import { findEntityAtScreenPosition } from './findEntityAtScreenPosition';
@@ -182,7 +183,7 @@ export class CommandInputHandler implements InputHandler {
       }
 
       const abilityId = store.abilityTargetMode;
-      const targetType = this.getAbilityTargetType(world, selectedUnits[0], abilityId);
+      const targetType = this.getAbilityTargetType(world, selectedUnits, abilityId);
       if (!abilityId || !targetType) {
         this.clearMode();
         InputManager.getInstance().setContext('gameplay');
@@ -200,12 +201,16 @@ export class CommandInputHandler implements InputHandler {
           queue: state.modifiers.shift,
         });
       } else {
-        const clickedEntity = findEntityAtScreenPosition(
-          world,
-          event.position.x,
-          event.position.y,
-          camera
-        );
+        // In a crowd, only those count that it works on. Anybody else gets an explanation
+        const { x, y } = event.position;
+        const isMeant = (entity: IEntity): boolean => {
+          const owner = entity.get<Selectable>('Selectable')?.playerId;
+          if (!owner || selectedUnits.includes(entity.id)) return false;
+          return targetType === 'unit' ? isHostilePlayer(owner) : !isHostilePlayer(owner);
+        };
+        const clickedEntity =
+          findEntityAtScreenPosition(world, x, y, camera, isMeant) ??
+          findEntityAtScreenPosition(world, x, y, camera);
         if (!clickedEntity) {
           return true;
         }
@@ -325,20 +330,19 @@ export class CommandInputHandler implements InputHandler {
 
   private getAbilityTargetType(
     world: InputHandlerDependencies['world'],
-    entityId: number,
+    selected: readonly number[],
     abilityId: string | null
   ): AbilityTargetType | null {
     if (!world || !abilityId) return null;
 
-    const entity = world.getEntity(entityId);
-    const abilityComponent = entity?.get<{
-      getAbility?: (id: string) =>
-        | {
-            definition: { targetType: AbilityTargetType };
-          }
-        | undefined;
-    }>('Ability');
-
-    return abilityComponent?.getAbility?.(abilityId)?.definition.targetType ?? null;
+    // Not everybody in a mixed group knows it
+    for (const id of selected) {
+      const abilities = world.getEntity(id)?.get<{
+        getAbility?: (id: string) => { definition: { targetType: AbilityTargetType } } | undefined;
+      }>('Ability');
+      const known = abilities?.getAbility?.(abilityId);
+      if (known) return known.definition.targetType;
+    }
+    return null;
   }
 }

@@ -343,7 +343,11 @@ export class GameAudio {
 
   private getLeader(entityIds: readonly number[]): IEntity | undefined {
     const world = RenderStateWorldAdapter.getInstance();
-    return sortByLeadership(entityIds.flatMap((id) => world.getEntity(id) ?? []))[0];
+    const { leadingKind } = useGameStore.getState();
+    return sortByLeadership(
+      entityIds.flatMap((id) => world.getEntity(id) ?? []),
+      leadingKind
+    )[0];
   }
 
   /**

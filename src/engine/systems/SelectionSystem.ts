@@ -3,7 +3,9 @@ import type { Selectable } from '../components/Selectable';
 import { System } from '../ecs/System';
 import type { IGameInstance } from '../core/IGameInstance';
 import { clamp } from '@/utils/math';
-import type { IWorldProvider } from '../ecs/IWorldProvider';
+import type { IEntity, IWorldProvider } from '../ecs/IWorldProvider';
+
+const isSomebody = (entity: IEntity): boolean => entity.get<Selectable>('Selectable') !== undefined;
 
 /**
  * Selection system with screen-space box selection, selection radius buffer,
@@ -281,25 +283,27 @@ export class SelectionSystem extends System {
       return;
     }
 
-    const clicked = pickEntity(
-      world,
-      screenX,
-      screenY,
-      { toScreen: this.worldToScreenFn, heightAt: (x, y) => this.getTerrainHeightFn?.(x, y) ?? 0 },
-      (entity) => {
-        const owner = entity.get<Selectable>('Selectable')?.playerId;
-        return owner === playerId || owner === 'neutral';
-      }
-    );
+    const projection = {
+      toScreen: this.worldToScreenFn,
+      heightAt: (x: number, y: number) => this.getTerrainHeightFn?.(x, y) ?? 0,
+    };
+    const isOwn = (entity: IEntity): boolean => {
+      const owner = entity.get<Selectable>('Selectable')?.playerId;
+      return owner === playerId || owner === 'neutral';
+    };
+    const own = pickEntity(world, screenX, screenY, projection, isOwn);
+    // Others can be looked at, one at a time
+    const clicked =
+      own ?? (additive ? null : pickEntity(world, screenX, screenY, projection, isSomebody));
 
     // Handle Ctrl+click or double-click - select all of same type
-    if (selectAllOfType && clicked) {
-      const unitId = clicked.get<{ unitId: string }>('Unit')?.unitId;
+    if (selectAllOfType && own) {
+      const unitId = own.get<{ unitId: string }>('Unit')?.unitId;
       if (unitId) {
         this.selectAllOfUnitType(unitId, playerId, additive);
         return;
       }
-      const buildingId = clicked.get<{ buildingId: string }>('Building')?.buildingId;
+      const buildingId = own.get<{ buildingId: string }>('Building')?.buildingId;
       if (buildingId) {
         this.selectAllOfBuildingType(buildingId, playerId, additive);
         return;
@@ -310,7 +314,11 @@ export class SelectionSystem extends System {
     let selectedIds: number[] = [];
     if (clicked) {
       if (additive) {
-        const current = this.game.statePort.getSelectedUnits();
+        const current = this.game.statePort
+          .getSelectedUnits()
+          .filter(
+            (id) => world.getEntity(id)?.get<Selectable>('Selectable')?.playerId === playerId
+          );
         const isAlreadySelected = current.includes(clicked.id);
         if (isAlreadySelected) {
           // Deselect if already selected

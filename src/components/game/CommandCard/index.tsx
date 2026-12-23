@@ -29,12 +29,13 @@ const MENU_TITLES: Record<Exclude<MenuMode, 'main'>, string> = {
 function getCommands(
   context: Omit<CommandContext, 'entity'>,
   menuMode: MenuMode,
-  setMenuMode: (mode: MenuMode) => void
+  setMenuMode: (mode: MenuMode) => void,
+  leadingKind: string | null
 ): CommandButtonData[] {
   const world = getRenderStateAdapter();
   const playerId = getLocalPlayerId();
   const selected = context.selectedIds.flatMap((id) => world.getEntity(id) ?? []);
-  for (const entity of sortByLeadership(selected)) {
+  for (const entity of sortByLeadership(selected, leadingKind)) {
     // Only what the player owns takes orders
     if (entity.get<{ playerId: string }>('Selectable')?.playerId !== playerId) continue;
     const commands = entity.has('Unit')
@@ -53,16 +54,20 @@ export const CommandCard = memo(function CommandCard() {
   const supply = useGameStore((state) => state.supply);
   const maxSupply = useGameStore((state) => state.maxSupply);
 
+  const leadingKind = useGameStore((state) => state.leadingKind);
+
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ mode: MenuMode; selection: number[] }>({
-    mode: 'main',
-    selection: selectedIds,
-  });
+  const [menu, setMenu] = useState<{
+    mode: MenuMode;
+    selection: number[];
+    leadingKind: string | null;
+  }>({ mode: 'main', selection: selectedIds, leadingKind });
   // Submenus close by themselves when something else is selected
-  const menuMode = menu.selection === selectedIds ? menu.mode : 'main';
+  const menuMode =
+    menu.selection === selectedIds && menu.leadingKind === leadingKind ? menu.mode : 'main';
   const setMenuMode = useCallback(
-    (mode: MenuMode) => setMenu({ mode, selection: selectedIds }),
-    [selectedIds]
+    (mode: MenuMode) => setMenu({ mode, selection: selectedIds, leadingKind }),
+    [selectedIds, leadingKind]
   );
 
   const [refreshCount, setRefreshCount] = useState(0);
@@ -74,8 +79,19 @@ export const CommandCard = memo(function CommandCard() {
 
   const commands = useMemo(() => {
     void refreshCount;
-    return getCommands({ selectedIds, minerals, plasma, supply, maxSupply }, menuMode, setMenuMode);
-  }, [selectedIds, minerals, plasma, supply, maxSupply, menuMode, setMenuMode, refreshCount]);
+    const context = { selectedIds, minerals, plasma, supply, maxSupply };
+    return getCommands(context, menuMode, setMenuMode, leadingKind);
+  }, [
+    selectedIds,
+    minerals,
+    plasma,
+    supply,
+    maxSupply,
+    menuMode,
+    setMenuMode,
+    leadingKind,
+    refreshCount,
+  ]);
 
   const explainDisabled = useCallback(
     (command: CommandButtonData) => {

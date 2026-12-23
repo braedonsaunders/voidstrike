@@ -14,6 +14,7 @@ import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import type { IEntity } from '@/engine/ecs/IWorldProvider';
 import { isCovered } from '@/engine/systems/TerritorySystem';
 import { GameIcon } from '@/components/ui/GameIcon';
+import { getKind, sortByLeadership } from '@/data/selectionLeader';
 
 interface ProductionQueueItem {
   id: string;
@@ -509,7 +510,7 @@ function groupByKind(entities: readonly SelectedEntityInfo[]): Kind[] {
 }
 
 /** For armies that are too large for a picture of everybody. A click keeps only this kind. */
-function KindTile({ id, name, members }: Kind) {
+function KindTile({ id, name, members, isLeading }: Kind & { isLeading: boolean }) {
   const share =
     members.reduce((sum, { health, maxHealth }) => sum + health / maxHealth, 0) / members.length;
   return (
@@ -517,6 +518,7 @@ function KindTile({ id, name, members }: Kind) {
       title={`Select only ${name}`}
       onClick={() => useGameStore.getState().selectUnits(members.map((member) => member.id))}
       className="console-slot relative flex items-center gap-1.5 pl-1 pr-3"
+      data-leading={isLeading}
       style={{ height: TWO_ROWS.size }}
     >
       <GameIcon id={id} className="h-11 w-11" />
@@ -531,20 +533,40 @@ function KindTile({ id, name, members }: Kind) {
   );
 }
 
+/** Whose orders are on the command card, or null while there is only one kind. */
+function useLeadingKind(entities: SelectedEntityInfo[]): string | null {
+  const picked = useGameStore((state) => state.leadingKind);
+  if (new Set(entities.map(getIconId)).size < 2) return null;
+  const world = getRenderStateAdapter();
+  const [leader] = sortByLeadership(
+    entities.flatMap(({ id }) => world.getEntity(id) ?? []),
+    picked
+  );
+  return leader ? (getKind(leader) ?? null) : null;
+}
+
 /** A picture of everybody, sorted by type. A click selects one of them. */
 function GroupSelection({ entities }: { entities: SelectedEntityInfo[] }) {
   const sorted = [...entities].sort(
     (a, b) => (b.maxHealth ?? 0) - (a.maxHealth ?? 0) || a.name.localeCompare(b.name)
   );
+  const leadingKind = useLeadingKind(entities);
   const producing = entities.filter(({ productionQueue }) => (productionQueue?.length ?? 0) > 0);
   const { size } = entities.length > TWO_ROWS.most ? THREE_ROWS : TWO_ROWS;
   return (
     <div className="flex h-full items-start gap-4 pl-9 pr-6 py-1.5">
       <div className="flex max-h-full flex-1 flex-wrap content-start gap-1 overflow-hidden">
         {entities.length > THREE_ROWS.most
-          ? groupByKind(sorted).map((kind) => <KindTile key={kind.id} {...kind} />)
+          ? groupByKind(sorted).map((kind) => (
+              <KindTile key={kind.id} {...kind} isLeading={kind.id === leadingKind} />
+            ))
           : sorted.map((entity) => (
-              <MultiSelectEntityIcon key={entity.id} entity={entity} size={size} />
+              <MultiSelectEntityIcon
+                key={entity.id}
+                entity={entity}
+                size={size}
+                isLeading={getIconId(entity) === leadingKind}
+              />
             ))}
       </div>
       {producing.length > 0 && (
@@ -579,9 +601,11 @@ function GroupSelection({ entities }: { entities: SelectedEntityInfo[] }) {
 const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({
   entity,
   size,
+  isLeading,
 }: {
   entity: SelectedEntityInfo;
   size: number;
+  isLeading: boolean;
 }) {
   const share = entity.health / entity.maxHealth;
   const shieldShare = entity.maxShield ? (entity.shield ?? 0) / entity.maxShield : 0;
@@ -594,6 +618,7 @@ const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({
           else selectUnits([entity.id]);
         }}
         className="console-slot relative flex items-center justify-center"
+        data-leading={isLeading}
         style={{ width: size, height: size }}
       >
         <GameIcon id={getIconId(entity)} className="h-[84%] w-[84%]" />

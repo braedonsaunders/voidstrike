@@ -7,6 +7,9 @@
 import type { NavPoint } from '../../pathfinding/NavMeshSurface';
 import type { Constructor, DamageType, UnitDefinition, UnitState } from './types';
 
+/** Attacks from this distance and more are shots, all others blows. */
+const RANGED = 3;
+
 /**
  * Interface for combat-related properties
  */
@@ -21,7 +24,7 @@ export interface CombatFields {
   projectileType: string;
   canAttackGround: boolean;
   canAttackAir: boolean;
-  canAttackNaval: boolean;
+  readonly canAttackNaval: boolean;
   canAttackWhileMoving: boolean;
 }
 
@@ -64,8 +67,9 @@ export function CombatMixin<TBase extends Constructor<CombatBase>>(Base: TBase) 
     public projectileType: string = 'bullet_rifle';
     public canAttackGround: boolean = true;
     public canAttackAir: boolean = false;
-    public canAttackNaval: boolean = false;
     public canAttackWhileMoving: boolean = false;
+    /** For units whose targets at sea are not the ones they have on land. */
+    public navalOverride?: boolean;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     constructor(...args: any[]) {
@@ -109,6 +113,11 @@ export function CombatMixin<TBase extends Constructor<CombatBase>>(Base: TBase) 
       if (this.assaultIdleTicks !== undefined) {
         this.assaultIdleTicks = 0;
       }
+    }
+
+    /** Whoever shoots at things on the ground also hits ships. Blades do not reach them. */
+    public get canAttackNaval(): boolean {
+      return this.navalOverride ?? (this.canAttackGround && this.attackRange >= RANGED);
     }
 
     /**
@@ -184,8 +193,7 @@ export function CombatMixin<TBase extends Constructor<CombatBase>>(Base: TBase) 
       this.canAttackGround = definition.canAttackGround ?? hasDamage;
       this.canAttackAir = definition.canAttackAir ?? false;
       this.canAttackWhileMoving = definition.canAttackWhileMoving ?? false;
-      // Naval targeting - naval units can attack naval by default
-      this.canAttackNaval = definition.canAttackNaval ?? this.isNaval;
+      this.navalOverride = definition.canAttackNaval ?? (this.isNaval || undefined);
     }
   };
 }

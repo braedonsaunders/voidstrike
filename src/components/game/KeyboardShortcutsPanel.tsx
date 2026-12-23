@@ -29,6 +29,7 @@ const SHORTCUTS: ShortcutCategory[] = [
       { key: 'Ctrl + 0-9', description: 'Make a control group' },
       { key: 'Shift + 0-9', description: 'Add to a control group' },
       { key: '0-9', description: 'Select a control group, twice to go there' },
+      { key: 'Tab', description: 'Give orders to the next kind of unit in a mixed group' },
       { key: 'F1', description: 'Select the next idle worker' },
       { key: 'Esc', description: 'Cancel, or clear the selection' },
     ],

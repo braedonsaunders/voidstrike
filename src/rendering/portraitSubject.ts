@@ -38,8 +38,9 @@ function describe(entity: IEntity): PortraitSubject | null {
 /** Whoever leads the selection, or the player's base while nobody is. */
 export function getPortraitSubject(): PortraitSubject | null {
   const world = RenderStateWorldAdapter.getInstance();
-  const selected = useGameStore.getState().selectedUnits.flatMap((id) => world.getEntity(id) ?? []);
-  for (const entity of sortByLeadership(selected)) {
+  const { selectedUnits, leadingKind } = useGameStore.getState();
+  const selected = selectedUnits.flatMap((id) => world.getEntity(id) ?? []);
+  for (const entity of sortByLeadership(selected, leadingKind)) {
     const subject = describe(entity);
     if (subject) return subject;
   }

@@ -35,6 +35,7 @@ import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
 import { Building } from '../components/Building';
 import { findBestTarget as findBestTargetShared } from '../combat/TargetAcquisition';
+import { canGetInRange } from '../combat/reach';
 import { getCombatRadius } from '@/data/unitDimensions';
 import { deterministicDistance as distance } from '@/utils/DeterministicMath';
 
@@ -169,6 +170,7 @@ function findBestTarget(ctx: BehaviorContext): number | null {
     x: transform.x,
     y: transform.y,
     range: unit.sightRange,
+    canGetInRange: (target, radius) => canGetInRange(ctx.game, unit, target, radius),
     attackerPlayerId: selectable.playerId,
     attackRange: unit.attackRange,
     canAttackAir: unit.canAttackAir,

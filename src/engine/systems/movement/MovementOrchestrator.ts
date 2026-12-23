@@ -21,11 +21,7 @@ import { Selectable } from '../../components/Selectable';
 import type { IGameInstance } from '../../core/IGameInstance';
 import { World } from '../../ecs/World';
 import { PooledVector2 } from '@/utils/VectorPool';
-import {
-  getRecastNavigation,
-  type MovementDomain,
-  type RecastNavigation,
-} from '../../pathfinding/RecastNavigation';
+import { getRecastNavigation, type RecastNavigation } from '../../pathfinding/RecastNavigation';
 import { debugPerformance, debugResources } from '@/utils/debugLogger';
 import {
   deterministicMagnitude,
@@ -51,6 +47,10 @@ const VELOCITY_DEADZONE = 0.05;
 
 /** How far an attack target may move before its attackers find a new path. */
 const ATTACK_REPATH_DISTANCE = 2;
+/** Distance at which a unit counts as landed on the other side of a shore */
+const LANDING_THRESHOLD = 0.3;
+/** How many times faster than usual units accelerate during a speed boost */
+const BOOST_THRUST = 3;
 import { validateEntityAlive } from '@/utils/EntityValidator';
 
 import { FlockingBehavior, FlockingEntityCache, FlockingSpatialGrid } from './FlockingBehavior';
@@ -183,20 +183,6 @@ export class MovementOrchestrator {
   // ==================== COMMAND HANDLERS ====================
 
   /**
-   * Closest position to the target that the unit can stand on.
-   */
-  private validateTargetForDomain(
-    targetX: number,
-    targetY: number,
-    domain: MovementDomain
-  ): { x: number; y: number } | null {
-    if (!this.recast.isReady() || this.recast.isWalkable(targetX, targetY, domain)) {
-      return { x: targetX, y: targetY };
-    }
-    return this.recast.findNearestPoint(targetX, targetY, domain);
-  }
-
-  /**
    * Handle attack-move command
    */
   private handleAttackMoveCommand(data: {
@@ -261,7 +247,7 @@ export class MovementOrchestrator {
       if (!unit || !transform) continue;
 
       // Validate target for unit's movement domain (prevents boats on land, etc.)
-      const validatedTarget = this.validateTargetForDomain(
+      const validatedTarget = this.recast.findDestination(
         targetPosition.x,
         targetPosition.y,
         unit.movementDomain
@@ -506,7 +492,9 @@ export class MovementOrchestrator {
     const distance = deterministicMagnitude(dx, dy);
 
     // Check arrival
-    if (distance < this.arrivalThreshold) {
+    // Whoever turns away right before the landing is still on the other side
+    const isLanding = unit.path[unit.pathIndex]?.isAshore === true;
+    if (distance < (isLanding ? LANDING_THRESHOLD : this.arrivalThreshold)) {
       if (this.handleArrival(entity.id, transform, unit, velocity, dt)) {
         return;
       }
@@ -720,8 +708,11 @@ export class MovementOrchestrator {
     // out before switching back to out-of-range. This prevents oscillation at the
     // boundary where units flip between in-range (zero forces) and out-of-range
     // (full movement forces) every frame, causing gradual outward drift.
+    // Only while the weapon reloads, though: whoever is ready has to get into range, or
+    // two units would face each other forever without a shot.
     const ATTACK_RANGE_HYSTERESIS = 1.0;
-    const wasInRange = this.wasInAttackRange.has(entityId);
+    const isReloading = !unit.canAttack(this.game.getGameTime());
+    const wasInRange = isReloading && this.wasInAttackRange.has(entityId);
     const rangeThreshold = wasInRange
       ? unit.attackRange + ATTACK_RANGE_HYSTERESIS
       : unit.attackRange;
@@ -887,7 +878,12 @@ export class MovementOrchestrator {
 
     // Acceleration
     if (unit.currentSpeed < targetSpeed) {
-      unit.currentSpeed = Math.min(targetSpeed, unit.currentSpeed + unit.acceleration * dt);
+      // Aircraft take seconds to get going, which is longer than most boosts last
+      const thrust = maxSpeed > unit.maxSpeed ? BOOST_THRUST : 1;
+      unit.currentSpeed = Math.min(
+        targetSpeed,
+        unit.currentSpeed + unit.acceleration * thrust * dt
+      );
     } else if (unit.currentSpeed > targetSpeed) {
       unit.currentSpeed = Math.max(targetSpeed, unit.currentSpeed - unit.deceleration * dt);
     }

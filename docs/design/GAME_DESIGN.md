@@ -299,11 +299,21 @@ Units have a movement domain that determines where they can move:
 
 ### Naval Targeting
 
-| Unit Type        | Can Attack Ground | Can Attack Air | Can Attack Naval |
-| ---------------- | ----------------- | -------------- | ---------------- |
-| **Ground Units** | ✅ (varies)       | ✅ (varies)    | ❌ (most)        |
-| **Naval Units**  | ✅ (varies)       | ✅ (varies)    | ✅               |
-| **Air Units**    | ✅ (varies)       | ✅ (varies)    | ✅ (most)        |
+| Unit Type          | Can Attack Ground | Can Attack Air | Can Attack Naval |
+| ------------------ | ----------------- | -------------- | ---------------- |
+| **Ground, melee**  | ✅                | ❌             | ❌               |
+| **Ground, ranged** | ✅                | ✅ (varies)    | ✅ (from shore)  |
+| **Naval Units**    | ✅ (varies)       | ✅ (varies)    | ✅               |
+| **Air Units**      | ✅ (varies)       | ✅ (varies)    | ✅ (if ground)   |
+
+- Whoever shoots at things on the ground also hits ships (`canAttackNaval` in `CombatMixin.ts`;
+  a definition can say otherwise).
+- Nobody goes after a target on the other side of the shore unless there is a place from which
+  it is in range (`src/engine/combat/reach.ts`).
+- Amphibious units take the shorter way, through the water or around it, and change between
+  the two along beaches (`src/engine/pathfinding/shoreCrossings.ts`).
+- Units sent to a place they cannot get to go to the closest one they can.
+- A transport with nothing else to do fetches passengers that cannot get to it.
 
 ### Torpedo Damage Type
 

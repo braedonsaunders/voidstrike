@@ -31,13 +31,18 @@ import {
   WALKABLE_DISTANCE_TOLERANCE,
   WALKABLE_HEIGHT_TOLERANCE,
 } from '@/data/pathfinding.config';
-import { deterministicMagnitude } from '@/utils/DeterministicMath';
+import {
+  deterministicDistance as distance,
+  deterministicMagnitude,
+} from '@/utils/DeterministicMath';
 
 export interface NavPoint {
   x: number;
   y: number;
   /** Reaching this waypoint means going through this gate. */
   gateId?: number;
+  /** On the way to this waypoint it goes over the shore, from water to land or back. */
+  isAshore?: boolean;
 }
 
 export interface PathResult {
@@ -66,7 +71,11 @@ interface Projection {
   distance: number;
 }
 
-const NO_PATH: PathResult = Object.freeze({ path: [], found: false, complete: false }) as PathResult;
+const NO_PATH: PathResult = Object.freeze({
+  path: [],
+  found: false,
+  complete: false,
+}) as PathResult;
 
 /** Units this far from the mesh or closer are treated as standing on it. */
 const ON_SURFACE_TOLERANCE = 0.35;
@@ -269,4 +278,14 @@ export class NavMeshSurface {
     this.tileCache?.destroy();
     this.navMesh.destroy();
   }
+}
+
+export function pathLength(start: NavPoint, path: readonly NavPoint[]): number {
+  let length = 0;
+  let from = start;
+  for (const to of path) {
+    length += distance(from.x, from.y, to.x, to.y);
+    from = to;
+  }
+  return length;
 }

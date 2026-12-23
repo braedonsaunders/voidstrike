@@ -66,7 +66,7 @@ function pacify(...entities: Entity[]): void {
   for (const entity of entities) {
     unit(entity).canAttackGround = false;
     unit(entity).canAttackAir = false;
-    unit(entity).canAttackNaval = false;
+    unit(entity).navalOverride = false;
   }
 }
 

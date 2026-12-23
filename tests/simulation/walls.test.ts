@@ -87,6 +87,28 @@ describe('walls', () => {
     expect(gate.get<Wall>('Wall')!.isPassable()).toBe(false);
   });
 
+  it('keeps those inside who are locked in', async () => {
+    const jail = await createSandbox();
+    for (let x = -4; x <= 4; x++) {
+      for (let y = -4; y <= 4; y++) {
+        if (Math.max(Math.abs(x), Math.abs(y)) < 4) continue;
+        jail.spawnBuilding(x === -4 && y === 0 ? 'wall_gate' : 'wall_segment', 'player1', x, y);
+      }
+    }
+    const inmate = jail.spawnUnit('trooper', 'player1');
+    const gate = walls(jail).find((wall) => wall.get<Wall>('Wall')!.isGate)!;
+    jail.order('player1', { type: 'GATE_LOCK', entityIds: [gate.id] });
+    const { x, y } = jail.arena;
+    jail.order('player1', {
+      type: 'MOVE',
+      entityIds: [inmate.id],
+      targetPosition: { x: x - 9, y },
+    });
+    jail.seconds(12);
+    const at = inmate.get<Transform>('Transform')!;
+    expect(Math.max(Math.abs(at.x - x), Math.abs(at.y - y))).toBeLessThan(4);
+  });
+
   it('a shield generator absorbs damage and recovers', async () => {
     const range = await createSandbox();
     const wall = range.spawnBuilding('wall_segment', 'player1');

@@ -22,6 +22,7 @@ import {
   type PathResult,
   type RecastNavigation,
 } from '../pathfinding/RecastNavigation';
+import { pathLength } from '../pathfinding/NavMeshSurface';
 import { debugPathfinding } from '@/utils/debugLogger';
 import {
   deterministicDistance as distance,
@@ -52,6 +53,9 @@ const SETTLE_DISTANCE = 3;
 
 /** A failed path shorter than this may mean the unit is boxed in. */
 const ESCAPE_CHECK_DISTANCE = 8;
+
+/** A way that passes the middle of a wall closer than this leads through it. */
+const WALL_REACH = 1;
 
 /** How long an unreachable destination is remembered, in ticks. */
 const FAILED_PATH_TTL_TICKS = 40;
@@ -480,10 +484,20 @@ export class PathfindingSystem extends System {
       return false;
     }
     const exit = this.recast.findEscapePoint(transform.x, transform.y);
-    if (!exit) return false;
+    if (!exit || this.isWallBetween(transform, exit)) return false;
     unit.escapePoint = exit;
     unit.setPath([exit]);
     return true;
+  }
+
+  /** Being shut in by a wall is no accident, unlike being built in. */
+  private isWallBetween(from: NavPoint, to: NavPoint): boolean {
+    return this.world.getEntitiesWith('Wall', 'Transform').some((entity) => {
+      const { x, y } = entity.get<Transform>('Transform')!;
+      const [dx, dy] = [to.x - from.x, to.y - from.y];
+      const along = clamp(((x - from.x) * dx + (y - from.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      return distance(x, y, from.x + dx * along, from.y + dy * along) < WALL_REACH;
+    });
   }
 
   /** Step over whatever holds a unit in place although its path is clear. */
@@ -679,16 +693,6 @@ export class PathfindingSystem extends System {
     }
     return best ?? this.recast.findNearestPoint(targetX, targetY);
   }
-}
-
-function pathLength(start: NavPoint, path: NavPoint[]): number {
-  let length = 0;
-  let from = start;
-  for (const to of path) {
-    length += distance(from.x, from.y, to.x, to.y);
-    from = to;
-  }
-  return length;
 }
 
 function segmentIntersectsBox(

@@ -468,6 +468,9 @@ export function getModelRadius(id: string): number {
   return Math.max(length, width) / 2;
 }
 
+/** How high buildings that have lifted off fly. */
+export const FLYING_BUILDING_HEIGHT = 4.5;
+
 /** How high a flying unit flies. Only means something for units that do. */
 export function getAltitude(unitId: string): number {
   return MODELS[unitId]?.altitude ?? DEFAULT_ALTITUDE;

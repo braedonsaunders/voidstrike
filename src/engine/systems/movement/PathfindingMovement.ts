@@ -67,7 +67,11 @@ export class PathfindingMovement {
     transform.translate(dx, dy);
 
     const domain = unit.isFlying ? 'air' : unit.movementDomain;
-    if (this.recast.isReady() && !unit.escapePoint && !isGateOpen) {
+    // Between water and land there is a strip that belongs to neither
+    const isCrossingShore =
+      domain === 'amphibious' &&
+      (unit.path[unit.pathIndex]?.isAshore || !this.recast.isWalkable(fromX, fromY, domain));
+    if (this.recast.isReady() && !unit.escapePoint && !isGateOpen && !isCrossingShore) {
       const position = this.recast.move(fromX, fromY, transform.x, transform.y, domain);
       transform.x = position.x;
       transform.y = position.y;

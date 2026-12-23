@@ -88,6 +88,9 @@ const SALVAGE_REFUND_RATIO = 0.75;
 const DETECTION_INTERVAL_TICKS = 4;
 /** Passengers may be set down at most this far from where they were asked to go. */
 const MAX_UNLOAD_OFFSET = 3;
+/** Passengers who get no further than this within the time below are stuck. */
+const WAITING_DISTANCE = 0.5;
+const WAITING_TICKS = 20;
 
 export class UnitMechanicsSystem extends System {
   public readonly name = 'UnitMechanicsSystem';
@@ -97,6 +100,9 @@ export class UnitMechanicsSystem extends System {
   private temporaryDetectors: Array<DetectorSource & { expiresAt: number }> = [];
   /** Fractions of a resource owed for repairs, per player. */
   private readonly repairDebt = new Map<string, { minerals: number; plasma: number }>();
+
+  /** Where passengers stand that do not get any closer to their transport. */
+  private readonly waiting = new Map<number, { x: number; y: number; since: number }>();
 
   constructor(game: IGameInstance) {
     super(game);
@@ -304,8 +310,26 @@ export class UnitMechanicsSystem extends System {
     return unit ? Math.max(1, UNIT_DEFINITIONS[unit.unitId]?.supplyCost ?? 1) : 0;
   }
 
+  /** A transport with nothing else to do comes to passengers that cannot get to it. */
+  private pickUp(passengerId: number, { x, y }: Transform, container: Entity): void {
+    const tick = this.game.getCurrentTick();
+    const waiting = this.waiting.get(passengerId);
+    if (!waiting || distance(x, y, waiting.x, waiting.y) > WAITING_DISTANCE) {
+      this.waiting.set(passengerId, { x, y, since: tick });
+      return;
+    }
+    const transport = container.get<Unit>('Unit')!;
+    if (tick - waiting.since < WAITING_TICKS) return;
+    if (transport.state !== 'idle' || transport.isHoldingPosition) return;
+    transport.setMoveTarget(x, y);
+    waiting.since = tick;
+  }
+
   private processBoarding(entity: Entity, unit: Unit): void {
-    if (unit.boardingTargetId === null) return;
+    if (unit.boardingTargetId === null) {
+      this.waiting.delete(entity.id);
+      return;
+    }
 
     const container = this.world.getEntity(unit.boardingTargetId);
     const transform = entity.get<Transform>('Transform');
@@ -331,6 +355,7 @@ export class UnitMechanicsSystem extends System {
     if (!isInRange) {
       unit.moveToPosition(target.x, target.y);
       unit.state = 'moving';
+      if (!building) this.pickUp(entity.id, transform, container);
       return;
     }
 

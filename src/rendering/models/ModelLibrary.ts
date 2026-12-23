@@ -97,6 +97,8 @@ function bakeTransform(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): v
 
 /** Files that are on their way or here. */
 const requests = new Map<string, Promise<void>>();
+/** Those that nobody has started on yet, per batch. */
+const queues = new Set<string[]>();
 
 async function loadFiles(ids: readonly string[], parallel: number): Promise<void> {
   // First, so that nobody else asks for them in the meantime
@@ -117,6 +119,7 @@ async function loadFiles(ids: readonly string[], parallel: number): Promise<void
   };
 
   const queue = [...ids];
+  queues.add(queue);
   const work = async (): Promise<void> => {
     for (let next = queue.shift(); next; next = queue.shift()) {
       await load(next);
@@ -124,7 +127,16 @@ async function loadFiles(ids: readonly string[], parallel: number): Promise<void
     }
   };
   await Promise.all(Array.from({ length: parallel }, work));
+  queues.delete(queue);
   textures.dispose();
+}
+
+/** What is on the screen already comes before what may be needed later. */
+function hurry(id: string): void {
+  for (const queue of queues) {
+    const place = queue.indexOf(id);
+    if (place > 0) queue.unshift(...queue.splice(place, 1));
+  }
 }
 
 /** Load some models, or all of them. What has been asked for before is not loaded again. */
@@ -168,6 +180,7 @@ export function getModelLevel(id: string, level: DetailLevel): ModelLevel {
   if (model) return model.levels[level];
   // Nobody expected this one, such as a unit from the console
   if (id in MODELS && !requests.has(id)) void loadModels([id]);
+  else hurry(id);
   return getPlaceholder();
 }
 

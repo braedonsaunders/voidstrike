@@ -472,12 +472,12 @@
   "wall_gate": {
     "length": 0.99,
     "width": 1.0,
-    "height": 0.81
+    "height": 2.6
   },
   "wall_segment": {
-    "length": 1.01,
-    "width": 0.89,
-    "height": 1.07
+    "length": 1.05,
+    "width": 1.06,
+    "height": 2.0
   },
   "warren": {
     "length": 1.81,

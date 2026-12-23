@@ -20,6 +20,7 @@ import { MouseButton } from '../types';
 import { InputManager } from '../InputManager';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
+import { getNextLeadingKind } from '@/data/selectionLeader';
 import { Transform } from '@/engine/components/Transform';
 import { Unit } from '@/engine/components/Unit';
 import { Health } from '@/engine/components/Health';
@@ -98,6 +99,8 @@ export class GameplayInputHandler implements InputHandler {
         return true;
       }
 
+      case 'tab':
+        return this.handleNextKind(world, state.modifiers.shift ? -1 : 1);
       case ' ':
         return this.handleJumpToAlert(camera);
     }
@@ -447,6 +450,17 @@ export class GameplayInputHandler implements InputHandler {
       }
     }
 
+    // A transport picks up whoever it is sent to
+    if (unit && !unit.isFlying && !unit.isNaval && units.every(({ unit: u }) => u.isTransport)) {
+      const at = target.get<Transform>('Transform')!;
+      const distanceTo = (id: number): number => {
+        const from = world.getEntity(id)?.get<Transform>('Transform');
+        return from ? Math.hypot(from.x - at.x, from.y - at.y) : Infinity;
+      };
+      const [closest] = unitIds.sort((a, b) => distanceTo(a) - distanceTo(b));
+      return issue({ type: 'LOAD', entityIds: [target.id], transportId: closest });
+    }
+
     const repairers = units.filter(({ unit: u }) => u.canRepair).map(({ id }) => id);
     const isDamaged = health.current < health.max;
     if (isDamaged && repairers.length > 0 && (building || unit?.isMechanical)) {
@@ -520,6 +534,14 @@ export class GameplayInputHandler implements InputHandler {
     if (!this.hasSelectedUnits()) return false;
     useGameStore.getState().setCommandTargetMode('move');
     InputManager.getInstance().setContext('command');
+    return true;
+  }
+
+  /** Hand the command card to the next part of a mixed group. */
+  private handleNextKind(world: InputHandlerDependencies['world'], step: 1 | -1): boolean {
+    const { selectedUnits, leadingKind, setLeadingKind } = useGameStore.getState();
+    const selected = selectedUnits.flatMap((id) => (world?.getEntity(id) as IEntity) ?? []);
+    setLeadingKind(getNextLeadingKind(selected, leadingKind, step));
     return true;
   }
 

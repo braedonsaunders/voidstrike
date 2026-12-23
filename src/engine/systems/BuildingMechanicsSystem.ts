@@ -1,3 +1,4 @@
+import { FLYING_BUILDING_HEIGHT } from '@/data/models';
 import { System } from '../ecs/System';
 import type { IGameInstance } from '../core/IGameInstance';
 import { Transform } from '../components/Transform';
@@ -43,6 +44,10 @@ interface RallyCommand {
 interface DemolishCommand {
   entityIds: number[];
 }
+
+/** Shares of the price that come back. */
+const CANCEL_REFUND = 0.75;
+const SALVAGE_REFUND = 0.5;
 
 export class BuildingMechanicsSystem extends System {
   public readonly name = 'BuildingMechanicsSystem';
@@ -331,23 +336,11 @@ export class BuildingMechanicsSystem extends System {
       const buildingDef = BUILDING_DEFINITIONS[building.buildingId];
       if (!buildingDef) continue;
 
-      // Calculate refund based on building state and progress
-      // Under construction: 75% of resources spent so far
-      // Complete: 50% of total cost (salvage value)
-      let refundMinerals = 0;
-      let refundPlasma = 0;
-
-      if (building.isComplete()) {
-        // Complete building: 50% salvage value
-        refundMinerals = Math.floor(buildingDef.mineralCost * 0.5);
-        refundPlasma = Math.floor(buildingDef.plasmaCost * 0.5);
-      } else {
-        // Under construction: 75% of resources spent so far
-        const spentMinerals = buildingDef.mineralCost * building.buildProgress;
-        const spentPlasma = buildingDef.plasmaCost * building.buildProgress;
-        refundMinerals = Math.floor(spentMinerals * 0.75);
-        refundPlasma = Math.floor(spentPlasma * 0.75);
-      }
+      // All of it was paid for when it was placed
+      const isPlan = building.state === 'waiting_for_worker';
+      const share = isPlan ? 1 : building.isComplete() ? SALVAGE_REFUND : CANCEL_REFUND;
+      const refundMinerals = Math.floor(buildingDef.mineralCost * share);
+      const refundPlasma = Math.floor(buildingDef.plasmaCost * share);
 
       const aiPlayer = this.getAISystem()?.getAIPlayer(selectable.playerId);
 
@@ -402,8 +395,8 @@ export class BuildingMechanicsSystem extends System {
       // Update lift/land animations
       if (building.state === 'lifting') {
         if (building.updateLift(dt)) {
-          // Update visualHeight for selection - flying buildings at 8 units height
-          selectable.visualHeight = 8;
+          // Where it is drawn is where it gets clicked
+          selectable.visualHeight = FLYING_BUILDING_HEIGHT;
 
           this.game.eventBus.emit('building:liftOffComplete', {
             buildingId: entity.id,

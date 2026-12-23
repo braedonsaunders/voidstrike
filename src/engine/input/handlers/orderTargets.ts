@@ -12,8 +12,8 @@ import { findEntityAtScreenPosition } from './findEntityAtScreenPosition';
 
 /**
  * Whether an order can be about something. The player's own units often stand in front of
- * what is meant, like workers at the minerals, and only count if the selected ones can board
- * or repair them.
+ * what is meant, like workers at the minerals, and only count if the selected ones can board,
+ * carry or repair them.
  */
 function createOrderFilter(
   world: IWorldProvider,
@@ -23,11 +23,13 @@ function createOrderFilter(
   const selected = selectedIds.flatMap((id) => world.getEntity(id)?.get<Unit>('Unit') ?? []);
   const canBoard = selected.some(({ isFlying, isNaval }) => !isFlying && !isNaval);
   const canRepair = selected.some((unit) => unit.canRepair);
+  const areTransports = selected.length > 0 && selected.every((unit) => unit.isTransport);
   return (entity) => {
     const unit = entity.get<Unit>('Unit');
     if (!unit || entity.get<Selectable>('Selectable')?.playerId !== playerId) return true;
     if (selectedIds.includes(entity.id)) return false;
     if (unit.isTransport && canBoard) return true;
+    if (areTransports && !unit.isTransport && !unit.isFlying && !unit.isNaval) return true;
     const health = entity.get<Health>('Health');
     const isDamaged = !!health && health.current < health.max;
     return isDamaged && !!unit.isMechanical && canRepair;

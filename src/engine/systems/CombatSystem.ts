@@ -24,6 +24,7 @@ import { getAltitude } from '@/data/models';
 import { getProjectileType, DEFAULT_PROJECTILE, isInstantProjectile } from '@/data/projectiles';
 import { SpatialEntityData, SpatialUnitState } from '../core/SpatialGrid';
 import { findBestTarget as findBestTargetShared, isEnemy } from '../combat/TargetAcquisition';
+import { canGetInRange } from '../combat/reach';
 import { clamp } from '@/utils/math';
 import { ThrottledCache } from '@/utils/ThrottledCache';
 import { validateEntityAlive } from '@/utils/EntityValidator';
@@ -1284,6 +1285,7 @@ export class CombatSystem extends System {
       x: selfTransform.x,
       y: selfTransform.y,
       range: selfUnit.sightRange,
+      canGetInRange: (target, radius) => canGetInRange(this.game, selfUnit, target, radius),
       attackerPlayerId: selfSelectable.playerId,
       attackerTeamId: selfSelectable.teamId,
       attackRange: selfUnit.attackRange,
@@ -1320,6 +1322,7 @@ export class CombatSystem extends System {
       x: selfTransform.x,
       y: selfTransform.y,
       range: selfUnit.sightRange,
+      canGetInRange: (target, radius) => canGetInRange(this.game, selfUnit, target, radius),
       attackerPlayerId: selfSelectable.playerId,
       attackerTeamId: selfSelectable.teamId,
       attackRange: selfUnit.attackRange,

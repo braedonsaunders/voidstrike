@@ -188,6 +188,8 @@ function getBuildMenu(
         isDisabled: missing.length > 0 || !canAfford(context, definition),
         cost: { minerals: definition.mineralCost, plasma: definition.plasmaCost },
         action: () => {
+          // The keys mean what they usually do again as soon as it is placed
+          setMenuMode('main');
           const store = useGameStore.getState();
           if (isWall) store.setWallPlacementMode(true, id);
           else store.setBuildingMode(id);
