@@ -288,6 +288,11 @@ export class WorkerBridge {
     if (!this.options.config.isMultiplayer) this.post({ type: 'resume' });
   }
 
+  /** For players who lost and stay to watch. */
+  public startSpectating(): void {
+    this.post({ type: 'startSpectating' });
+  }
+
   public setGameSpeed(multiplier: number): void {
     this.post({ type: 'setGameSpeed', multiplier });
   }

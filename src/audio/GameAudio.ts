@@ -340,11 +340,15 @@ export class GameAudio {
     return sortByLeadership(entityIds.flatMap((id) => world.getEntity(id) ?? []))[0];
   }
 
-  /** Returns whether it said something. Enemies can be looked at, but do not report for duty. */
+  /**
+   * Returns whether it said something. Enemies can be looked at, but only report for
+   * duty to those who take no side.
+   */
   private speakFor(entity: IEntity, action: VoiceAction): boolean {
     const unit = entity.get<{ unitId: string }>('Unit');
     const owner = entity.get<{ playerId: string }>('Selectable');
-    if (!unit || !owner || !this.isLocal(owner.playerId)) return false;
+    const isListening = this.localPlayerId === null || (owner && this.isLocal(owner.playerId));
+    if (!unit || !isListening) return false;
     return this.voices.speak(unit.unitId, action, entity.id);
   }
 }

@@ -51,6 +51,9 @@ async function handleMessage(message: MainToWorkerMessage): Promise<void> {
     case 'pause':
       game.stop();
       break;
+    case 'startSpectating':
+      game.startSpectating();
+      break;
     case 'setGameSpeed':
       game.setGameSpeed(message.multiplier);
       break;

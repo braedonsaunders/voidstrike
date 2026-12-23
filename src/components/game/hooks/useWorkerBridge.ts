@@ -178,6 +178,7 @@ export function useWorkerBridge({ map }: UseWorkerBridgeProps): UseWorkerBridgeR
           (state: GameSetupState, prevState: GameSetupState) => {
             if (state.localPlayerId !== prevState.localPlayerId) {
               audio.setLocalPlayerId(state.localPlayerId);
+              if (state.localPlayerId === null) bridge.startSpectating();
             }
           }
         );
