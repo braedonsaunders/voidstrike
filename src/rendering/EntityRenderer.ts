@@ -46,7 +46,7 @@ export class EntityRenderer {
     effectsScene: THREE.Scene,
     world: IWorldProvider,
     eventBus: EventBus,
-    environment: EnvironmentManager,
+    private readonly environment: EnvironmentManager,
     settings: GraphicsSettings
   ) {
     const { terrain, lights } = environment;
@@ -113,6 +113,7 @@ export class EntityRenderer {
     updateModelTime(deltaSeconds);
     this.overlays.begin(deltaSeconds);
     this.units.update(deltaSeconds, camera);
+    this.environment.setUnitsOnGround(this.units.onGround);
     this.buildings.update(deltaSeconds, camera);
     this.resources.update(deltaSeconds, camera);
     this.orders.update();

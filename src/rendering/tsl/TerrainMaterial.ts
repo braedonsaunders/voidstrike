@@ -362,11 +362,12 @@ export class TSLTerrainMaterial {
       this.overlay.rgb.mul(0.4),
       overlayShare
     );
-    const gaps = smoothstep(0.42, 0.18, samples[1].color.a);
+    // Only the deepest cracks, or a battle would drown in light from below
+    const gaps = smoothstep(0.3, 0.06, samples[1].color.a).pow(1.5);
     const [red, green, blue] = tints.embers ?? [0, 0, 0];
     const embers = vec3(red, green, blue)
       .mul(gaps.mul(bare).mul(isLevel).mul(isPlatform.oneMinus()).mul(trodden.oneMinus()))
-      .mul(billows.mul(5));
+      .mul(billows.mul(billows).mul(3.4));
     this.material.emissiveNode = this.overlay.rgb
       .mul(overlayShare)
       .mul(0.25)

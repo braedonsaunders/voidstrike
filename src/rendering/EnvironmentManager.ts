@@ -29,6 +29,7 @@ export class EnvironmentManager {
   private readonly water: Water;
   private readonly weather: Weather | null;
   private readonly decorations: DecorationField;
+  private unitsOnGround: readonly number[] = [];
   private readonly groundCover: GroundCover;
   private readonly borderFog: TSLMapBorderFog;
   private detailDistance = 1;
@@ -89,7 +90,12 @@ export class EnvironmentManager {
     this.weather?.update(focus);
     this.groundCover.update(focus);
     this.borderFog.update(gameTime);
-    this.decorations.update(camera, this.detailDistance);
+    this.decorations.update(deltaSeconds, camera, this.detailDistance, this.unitsOnGround);
+  }
+
+  /** Trees fade in front of these, given as x and y of one after the other. */
+  public setUnitsOnGround(units: readonly number[]): void {
+    this.unitsOnGround = units;
   }
 
   /** For views that never get to see where the map ends. */

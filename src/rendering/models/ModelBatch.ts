@@ -80,7 +80,6 @@ export class ModelBatch {
     const values = new Float32Array(capacity * STRIDE);
     if (old) values.set(this.buffer.array);
     this.buffer = new THREE.InstancedInterleavedBuffer(values, STRIDE);
-    this.buffer.setUsage(THREE.DynamicDrawUsage);
 
     // Shares the vertices, but brings its own values per instance
     const geometry = new THREE.InstancedBufferGeometry();

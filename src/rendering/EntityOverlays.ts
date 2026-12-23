@@ -46,9 +46,7 @@ class FrameList {
     const create = (old?: THREE.InstancedBufferAttribute): THREE.InstancedBufferAttribute => {
       const values = new Float32Array(capacity * FLOATS_PER_SLOT);
       if (old) values.set(old.array);
-      return new THREE.InstancedBufferAttribute(values, FLOATS_PER_SLOT).setUsage(
-        THREE.DynamicDrawUsage
-      );
+      return new THREE.InstancedBufferAttribute(values, FLOATS_PER_SLOT);
     };
     this.first = create(this.first);
     this.second = create(this.second);
@@ -70,8 +68,12 @@ class FrameList {
 
   public end(): void {
     this.geometry.instanceCount = this.count;
-    this.first.needsUpdate = true;
-    this.second.needsUpdate = true;
+    if (this.count === 0) return;
+    for (const values of [this.first, this.second]) {
+      values.clearUpdateRanges();
+      values.addUpdateRange(0, this.count * FLOATS_PER_SLOT);
+      values.needsUpdate = true;
+    }
   }
 }
 
