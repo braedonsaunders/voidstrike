@@ -217,8 +217,6 @@ export class GameplayInputHandler implements InputHandler {
   }
 
   onClick(event: MouseInputEvent, state: InputState, deps: InputHandlerDependencies): boolean {
-    // Placing units for the simulator must not pick up those that are already there
-    if (useGameStore.getState().simulatorUnit) return true;
     const { eventBus, getLocalPlayerId } = deps;
 
     if (event.button === MouseButton.Left && eventBus) {

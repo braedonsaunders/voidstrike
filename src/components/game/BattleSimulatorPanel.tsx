@@ -52,7 +52,6 @@ function spawnGroup(unitType: string, team: Team, count: number, x: number, y: n
   const columns = Math.ceil(Math.sqrt(count));
   const rows = Math.ceil(count / columns);
   const spacing = Math.max(0.6, getModelRadius(unitType)) * 2 + 0.5;
-  bridge?.eventBus.emit('simulator:placed', { unitType });
   for (let i = 0; i < count; i++) {
     bridge?.spawnUnit(
       unitType,
