@@ -194,14 +194,14 @@ export function useWebGPURenderer({
   /** The match goes on in its worker, so the picture only has to be set up again. */
   const recoverFromDeviceLoss = async (message: string): Promise<void> => {
     debugInitialization.error('[useWebGPURenderer] Graphics device lost:', message);
-    const { addNotification, applyGraphicsPreset } = useUIStore.getState();
+    const { addNotification, lowerGraphics } = useUIStore.getState();
     const position = cameraRef.current?.getPosition();
     disposeRenderers();
 
     recoveryAttemptsRef.current++;
     const isHopeless = recoveryAttemptsRef.current > MAX_RECOVERY_ATTEMPTS;
     // Ask less of a graphics card that has just given up
-    if (!isHopeless) applyGraphicsPreset('low');
+    if (!isHopeless) lowerGraphics('low');
     if (isHopeless || !(await initializeRendererRef.current?.())) {
       addNotification(
         'error',
@@ -231,7 +231,8 @@ export function useWebGPURenderer({
       try {
         // Whoever chose their graphics gets exactly what they chose
         const isUndecided = loadGraphicsSettings() === null;
-        autoQualityRef.current = isUndecided ? new AutoQuality(DEFAULT_PRESET) : null;
+        const preset = findPreset(useUIStore.getState().graphicsSettings) ?? DEFAULT_PRESET;
+        autoQualityRef.current = isUndecided ? new AutoQuality(preset) : null;
         adaptiveResolutionRef.current = isUndecided ? new AdaptiveResolution() : null;
         const { graphicsSettings } = useUIStore.getState();
         const renderContext = await createWebGPURenderer({
@@ -578,12 +579,14 @@ export function useWebGPURenderer({
         lastMeasureRef.current = currentTime;
         framesSinceMeasureRef.current = 0;
 
-        const { graphicsSettings, applyGraphicsPreset, addNotification } = useUIStore.getState();
+        const { graphicsSettings, lowerGraphics, addNotification } = useUIStore.getState();
         const lowerPreset = document.hasFocus()
           ? autoQualityRef.current?.measure(fps, findPreset(graphicsSettings))
           : null;
         if (lowerPreset) {
-          applyGraphicsPreset(lowerPreset);
+          lowerGraphics(lowerPreset);
+          adaptiveResolutionRef.current?.reset();
+          renderPipelineRef.current?.setResolutionShare(1);
           addNotification('info', `Graphics set to ${lowerPreset} so that the game runs smoothly`);
         }
 

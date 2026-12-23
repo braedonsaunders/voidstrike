@@ -98,7 +98,7 @@ interface AudioSettings {
 type SavedAudioState = AudioSettings & { version: number };
 
 /** Raised when settings are added or change their meaning. Older ones are dropped. */
-const SETTINGS_VERSION = 3;
+const SETTINGS_VERSION = 4;
 const AUDIO_SETTINGS_VERSION = 1;
 
 function rememberFirstSteps(areDone: boolean): void {
@@ -347,6 +347,8 @@ export interface UIState {
   toggleGraphicsOptions: () => void;
   setGraphicsSettings: (changes: Partial<GraphicsSettings>) => void;
   applyGraphicsPreset: (preset: GraphicsPresetName) => void;
+  /** Until the page is loaded again. Nobody chose this, so it is not remembered. */
+  lowerGraphics: (preset: GraphicsPresetName) => void;
   setGpuInfo: (info: GpuInfo | null) => void;
   // Sound settings actions
   toggleSoundOptions: () => void;
@@ -584,6 +586,9 @@ export const useUIStore = create<UIState>((set, get) => ({
     set((state) => ({ graphicsSettings: applyPreset(state.graphicsSettings, preset) }));
     saveGraphicsSettings(get().graphicsSettings);
   },
+
+  lowerGraphics: (preset) =>
+    set((state) => ({ graphicsSettings: applyPreset(state.graphicsSettings, preset) })),
 
   toggleSoundOptions: () => set((state) => ({ showSoundOptions: !state.showSoundOptions })),
 
