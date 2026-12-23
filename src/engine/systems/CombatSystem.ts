@@ -16,6 +16,7 @@ import {
   QUANT_DAMAGE,
   deterministicMagnitude,
   deterministicAtan2,
+  distanceToFootprint,
 } from '@/utils/DeterministicMath';
 import { getDamageMultiplier, COMBAT_CONFIG } from '@/data/combat/combat';
 import { getCombatRadius } from '@/data/unitDimensions';
@@ -71,6 +72,12 @@ const underAttackPayload = {
 // large engagements where back-line units need to path through allies to reach enemies
 const LOOK_AROUND_TICKS = 4;
 const ASSAULT_IDLE_TIMEOUT = 120;
+/** Units go for enemies that are this far out of their range, in meters. */
+const ENGAGEMENT_BUFFER = 5;
+/** The same when others of their army are fighting close by. */
+const JOINING_BUFFER = 8;
+/** Whoever was hit in the last seconds goes after everybody in sight. */
+const ALERT = 3;
 
 /** How long and how strongly Concussive Shells slow a target. */
 const CONCUSSIVE_SLOW_SECONDS = 1.07;
@@ -733,36 +740,20 @@ export class CombatSystem extends System {
         // state, lose cohesion/alignment forces, and spread apart from physics push.
         // SC2 behavior: units march together and peel off individually when close enough to fight.
         if (target !== null && unit.state === 'attackmoving') {
-          const candidateEntity = this.world.getEntity(target);
-          if (candidateEntity) {
-            const candidateTransform = candidateEntity.get<Transform>('Transform');
-            if (candidateTransform) {
-              // Use edge-to-edge distance for buildings (AABB clamping), center-to-center for units
-              const candidateBuilding = candidateEntity.get<Building>('Building');
-              let distToTarget: number;
-              if (candidateBuilding) {
-                const halfW = candidateBuilding.width / 2;
-                const halfH = candidateBuilding.height / 2;
-                const clampedX = Math.max(
-                  candidateTransform.x - halfW,
-                  Math.min(transform.x, candidateTransform.x + halfW)
-                );
-                const clampedY = Math.max(
-                  candidateTransform.y - halfH,
-                  Math.min(transform.y, candidateTransform.y + halfH)
-                );
-                const edgeDx = transform.x - clampedX;
-                const edgeDy = transform.y - clampedY;
-                distToTarget = deterministicMagnitude(edgeDx, edgeDy);
-              } else {
-                distToTarget = transform.distanceTo(candidateTransform);
-              }
-              // Engagement buffer: switch to attacking when within attack range + 5
-              // Wider buffer ensures units respond to nearby threats during march
-              if (distToTarget > unit.attackRange + 5) {
-                target = null;
-              }
-            }
+          // Wider than the weapon reaches, so that units respond to threats while they march
+          if (this.getDistanceTo(transform, target) > unit.attackRange + ENGAGEMENT_BUFFER) {
+            target = null;
+          }
+        }
+
+        // Those who stand around let the enemy come. Seeing somebody far away is no reason to
+        // leave, or an army could never be pulled back
+        const isAtEase = unit.state === 'idle' && !unit.isInAssaultMode && !isStationary;
+        if (target !== null && isAtEase && !health.wasHitSince(this.game.getGameTime() - ALERT)) {
+          const isJoining = this.unitsNearFriendlyCombat.has(attacker.id);
+          const reach = unit.attackRange + (isJoining ? JOINING_BUFFER : ENGAGEMENT_BUFFER);
+          if (this.getDistanceTo(transform, target) > reach) {
+            target = this.findImmediateAttackTarget(attacker.id, transform, unit, currentTick);
           }
         }
 
@@ -1224,6 +1215,15 @@ export class CombatSystem extends System {
    * Throttled target acquisition - only searches for targets periodically
    * and caches results to reduce CPU usage
    */
+  private getDistanceTo(from: Transform, targetId: number): number {
+    const target = this.world.getEntity(targetId);
+    const to = target?.get<Transform>('Transform');
+    if (!to) return Infinity;
+    const building = target?.get<Building>('Building');
+    if (!building) return from.distanceTo(to);
+    return distanceToFootprint(from.x, from.y, to.x, to.y, building.width, building.height);
+  }
+
   private getTargetThrottled(
     selfId: number,
     selfTransform: Transform,
