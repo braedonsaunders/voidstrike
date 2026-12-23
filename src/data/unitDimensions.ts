@@ -38,6 +38,11 @@ const COLLISION_RADII: Record<string, number> = {
   wisp: 0.5,
   seraph: 1.2,
   halo: 2.2,
+  eclipse: 1.4,
+  empyrean: 2.8,
+  skimmer: 0.9,
+  prism: 1.6,
+  citadel: 2.3,
 
   grub: 0.5,
   ripper: 0.5,
@@ -51,6 +56,9 @@ const COLLISION_RADII: Record<string, number> = {
   gnat: 0.9,
   sporecaster: 1.3,
   hivelord: 2.2,
+  snapper: 0.7,
+  razorfin: 1.5,
+  maw: 2.3,
 };
 
 /** Attack ranges are measured from this far away from the middle of a unit. */

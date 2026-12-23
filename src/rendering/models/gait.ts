@@ -74,6 +74,19 @@ export function deformCreature(
     offset = offset.add(vec3(0, phase.sub(back.mul(5)).sin().mul(back).mul(beat), 0));
   }
 
+  if (gait.swim) {
+    const { beat, isWhale } = gait.swim;
+    // The head hardly moves, and every part follows the one in front of it
+    const back = float(0.5).sub(x.div(length)).saturate().toVar();
+    const wave = phase
+      .sub(back.mul(4))
+      .sin()
+      .mul(back.mul(back))
+      .mul(beat)
+      .mul(effort.mul(0.6).add(0.4));
+    offset = offset.add(isWhale ? vec3(0, wave, 0) : vec3(0, 0, wave));
+  }
+
   // Throws itself forward to bite, with its feet on the ground
   const body = limb.oneMinus().mul(lunge);
   offset = offset.add(vec3(body.mul(0.16 * length), body.mul(x).mul(-0.16), 0));
@@ -101,10 +114,13 @@ export class GaitPlayer {
   }
 
   public update(deltaSeconds: number, speed: number, attacksPerSecond: number): void {
-    const { legs, beatsPerSecond = 1 } = this.gait;
+    const { legs, swim, beatsPerSecond = 1 } = this.gait;
     // Feet stay where they touch the ground for half of each step
     if (legs) this.phase += (speed * deltaSeconds * Math.PI) / (2 * legs.stride);
-    else this.phase += deltaSeconds * 2 * Math.PI * beatsPerSecond;
+    else {
+      const haste = swim ? 1 + speed * 0.3 : 1;
+      this.phase += deltaSeconds * 2 * Math.PI * beatsPerSecond * haste;
+    }
     this.idle += deltaSeconds * IDLE_PER_SECOND;
     const target = Math.min(1, speed / 1.2);
     this.effort += (target - this.effort) * (1 - Math.exp(-deltaSeconds / FOLLOW_SECONDS));

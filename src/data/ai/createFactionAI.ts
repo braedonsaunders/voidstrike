@@ -112,6 +112,7 @@ function getEconomyRules(plan: FactionPlan): MacroRule[] {
       priority: 120,
       conditions: [
         atLeast('workerReplacementPriority', 0.5),
+        { type: 'workers', operator: '<', value: MOST_WORKERS },
         atLeast('minerals', 50),
         { type: 'supplyRatio', operator: '<', value: 0.98 },
       ],

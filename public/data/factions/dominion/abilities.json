@@ -62,7 +62,7 @@
   "mule": {
     "id": "mule",
     "name": "Drone Drop",
-    "description": "Drop a temporary worker drone that gathers minerals for a limited time",
+    "description": "Drop a drone that gathers four times as much as a worker for about a minute",
     "cooldown": 50,
     "energyCost": 50,
     "range": 0,

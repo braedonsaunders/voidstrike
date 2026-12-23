@@ -1023,6 +1023,200 @@
         "annoyed2.mp3"
       ],
       "ready": "ready1.mp3"
+    },
+    "skimmer": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/skimmer",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "prism": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/prism",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "citadel": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/citadel",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "snapper": {
+      "race": "swarm",
+      "basePath": "/audio/voice/snapper",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
+    },
+    "razorfin": {
+      "race": "swarm",
+      "basePath": "/audio/voice/razorfin",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
+    },
+    "maw": {
+      "race": "swarm",
+      "basePath": "/audio/voice/maw",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready1.mp3"
+    },
+    "eclipse": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/eclipse",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3",
+        "annoyed3.mp3"
+      ],
+      "ready": "ready.mp3"
+    },
+    "empyrean": {
+      "race": "synthesis",
+      "basePath": "/audio/voice/empyrean",
+      "select": [
+        "select1.mp3",
+        "select2.mp3",
+        "select3.mp3",
+        "select4.mp3"
+      ],
+      "move": [
+        "move1.mp3",
+        "move2.mp3",
+        "move3.mp3"
+      ],
+      "attack": [
+        "attack1.mp3",
+        "attack2.mp3",
+        "attack3.mp3"
+      ],
+      "annoyed": [
+        "annoyed1.mp3",
+        "annoyed2.mp3"
+      ],
+      "ready": "ready.mp3"
     }
   }
 }

@@ -72,6 +72,11 @@ const TIGHT_SPACING = 2;
 const MAX_QUEUE = 2;
 /** How long to wait for the money for a unit. */
 const MAX_SAVING_TICKS = 200;
+/** With more minerals than this, the AI trains several units at once. */
+const RICH = 400;
+const MOST_ORDERS = 3;
+/** With this much supply, supply buildings are put up side by side. */
+const SUPPLY_PER_SITE = 90;
 
 /** Workers per base at which the AI starts saving for another one. */
 const EXPANSION_WORKERS = 16;
@@ -401,23 +406,48 @@ export class AIBuildOrderExecutor {
         add(option.id, id, option.weight * (priority / 40));
     }
 
-    const train = ({ unitId, ruleId }: { unitId: string; ruleId: string }): void => {
-      if (this.tryTrainUnit(ai, unitId)) ai.macroRuleCooldowns.set(ruleId, currentTick);
+    const orders = ai.difficulty === 'easy' ? 1 : MOST_ORDERS;
+    for (let order = 0; order < orders; order++) {
+      if (!this.trainNext(ai, candidates, currentTick) || ai.minerals < RICH) return;
+    }
+  }
+
+  /** Whether there may be something left to train another unit with. */
+  private trainNext(
+    ai: AIPlayer,
+    candidates: readonly { unitId: string; ruleId: string; score: number }[],
+    currentTick: number
+  ): boolean {
+    const train = ({ unitId, ruleId }: { unitId: string; ruleId: string }): boolean => {
+      if (!this.tryTrainUnit(ai, unitId)) return false;
+      ai.macroRuleCooldowns.set(ruleId, currentTick);
+      return true;
     };
     // Everything else depends on workers
     const { worker } = ai.config!.roles;
     const workers = candidates.find(({ unitId }) => unitId === worker);
     if (workers && this.canAffordUnit(ai, worker)) {
-      train(workers);
-      return;
+      return train(workers);
     }
 
     const wanted = candidates.find(({ unitId }) => unitId === ai.savingFor?.unitId);
     if (wanted && currentTick < ai.savingFor!.untilTick) {
-      if (!this.canAffordUnit(ai, wanted.unitId)) return;
-      train(wanted);
-      ai.savingFor = null;
-      return;
+      if (this.canAffordUnit(ai, wanted.unitId)) {
+        ai.savingFor = null;
+        return train(wanted);
+      }
+      // What it does not need may go into something else
+      const { mineralCost, plasmaCost } = UNIT_DEFINITIONS[wanted.unitId];
+      const spare = candidates
+        .filter(({ unitId }) => {
+          const unit = UNIT_DEFINITIONS[unitId];
+          return (
+            unit.mineralCost <= ai.minerals - mineralCost &&
+            unit.plasmaCost <= Math.max(0, ai.plasma - plasmaCost)
+          );
+        })
+        .sort((a, b) => b.score - a.score)[0];
+      return spare !== undefined && train(spare);
     }
     const hasGivenUp = ai.savingFor !== null;
     ai.savingFor = null;
@@ -430,9 +460,10 @@ export class AIBuildOrderExecutor {
     let roll =
       this.coordinator.getRandom(ai.playerId).next() * best.reduce((sum, c) => sum + c.score, 0);
     const chosen = best.find(({ score }) => (roll -= score) <= 0) ?? best[0];
-    if (!chosen) return;
-    if (this.canAffordUnit(ai, chosen.unitId)) train(chosen);
-    else ai.savingFor = { unitId: chosen.unitId, untilTick: currentTick + MAX_SAVING_TICKS };
+    if (!chosen) return false;
+    if (this.canAffordUnit(ai, chosen.unitId)) return train(chosen);
+    ai.savingFor = { unitId: chosen.unitId, untilTick: currentTick + MAX_SAVING_TICKS };
+    return ai.minerals >= RICH;
   }
 
   private handleCounterBuilding(ai: AIPlayer, snapshot: AIStateSnapshot): void {
@@ -522,10 +553,35 @@ export class AIBuildOrderExecutor {
       return false;
     }
 
+    const upgraded = this.coordinator
+      .getCachedBuildings()
+      .find(
+        (entity) =>
+          entity.get<Selectable>('Selectable')!.playerId === ai.playerId &&
+          entity.get<Building>('Building')!.canUpgradeTo.includes(buildingType) &&
+          entity.get<Building>('Building')!.isComplete()
+      );
+    if (upgraded) {
+      const isBusy = upgraded
+        .get<Building>('Building')!
+        .productionQueue.some(({ type }) => type === 'upgrade');
+      if (isBusy) return false;
+      this.game.issueAICommand({
+        tick: currentTick,
+        playerId: ai.playerId,
+        type: 'UPGRADE_BUILDING',
+        entityIds: [upgraded.id],
+        upgradeTo: buildingType,
+      });
+      return true;
+    }
+
     // Prevent building if we already have one of this type under construction
     // This avoids duplicate build orders for the same building type
     const inProgressCount = ai.buildingsInProgress.get(buildingType) || 0;
-    if (inProgressCount > 0) {
+    const isSupply = buildingType === config.roles.supplyBuilding;
+    const mostAtOnce = isSupply ? 1 + Math.floor(ai.maxSupply / SUPPLY_PER_SITE) : 1;
+    if (inProgressCount >= mostAtOnce) {
       if (shouldLog) {
         debugAI.log(
           `[AIBuildOrder] ${ai.playerId}: tryBuildBuilding - ${buildingType} already in progress (${inProgressCount})`
@@ -609,7 +665,7 @@ export class AIBuildOrderExecutor {
       buildingType,
       position: buildPos,
       playerId: ai.playerId,
-      workerIds: [workerId],
+      workerIds: [], // Whoever is closest
     });
 
     debugAI.log(
@@ -644,7 +700,7 @@ export class AIBuildOrderExecutor {
       !needed || this.game.territorySystem.isCovered(needed, x, y, playerId);
 
     if (buildingDef && getBuildingSite(buildingDef) === 'coast') {
-      return this.findCoastalSpot(playerId, buildingDef, excludeEntityId);
+      return this.findCoastalSpot(playerId, buildingDef, isCovered, excludeEntityId);
     }
 
     // Defenses belong near chokes
@@ -763,6 +819,7 @@ export class AIBuildOrderExecutor {
   private findCoastalSpot(
     playerId: string,
     { width, height }: { width: number; height: number },
+    isCovered: (spot: { x: number; y: number }) => boolean,
     excludeEntityId?: number
   ): { x: number; y: number } | null {
     const ai = this.coordinator.getAIPlayer(playerId);
@@ -783,7 +840,11 @@ export class AIBuildOrderExecutor {
             true,
             'coast'
           );
-          if (isFree && this.hasAdequateBuildingSpacing(x, y, width, height, 2, true)) {
+          if (
+            isFree &&
+            isCovered({ x, y }) &&
+            this.hasAdequateBuildingSpacing(x, y, width, height, 2, true)
+          ) {
             return { x, y };
           }
         }
@@ -1019,8 +1080,11 @@ export class AIBuildOrderExecutor {
     const goal = this.getCompositionGoals(ai).find(
       ({ timeRange: [from, to] }) => currentTick >= from && currentTick < to
     );
-    // Ships are no part of the army that is planned
-    if (UNIT_DEFINITIONS[unitId].isNaval) return weight;
+    // Ships are no part of the army that is planned. They come first until there is a fleet
+    // to go with it.
+    if (UNIT_DEFINITIONS[unitId].isNaval) {
+      return weight * Math.max(0.5, 3.5 - (7 * ai.fleetSupply) / Math.max(ai.armySupply, 1));
+    }
     const total = [...ai.armyComposition].reduce(
       (sum, [id, count]) => sum + (UNIT_DEFINITIONS[id]?.isNaval ? 0 : count),
       0
@@ -1477,7 +1541,7 @@ export class AIBuildOrderExecutor {
       buildingType: expansionType,
       position: expansionLocation,
       playerId: ai.playerId,
-      workerIds: [workerId],
+      workerIds: [], // Whoever is closest
     });
 
     debugAI.log(

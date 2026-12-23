@@ -4,7 +4,7 @@ import { Building } from '@/engine/components/Building';
 import { Selectable } from '@/engine/components/Selectable';
 import { Transform } from '@/engine/components/Transform';
 import { Unit } from '@/engine/components/Unit';
-import { aiSlots, createHeadlessMatch, createSandbox, runTicks } from './headlessMatch';
+import { aiSlots, createHeadlessMatch, createSandbox, humanSlots, runTicks } from './headlessMatch';
 
 const MAP = 'tidefall';
 /** Of a dock, in meters. */
@@ -126,27 +126,36 @@ describe('docks', () => {
 });
 
 describe('the computer', () => {
-  it('builds a dock on the shore and puts ships to sea', async () => {
-    const { game } = await createHeadlessMatch({
-      map: MAP,
-      slots: aiSlots(2, 'hard'),
-      victoryConditions: false,
-      startingResources: { minerals: 4000, plasma: 3000 },
-    });
-    const terrain = game.getTerrainGrid()!;
-    runTicks(game, 20 * 60 * 7);
-    const docks = game.world
-      .getEntitiesWith('Building', 'Selectable', 'Transform')
-      .filter((entity) => entity.get<Building>('Building')!.buildingId === 'drydock');
-    expect(docks.length).toBeGreaterThan(0);
-    const ships = game.world
-      .getEntitiesWith('Unit', 'Selectable', 'Transform')
-      .filter((entity) => entity.get<Unit>('Unit')!.isNaval);
-    expect(ships.length).toBeGreaterThan(0);
-    for (const ship of ships) {
-      const { x, y } = ship.get<Transform>('Transform')!;
-      expect(isSea(terrain, x, y)).toBe(true);
-      expect(ship.get<Selectable>('Selectable')!.playerId).toMatch(/^player/);
-    }
-  }, 60_000);
+  it.each([
+    ['dominion', 'drydock'],
+    ['synthesis', 'tidegate'],
+    ['swarm', 'spawnreef'],
+  ])(
+    'builds a dock for the %s and puts ships to sea',
+    async (faction, dock) => {
+      const { game } = await createHeadlessMatch({
+        map: MAP,
+        // One who does nothing, so that there is peace to build
+        slots: [{ ...aiSlots(1, 'hard')[0], faction }, humanSlots(2)[1]],
+        victoryConditions: false,
+        startingResources: { minerals: 4000, plasma: 3000 },
+      });
+      const terrain = game.getTerrainGrid()!;
+      runTicks(game, 20 * 60 * 10);
+      const docks = game.world
+        .getEntitiesWith('Building', 'Selectable', 'Transform')
+        .filter((entity) => entity.get<Building>('Building')!.buildingId === dock);
+      expect(docks.length).toBeGreaterThan(0);
+      const ships = game.world
+        .getEntitiesWith('Unit', 'Selectable', 'Transform')
+        .filter((entity) => entity.get<Unit>('Unit')!.isNaval);
+      expect(ships.length).toBeGreaterThan(0);
+      for (const ship of ships) {
+        const { x, y } = ship.get<Transform>('Transform')!;
+        expect(isSea(terrain, x, y)).toBe(true);
+        expect(ship.get<Selectable>('Selectable')!.playerId).toMatch(/^player/);
+      }
+    },
+    60_000
+  );
 });

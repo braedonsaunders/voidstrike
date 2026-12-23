@@ -230,7 +230,9 @@
     "canProduce": [
       "wisp",
       "seraph",
-      "halo"
+      "eclipse",
+      "halo",
+      "empyrean"
     ],
     "canResearch": [
       "seraph_engines"
@@ -241,5 +243,31 @@
       "foundry"
     ],
     "needsTerritory": "power"
+  },
+  "tidegate": {
+    "id": "tidegate",
+    "name": "Tidegate",
+    "description": "Launches warships. Stands in the water at the shore, and brings its own power.",
+    "faction": "synthesis",
+    "mineralCost": 175,
+    "plasmaCost": 100,
+    "buildTime": 34,
+    "width": 6,
+    "height": 6,
+    "maxHealth": 650,
+    "armor": 1,
+    "sightRange": 18,
+    "canProduce": [
+      "skimmer",
+      "prism",
+      "citadel"
+    ],
+    "canResearch": [],
+    "maxShield": 650,
+    "shieldRegeneration": 3,
+    "requirements": [
+      "foundry"
+    ],
+    "requiresWaterAdjacent": true
   }
 }

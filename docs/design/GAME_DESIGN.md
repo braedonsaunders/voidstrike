@@ -14,6 +14,8 @@ Matches are larger and start faster than in the classics of the genre:
 
 - Up to 300 supply per player. Bases provide 16, supply buildings 12.
 - Everybody starts with 12 workers and 150 minerals, enough to train and build at once.
+- The Orbital Station of the Dominion drops drones that gather four times as much as a worker.
+  The computer relies on them, like on the boosts of the other races.
 - The first soldiers appear after about 80 seconds, and matches between hard computer
   opponents take around 12 minutes.
 
@@ -53,7 +55,9 @@ build, survive and win. Everything about them is data in `public/data/factions/`
 | **Monolith**  | 300m/200p | 6      | 180 + 120 | 1     | 2.6   | 11    | 40 × 0.35/s | Slow siege engine that outranges every defense                       |
 | **Wisp**      | 25m/75p   | 1      | 30 + 20   | 0     | 3.6   | -     | -           | Tiny cloaked observer that sees hidden enemies                       |
 | **Seraph**    | 150m/100p | 2      | 85 + 70   | 0     | 5.6   | 6     | 11 × 0.9/s  | Swift fighter that hunts other aircraft                              |
-| **Halo**      | 350m/250p | 6      | 300 + 260 | 2     | 3.0   | 8     | 25 × 0.85/s | Majestic warship                                                     |
+| **Eclipse**   | 225m/175p | 4      | 160 + 120 | 1     | 3.7   | 6     | 26 × 0.6/s  | Heavy gunship against tanks, buildings and warships                  |
+| **Empyrean**  | 500m/375p | 8      | 460 + 420 | 3     | 2.5   | 9     | 31 × 0.85/s | Flagship, restores the shields of the fleet around it                |
+| **Halo**      | 375m/275p | 6      | 300 + 240 | 2     | 3.0   | 8     | 23 × 0.85/s | Majestic warship                                                     |
 
 | Building      | Cost      | Size | HP         | Requires | What it does                                                                   |
 | ------------- | --------- | ---- | ---------- | -------- | ------------------------------------------------------------------------------ |
@@ -328,6 +332,19 @@ Naval capital ships (Leviathan) can attack land targets:
 - Normal attack range applies to coastal targets
 - Shore Bombardment ability: Long-range artillery strike (75 energy)
 - Yamato Cannon: 150 damage single target (100 energy)
+
+### Ships of the other races
+
+Docks of the Synthesis bring their own power, and those of the Swarm need no growth.
+
+| Unit         | Race      | From      | Cost      | Supply | HP        | Speed | Range | Role                                 |
+| ------------ | --------- | --------- | --------- | ------ | --------- | ----- | ----- | ------------------------------------ |
+| **Skimmer**  | Synthesis | Tidegate  | 125m      | 2      | 70 + 60   | 7.6   | 6     | Fast raider that hits everything     |
+| **Prism**    | Synthesis | Tidegate  | 200m/125p | 4      | 150 + 120 | 4.3   | 8     | Against ships and aircraft           |
+| **Citadel**  | Synthesis | Tidegate  | 375m/275p | 7      | 320 + 260 | 2.6   | 11    | Shells the coast from far away       |
+| **Snapper**  | Swarm     | Spawnreef | 75m       | 1      | 70        | 7.4   | 3     | Hatches in pairs, hunts in schools   |
+| **Razorfin** | Swarm     | Spawnreef | 150m/75p  | 3      | 210       | 4.8   | 7     | Acid against ships, coasts and wings |
+| **Maw**      | Swarm     | Spawnreef | 325m/225p | 6      | 620       | 2.8   | 10    | Lobs acid far onto the land          |
 
 ### Dominion Naval Units
 

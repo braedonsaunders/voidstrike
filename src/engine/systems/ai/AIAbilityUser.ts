@@ -132,6 +132,8 @@ export class AIAbilityUser {
         return energy >= SPARE_ENERGY ? this.findBusyBuilding(playerId, x, y, HOME_RANGE) : null;
       case 'plant_tendril':
         return this.findTendrilSite(playerId, x, y, range);
+      case 'mule':
+        return { targetPosition: { x, y } };
       default:
         return null;
     }

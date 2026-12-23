@@ -200,9 +200,9 @@
     "height": 1.59
   },
   "kraken": {
-    "length": 4.2,
-    "width": 2.18,
-    "height": 1.35
+    "length": 4.23,
+    "width": 2.16,
+    "height": 1.28
   },
   "lancer": {
     "length": 3.11,
@@ -488,5 +488,55 @@
     "length": 1.12,
     "width": 1.31,
     "height": 0.96
+  },
+  "skimmer": {
+    "length": 2.7,
+    "width": 2.06,
+    "height": 0.83
+  },
+  "prism": {
+    "length": 4.4,
+    "width": 3.96,
+    "height": 3.12
+  },
+  "citadel": {
+    "length": 7.6,
+    "width": 2.7,
+    "height": 4.35
+  },
+  "tidegate": {
+    "length": 7.6,
+    "width": 7.55,
+    "height": 5.17
+  },
+  "snapper": {
+    "length": 2.3,
+    "width": 0.97,
+    "height": 1.49
+  },
+  "razorfin": {
+    "length": 5.0,
+    "width": 2.75,
+    "height": 2.59
+  },
+  "maw": {
+    "length": 7.6,
+    "width": 5.91,
+    "height": 3.5
+  },
+  "spawnreef": {
+    "length": 6.0,
+    "width": 5.88,
+    "height": 4.79
+  },
+  "eclipse": {
+    "length": 4.0,
+    "width": 3.31,
+    "height": 2.37
+  },
+  "empyrean": {
+    "length": 9.5,
+    "width": 8.31,
+    "height": 4.76
   }
 }

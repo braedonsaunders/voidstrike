@@ -1098,6 +1098,8 @@ export class AICoordinator extends System {
       if (health.isDead()) continue;
 
       if (unit.isWorker) {
+        // Drones that are about to leave replace nobody
+        if (unit.expiresAt !== null) continue;
         workerCount++;
         currentWorkerIds.add(entity.id);
       } else {

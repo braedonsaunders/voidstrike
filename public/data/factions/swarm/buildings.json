@@ -219,5 +219,30 @@
       "kind": "growth",
       "radius": 9
     }
+  },
+  "spawnreef": {
+    "id": "spawnreef",
+    "name": "Spawnreef",
+    "description": "Hatches everything that swims. Grows in the water at any shore.",
+    "faction": "swarm",
+    "mineralCost": 175,
+    "plasmaCost": 75,
+    "buildTime": 34,
+    "width": 6,
+    "height": 6,
+    "maxHealth": 950,
+    "armor": 1,
+    "sightRange": 18,
+    "canProduce": [
+      "snapper",
+      "razorfin",
+      "maw"
+    ],
+    "canResearch": [],
+    "regeneration": 1.5,
+    "requirements": [
+      "bone_forge"
+    ],
+    "requiresWaterAdjacent": true
   }
 }

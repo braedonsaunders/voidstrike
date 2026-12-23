@@ -46,7 +46,12 @@ export interface Gait {
   tentacles?: { below: number; drift: number };
   /** The share `from` of its length, counted from the back. */
   tail?: { from: number; beat: number };
-  /** For wings and tails. */
+  /**
+   * The whole body snakes, up to `beat` meters at the end of the tail. Fish do that from
+   * side to side, whales up and down.
+   */
+  swim?: { beat: number; isWhale?: boolean };
+  /** For wings and tails, and for swimming on the spot. */
   beatsPerSecond?: number;
 }
 
@@ -185,7 +190,22 @@ export const MODELS: Record<string, ModelSpec> = {
   },
   monolith: { kind: 'units', hover: 0.5, pulse: { amount: 0.35, speed: 0.4 } },
   wisp: { kind: 'units', altitude: 2.6, pulse: { amount: 0.4, speed: 0.6 } },
+  skimmer: { kind: 'units', hover: 0.15, trails: wake(0.9) },
+  prism: { kind: 'units', pulse: { amount: 0.4, speed: 0.5 }, trails: wake(1.3) },
+  citadel: { kind: 'units', pulse: { amount: 0.2, speed: 0.3 }, trails: wake(1.9) },
   seraph: { kind: 'units', altitude: 4, trails: jet(both(-0.44, 0.6, 0.08), 0.6) },
+  eclipse: {
+    kind: 'units',
+    altitude: 4.2,
+    pulse: { amount: 0.4, speed: 0.5 },
+    trails: jet(both(-0.42, 0.5, 0.1), 0.8),
+  },
+  empyrean: {
+    kind: 'units',
+    altitude: 5.6,
+    pulse: { amount: 0.25, speed: 0.35 },
+    trails: jet([...both(-0.46, 0.35, 0.08), ...both(-0.4, 0.3, 0.16)], 1.5),
+  },
   halo: {
     kind: 'units',
     altitude: 5,
@@ -228,6 +248,26 @@ export const MODELS: Record<string, ModelSpec> = {
     kind: 'units',
     gait: { legs: { hips: 0.4, inner: 0.35, stride: 0.34, lift: 0.22, pairs: 3 } },
   },
+  snapper: {
+    kind: 'units',
+    hover: -0.45,
+    gait: { swim: { beat: 0.4 }, beatsPerSecond: 0.9 },
+    trails: [{ type: 'wake', points: [[-0.3, 0.45, 0]], perSecond: 12, scale: 0.7 }],
+  },
+  razorfin: {
+    kind: 'units',
+    hover: -0.8,
+    gait: { swim: { beat: 0.8 }, beatsPerSecond: 0.5 },
+    trails: [{ type: 'wake', points: both(-0.2, 0.4, 0.12), perSecond: 14, scale: 1.1 }],
+  },
+  maw: {
+    kind: 'units',
+    hover: -1.3,
+    gait: { swim: { beat: 0.7, isWhale: true }, beatsPerSecond: 0.25 },
+    pulse: { amount: 0.3, speed: 0.4 },
+    trails: [{ type: 'wake', points: both(-0.25, 0.4, 0.2), perSecond: 16, scale: 1.8 }],
+  },
+
   drifter: {
     kind: 'units',
     altitude: 2.6,
@@ -332,6 +372,7 @@ export const MODELS: Record<string, ModelSpec> = {
   foundry: { kind: 'buildings' },
   obelisk: { kind: 'buildings', pulse: { amount: 0.35, speed: 0.6 } },
   reliquary: { kind: 'buildings', pulse: { amount: 0.35, speed: 0.25 } },
+  tidegate: { kind: 'buildings', pulse: { amount: 0.3, speed: 0.4 } },
   starforge: { kind: 'buildings', pulse: { amount: 0.25, speed: 0.4 } },
 
   hive: {
@@ -350,6 +391,7 @@ export const MODELS: Record<string, ModelSpec> = {
   },
   evolution_den: { kind: 'buildings', breath: 0.035, pulse: { amount: 0.4, speed: 0.4 } },
   bone_forge: { kind: 'buildings', breath: 0.02 },
+  spawnreef: { kind: 'buildings', breath: 0.025, pulse: { amount: 0.35, speed: 0.35 } },
   aerie: { kind: 'buildings', breath: 0.02, pulse: { amount: 0.3, speed: 0.35 } },
   thornspire: { kind: 'buildings', breath: 0.04 },
   tendril: { kind: 'buildings', breath: 0.05, pulse: { amount: 0.4, speed: 0.5 } },

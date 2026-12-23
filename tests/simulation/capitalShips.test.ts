@@ -7,6 +7,7 @@ it.each([
   ['halo', 'hivelord'],
   ['halo', 'dreadnought'],
   ['dreadnought', 'hivelord'],
+  ['empyrean', 'dreadnought'],
 ])('a fight between %s and %s in the air is fought to the end', async (a, b) => {
   const { spawnUnit, order, seconds } = await createSandbox();
   const ships = [spawnUnit(a, 'player1', -9), spawnUnit(b, 'player2', 9)];
