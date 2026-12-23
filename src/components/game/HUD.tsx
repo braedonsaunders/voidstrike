@@ -146,11 +146,7 @@ export const HUD = memo(function HUD() {
       <GameConsole />
 
       <div className="absolute inset-x-0 top-0 flex items-start justify-between p-2">
-        <div
-          className="pointer-events-auto flex items-center gap-2"
-          onMouseEnter={() => setEdgeScrollEnabled(false)}
-          onMouseLeave={() => setEdgeScrollEnabled(true)}
-        >
+        <div className="pointer-events-auto flex items-center gap-2">
           <button
             onClick={() => setShowOptionsMenu(true)}
             className="menu-button !px-4 !py-1.5 !text-[13px]"

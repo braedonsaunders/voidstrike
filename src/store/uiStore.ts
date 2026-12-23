@@ -12,6 +12,11 @@ import {
 export type ScreenType = 'main-menu' | 'game' | 'lobby' | 'loading' | 'settings';
 export type NotificationType = 'info' | 'warning' | 'error' | 'success';
 
+/** Not every browser has it, and TypeScript does not know it. */
+type KeyboardLocker = Navigator & {
+  keyboard?: { lock?: (keys: string[]) => Promise<void> };
+};
+
 export interface Notification {
   id: string;
   type: NotificationType;
@@ -585,9 +590,13 @@ export const useUIStore = create<UIState>((set, get) => ({
   toggleFullscreen: () => {
     if (typeof document !== 'undefined') {
       if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {
-          // Fullscreen request failed - possibly not allowed
-        });
+        document.documentElement
+          .requestFullscreen()
+          // Escape cancels orders. Where the browser allows it, only holding it leaves
+          .then(() => (navigator as KeyboardLocker).keyboard?.lock?.(['Escape']))
+          .catch(() => {
+            // Fullscreen request failed - possibly not allowed
+          });
       } else {
         document.exitFullscreen().catch(() => {
           // Exit fullscreen failed

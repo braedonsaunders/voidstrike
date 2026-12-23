@@ -74,6 +74,8 @@ export class InputManager {
   private mousePosition: { x: number; y: number } = { x: 0, y: 0 };
   private mouseButtons: Set<MouseButton> = new Set();
   private mouseInBounds = false;
+  /** Where the view was when the mouse was last looked at. */
+  private viewAtPointer = '';
   private modifiers = { shift: false, ctrl: false, alt: false, meta: false };
 
   // Selection state
@@ -546,6 +548,29 @@ export class InputManager {
     const event = this.createMouseEvent('mousemove', e);
     const handler = this.handlers.get(this.currentContext);
 
+    handler?.onMouseMove?.(event, this.getInputState(), this.getDependencies());
+  }
+
+  /**
+   * When the view moves, a resting mouse points somewhere else on the map. Called with every
+   * frame, so that blueprints stay under it.
+   */
+  public followView(): void {
+    if (!this.camera) return;
+    const view = this.camera.camera.matrixWorld.elements.join();
+    if (view === this.viewAtPointer) return;
+    this.viewAtPointer = view;
+    const { x, y } = this.mousePosition;
+    const event: MouseInputEvent = {
+      type: 'mousemove',
+      timestamp: Date.now(),
+      context: this.currentContext,
+      modifiers: { ...this.modifiers },
+      button: MouseButton.Left,
+      position: { x, y },
+      worldPosition: this.containerToWorld(x, y),
+    };
+    const handler = this.handlers.get(this.currentContext);
     handler?.onMouseMove?.(event, this.getInputState(), this.getDependencies());
   }
 
