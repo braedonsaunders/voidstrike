@@ -532,7 +532,6 @@ export class ConsoleEngine {
           return success(`Teleported entity ${entityId} to (${x.toFixed(1)}, ${y.toFixed(1)})`);
         }
         useGameStore.getState().selectUnits([entityId]);
-        bridge.setSelection([entityId], ctx.playerId);
         return success(`Selected entity ${entityId}`);
       }
 
@@ -614,7 +613,7 @@ export class ConsoleEngine {
     }
 
     // Get matching commands
-    const matches = getAllCommandNames().filter(name => name.startsWith(lower));
+    const matches = getAllCommandNames().filter((name) => name.startsWith(lower));
     return matches.slice(0, 10);
   }
 

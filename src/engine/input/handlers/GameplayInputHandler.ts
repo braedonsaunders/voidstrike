@@ -9,7 +9,6 @@
  * - Keyboard shortcuts
  */
 
-import { isExtractor } from '@/data/factions';
 import type {
   InputHandler,
   InputState,
@@ -24,14 +23,13 @@ import { useUIStore } from '@/store/uiStore';
 import { Transform } from '@/engine/components/Transform';
 import { Unit } from '@/engine/components/Unit';
 import { Health } from '@/engine/components/Health';
-import { Resource } from '@/engine/components/Resource';
 import { Selectable } from '@/engine/components/Selectable';
 import { Building } from '@/engine/components/Building';
 import { isHostilePlayer } from '@/store/gameSetupStore';
 import type { GameCommand } from '@/engine/core/GameCommand';
 import type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { isMultiplayerMode } from '@/store/multiplayerStore';
-import { findEntityAtScreenPosition } from './findEntityAtScreenPosition';
+import { findOrderTarget, getGatherTarget } from './orderTargets';
 
 // =============================================================================
 // CONSTANTS
@@ -292,11 +290,12 @@ export class GameplayInputHandler implements InputHandler {
     if (!localPlayer) return false;
 
     // Find entity at click position
-    const clickedEntity = findEntityAtScreenPosition(
+    const clickedEntity = findOrderTarget(
       world,
-      event.position.x,
-      event.position.y,
-      camera
+      event.position,
+      camera,
+      selectedUnits,
+      localPlayer
     );
 
     if (
@@ -346,13 +345,8 @@ export class GameplayInputHandler implements InputHandler {
       flyingBuildingIds.length === 0 &&
       unitIds.length === 0
     ) {
-      let targetId: number | undefined;
-      if (clickedEntity) {
-        const resource = clickedEntity.get<Resource>('Resource');
-        if (resource) {
-          targetId = clickedEntity.id;
-        }
-      }
+      const targetId =
+        (clickedEntity && getGatherTarget(world, clickedEntity, localPlayer)) ?? undefined;
       for (const buildingId of groundedProductionBuildingIds) {
         if (game) {
           game.issueCommand({
@@ -415,7 +409,7 @@ export class GameplayInputHandler implements InputHandler {
     const unitIds = units.map(({ id }) => id);
     const workerIds = units.filter(({ unit }) => unit.isWorker).map(({ id }) => id);
 
-    const resourceId = this.getGatherTarget(world, target, playerId);
+    const resourceId = getGatherTarget(world, target, playerId);
     if (resourceId !== null) {
       if (workerIds.length === 0) return false;
       return issue({ type: 'GATHER', entityIds: workerIds, targetEntityId: resourceId });
@@ -462,21 +456,6 @@ export class GameplayInputHandler implements InputHandler {
       return true;
     }
     return false;
-  }
-
-  /** The resource to gather when clicking a resource or an extractor on top of one. */
-  private getGatherTarget(world: IWorldProvider, target: IEntity, playerId: string): number | null {
-    if (target.has('Resource')) return target.id;
-
-    const building = target.get<Building>('Building');
-    if (!building || !isExtractor(building.buildingId) || !building.isComplete()) return null;
-    if (target.get<Selectable>('Selectable')?.playerId !== playerId) return null;
-    const { x, y } = target.get<Transform>('Transform')!;
-    const geyser = world.getEntitiesWith('Resource').find((entity) => {
-      const position = entity.get<Transform>('Transform');
-      return position && Math.abs(position.x - x) < 1.5 && Math.abs(position.y - y) < 1.5;
-    });
-    return geyser?.id ?? null;
   }
 
   // =============================================================================

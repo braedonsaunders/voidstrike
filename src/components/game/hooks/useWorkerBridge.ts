@@ -275,15 +275,29 @@ export function useWorkerBridge({ map }: UseWorkerBridgeProps): UseWorkerBridgeR
           })
         );
 
+        // Selections come from the mouse, control groups, buttons and keys. The simulation has
+        // to know about all of them, or there are neither rings nor details
+        eventUnsubscribersRef.current.push(
+          useGameStore.subscribe(({ selectedUnits }, { selectedUnits: previous }) => {
+            if (selectedUnits === previous) return;
+            const world = worldProviderRef.current;
+            const isLeftOver = (id: number): boolean =>
+              previous.includes(id) && selectedUnits.length < previous.length;
+            // Losing somebody is not the same as choosing the others
+            const areOthersGone = previous.every(
+              (id) => selectedUnits.includes(id) || !world?.getEntity(id)
+            );
+            const isChoice = !(areOthersGone && selectedUnits.every(isLeftOver));
+            bridge.setSelection(selectedUnits, isChoice);
+          })
+        );
+
         const game = Game.getInstance({ ...config, aiEnabled: false });
         gameRef.current = game;
         game.setTerrain(getSimulationTerrain(currentMap));
 
         const selectionSystem = game.selectionSystem;
         selectionSystem.setWorldProvider(worldProviderRef.current!);
-        selectionSystem.setSelectionSyncCallback((entityIds, playerId) => {
-          bridge.setSelection(entityIds, playerId);
-        });
         if (localPlayerId) {
           selectionSystem.setPlayerId(localPlayerId);
         }

@@ -264,9 +264,6 @@ export class FlockingBehavior {
       if (other.state === SpatialUnitState.Dead) continue;
       if (selfUnit.isFlying !== other.isFlying) continue;
       if (other.state === SpatialUnitState.Gathering) continue;
-      // Allow workers to clip into each other for easier mining
-      if (selfUnit.isWorker && other.isWorker) continue;
-
       const dx = selfTransform.x - other.x;
       const dy = selfTransform.y - other.y;
       const distanceSq = dx * dx + dy * dy;
@@ -623,8 +620,9 @@ export class FlockingBehavior {
       // Use inline data - no entity lookups needed!
       if (other.state === SpatialUnitState.Dead) continue;
       if (other.isFlying) continue; // Don't push flying units
-      // Allow workers to pass through each other for easier mining
-      if (selfUnit.isWorker && other.isWorker) continue;
+      // Workers on their way between minerals and base pass through each other
+      if (other.isWorker && other.state === SpatialUnitState.Gathering) continue;
+      if (selfUnit.state === 'gathering' && other.isWorker) continue;
 
       const dx = selfTransform.x - other.x;
       const dy = selfTransform.y - other.y;

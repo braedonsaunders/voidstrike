@@ -897,29 +897,24 @@ describe('FlockingBehavior', () => {
       expect(out.x).toBeLessThan(0);
     });
 
-    it('allows workers to pass through each other', () => {
-      const selfTransform = createTestTransform(0, 0);
-      const selfUnit = createTestUnit({ state: 'idle', isWorker: true, collisionRadius: 0.5 });
-      const out = createOutputVector();
-
-      const neighborUnit = createTestUnit({ state: 'idle', isWorker: true, collisionRadius: 0.5 });
-      const neighborTransform = createTestTransform(0.5, 0);
-
-      const entities = new Map<number, { x: number; y: number; data: SpatialEntityData }>();
-      entities.set(1, { x: 0, y: 0, data: createSpatialData(1, selfTransform, selfUnit) });
-      entities.set(2, {
-        x: 0.5,
-        y: 0,
-        data: createSpatialData(2, neighborTransform, neighborUnit),
-      });
-
-      const grid = createMockSpatialGrid(entities);
-
-      flocking.calculatePhysicsPush(1, selfTransform, selfUnit, out, grid);
-
-      // Workers should pass through each other
-      expect(out.x).toBe(0);
-      expect(out.y).toBe(0);
+    it('lets workers pass through each other only while they work', () => {
+      const push = (state: 'gathering' | 'idle'): number => {
+        const selfTransform = createTestTransform(0, 0);
+        const selfUnit = createTestUnit({ state, isWorker: true, collisionRadius: 0.5 });
+        const neighborTransform = createTestTransform(0.5, 0);
+        const neighborUnit = createTestUnit({ state, isWorker: true, collisionRadius: 0.5 });
+        const out = createOutputVector();
+        const grid = createMockSpatialGrid(
+          new Map([
+            [1, { x: 0, y: 0, data: createSpatialData(1, selfTransform, selfUnit) }],
+            [2, { x: 0.5, y: 0, data: createSpatialData(2, neighborTransform, neighborUnit) }],
+          ])
+        );
+        new FlockingBehavior().calculatePhysicsPush(1, selfTransform, selfUnit, out, grid);
+        return out.x;
+      };
+      expect(push('gathering')).toBe(0);
+      expect(push('idle')).toBeLessThan(0);
     });
 
     it('caps cumulative physics push force from many neighbors', () => {

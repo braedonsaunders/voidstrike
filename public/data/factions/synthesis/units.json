@@ -46,7 +46,7 @@
     "acceleration": 1000,
     "sightRange": 16,
     "attackRange": 1,
-    "attackDamage": 13,
+    "attackDamage": 12,
     "attackSpeed": 0.83,
     "damageType": "normal",
     "projectileType": "instant_melee",
@@ -57,7 +57,7 @@
     "targetPriority": 60,
     "category": "infantry",
     "armorType": "light",
-    "maxShield": 50,
+    "maxShield": 45,
     "shieldRegeneration": 1.5,
     "isMechanical": true,
     "abilities": [

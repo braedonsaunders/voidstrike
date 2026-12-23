@@ -733,6 +733,7 @@ export class RenderStateWorldAdapter implements IWorldProvider {
   );
   private readonly projectiles = new Map<number, TransformView>();
   private selectable: IEntity[] = [];
+  private everything: IEntity[] = [];
 
   private state: RenderState | null = null;
   private fog: Uint8Array | null = null;
@@ -758,10 +759,13 @@ export class RenderStateWorldAdapter implements IWorldProvider {
     this.state = state;
     const haveUnitsChanged = this.units.update(state.units);
     const haveBuildingsChanged = this.buildings.update(state.buildings);
-    this.resources.update(state.resources);
+    const haveResourcesChanged = this.resources.update(state.resources);
     this.updateProjectiles(state);
     if (haveUnitsChanged || haveBuildingsChanged) {
       this.selectable = [...this.units.getAll(), ...this.buildings.getAll()];
+    }
+    if (haveUnitsChanged || haveBuildingsChanged || haveResourcesChanged) {
+      this.everything = [...this.selectable, ...this.resources.getAll()];
     }
     if (state.fog !== undefined) {
       this.fog = state.fog;
@@ -802,7 +806,9 @@ export class RenderStateWorldAdapter implements IWorldProvider {
     if (componentTypes.includes('Unit')) return this.units.getAll();
     if (componentTypes.includes('Building')) return this.buildings.getAll();
     if (componentTypes.includes('Resource')) return this.resources.getAll();
-    return this.selectable;
+    // Minerals and geysers cannot be selected, but they are somewhere
+    const isAnywhere = componentTypes.every((type) => type === 'Transform');
+    return isAnywhere ? this.everything : this.selectable;
   }
 
   public getEntity(id: number): IEntity | null {

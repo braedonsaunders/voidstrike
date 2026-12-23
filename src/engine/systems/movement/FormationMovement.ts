@@ -23,6 +23,7 @@ import {
   type MovementDomain,
   type RecastNavigation,
 } from '../../pathfinding/RecastNavigation';
+import { getGroupDestinations, type Traveler } from './groupDestinations';
 
 // PERF: Pooled formation position buffer to avoid allocation per move command
 const formationBuffer: Array<{ x: number; y: number }> = [];
@@ -51,6 +52,9 @@ export type PathRequestCallback = (
   targetY: number,
   force?: boolean
 ) => boolean;
+
+/** A group may take up this many times the space it needs and still keep its shape. */
+const LOOSEST_FORMATION = 6;
 
 /**
  * FormationMovement - Handles group movement and formation commands
@@ -171,7 +175,7 @@ export class FormationMovement {
    *
    * Magic Box Behavior:
    * - Target OUTSIDE the bounding box of selected units → CLUMP MODE
-   *   All units move to the SAME target point, separation spreads them on arrival.
+   *   All units gather around the target, next to each other.
    * - Target INSIDE the bounding box → PRESERVE SPACING MODE
    *   Each unit maintains its relative offset from the group center.
    *
@@ -243,20 +247,28 @@ export class FormationMovement {
 
     const isInsideBox = this.isTargetInsideMagicBox(targetPosition.x, targetPosition.y, box);
 
-    if (isInsideBox) {
+    if (isInsideBox && this.isCompact(entityIds, box)) {
       // PRESERVE SPACING MODE: Target is within the group - maintain relative offsets
       // This is for small adjustments where the player wants to nudge formation
       this.moveUnitsWithRelativeOffsets(entityIds, targetPosition.x, targetPosition.y, box, queue);
     } else {
-      // CLUMP MODE: Target is outside the group - all units converge to same point
-      // Separation forces will spread them naturally on arrival (RTS style)
+      // CLUMP MODE: Target is outside the group - all units gather around it
       this.moveUnitsToSamePoint(entityIds, targetPosition.x, targetPosition.y, queue);
     }
   }
 
+  /** Whether units stand together, rather than being scattered all over a base. */
+  private isCompact(entityIds: number[], { minX, maxX, minY, maxY }: BoundingBox): boolean {
+    let needed = 0;
+    for (const id of entityIds) {
+      const radius = this.world.getEntity(id)?.get<Unit>('Unit')?.collisionRadius ?? 0;
+      needed += (radius * 2) ** 2;
+    }
+    return (maxX - minX) * (maxY - minY) <= needed * LOOSEST_FORMATION;
+  }
+
   /**
-   * Clump mode: All units move to the exact same target point.
-   * Separation forces will naturally spread them on arrival (RTS style).
+   * Clump mode: All units gather around the target, each at a place of its own.
    */
   public moveUnitsToSamePoint(
     entityIds: number[],
@@ -264,15 +276,17 @@ export class FormationMovement {
     targetY: number,
     queue?: boolean
   ): void {
-    for (const entityId of entityIds) {
-      const entity = this.world.getEntity(entityId);
-      if (!entity) continue;
+    const travelers: Traveler[] = [];
+    for (const id of entityIds) {
+      const entity = this.world.getEntity(id);
+      const unit = entity?.get<Unit>('Unit');
+      const transform = entity?.get<Transform>('Transform');
+      if (unit && transform) travelers.push({ id, unit, transform });
+    }
+    const destinations = getGroupDestinations(travelers, { x: targetX, y: targetY }, this.recast);
 
-      const unit = entity.get<Unit>('Unit');
-      if (!unit) continue;
-
-      // Validate target for unit's movement domain (prevents boats on land, etc.)
-      const validatedTarget = this.validateTargetForDomain(targetX, targetY, unit.movementDomain);
+    for (const { id: entityId, unit, transform } of travelers) {
+      const validatedTarget = destinations.get(entityId);
       if (!validatedTarget) continue;
 
       if (queue) {
@@ -292,13 +306,10 @@ export class FormationMovement {
 
         // Set initial rotation to face target direction
         // Note: Y is negated for Three.js coordinate system
-        const transform = entity.get<Transform>('Transform');
-        if (transform) {
-          transform.rotation = deterministicAtan2(
-            -(validatedTarget.y - transform.y),
-            validatedTarget.x - transform.x
-          );
-        }
+        transform.rotation = deterministicAtan2(
+          -(validatedTarget.y - transform.y),
+          validatedTarget.x - transform.x
+        );
       }
     }
   }
