@@ -125,6 +125,9 @@ const follow = (deltaSeconds: number, seconds: number): number =>
 
 /** Draws all units, and for a few seconds what is left of the ones that died. */
 export class UnitRenderer {
+  /** The units in view that do not fly, as x and y of one after the other. */
+  public readonly onGround: number[] = [];
+
   private readonly batches: ModelBatches;
   private readonly views = new Map<number, UnitView>();
   private readonly wrecks: Wreck[] = [];
@@ -163,6 +166,7 @@ export class UnitRenderer {
     this.time += deltaSeconds;
     this.culler.update(camera);
     this.batches.begin();
+    this.onGround.length = 0;
     for (const entity of this.world.getEntitiesWith('Transform', 'Unit')) {
       const transform = entity.get<Transform>('Transform');
       const unit = entity.get<Unit>('Unit');
@@ -237,6 +241,7 @@ export class UnitRenderer {
       getAngleBetween(view.heading, transform.rotation) * follow(deltaSeconds, TURN_SECONDS);
     view.heading += turn;
     if (!this.culler.isVisible(unit.unitId, x, height, y)) return;
+    if (!unit.isFlying) this.onGround.push(x, y);
 
     const speed = velocity ? Math.hypot(velocity.x, velocity.y) : 0;
     this.lean(view, unit, x, y, size.length, turn / Math.max(deltaSeconds, 0.001), deltaSeconds);

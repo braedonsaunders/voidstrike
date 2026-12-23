@@ -3,7 +3,9 @@ import type { MapData } from '@/data/maps';
 import { getModelSize, MODELS } from '@/data/models';
 import { getMagnification } from './models/LodSelector';
 import { getModel, type DetailLevel } from './models/ModelLibrary';
+import { FADE_ATTRIBUTE } from './models/ModelMaterial';
 import type { SceneLights } from './SceneLights';
+import { TreeCover, type GroundPoints } from './TreeCover';
 
 /** Side of the squares decorations are grouped in, in meters. */
 const CHUNK_SIZE = 32;
@@ -14,6 +16,9 @@ const BORDER_MARGIN = 15;
 
 /** Taller things at the edge would tower over the bases next to them. */
 const MAX_BORDER_SCALE = 1.35;
+
+/** Only what is taller than this can hide somebody. */
+const LOWEST_COVER = 2.5;
 
 const TOWER_MODEL = 'alien_tower';
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -31,6 +36,8 @@ interface Chunk {
   type: string;
   isBorder: boolean;
   matrices: THREE.Matrix4[];
+  /** How far each has faded, for trees that can hide somebody. */
+  fades: THREE.InstancedBufferAttribute | null;
   /** One mesh per level of detail, created when it is needed first. */
   levels: (THREE.InstancedMesh | null)[];
 }
@@ -43,6 +50,7 @@ interface Chunk {
 export class DecorationField {
   public readonly group = new THREE.Group();
   private readonly chunks = new Map<string, Chunk>();
+  private readonly cover = new TreeCover();
 
   constructor(map: MapData, getHeightAt: (x: number, y: number) => number, lights: SceneLights) {
     for (const placement of getPlacements(map)) {
@@ -60,7 +68,7 @@ export class DecorationField {
           ground,
           (row + 0.5) * CHUNK_SIZE
         );
-        chunk = { center, type, isBorder, matrices: [], levels: [null, null, null] };
+        chunk = { center, type, isBorder, matrices: [], fades: null, levels: [null, null, null] };
         this.chunks.set(key, chunk);
       }
       chunk.matrices.push(
@@ -82,9 +90,31 @@ export class DecorationField {
         pulseAmplitude: MODELS[type].pulse?.amount,
       });
     }
+    for (const chunk of this.chunks.values()) if (MODELS[chunk.type]?.sway) this.addTrees(chunk);
   }
 
-  public update(camera: THREE.Camera, detailDistance: number): void {
+  private addTrees(chunk: Chunk): void {
+    const { height, length, width } = getModelSize(chunk.type);
+    chunk.fades = new THREE.InstancedBufferAttribute(new Float32Array(chunk.matrices.length), 1);
+    if (chunk.isBorder) return;
+    chunk.matrices.forEach(({ elements }, index) => {
+      const [x, ground, y] = [elements[12], elements[13], elements[14]];
+      const scale = Math.hypot(elements[4], elements[5], elements[6]);
+      if (height * scale < LOWEST_COVER) return;
+      const radius = (Math.max(length, width) / 2) * scale;
+      const { fades } = chunk;
+      this.cover.add({ x, y, ground, height: height * scale, radius, fades: fades!, index });
+    });
+  }
+
+  /** `units` are on the ground, and must not disappear behind a tree. */
+  public update(
+    deltaSeconds: number,
+    camera: THREE.Camera,
+    detailDistance: number,
+    units: GroundPoints
+  ): void {
+    this.cover.update(deltaSeconds, camera.position, units);
     const scale = getMagnification(camera) / detailDistance;
     for (const chunk of this.chunks.values()) {
       const distance =
@@ -98,9 +128,14 @@ export class DecorationField {
     }
   }
 
-  private createMesh({ type, isBorder, matrices }: Chunk, level: DetailLevel): THREE.InstancedMesh {
+  private createMesh(chunk: Chunk, level: DetailLevel): THREE.InstancedMesh {
+    const { type, isBorder, matrices, fades } = chunk;
     const { geometry, material } = getModel(type)!.levels[level];
-    const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+    const mesh = new THREE.InstancedMesh(
+      fades ? withFades(geometry, fades) : geometry,
+      material,
+      matrices.length
+    );
     matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
     mesh.computeBoundingSphere();
     // Nobody misses the shadows of what stands in the dark
@@ -118,6 +153,20 @@ export class DecorationField {
     this.chunks.clear();
     this.group.clear();
   }
+}
+
+/** The same vertices, with values for the trees of one group. */
+function withFades(
+  shape: THREE.BufferGeometry,
+  fades: THREE.InstancedBufferAttribute
+): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.index = shape.index;
+  for (const [name, attribute] of Object.entries(shape.attributes)) {
+    geometry.setAttribute(name, attribute);
+  }
+  geometry.setAttribute(FADE_ATTRIBUTE, fades);
+  return geometry;
 }
 
 function getPlacements(map: MapData): Placement[] {

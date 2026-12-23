@@ -19,8 +19,8 @@ export class RingBuffer {
   private readonly buffer: THREE.InstancedInterleavedBuffer;
   private readonly stride: number;
   private next = 0;
-  private firstChanged = Infinity;
-  private lastChanged = -1;
+  /** Instances added since the last update, which are the ones right before `next`. */
+  private added = 0;
 
   constructor(
     shape: THREE.BufferGeometry,
@@ -33,7 +33,6 @@ export class RingBuffer {
       new Float32Array(capacity * this.stride).fill(-1e6),
       this.stride
     );
-    this.buffer.setUsage(THREE.DynamicDrawUsage);
     this.geometry.index = shape.index;
     for (const [name, attribute] of Object.entries(shape.attributes)) {
       this.geometry.setAttribute(name, attribute);
@@ -50,8 +49,7 @@ export class RingBuffer {
 
   public add(values: readonly number[]): void {
     (this.buffer.array as Float32Array).set(values, this.next * this.stride);
-    this.firstChanged = Math.min(this.firstChanged, this.next);
-    this.lastChanged = Math.max(this.lastChanged, this.next);
+    this.added = Math.min(this.added + 1, this.capacity);
     this.geometry.instanceCount = Math.max(this.geometry.instanceCount, this.next + 1);
     this.next = (this.next + 1) % this.capacity;
   }
@@ -59,15 +57,18 @@ export class RingBuffer {
   /** Call once per frame, after everything new has been added. */
   public update(deltaSeconds: number): void {
     this.uTime.value += deltaSeconds;
-    if (this.lastChanged < 0) return;
-    this.buffer.clearUpdateRanges();
-    this.buffer.addUpdateRange(
-      this.firstChanged * this.stride,
-      (this.lastChanged - this.firstChanged + 1) * this.stride
-    );
+    if (this.added === 0) return;
+    // The newest may have started again at the front, behind them the others at the end
+    const inFront = Math.min(this.added, this.next);
+    this.markChanged(this.next - inFront, inFront);
+    this.markChanged(this.capacity - this.added + inFront, this.added - inFront);
     this.buffer.needsUpdate = true;
-    this.firstChanged = Infinity;
-    this.lastChanged = -1;
+    this.added = 0;
+  }
+
+  /** The renderer forgets these once it has sent them, which may take several frames. */
+  private markChanged(first: number, count: number): void {
+    if (count > 0) this.buffer.addUpdateRange(first * this.stride, count * this.stride);
   }
 
   public dispose(): void {

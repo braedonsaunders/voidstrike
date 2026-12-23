@@ -56,6 +56,11 @@ export const INSTANCE_SLOTS = [
   'aTeam',
 ] as const;
 
+/** For trees: how far each has faded, because somebody is behind it. */
+export const FADE_ATTRIBUTE = 'aFade';
+/** Of a tree that has faded. */
+const FADED_COVER = 0.15;
+
 type InstanceSlot = (typeof INSTANCE_SLOTS)[number];
 
 const slot = (name: InstanceSlot): THREE.Node<'vec4'> => attribute<'vec4'>(name, 'vec4');
@@ -261,6 +266,11 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
     if (look.sway) {
       this.sway = look.sway;
       this.positionNode = swayed(positionLocal, look.sway, uTime);
+      const fade = varying(attribute<'float'>(FADE_ATTRIBUTE, 'float'));
+      const cover = mix(float(1), float(FADED_COVER), fade);
+      this.maskNode = cover.greaterThan(interleavedGradientNoise(screenCoordinate).mul(0.98));
+      // Its shadow stays where it was
+      this.maskShadowNode = float(1).greaterThan(0);
     }
   }
 
