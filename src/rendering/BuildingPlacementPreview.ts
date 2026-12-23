@@ -2,9 +2,17 @@ import * as THREE from 'three/webgpu';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { isExtractor } from '@/data/factions';
 import type { MapData } from '@/data/maps';
-import { findLaunchPoint, getBuildingSite, isSea, type BuildingSite } from '@/data/maps/coast';
+import {
+  findDockNear,
+  getBuildingRotation,
+  getBuildingSite,
+  getDock,
+  isSea,
+  type BuildingSite,
+} from '@/data/maps/coast';
 import type { TerritoryKind } from '@/engine/components/Building';
 import { RENDER_ORDER } from '@/data/rendering.config';
+import { getFacing } from './buildingFacing';
 import { ModelBatches } from './models/ModelBatch';
 import { getModelLevel } from './models/ModelLibrary';
 import { HOLOGRAM_COLOR, INVALID_COLOR } from './overlayColors';
@@ -25,10 +33,13 @@ type PlacementCheck = (
 
 const EVERYTHING = -1000;
 const TILE_LIFT = 0.12;
+/** The surface of water lies a bit above its ground. */
+const WATER_TILE_LIFT = 0.3;
 const TILE_SIZE = 0.92;
-const FACING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
 const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 const MAX_TILES = 64;
+/** Docks jump to the shore from this far away, in meters. */
+const SHORE_MAGNET = 5;
 
 const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();
@@ -43,6 +54,7 @@ export class BuildingPlacementPreview {
   private readonly models = new ModelBatches(this.group, RENDER_ORDER.UNIT);
   private readonly tiles: THREE.InstancedMesh;
   private buildingType: string | null = null;
+  private pointer = { x: 0, y: 0 };
   private position = { x: 0, y: 0 };
   private queued: readonly Placement[] = [];
   private isValid = false;
@@ -82,7 +94,7 @@ export class BuildingPlacementPreview {
   public startPlacement(buildingType: string): void {
     this.buildingType = buildingType;
     this.group.visible = true;
-    this.refresh();
+    this.settle();
   }
 
   public stopPlacement(): void {
@@ -99,8 +111,20 @@ export class BuildingPlacementPreview {
   public updatePosition(worldX: number, worldY: number): void {
     const x = Math.round(worldX);
     const y = Math.round(worldY);
-    if (x === this.position.x && y === this.position.y) return;
-    this.position = { x, y };
+    if (x === this.pointer.x && y === this.pointer.y) return;
+    this.pointer = { x, y };
+    this.settle();
+  }
+
+  /** Under the cursor, except for docks, which find the shore next to it. */
+  private settle(): void {
+    const definition = this.buildingType ? BUILDING_DEFINITIONS[this.buildingType] : null;
+    this.position = this.pointer;
+    if (definition && getBuildingSite(definition) === 'coast') {
+      const { width, height } = definition;
+      const place = { ...this.pointer, width, height };
+      this.position = findDockNear(this.map.terrain, place, SHORE_MAGNET) ?? this.pointer;
+    }
     this.refresh();
   }
 
@@ -126,9 +150,9 @@ export class BuildingPlacementPreview {
       !definition.needsTerritory || this.isCovered(definition.needsTerritory, x, y);
 
     const site = getBuildingSite(definition);
-    const isOnCoast =
-      site !== 'coast' || findLaunchPoint(this.map.terrain, { x, y, width, height }) !== null;
+    const isDock = site === 'coast' && getDock(this.map.terrain, { x, y, width, height }) !== null;
 
+    const lift = site === 'ground' ? TILE_LIFT : WATER_TILE_LIFT;
     let count = 0;
     let isLevel = true;
     for (let row = 0; row < height; row++) {
@@ -137,11 +161,11 @@ export class BuildingPlacementPreview {
         const tileY = y - height / 2 + row + 0.5;
         const isUsable =
           needsGeyser ||
-          (site === 'sea'
-            ? isSea(this.map.terrain, tileX, tileY)
-            : this.isGround(tileX, tileY) && isOnCoast);
+          isDock ||
+          (site === 'sea' && isSea(this.map.terrain, tileX, tileY)) ||
+          (site === 'ground' && this.isGround(tileX, tileY));
         isLevel &&= isUsable && hasTerritory;
-        _position.set(tileX, this.getHeightAt(tileX, tileY) + TILE_LIFT, tileY);
+        _position.set(tileX, this.getHeightAt(tileX, tileY) + lift, tileY);
         _matrix.compose(_position, FLAT, _scale.setScalar(TILE_SIZE));
         this.tiles.setMatrixAt(count, _matrix);
         this.tiles.setColorAt(count, isUsable && hasTerritory ? HOLOGRAM_COLOR : INVALID_COLOR);
@@ -163,7 +187,9 @@ export class BuildingPlacementPreview {
 
   private addHologram({ buildingType, x, y }: Placement, isValid: boolean): void {
     _position.set(x, this.getHeightAt(x, y), y);
-    _matrix.compose(_position, FACING, _scale.setScalar(1));
+    const definition = BUILDING_DEFINITIONS[buildingType];
+    const rotation = definition ? getBuildingRotation(this.map.terrain, definition, x, y) : 0;
+    _matrix.compose(_position, getFacing(buildingType, rotation), _scale.setScalar(1));
     this.models.add(buildingType, getModelLevel(buildingType, 0), _matrix, {
       color: isValid ? HOLOGRAM_COLOR : INVALID_COLOR,
       ghostFrom: EVERYTHING,

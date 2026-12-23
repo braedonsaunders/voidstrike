@@ -74,7 +74,7 @@ export interface BuildingDefinition {
   /** Units appear at the rally point if it is in a power field. */
   warpsUnits?: boolean;
   // Naval placement requirements
-  requiresWaterAdjacent?: boolean; // Must be placed on coastline (half on land, half on water)
+  requiresWaterAdjacent?: boolean; // Stands in the water with its back to the shore
   requiresDeepWater?: boolean; // Must be placed in deep water
 }
 

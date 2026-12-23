@@ -72,12 +72,6 @@
         "overseer",
         "specter",
         "dreadnought"
-      ],
-      "drydock": [
-        "corsair",
-        "leviathan",
-        "hunter",
-        "kraken"
       ]
     },
     "productionModule": {
@@ -91,10 +85,6 @@
       "hangar": [
         "lifter",
         "valkyrie"
-      ],
-      "drydock": [
-        "mariner",
-        "stingray"
       ]
     }
   }

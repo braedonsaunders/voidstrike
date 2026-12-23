@@ -7,7 +7,7 @@
 
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import type { AIDifficulty } from '@/data/ai/aiConfig';
-import { findNearestSea } from '@/data/maps/coast';
+import { findNearestSea, getAheadOfDock } from '@/data/maps/coast';
 import { deterministicDistance as distance } from '@/utils/DeterministicMath';
 import { isEnemy } from '../../combat/TargetAcquisition';
 import { Building } from '../../components/Building';
@@ -46,7 +46,7 @@ const GUN_RANGE = 11;
 /** Ships at home sail against enemies this close to it. */
 const HOME_WATERS = 38;
 /** From the dock to where the fleet gathers, so that new ships have room. */
-const ANCHORAGE = 10;
+const ANCHORAGE = 14;
 
 export class AIFleetManager {
   private readonly fleets = new Map<string, Fleet>();
@@ -114,9 +114,7 @@ export class AIFleetManager {
       )
       ?.get<Transform>('Transform');
     if (!dock) return { x: start.x, y: start.y };
-    const gap = distance(dock.x, dock.y, start.x, start.y) || 1;
-    const [awayX, awayY] = [(start.x - dock.x) / gap, (start.y - dock.y) / gap];
-    const wanted = { x: start.x + awayX * ANCHORAGE, y: start.y + awayY * ANCHORAGE };
+    const wanted = getAheadOfDock(dock, ANCHORAGE);
     return findNearestSea(terrain, wanted.x, wanted.y, ANCHORAGE) ?? { x: start.x, y: start.y };
   }
 

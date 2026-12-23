@@ -282,7 +282,9 @@ Units have a movement domain that determines where they can move:
 
 ### Docks and ships
 
-- Docks stand on the coast, within three meters of open water, and launch their ships there.
+- Docks stand in the water with their back to the beach and turn their front to the open sea
+  (`getDock`). Placing one near the shore moves it to the closest place where it fits.
+  Ships are built inside and sail out of the front. Docks and platforms block ships.
   Platforms stand in open water, and only Mariners get there to build them.
 - Waters of less than 600 square meters are ponds and do not count (`src/data/maps/coast.ts`).
 - Rocks in the water are obstacles.
@@ -342,7 +344,7 @@ Naval capital ships (Leviathan) can attack land targets:
 
 | Building              | Cost      | Size | HP   | Requirements      | Description                     |
 | --------------------- | --------- | ---- | ---- | ----------------- | ------------------------------- |
-| **Drydock**           | 200m/100v | 4×4  | 1500 | Forge             | Naval production (coastline)    |
+| **Drydock**           | 200m/100v | 6×6  | 1500 | Forge             | Naval production (at the shore) |
 | **Offshore Platform** | 150m      | 3×3  | 800  | Drydock           | Naval supply point (deep water) |
 | **Armed Platform**    | +100m/50v | 3×3  | 1000 | Offshore Platform | Defensive upgrade               |
 
@@ -350,8 +352,8 @@ Naval capital ships (Leviathan) can attack land targets:
 
 **Drydock produces:**
 
-- Basic: Mariner, Stingray
-- With Research Module: Corsair, Leviathan, Hunter, Kraken
+- Mariner, Stingray, Corsair, Kraken
+- With an Arsenal: Hunter, Leviathan
 
 **Drydock researches:**
 

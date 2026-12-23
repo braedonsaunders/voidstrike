@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findLaunchPoint, isSea } from '@/data/maps/coast';
+import { findDockNear, getAheadOfDock, getDock, isSea } from '@/data/maps/coast';
 import { Building } from '@/engine/components/Building';
 import { Selectable } from '@/engine/components/Selectable';
 import { Transform } from '@/engine/components/Transform';
@@ -7,6 +7,8 @@ import { Unit } from '@/engine/components/Unit';
 import { aiSlots, createHeadlessMatch, createSandbox, runTicks } from './headlessMatch';
 
 const MAP = 'tidefall';
+/** Of a dock, in meters. */
+const SIZE = 6;
 /** Off the coast of the first player, and off the coast of the second. */
 const HERE = { x: 88, y: 96 };
 const THERE = { x: 186, y: 88 };
@@ -32,24 +34,95 @@ describe('ships', () => {
 });
 
 describe('docks', () => {
-  it('only fit on the coast, and platforms only into the sea', async () => {
-    const { game } = await createSandbox(MAP);
+  it('stand in the water with their back to the beach', async () => {
+    const { game, map } = await createSandbox(MAP);
     const terrain = game.getTerrainGrid()!;
     const fits = (site: 'ground' | 'coast' | 'sea', x: number, y: number): boolean =>
-      game.isValidBuildingPlacement(x, y, 4, 4, undefined, true, site);
-    let shore: { x: number; y: number } | null = null;
-    for (let i = 60; i < 100 && !shore; i++) if (fits('coast', i, i)) shore = { x: i, y: i };
-    expect(shore).not.toBeNull();
-    const launch = findLaunchPoint(terrain, { ...shore!, width: 4, height: 4 })!;
-    expect(isSea(terrain, launch.x, launch.y)).toBe(true);
+      game.isValidBuildingPlacement(x, y, SIZE, SIZE, undefined, true, site);
+
+    // Every player has room for several at home
+    for (const { x, y } of map.spawns) {
+      let count = 0;
+      for (let dy = -60; dy <= 60; dy += SIZE) {
+        for (let dx = -60; dx <= 60; dx += SIZE) {
+          if (findDockNear(terrain, { x: x + dx, y: y + dy, width: SIZE, height: SIZE }, 3))
+            count++;
+        }
+      }
+      expect(count).toBeGreaterThanOrEqual(4);
+    }
+
+    const shore = findDockNear(terrain, { x: 78, y: 80, width: SIZE, height: SIZE }, 12)!;
+    const { rotation } = getDock(terrain, { ...shore, width: SIZE, height: SIZE })!;
+    for (let ahead = 0; ahead < 9; ahead++) {
+      const { x, y } = getAheadOfDock({ ...shore, rotation }, ahead);
+      expect(isSea(terrain, x, y)).toBe(true);
+    }
 
     // Close to the main base, far from any water
     expect(fits('ground', 48, 46)).toBe(true);
     expect(fits('coast', 48, 46)).toBe(false);
-    expect(fits('sea', shore!.x, shore!.y)).toBe(false);
+    // Out at sea
+    expect(fits('coast', HERE.x + 20, HERE.y + 20)).toBe(false);
     expect(fits('sea', HERE.x, HERE.y)).toBe(true);
     expect(fits('ground', HERE.x, HERE.y)).toBe(false);
   });
+
+  it('are built from the shore, and their ships sail out of the front', async () => {
+    const { game, arena, spawnUnit, spawnBuilding, order, seconds } = await createSandbox(MAP);
+    const terrain = game.getTerrainGrid()!;
+    const all = (kind: 'Building' | 'Unit', id: string) =>
+      game.world
+        .getEntitiesWith(kind, 'Transform')
+        .filter((entity) =>
+          kind === 'Building'
+            ? entity.get<Building>('Building')!.buildingId === id
+            : entity.get<Unit>('Unit')!.unitId === id
+        );
+    spawnBuilding('forge', 'player1');
+    spawnBuilding('supply_cache', 'player1', 8, 0);
+    for (const near of [
+      { x: 78, y: 80 },
+      { x: 60, y: 96 },
+      { x: 96, y: 66 },
+    ]) {
+      const spot = findDockNear(terrain, { ...near, width: SIZE, height: SIZE }, 14)!;
+      const built = all('Building', 'drydock').length;
+      const worker = spawnUnit(
+        'fabricator',
+        'player1',
+        spot.x - 14 - arena.x,
+        spot.y - 14 - arena.y
+      );
+      order('player1', {
+        type: 'BUILD',
+        entityIds: [worker.id],
+        buildingType: 'drydock',
+        targetPosition: spot,
+      });
+      seconds(60);
+      const dock = all('Building', 'drydock')[built];
+      expect(dock?.get<Building>('Building')!.state).toBe('complete');
+      const place = dock.get<Transform>('Transform')!;
+
+      const afloat = all('Unit', 'stingray').length;
+      order('player1', { type: 'TRAIN', entityIds: [dock.id], unitType: 'stingray' });
+      for (let i = 0; i < 100 && all('Unit', 'stingray').length === afloat; i++) seconds(0.25);
+      const ship = all('Unit', 'stingray')[afloat].get<Transform>('Transform')!;
+      const from = Math.hypot(ship.x - place.x, ship.y - place.y);
+      expect(from).toBeLessThan(4);
+      let [lastX, lastY] = [ship.x, ship.y];
+      for (let i = 0; i < 160; i++) {
+        seconds(0.05);
+        // It sails, it does not jump
+        expect(Math.hypot(ship.x - lastX, ship.y - lastY)).toBeLessThan(0.6);
+        [lastX, lastY] = [ship.x, ship.y];
+        expect(isSea(terrain, ship.x, ship.y)).toBe(true);
+      }
+      const rally = getAheadOfDock(place, SIZE / 2 + 6);
+      expect(Math.hypot(ship.x - rally.x, ship.y - rally.y)).toBeLessThan(2);
+    }
+  }, 60_000);
 });
 
 describe('the computer', () => {
