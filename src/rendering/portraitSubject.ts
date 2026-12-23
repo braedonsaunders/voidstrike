@@ -42,9 +42,10 @@ export function getPortraitSubject(): PortraitSubject | null {
     const subject = entity && describe(entity);
     if (subject) return subject;
   }
+  // Whoever only watches sees the first base there is
   const playerId = getLocalPlayerId();
   for (const entity of world.getEntitiesWith('Building', 'Selectable')) {
-    if (entity.get<Selectable>('Selectable')?.playerId !== playerId) continue;
+    if (playerId && entity.get<Selectable>('Selectable')?.playerId !== playerId) continue;
     if (isBase(entity.get<Building>('Building')!.buildingId)) return describe(entity);
   }
   return null;

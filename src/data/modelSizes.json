@@ -195,7 +195,7 @@
     "height": 2.32
   },
   "infantry_bay": {
-    "length": 2.94,
+    "length": 2.93,
     "width": 2.33,
     "height": 1.59
   },
@@ -340,9 +340,9 @@
     "height": 4.89
   },
   "scorcher": {
-    "length": 2.3,
+    "length": 2.29,
     "width": 1.35,
-    "height": 1.59
+    "height": 1.58
   },
   "sentinel": {
     "length": 1.87,
@@ -406,7 +406,7 @@
   },
   "supply_cache": {
     "length": 1.96,
-    "width": 1.95,
+    "width": 1.94,
     "height": 0.45
   },
   "tech_center": {
