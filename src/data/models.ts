@@ -154,7 +154,7 @@ export const MODELS: Record<string, ModelSpec> = {
   dreadnought: {
     kind: 'units',
     altitude: 5,
-    trails: jet([...both(-0.48, 0.45, 0.28), ...both(-0.48, 0.45, 0.1)], 1.5),
+    trails: jet([...both(-0.48, 0.45, 0.28), ...both(-0.48, 0.45, 0.1)], 1),
   },
   mariner: { kind: 'units', trails: wake(0.8) },
   stingray: { kind: 'units', trails: wake(1) },
@@ -198,19 +198,19 @@ export const MODELS: Record<string, ModelSpec> = {
     kind: 'units',
     altitude: 4.2,
     pulse: { amount: 0.4, speed: 0.5 },
-    trails: jet(both(-0.42, 0.5, 0.1), 0.8),
+    trails: jet(both(-0.42, 0.5, 0.1), 0.55),
   },
   empyrean: {
     kind: 'units',
     altitude: 5.6,
     pulse: { amount: 0.25, speed: 0.35 },
-    trails: jet([...both(-0.46, 0.35, 0.08), ...both(-0.4, 0.3, 0.16)], 1.5),
+    trails: jet([...both(-0.46, 0.35, 0.08), ...both(-0.4, 0.3, 0.16)], 0.95),
   },
   halo: {
     kind: 'units',
     altitude: 5,
     pulse: { amount: 0.25, speed: 0.4 },
-    trails: jet(both(-0.48, 0.5, 0.06), 1.3),
+    trails: jet(both(-0.48, 0.5, 0.06), 0.85),
   },
 
   grub: {
