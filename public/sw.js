@@ -2,7 +2,7 @@
 // Runtime caching only — no precaching of game assets (well over 100 MB)
 
 // Raise this whenever files in public/ change without changing their name
-const CACHE_VERSION = 15;
+const CACHE_VERSION = 16;
 const SHELL_CACHE = `voidstrike-shell-v${CACHE_VERSION}`;
 const ASSET_CACHE = `voidstrike-assets-v${CACHE_VERSION}`;
 const DATA_CACHE = `voidstrike-data-v${CACHE_VERSION}`;

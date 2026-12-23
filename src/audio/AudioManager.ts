@@ -354,10 +354,11 @@ class AudioManagerClass {
    * What a match between these races needs. Units only speak to their own player,
    * so nobody waits for the voices of the others.
    */
-  public getPreloadSoundIds(races: ReadonlySet<string>, ownRace: string): string[] {
+  public getPreloadSoundIds(races: ReadonlySet<string>, commanded: ReadonlySet<string>): string[] {
     const isNeeded = ({ category, race }: SoundConfig): boolean => {
       if (!race) return true;
-      return category === 'voice' || category === 'alert' ? race === ownRace : races.has(race);
+      const isSpoken = category === 'voice' || category === 'alert';
+      return (isSpoken ? commanded : races).has(race);
     };
     return [...this.soundConfigs.values()].filter(isNeeded).map(({ id }) => id);
   }

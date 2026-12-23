@@ -59,7 +59,7 @@ export const INSTANCE_SLOTS = [
 /** For trees: how far each has faded, because somebody is behind it. */
 export const FADE_ATTRIBUTE = 'aFade';
 /** Of a tree that has faded. */
-const FADED_COVER = 0.15;
+const FADED_COVER = 0.12;
 
 type InstanceSlot = (typeof INSTANCE_SLOTS)[number];
 
@@ -99,6 +99,18 @@ const SHARPER = float(-0.8);
 const EDGE_LIGHT = vec3(0.75, 0.95, 1.3);
 const REVEAL_COLOR = vec3(1, 0.5, 0.12);
 const SHIELD_COLOR = vec3(0.1, 0.9, 1);
+
+const uGrainShift = uniform(0);
+/** Decides which pixels of something half transparent are drawn. */
+const grain = interleavedGradientNoise(screenCoordinate.add(uGrainShift));
+
+/**
+ * Moves the grain with every frame, so that anti-aliasing turns it into real transparency.
+ * Without anti-aliasing it has to stand still, or it would flicker.
+ */
+export function shiftGrain(frame: number | null): void {
+  uGrainShift.value = frame === null ? 0 : (frame % 64) * 5.588238;
+}
 
 const uTime = uniform(0);
 const uOldTime = uniform(0);
@@ -231,7 +243,7 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
       this.maskNode = front
         .greaterThan(0)
         .and(isGhost.lessThan(0.5).or(positionWorld.y.greaterThan(state.z)))
-        .and(cover.greaterThan(interleavedGradientNoise(screenCoordinate).mul(0.98)));
+        .and(cover.greaterThan(grain.mul(0.98)));
       this.maskShadowNode = front.greaterThan(0).and(isGhost.lessThan(0.5));
     }
 
@@ -268,7 +280,7 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
       this.positionNode = swayed(positionLocal, look.sway, uTime);
       const fade = varying(attribute<'float'>(FADE_ATTRIBUTE, 'float'));
       const cover = mix(float(1), float(FADED_COVER), fade);
-      this.maskNode = cover.greaterThan(interleavedGradientNoise(screenCoordinate).mul(0.98));
+      this.maskNode = cover.greaterThan(grain.mul(0.98));
       // Its shadow stays where it was
       this.maskShadowNode = float(1).greaterThan(0);
     }
