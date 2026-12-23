@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import type { ModelLevel } from './ModelLibrary';
+import { isPlaceholder, type ModelLevel } from './ModelLibrary';
 import { INSTANCE_SLOTS } from './ModelMaterial';
 
 const START_CAPACITY = 32;
@@ -200,11 +200,13 @@ export class ModelBatches {
   }
 
   public add(key: string, level: ModelLevel, matrix: THREE.Matrix4, look: InstanceLook): void {
-    let batch = this.batches.get(key);
+    // What stands in for a model must not take its place for good
+    const batchKey = isPlaceholder(level) ? 'placeholder' : key;
+    let batch = this.batches.get(batchKey);
     if (!batch) {
       batch = new ModelBatch(this.scene, level, this.renderOrder);
       batch.begin();
-      this.batches.set(key, batch);
+      this.batches.set(batchKey, batch);
     }
     batch.add(matrix, look);
   }

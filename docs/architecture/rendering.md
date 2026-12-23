@@ -63,8 +63,17 @@ preset for players who never chose one if the game is slow.
 - Feet must not slide. `src/data/clipSpeeds.json` has how fast the ground passes under
   them in each clip, and `UnitRenderer` plays clips at the speed that fits.
 
+`loadModels` takes the models that are needed: `getMatchModels` has those of a match.
+What nobody expected is shown as a box and loaded when it is drawn first.
+
 Sizes come from the files into `src/data/modelSizes.json`. The simulation never looks
 at them: what affects a match is in `src/data/unitDimensions.ts`.
+
+## Title screen
+
+`home/HomeScene` draws a small battle behind the main menu with the renderers of the
+game. `home/Stage` is what they look at instead of a simulation: a world with units and
+events, but without rules. Only the models on stage are loaded for it.
 
 ## Portrait
 

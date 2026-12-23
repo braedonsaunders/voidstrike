@@ -151,7 +151,7 @@ function RacePicker({ race, label, isReadOnly, onChange }: RacePickerProps) {
           title={description}
           className={`flex h-8 items-center gap-1.5 rounded pl-1 pr-2.5 text-xs transition-colors ${
             race === id
-              ? 'bg-white/20 text-white'
+              ? 'bg-(--console-glow)/30 text-white ring-1 ring-(--console-glow)/60'
               : 'text-white/50 enabled:hover:bg-white/10 enabled:hover:text-white disabled:opacity-40'
           }`}
         >

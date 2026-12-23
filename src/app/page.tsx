@@ -1,6 +1,7 @@
 'use client';
 
 import { Maximize, Minimize, Volume2, VolumeX } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -11,21 +12,14 @@ import { useHomeMusic } from '@/hooks/useHomeMusic';
 import { useGameSetupStore } from '@/store/gameSetupStore';
 import { useUIStore } from '@/store/uiStore';
 
+const HomeStage = dynamic(
+  () => import('@/components/home/HomeStage').then((module) => module.HomeStage),
+  { ssr: false }
+);
+
 const ICON_BUTTON =
   'flex h-10 w-10 items-center justify-center rounded-md bg-black/30 text-white/80 ' +
   'backdrop-blur-xs transition-colors hover:bg-black/60 hover:text-white';
-const SECONDARY_BUTTON =
-  'rounded-md bg-black/35 px-6 py-3.5 text-sm font-medium text-white/90 backdrop-blur-xs ' +
-  'transition-colors hover:bg-black/60 hover:text-white';
-
-const FACTS = [
-  '3 races',
-  '42 units',
-  '40 buildings',
-  '6 maps and an editor',
-  'Computer and online opponents',
-];
-
 export default function Home() {
   // The server does not know the player's settings, so they apply once the page has loaded
   const [hasMounted, setHasMounted] = useState(false);
@@ -67,9 +61,10 @@ export default function Home() {
   };
 
   return (
-    <main className="relative h-screen">
+    <main data-race="dominion" className="race-theme relative h-screen">
       <KeyArt name="home" focus="70% 50%">
-        <div className="absolute inset-0 bg-linear-to-r from-black/75 via-black/20 to-transparent" />
+        <HomeStage />
+        <div className="absolute inset-0 bg-linear-to-r from-black/65 via-black/10 to-transparent" />
 
         <nav className="absolute right-6 top-6 flex gap-2">
           <button
@@ -92,44 +87,39 @@ export default function Home() {
           <InstallAppButton className={ICON_BUTTON} iconClassName="h-4 w-4" />
         </nav>
 
-        <div className="absolute inset-y-0 left-0 flex w-full max-w-3xl flex-col justify-end p-8 pb-12 md:p-16">
-          <h1 className="font-display text-5xl font-bold tracking-tight text-white sm:text-7xl lg:text-8xl">
-            VOIDSTRIKE
-          </h1>
-          <p className="mt-5 max-w-lg text-lg leading-relaxed text-white/80">
-            Build a base, raise an army and break your opponent. Real-time strategy that runs right
-            here in your browser.
-          </p>
+        <div className="absolute inset-y-0 left-0 flex w-full max-w-xl flex-col justify-between p-8 md:p-14">
+          <header>
+            <h1 className="home-title font-display text-5xl font-bold tracking-tight sm:text-7xl lg:text-8xl">
+              VOIDSTRIKE
+            </h1>
+            <p className="mt-4 max-w-md text-lg leading-relaxed text-white/80 drop-shadow-[0_1px_6px_black]">
+              Build a base, raise an army and break your opponent.
+            </p>
+          </header>
 
-          <div className="mt-9 flex flex-wrap items-center gap-3">
-            <Link
-              href="/game/setup"
-              className="rounded-md bg-accent px-10 py-3.5 font-display text-base font-semibold tracking-wide text-white transition-colors hover:bg-accent-bright"
-            >
-              Play
+          <nav aria-label="Main menu" className="flex w-full max-w-sm flex-col gap-3">
+            <Link href="/game/setup" className="home-button home-button-primary">
+              <span>Play</span>
+              <small>Against the computer or friends</small>
             </Link>
             <button
               onClick={() => {
                 startBattleSimulator();
                 router.push('/game');
               }}
-              className={SECONDARY_BUTTON}
+              className="home-button"
             >
-              Battle Simulator
+              <span>Battle Simulator</span>
+              <small>Pit any armies against each other</small>
             </button>
             <button
               onClick={() => router.push('/game/setup/editor?new=true')}
-              className={SECONDARY_BUTTON}
+              className="home-button"
             >
-              Map Editor
+              <span>Map Editor</span>
+              <small>Build your own battlefield</small>
             </button>
-          </div>
-
-          <ul className="mt-10 flex flex-wrap gap-x-6 gap-y-1 text-sm text-white/50">
-            {FACTS.map((fact) => (
-              <li key={fact}>{fact}</li>
-            ))}
-          </ul>
+          </nav>
         </div>
       </KeyArt>
     </main>

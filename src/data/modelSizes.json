@@ -97,7 +97,7 @@
   "devastator": {
     "length": 3.7,
     "width": 2.49,
-    "height": 2.04
+    "height": 2.15
   },
   "dreadnought": {
     "length": 7.5,
@@ -175,9 +175,9 @@
     "height": 1.4
   },
   "headquarters": {
-    "length": 4.89,
-    "width": 4.9,
-    "height": 3.72
+    "length": 4.9,
+    "width": 4.91,
+    "height": 3.67
   },
   "hive": {
     "length": 5.0,

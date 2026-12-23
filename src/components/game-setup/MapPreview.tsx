@@ -50,7 +50,9 @@ export function MapPreview({ map, isCustom, isSelected, onSelect, onEdit }: MapP
   return (
     <div
       className={`group relative overflow-hidden rounded-lg border-2 bg-black/50 transition-colors ${
-        isSelected ? 'border-accent-bright' : 'border-transparent hover:border-white/25'
+        isSelected
+          ? 'border-(--console-glow) shadow-[0_0_18px_-2px_var(--console-glow)]'
+          : 'border-transparent hover:border-white/25'
       }`}
     >
       <button

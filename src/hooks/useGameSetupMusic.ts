@@ -1,6 +1,5 @@
 'use client';
 
-import { loadModels } from '@/rendering/models/ModelLibrary';
 import { useEffect, useState, useCallback } from 'react';
 import { MusicPlayer } from '@/audio/MusicPlayer';
 import { useUIStore } from '@/store/uiStore';
@@ -43,7 +42,6 @@ export function useGameSetupMusic() {
   }, [toggleMusic, musicEnabledStore]);
 
   // Continue menu music (or start if navigated directly here)
-  // Also start preloading 3D assets in background while player is in lobby
   // Use musicEnabledStore directly (not SSR-safe wrapper) since this only runs client-side
   useEffect(() => {
     const continueMenuMusic = async () => {
@@ -59,9 +57,6 @@ export function useGameSetupMusic() {
 
     continueMenuMusic();
 
-    // Start preloading 3D assets in the background while player configures game
-    // This significantly reduces loading time when game starts
-    void loadModels();
     // Don't stop on unmount - music stops when game starts
   }, [musicEnabledStore, musicVolume]);
 

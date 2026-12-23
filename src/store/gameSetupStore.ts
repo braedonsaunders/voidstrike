@@ -469,6 +469,10 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
   },
 }));
 
+/** Races of everybody who takes part. */
+export const getPlayedRaces = (slots: readonly PlayerSlot[]): string[] =>
+  slots.filter(({ type }) => type === 'human' || type === 'ai').map(({ faction }) => faction);
+
 // Export a function to get player color that can be used outside React
 export function getPlayerColor(playerId: string): number {
   return useGameSetupStore.getState().getPlayerColorHex(playerId);
