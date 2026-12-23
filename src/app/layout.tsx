@@ -8,10 +8,23 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 const orbitron = Orbitron({ subsets: ['latin'], variable: '--font-orbitron' });
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains' });
 
+const TITLE = 'Voidstrike - real-time strategy in your browser';
+const DESCRIPTION =
+  'Three races, one battlefield. Play against the computer or your friends, right in the browser. Nothing to install.';
+
 export const metadata: Metadata = {
-  title: 'VOIDSTRIKE - Browser-Based RTS',
-  description:
-    'A competitive real-time strategy game built for the browser. Command your forces, gather resources, and dominate the battlefield.',
+  metadataBase: new URL('https://voidstrike-five.vercel.app'),
+  title: TITLE,
+  description: DESCRIPTION,
+  // What a link looks like when it is shared. The picture is opengraph-image.jpg
+  openGraph: {
+    type: 'website',
+    url: '/',
+    siteName: 'Voidstrike',
+    title: TITLE,
+    description: DESCRIPTION,
+  },
+  twitter: { card: 'summary_large_image' },
   keywords: ['RTS', 'strategy', 'game', 'browser', 'multiplayer', 'competitive'],
   icons: {
     icon: [
@@ -29,7 +42,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0a0015',
+  themeColor: '#ff9a40',
   colorScheme: 'dark',
 };
 
