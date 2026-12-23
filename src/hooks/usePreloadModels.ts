@@ -13,9 +13,15 @@ export function usePreloadModels(): void {
   const mapId = useGameSetupStore((state) => state.selectedMapId);
   useEffect(() => {
     let isCurrent = true;
-    void initializeDefinitions().then(() => {
-      if (isCurrent) void loadModels(getMatchModels(races.split(','), findMap(mapId) ?? null));
-    });
+    const load = async (): Promise<void> => {
+      await initializeDefinitions();
+      if (!isCurrent) return;
+      const { opening, later } = getMatchModels(races.split(','), findMap(mapId) ?? null);
+      await loadModels(opening);
+      // Somebody who is still choosing may not want these
+      if (isCurrent) await loadModels(later);
+    };
+    void load();
     return () => {
       isCurrent = false;
     };

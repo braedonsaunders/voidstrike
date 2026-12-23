@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
+import { sortByLeadership } from '@/data/selectionLeader';
 import { CommandTooltip } from '@/components/ui/CommandTooltip';
 import { GameIcon } from '@/components/ui/GameIcon';
 import { CommandGrid } from './CommandGrid';
@@ -32,10 +33,10 @@ function getCommands(
 ): CommandButtonData[] {
   const world = getRenderStateAdapter();
   const playerId = getLocalPlayerId();
-  for (const id of context.selectedIds) {
-    const entity = world.getEntity(id);
+  const selected = context.selectedIds.flatMap((id) => world.getEntity(id) ?? []);
+  for (const entity of sortByLeadership(selected)) {
     // Only what the player owns takes orders
-    if (!entity || entity.get<{ playerId: string }>('Selectable')?.playerId !== playerId) continue;
+    if (entity.get<{ playerId: string }>('Selectable')?.playerId !== playerId) continue;
     const commands = entity.has('Unit')
       ? getUnitCommands({ ...context, entity }, menuMode, setMenuMode)
       : getBuildingCommands({ ...context, entity });

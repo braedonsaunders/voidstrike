@@ -3,6 +3,7 @@ import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { isBase } from '@/data/factions';
 import { MODELS } from '@/data/models';
+import { sortByLeadership } from '@/data/selectionLeader';
 import type { Building } from '@/engine/components/Building';
 import type { Health } from '@/engine/components/Health';
 import type { Resource } from '@/engine/components/Resource';
@@ -34,12 +35,12 @@ function describe(entity: IEntity): PortraitSubject | null {
   };
 }
 
-/** Whoever is selected first, or the player's base while nobody is. */
+/** Whoever leads the selection, or the player's base while nobody is. */
 export function getPortraitSubject(): PortraitSubject | null {
   const world = RenderStateWorldAdapter.getInstance();
-  for (const id of useGameStore.getState().selectedUnits) {
-    const entity = world.getEntity(id);
-    const subject = entity && describe(entity);
+  const selected = useGameStore.getState().selectedUnits.flatMap((id) => world.getEntity(id) ?? []);
+  for (const entity of sortByLeadership(selected)) {
+    const subject = describe(entity);
     if (subject) return subject;
   }
   // Whoever only watches sees the first base there is

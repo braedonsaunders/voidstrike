@@ -188,19 +188,19 @@ function OwnForces() {
 
   const { selectUnits } = useGameStore.getState();
   return (
-    <div className="flex h-full items-center gap-5 px-8">
+    <div className="flex h-full items-start gap-5 pl-9 pr-6 py-1">
       <section aria-label="Forces" className="min-w-0 flex-1">
         <h3 className="console-heading">Forces</h3>
-        <div className="flex h-[62px] gap-1.5 overflow-hidden">
+        <div className="flex h-[98px] flex-wrap content-start gap-1 overflow-hidden">
           {army.map(({ id, members }) => (
             <button
               key={id}
               title={`Select every ${getName(id)}`}
               onClick={() => selectUnits(members)}
-              className="console-slot relative flex h-[62px] w-[56px] shrink-0 flex-col items-center justify-center"
+              className="console-slot relative flex h-[47px] shrink-0 items-center gap-1 pl-1 pr-2.5"
             >
               <GameIcon id={id} className="h-10 w-10" />
-              <span className="font-mono text-[12px] leading-none text-white/85">
+              <span className="font-mono text-[15px] font-semibold leading-none text-white">
                 {members.length}
               </span>
             </button>
@@ -210,15 +210,15 @@ function OwnForces() {
       {orders.length > 0 && (
         <section aria-label="In production" className="shrink-0 border-l border-white/10 pl-5">
           <h3 className="console-heading">In production</h3>
-          <div className="flex h-[62px] gap-1.5">
-            {orders.slice(0, 7).map(({ id, producerId, progress, count }) => (
+          <div className="grid h-[98px] grid-flow-col grid-rows-2 content-start gap-1">
+            {orders.slice(0, 12).map(({ id, producerId, progress, count }) => (
               <button
                 key={id}
                 title={getName(id)}
                 onClick={() => selectUnits([producerId])}
-                className="console-slot relative flex h-[62px] w-[56px] flex-col items-center justify-center"
+                className="console-slot relative flex h-[47px] w-[52px] items-center justify-center"
               >
-                <GameIcon id={id} className="mb-1 h-10 w-10" />
+                <GameIcon id={id} className="mb-1 h-9 w-9" />
                 {count > 1 && (
                   <span className="absolute right-1 top-0.5 font-mono text-[11px] text-white">
                     {count}

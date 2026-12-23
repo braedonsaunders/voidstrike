@@ -94,7 +94,7 @@ function bakeTransform(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): v
 /** Files that are on their way or here. */
 const requests = new Map<string, Promise<void>>();
 
-async function loadFiles(ids: readonly string[]): Promise<void> {
+async function loadFiles(ids: readonly string[], parallel: number): Promise<void> {
   // First, so that nobody else asks for them in the meantime
   const finished = new Map<string, () => void>();
   for (const id of ids) {
@@ -119,14 +119,17 @@ async function loadFiles(ids: readonly string[]): Promise<void> {
       finished.get(next)!();
     }
   };
-  await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, work));
+  await Promise.all(Array.from({ length: parallel }, work));
   textures.dispose();
 }
 
 /** Load some models, or all of them. What has been asked for before is not loaded again. */
-export async function loadModels(ids: readonly string[] = Object.keys(MODELS)): Promise<void> {
+export async function loadModels(
+  ids: readonly string[] = Object.keys(MODELS),
+  parallel = PARALLEL_DOWNLOADS
+): Promise<void> {
   const missing = ids.filter((id) => !requests.has(id));
-  if (missing.length > 0) void loadFiles(missing);
+  if (missing.length > 0) void loadFiles(missing, parallel);
   await Promise.all(ids.map((id) => requests.get(id)));
 }
 

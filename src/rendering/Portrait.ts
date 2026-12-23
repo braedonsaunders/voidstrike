@@ -33,6 +33,8 @@ export interface PortraitSubject {
 }
 
 const FIELD_OF_VIEW = 26;
+/** In meters. No soldier is as tall. */
+const WALKER_HEIGHT = 2.3;
 /** Seen a little from the side, as people are painted. */
 const VIEW_ANGLE = 0.5;
 /** Buildings and vehicles are walked around once in this time. */
@@ -162,8 +164,10 @@ export class Portrait {
     let shown: number;
     let elevation: number;
     if (isPerson) {
-      _center.set(0.04 * height, height * 0.81, 0);
-      shown = height * 0.52;
+      // A walker has no face, so more of it is shown
+      const isWalker = height > WALKER_HEIGHT;
+      _center.set(0.04 * height, height * (isWalker ? 0.62 : 0.81), 0);
+      shown = height * (isWalker ? 0.95 : 0.52);
       elevation = 0.06;
     } else {
       const around = Math.hypot(length, width);

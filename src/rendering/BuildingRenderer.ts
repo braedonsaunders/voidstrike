@@ -33,7 +33,7 @@ import {
 } from './overlayColors';
 import type { Terrain } from './Terrain';
 
-const FLYING_HEIGHT = 8;
+const FLYING_HEIGHT = 4.5;
 /** How much of a lowered building disappears into the ground. */
 const LOWERED_SHARE = 0.85;
 /** Models face +X. Their fronts look better towards the camera. */
