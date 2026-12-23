@@ -187,7 +187,7 @@ export class BuildingRenderer {
   private drawModel(site: Site, healthShare: number, camera: THREE.Camera): void {
     const { building, color, ground, modelHeight } = site;
     const { buildingId, state, buildProgress } = building;
-    const detail = this.lods.select(camera, site.id, site.x, site.base, site.y);
+    const detail = this.lods.select(camera, site.id, buildingId, site.x, site.base, site.y);
     const key = `${buildingId}/${detail}`;
     const level = getModelLevel(buildingId, detail);
     const matrix = this.place(site);

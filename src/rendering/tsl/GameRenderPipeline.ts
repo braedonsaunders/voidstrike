@@ -64,6 +64,12 @@ import { createFogOfWarPass, type FogOfWarPass } from './FogOfWarPass';
 const BLOOM_THRESHOLD = 1;
 const BLOOM_RADIUS = 0.55;
 
+/**
+ * How much each frame adds to the picture. Less is calmer, but what moving units uncover
+ * begins with a single grainy frame and has to get over it.
+ */
+const NEW_FRAME_SHARE = 0.07;
+
 /** Pixel ratio from which on single pixels cannot be seen. */
 const SHARP_SCREEN = 1.5;
 
@@ -242,6 +248,7 @@ export class GameRenderPipeline {
         surfaces.getTextureNode('velocity'),
         camera
       );
+      upscaled.currentFrameWeight = NEW_FRAME_SHARE;
       const sharpened = sharpen(upscaled.getTextureNode(), this.uSharpness);
       this.effects.push(upscaled, sharpened);
       image = sharpened;

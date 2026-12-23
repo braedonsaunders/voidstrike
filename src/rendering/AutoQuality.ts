@@ -1,10 +1,16 @@
 import type { GraphicsPresetName } from '@/data/graphicsSettings';
 
-/** Everyone should see about 60, also in battle. */
-const TOO_SLOW_FPS = 48;
-const SECONDS_TOO_SLOW = 4;
+/** Everyone should see about 60, also in battle. The lowest preset is for when nothing else helps. */
+const TOO_SLOW_FPS: Record<GraphicsPresetName, number> = {
+  ultra: 48,
+  high: 48,
+  medium: 30,
+  low: 0,
+};
+/** Something else may be keeping the machine busy for a moment. */
+const SECONDS_TOO_SLOW = 12;
 /** The first seconds after a start or a change of settings are always slower. */
-const SETTLING_SECONDS = 6;
+const SETTLING_SECONDS = 10;
 
 const NEXT_LOWER: Partial<Record<GraphicsPresetName, GraphicsPresetName>> = {
   ultra: 'high',
@@ -33,7 +39,7 @@ export class AutoQuality {
       this.settling--;
       return null;
     }
-    this.slowSeconds = fps < TOO_SLOW_FPS ? this.slowSeconds + 1 : 0;
+    this.slowSeconds = fps < TOO_SLOW_FPS[this.preset] ? this.slowSeconds + 1 : 0;
     const lower = NEXT_LOWER[this.preset];
     if (this.slowSeconds < SECONDS_TOO_SLOW || !lower) return null;
 

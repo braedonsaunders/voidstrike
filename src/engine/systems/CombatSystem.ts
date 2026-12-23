@@ -69,6 +69,7 @@ const underAttackPayload = {
 // Assault mode timeout - clear assault mode after this many ticks of being idle with no targets
 // 120 ticks = ~6 seconds at 20 ticks/sec - gives units adequate time to find targets during
 // large engagements where back-line units need to path through allies to reach enemies
+const LOOK_AROUND_TICKS = 4;
 const ASSAULT_IDLE_TIMEOUT = 120;
 
 /** How long and how strongly Concussive Shells slow a target. */
@@ -676,11 +677,14 @@ export class CombatSystem extends System {
         }
 
         let target: number | null = null;
+        // Everybody looks around five times a second, but not all in the same tick
+        const isLooking = (currentTick + attacker.id) % LOOK_AROUND_TICKS === 0;
+        const lookAround = (): number | null =>
+          isLooking ? this.findBestTargetSpatial(attacker.id, transform, unit) : null;
 
-        // RTS-STYLE: Assault mode units always search at sight range, no throttling
         if (unit.isInAssaultMode && unit.state === 'idle' && !isStationary) {
           // Aggressive sight-range search for assault mode units
-          target = this.findBestTargetSpatial(attacker.id, transform, unit);
+          target = lookAround();
           // Track idle time for assault mode units
           unit.assaultIdleTicks++;
 
@@ -699,16 +703,16 @@ export class CombatSystem extends System {
         } else if (unit.state === 'attackmoving') {
           // Attack-moving units use aggressive sight-range search
           // This ensures ALL units in an attack group find targets, not just front line
-          target = this.findBestTargetSpatial(attacker.id, transform, unit);
+          target = lookAround();
         } else if (this.unitsNearFriendlyCombat.has(attacker.id)) {
           // Units near friendly combat use aggressive sight-range search
           // This enables "join nearby combat" - all units engage, not just front line
-          target = this.findBestTargetSpatial(attacker.id, transform, unit);
+          target = lookAround();
         } else if (unit.state === 'idle') {
           // Idle units in combat zones use sight-range search to find enemies
           // This prevents the "blind zone" between attackRange (5-6) and sightRange (24-30)
           // where units can see enemies but won't engage them
-          target = this.findBestTargetSpatial(attacker.id, transform, unit);
+          target = lookAround();
         } else if (unit.state === 'moving') {
           // Moving units only engage enemies within attack range (immediate threats).
           // Don't chase at sight range — that would disrupt movement orders.

@@ -111,7 +111,7 @@ export const STARTING_RESOURCES_VALUES: Record<
   StartingResources,
   { minerals: number; plasma: number }
 > = {
-  normal: { minerals: 50, plasma: 0 },
+  normal: { minerals: 150, plasma: 0 },
   high: { minerals: 500, plasma: 200 },
   insane: { minerals: 10000, plasma: 5000 },
 };

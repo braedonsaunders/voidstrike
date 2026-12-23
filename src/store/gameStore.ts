@@ -1,3 +1,4 @@
+import { MAX_SUPPLY } from '@/data/gameRules';
 import { create } from 'zustand';
 import { UpgradeEffect } from '@/data/research/dominion';
 import { calculateWallLine, calculateWallLineCost } from '@/data/buildings/walls';
@@ -244,7 +245,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   syncPlayerResources: (resources) =>
     set(() => {
-      const maxSupply = clamp(resources.maxSupply, 0, 200);
+      const maxSupply = clamp(resources.maxSupply, 0, MAX_SUPPLY);
       return {
         minerals: Math.max(0, resources.minerals),
         plasma: Math.max(0, resources.plasma),
@@ -260,7 +261,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   addMaxSupply: (amount) =>
     set((state) => ({
-      maxSupply: Math.min(200, state.maxSupply + amount),
+      maxSupply: Math.min(MAX_SUPPLY, state.maxSupply + amount),
     })),
 
   setGameTime: (time) => set({ gameTime: time }),

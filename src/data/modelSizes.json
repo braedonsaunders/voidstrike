@@ -100,9 +100,9 @@
     "height": 2.15
   },
   "dreadnought": {
-    "length": 7.5,
+    "length": 7.48,
     "width": 2.03,
-    "height": 2.73
+    "height": 2.49
   },
   "drifter": {
     "length": 2.11,
@@ -215,9 +215,9 @@
     "height": 4.01
   },
   "lifter": {
-    "length": 3.8,
-    "width": 3.66,
-    "height": 1.28
+    "length": 3.79,
+    "width": 3.65,
+    "height": 1.27
   },
   "mariner": {
     "length": 2.6,
@@ -376,7 +376,7 @@
   },
   "specter": {
     "length": 3.4,
-    "width": 3.61,
+    "width": 3.6,
     "height": 0.67
   },
   "spitter": {
@@ -460,7 +460,7 @@
     "height": 1.3
   },
   "valkyrie": {
-    "length": 3.4,
+    "length": 3.39,
     "width": 3.22,
     "height": 0.77
   },

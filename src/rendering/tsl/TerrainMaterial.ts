@@ -300,6 +300,10 @@ export class TSLTerrainMaterial {
       0.95,
       blends.x.mul(0.55).add(variation.r.mul(0.5)).add(trodden.mul(0.55))
     );
+    // Where people and machines come and go, no grass is left
+    this.territory.uvNode = positionWorld.xz.div(vec2(mapWidth, mapHeight));
+    const worn = this.territory.b.mul(this.uHasTerritory).toVar();
+    const wornShare = smoothstep(0.3, 0.62, worn.add(variation.a.sub(0.5).mul(0.9)));
     const isCliff = smoothstep(0.14, 0.32, steepness);
     const isSlope = smoothstep(0.05, 0.13, steepness);
     const isLevel = isCliff.oneMinus().mul(isSlope.oneMinus());
@@ -311,8 +315,8 @@ export class TSLTerrainMaterial {
       sampleRock(layer('cliff'), CLIFF_SIZE),
     ];
     const weights = [
-      isLevel.mul(bare.oneMinus()),
-      isLevel.mul(bare),
+      isLevel.mul(max(bare, wornShare).oneMinus()),
+      isLevel.mul(max(bare, wornShare)),
       isCliff.oneMinus().mul(isSlope),
       isCliff,
     ];
@@ -343,7 +347,6 @@ export class TSLTerrainMaterial {
 
     const place = positionWorld.xz.div(vec2(mapWidth, mapHeight));
     this.overlay.uvNode = place;
-    this.territory.uvNode = place;
     const growth = getGrowth(this.territory.r.mul(this.uHasTerritory));
     const power = getPower(this.territory.g.mul(this.uHasTerritory));
     const overlayShare = this.overlay.a.mul(this.uOverlayStrength).toVar();

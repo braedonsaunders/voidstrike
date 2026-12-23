@@ -5,7 +5,7 @@
 
 import type * as THREE from 'three/webgpu';
 import { MODELS } from '@/data/models';
-import { getModel, loadModels } from '@/rendering/models/ModelLibrary';
+import { createSceneryMaterial, getModel, loadModels } from '@/rendering/models/ModelLibrary';
 
 export interface ModelPart {
   geometry: THREE.BufferGeometry;
@@ -22,7 +22,9 @@ export async function loadEditorModels(): Promise<void> {
     const model = getModel(id);
     if (!model || (kind !== 'decorations' && kind !== 'resources')) continue;
     // Seen from this far up, the simplified models look the same
-    const { geometry, material } = model.levels[1];
+    const { geometry } = model.levels[1];
+    // Resources of a match are drawn in batches, which the editor does not have
+    const material = kind === 'resources' ? createSceneryMaterial(model) : model.levels[1].material;
     models.set(`${kind === 'resources' ? 'resource' : 'decoration'}_${id}`, { geometry, material });
   }
 }

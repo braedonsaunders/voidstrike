@@ -1,3 +1,4 @@
+import { MAX_SUPPLY } from '@/data/gameRules';
 import { useGameStore } from '@/store/gameStore';
 import type { GameStatePort } from '@/engine/core/GameStatePort';
 import type { UpgradeEffect } from '@/data/research/dominion';
@@ -140,7 +141,10 @@ export class ZustandStateAdapter implements GameStatePort {
 
   addMaxSupply(delta: number, playerId?: string): void {
     const resolved = this.ensurePlayerResources(playerId);
-    resolved.resources.maxSupply = Math.max(0, Math.min(200, resolved.resources.maxSupply + delta));
+    resolved.resources.maxSupply = Math.max(
+      0,
+      Math.min(MAX_SUPPLY, resolved.resources.maxSupply + delta)
+    );
     if (resolved.resources.supply > resolved.resources.maxSupply) {
       resolved.resources.supply = resolved.resources.maxSupply;
     }

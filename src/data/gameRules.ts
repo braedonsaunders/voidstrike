@@ -3,4 +3,4 @@
  */
 
 /** Highest supply any player can reach. */
-export const MAX_SUPPLY = 200;
+export const MAX_SUPPLY = 300;

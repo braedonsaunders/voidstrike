@@ -8,6 +8,15 @@ VOIDSTRIKE is a browser-based real-time strategy game built with modern web tech
 
 **"Zero-friction competitive RTS"** - Click and play from any browser, no downloads required.
 
+## Pace
+
+Matches are larger and start faster than in the classics of the genre:
+
+- Up to 300 supply per player. Bases provide 16, supply buildings 12.
+- Everybody starts with 12 workers and 150 minerals, enough to train and build at once.
+- The first soldiers appear after about 80 seconds, and matches between hard computer
+  opponents take around 12 minutes.
+
 ## Races
 
 Three races share the same resources, workers and controls, and differ in how they
@@ -35,8 +44,8 @@ build, survive and win. Everything about them is data in `public/data/factions/`
 | Unit          | Cost      | Supply | HP        | Armor | Speed | Range | Damage      | Role                                                                 |
 | ------------- | --------- | ------ | --------- | ----- | ----- | ----- | ----------- | -------------------------------------------------------------------- |
 | **Attendant** | 50m       | 1      | 20 + 20   | 0     | 4.8   | 1     | 5 × 0.7/s   | Gathers resources and opens the gates through which buildings arrive |
-| **Acolyte**   | 100m      | 2      | 65 + 45   | 0     | 3.9   | 1     | 10 × 0.83/s | Sturdy swordsman                                                     |
-| **Sentinel**  | 125m/50p  | 2      | 70 + 50   | 1     | 4.1   | 6     | 11 × 0.75/s | Hovering marksman                                                    |
+| **Acolyte**   | 100m      | 2      | 80 + 50   | 0     | 3.9   | 1     | 13 × 0.83/s | Sturdy swordsman                                                     |
+| **Sentinel**  | 125m/50p  | 2      | 70 + 50   | 1     | 4.1   | 6     | 13 × 0.75/s | Hovering marksman                                                    |
 | **Shade**     | 125m/125p | 2      | 40 + 80   | 1     | 4.2   | 1     | 45 × 0.6/s  | Assassin that is always cloaked                                      |
 | **Arbiter**   | 50m/150p  | 2      | 40 + 60   | 0     | 3.4   | 6     | 8 × 0.6/s   | Psionic sage                                                         |
 | **Aegis**     | 275m/100p | 4      | 190 + 90  | 1     | 3.6   | 6     | 20 × 1.0/s  | Towering guardian with twin cannons that shred armor                 |
