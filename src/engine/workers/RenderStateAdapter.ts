@@ -6,8 +6,9 @@
  * own. Views are kept per entity and read straight from the latest snapshot;
  * whatever the snapshot leaves out comes from the unit and building definitions.
  *
- * The simulation publishes 20 states a second. Positions are interpolated between
- * the last two so that movement is smooth at any frame rate.
+ * The simulation publishes 20 states a second. Positions are interpolated between two of
+ * them, at a moment that a `SnapshotClock` chooses, so that movement is smooth at any
+ * frame rate.
  */
 
 import type { TerritoryArea } from '../systems/TerritorySystem';
@@ -30,6 +31,7 @@ import {
   VISION_VISIBLE,
   type WatchTowerState,
 } from '../systems/VisionSystem';
+import { SnapshotClock } from './SnapshotClock';
 import { getAltitude } from '@/data/models';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { WALL_DEFINITIONS } from '@/data/buildings/walls';
@@ -38,48 +40,75 @@ import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 /** An entity that moved further than this in one state was teleported, not walking. */
 const TELEPORT_DISTANCE = 5;
 
-/** Bounds on the measured time between states, so a hiccup does not freeze motion. */
-const MIN_STATE_INTERVAL_MS = 20;
-const MAX_STATE_INTERVAL_MS = 120;
-const STATE_INTERVAL_SMOOTHING = 0.1;
+/** Positions to remember, to have those around the moment that is shown. */
+const REMEMBERED = 6;
 
 const MAX_MINERAL_GATHERERS = 2;
 const MAX_PLASMA_GATHERERS = 3;
 const FLYING_BUILDING_HEIGHT = 8;
 
-/** Progress from the previous state to the latest one, shared by every view. */
-const frame = { blend: 1 };
+/** Shared by every view: the state that is arriving, and the moment that is shown, in ticks. */
+const moment = { arriving: 0, shown: 0 };
 
+/** Where something is at the moment that is shown, which is between two states. */
 class TransformView {
-  private fromX: number;
-  private fromY: number;
-  private fromZ: number;
+  /** The oldest first. */
+  private readonly ticks: number[] = [];
+  private readonly places: { x: number; y: number; z: number }[] = [];
+  private data!: { x: number; y: number; z: number; rotation?: number };
+  private lookedUpAt = -1;
+  private readonly place = { x: 0, y: 0, z: 0 };
 
-  constructor(private data: { x: number; y: number; z: number; rotation?: number }) {
-    this.fromX = data.x;
-    this.fromY = data.y;
-    this.fromZ = data.z;
+  constructor(data: { x: number; y: number; z: number; rotation?: number }) {
+    this.update(data);
   }
 
   public update(data: { x: number; y: number; z: number; rotation?: number }): void {
-    const isTeleport =
-      Math.abs(data.x - this.data.x) > TELEPORT_DISTANCE ||
-      Math.abs(data.y - this.data.y) > TELEPORT_DISTANCE;
-    // Continue from where the entity is drawn right now, so motion never jumps
-    this.fromX = isTeleport ? data.x : this.x;
-    this.fromY = isTeleport ? data.y : this.y;
-    this.fromZ = isTeleport ? data.z : this.z;
     this.data = data;
+    this.lookedUpAt = -1;
+    const { ticks, places } = this;
+    const latest = ticks.length - 1;
+    if (moment.arriving <= ticks[latest]) {
+      ticks.length = places.length = moment.arriving < ticks[latest] ? 0 : latest;
+    }
+    const place = ticks.length === REMEMBERED ? places.shift()! : { x: 0, y: 0, z: 0 };
+    if (ticks.length === REMEMBERED) ticks.shift();
+    place.x = data.x;
+    place.y = data.y;
+    place.z = data.z;
+    ticks.push(moment.arriving);
+    places.push(place);
+  }
+
+  private look(): { x: number; y: number; z: number } {
+    const { place, ticks, places } = this;
+    if (this.lookedUpAt === moment.shown) return place;
+    this.lookedUpAt = moment.shown;
+    let next = ticks.length - 1;
+    while (next > 0 && ticks[next - 1] > moment.shown) next--;
+    const to = places[next];
+    const from = places[Math.max(0, next - 1)];
+    const share =
+      next === 0
+        ? 1
+        : Math.min(1, (moment.shown - ticks[next - 1]) / (ticks[next] - ticks[next - 1]));
+    const isTeleport =
+      Math.abs(to.x - from.x) > TELEPORT_DISTANCE || Math.abs(to.y - from.y) > TELEPORT_DISTANCE;
+    const blend = isTeleport ? Math.floor(share) : share;
+    place.x = from.x + (to.x - from.x) * blend;
+    place.y = from.y + (to.y - from.y) * blend;
+    place.z = from.z + (to.z - from.z) * blend;
+    return place;
   }
 
   public get x(): number {
-    return this.fromX + (this.data.x - this.fromX) * frame.blend;
+    return this.look().x;
   }
   public get y(): number {
-    return this.fromY + (this.data.y - this.fromY) * frame.blend;
+    return this.look().y;
   }
   public get z(): number {
-    return this.fromZ + (this.data.z - this.fromZ) * frame.blend;
+    return this.look().z;
   }
   public get rotation(): number {
     return this.data.rotation ?? 0;
@@ -710,8 +739,7 @@ export class RenderStateWorldAdapter implements IWorldProvider {
   private fogVersion = 0;
   private fogGridWidth = 0;
 
-  private stateArrivedAt = 0;
-  private stateIntervalMs = 50;
+  private readonly clock = new SnapshotClock();
 
   public static getInstance(): RenderStateWorldAdapter {
     return (shared[ADAPTER_KEY] ??= new RenderStateWorldAdapter());
@@ -719,20 +747,14 @@ export class RenderStateWorldAdapter implements IWorldProvider {
 
   public static resetInstance(): void {
     shared[ADAPTER_KEY] = undefined;
-    frame.blend = 1;
+    moment.arriving = 0;
+    moment.shown = 0;
   }
 
   public updateFromRenderState(state: RenderState): void {
     const now = performance.now();
-    this.beginFrame(now);
-    if (this.stateArrivedAt > 0) {
-      const interval = Math.min(
-        MAX_STATE_INTERVAL_MS,
-        Math.max(MIN_STATE_INTERVAL_MS, now - this.stateArrivedAt)
-      );
-      this.stateIntervalMs += (interval - this.stateIntervalMs) * STATE_INTERVAL_SMOOTHING;
-    }
-
+    this.clock.arrive(state.tick, now);
+    moment.arriving = state.tick;
     this.state = state;
     const haveUnitsChanged = this.units.update(state.units);
     const haveBuildingsChanged = this.buildings.update(state.buildings);
@@ -745,9 +767,6 @@ export class RenderStateWorldAdapter implements IWorldProvider {
       this.fog = state.fog;
       this.fogVersion++;
     }
-
-    this.stateArrivedAt = now;
-    frame.blend = 0;
   }
 
   private updateProjectiles(state: RenderState): void {
@@ -765,7 +784,7 @@ export class RenderStateWorldAdapter implements IWorldProvider {
 
   /** Call once before drawing, so everything in a frame is drawn at the same moment. */
   public beginFrame(now: number = performance.now()): void {
-    frame.blend = Math.min(1, Math.max(0, (now - this.stateArrivedAt) / this.stateIntervalMs));
+    moment.shown = this.clock.advance(now);
   }
 
   /** Power fields and growth that this player can see. */
