@@ -590,7 +590,8 @@ export class BuildingPlacementSystem extends System {
         const transform = entity.get<Transform>('Transform');
         if (!unit?.isWorker || !transform || !states.includes(unit.state)) continue;
         if (!canReach(unit)) continue;
-        if (unit.constructingBuildingId !== null) continue;
+        // Whoever only lends a hand is free to go
+        if (unit.constructingBuildingId !== null && !unit.isHelperWorker) continue;
         if (entity.get<Selectable>('Selectable')?.playerId !== playerId) continue;
 
         const workerDistance = distance(transform.x, transform.y, x, y);
@@ -609,6 +610,7 @@ export class BuildingPlacementSystem extends System {
 
     const entity =
       findClosest(preferred, ['idle', 'gathering', 'moving']) ??
+      findClosest(preferred, ['building']) ??
       findClosest(workers, ['idle', 'gathering']) ??
       findClosest(workers, ['moving']);
     return entity ? { entity } : null;

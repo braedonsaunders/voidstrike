@@ -37,7 +37,7 @@ import { NO_WEBGPU_MESSAGE, requestAdapter } from '@/rendering/tsl/WebGPURendere
 import { useRef, useEffect, useMemo } from 'react';
 
 import { RenderStateWorldAdapter } from '@/engine/workers';
-import { useGameStore } from '@/store/gameStore';
+import { useGameStore, type GameState } from '@/store/gameStore';
 import { getPlayedRaces, useGameSetupStore } from '@/store/gameSetupStore';
 import { InputManager, type InputContext } from '@/engine/input';
 import { SelectionBox } from './SelectionBox';
@@ -62,6 +62,21 @@ import {
 /** At the same time, during a match. More would make it stutter. */
 const QUIET_DOWNLOADS = 2;
 
+/** Which part of the input code is in charge, for what the player is about to do. */
+function getInputContext(state: GameState): InputContext {
+  if (state.isWallPlacementMode) return 'wall';
+  if (state.isLandingMode) return 'landing';
+  if (state.isBuilding) return 'building';
+  if (state.abilityTargetMode) return 'ability';
+  if (state.isRepairMode) return 'repair';
+  if (state.isSettingRallyPoint) return 'rally';
+  return state.commandTargetMode ? 'command' : 'gameplay';
+}
+
+function syncInputContext(): void {
+  InputManager.getInstanceSync()?.setContext(getInputContext(useGameStore.getState()));
+}
+
 export function WebGPUGameCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const threeCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -75,18 +90,7 @@ export function WebGPUGameCanvas() {
   );
 
   // Get store state
-  const {
-    isBuilding,
-    buildingType,
-    buildingPlacementQueue,
-    isSettingRallyPoint,
-    isRepairMode,
-    isLandingMode,
-    landingBuildingId,
-    abilityTargetMode,
-    isWallPlacementMode,
-    commandTargetMode,
-  } = useGameStore();
+  const { isBuilding, buildingPlacementQueue, isLandingMode, landingBuildingId } = useGameStore();
 
   // Worker bridge hook - manages worker lifecycle, game instance, event bus
   const {
@@ -242,62 +246,32 @@ export function WebGPUGameCanvas() {
     gameRef,
   ]);
 
+  // Right away and not with the next picture: the click often follows the key within one frame
   useEffect(() => {
-    const inputManager = InputManager.getInstanceSync();
-    if (!inputManager) return;
+    syncInputContext();
+    return useGameStore.subscribe(syncInputContext);
+  }, []);
 
-    let targetContext: InputContext = 'gameplay';
-    if (isWallPlacementMode) {
-      targetContext = 'wall';
-    } else if (isLandingMode) {
-      targetContext = 'landing';
-    } else if (isBuilding) {
-      targetContext = 'building';
-    } else if (abilityTargetMode) {
-      targetContext = 'ability';
-    } else if (isRepairMode) {
-      targetContext = 'repair';
-    } else if (isSettingRallyPoint) {
-      targetContext = 'rally';
-    } else if (commandTargetMode) {
-      targetContext = 'command';
-    }
-
-    if (inputManager.getContext() !== targetContext) {
-      inputManager.setContext(targetContext);
-    }
-  }, [
-    abilityTargetMode,
-    commandTargetMode,
-    isBuilding,
-    isLandingMode,
-    isRepairMode,
-    isSettingRallyPoint,
-    isWallPlacementMode,
-  ]);
-
-  // Building placement preview
+  // Placement previews
   useEffect(() => {
-    if (refs.placementPreview.current) {
-      if (isBuilding && buildingType) {
-        refs.placementPreview.current.startPlacement(buildingType);
-      } else {
-        refs.placementPreview.current.stopPlacement();
-      }
-    }
-  }, [isBuilding, buildingType, refs.placementPreview]);
-
-  // Wall placement preview
-  useEffect(() => {
-    if (refs.wallPlacementPreview.current) {
+    const show = ({ isBuilding, buildingType, isWallPlacementMode }: GameState): void => {
+      const { placementPreview, wallPlacementPreview } = refs;
+      if (isBuilding && buildingType) placementPreview.current?.startPlacement(buildingType);
+      else placementPreview.current?.stopPlacement();
       if (isWallPlacementMode) {
-        const wallType = useGameStore.getState().buildingType || 'wall_segment';
-        refs.wallPlacementPreview.current.startPlacement(wallType);
+        wallPlacementPreview.current?.startPlacement(buildingType || 'wall_segment');
       } else {
-        refs.wallPlacementPreview.current.stopPlacement();
+        wallPlacementPreview.current?.stopPlacement();
       }
-    }
-  }, [isWallPlacementMode, refs.wallPlacementPreview]);
+    };
+    return useGameStore.subscribe((state, previous) => {
+      const hasChanged =
+        state.isBuilding !== previous.isBuilding ||
+        state.buildingType !== previous.buildingType ||
+        state.isWallPlacementMode !== previous.isWallPlacementMode;
+      if (hasChanged) show(state);
+    });
+  }, [refs]);
 
   // Sync building placement queue
   useEffect(() => {

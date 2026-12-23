@@ -30,14 +30,33 @@ const unit = (id: number, unitId: string, x: number, y: number, more = {}): obje
   ...more,
 });
 
+const building = (id: number, buildingId: string, x: number, y: number, more = {}): object => ({
+  ...unit(id, '', x, y),
+  buildingId,
+  state: 'complete',
+  buildProgress: 1,
+  isFlying: false,
+  isLowered: false,
+  currentAddon: null,
+  health: 400,
+  maxHealth: 400,
+  ...more,
+});
+
 /** Goes through what the screen really reads, because that is where minerals were missing. */
-function click(units: object[], x: number, y: number, selected: number[]): number | undefined {
+function click(
+  units: object[],
+  x: number,
+  y: number,
+  selected: number[],
+  buildings: object[] = []
+): number | undefined {
   RenderStateWorldAdapter.resetInstance();
   const world = RenderStateWorldAdapter.getInstance();
   world.updateFromRenderState({
     tick: 1,
     units,
-    buildings: [],
+    buildings,
     resources: [PATCH],
     projectiles: [],
   } as unknown as RenderState);
@@ -69,5 +88,20 @@ describe('findOrderTarget', () => {
     expect(click([me, unit(3, 'lifter', 20, 20, { isFlying: true })], 20, 20, [1])).toBe(3);
     expect(click([me, unit(4, 'devastator', 20, 20, { health: 9 })], 20, 20, [1])).toBe(4);
     expect(click([me, unit(5, 'devastator', 20, 20)], 20, 20, [1])).toBeUndefined();
+  });
+
+  it('looks past own buildings that nobody can do anything for', () => {
+    const me = unit(1, 'fabricator', 30, 30);
+    const base = building(9, 'headquarters', 11, 11);
+    expect(click([me], 10, 10, [1], [base])).toBe(PATCH.id);
+    // Also for the place where new workers go
+    expect(click([me], 10, 10, [9], [base])).toBe(PATCH.id);
+    const damaged = building(9, 'headquarters', 11, 11, { health: 100 });
+    expect(click([me], 11, 11, [1], [damaged])).toBe(9);
+    const plan = building(8, 'supply_cache', 20, 20, { state: 'paused' });
+    expect(click([me], 20, 20, [1], [plan])).toBe(8);
+    const garrison = building(7, 'garrison', 20, 20);
+    expect(click([unit(2, 'trooper', 30, 30)], 20, 20, [2], [garrison])).toBe(7);
+    expect(click([me], 20, 20, [1], [garrison])).toBeUndefined();
   });
 });

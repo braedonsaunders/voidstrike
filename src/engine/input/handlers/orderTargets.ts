@@ -13,7 +13,7 @@ import { findEntityAtScreenPosition } from './findEntityAtScreenPosition';
 /**
  * Whether an order can be about something. The player's own units often stand in front of
  * what is meant, like workers at the minerals, and only count if the selected ones can board,
- * carry or repair them.
+ * carry or repair them. Neither do the player's buildings that nobody can do anything for.
  */
 function createOrderFilter(
   world: IWorldProvider,
@@ -23,15 +23,25 @@ function createOrderFilter(
   const selected = selectedIds.flatMap((id) => world.getEntity(id)?.get<Unit>('Unit') ?? []);
   const canBoard = selected.some(({ isFlying, isNaval }) => !isFlying && !isNaval);
   const canRepair = selected.some((unit) => unit.canRepair);
+  const hasWorkers = selected.some((unit) => unit.isWorker);
+  const hasInfantry = selected.some((unit) => unit.isBiological && !unit.isWorker);
   const areTransports = selected.length > 0 && selected.every((unit) => unit.isTransport);
   return (entity) => {
-    const unit = entity.get<Unit>('Unit');
-    if (!unit || entity.get<Selectable>('Selectable')?.playerId !== playerId) return true;
+    if (entity.get<Selectable>('Selectable')?.playerId !== playerId) return true;
     if (selectedIds.includes(entity.id)) return false;
-    if (unit.isTransport && canBoard) return true;
-    if (areTransports && !unit.isTransport && !unit.isFlying && !unit.isNaval) return true;
     const health = entity.get<Health>('Health');
     const isDamaged = !!health && health.current < health.max;
+    const building = entity.get<Building>('Building');
+    if (building) {
+      // Also for the place that new workers are sent to
+      if (isExtractor(building.buildingId)) return true;
+      if (!building.isComplete()) return hasWorkers;
+      return (isDamaged && canRepair) || (building.isBunker && hasInfantry);
+    }
+    const unit = entity.get<Unit>('Unit');
+    if (!unit) return true;
+    if (unit.isTransport && canBoard) return true;
+    if (areTransports && !unit.isTransport && !unit.isFlying && !unit.isNaval) return true;
     return isDamaged && !!unit.isMechanical && canRepair;
   };
 }

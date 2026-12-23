@@ -187,6 +187,36 @@ describe('economy', () => {
 });
 
 describe('changing plans', () => {
+  it('takes a worker who only helps out to a building of their own', async () => {
+    const site = await createSandbox();
+    site.game.statePort.addResources(1000, 0, 'player1');
+    const [builder, helper] = [0, 1].map((y) => site.spawnUnit('fabricator', 'player1', 0, y));
+    const build = (worker: Entity, x: number): void =>
+      site.order('player1', {
+        type: 'BUILD',
+        entityIds: [worker.id],
+        buildingType: 'supply_cache',
+        targetPosition: { x: site.arena.x + x, y: site.arena.y },
+      });
+    build(builder, 3);
+    site.seconds(2);
+    // Somebody who has nothing to do takes over what was left behind
+    site.order('player1', {
+      type: 'MOVE',
+      entityIds: [builder.id],
+      targetPosition: { x: site.arena.x + 14, y: site.arena.y },
+    });
+    site.seconds(3);
+    expect(helper.get<Unit>('Unit')!.isHelperWorker).toBe(true);
+    build(helper, -4);
+    site.seconds(4);
+    const [first, second] = [builder, helper].map(
+      (worker) => worker.get<Unit>('Unit')!.constructingBuildingId
+    );
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
+  });
+
   it('gives most of the price of a building back, however little of it stands', async () => {
     const site = await createSandbox();
     const minerals = (): number => site.game.statePort.getMinerals('player1');
