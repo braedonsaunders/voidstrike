@@ -14,9 +14,9 @@ import type {
 } from '../types';
 import { MouseButton } from '../types';
 import { InputManager } from '../InputManager';
-import { Resource } from '@/engine/components/Resource';
 import type { Selectable } from '@/engine/components/Selectable';
 import { findEntityAtScreenPosition } from './findEntityAtScreenPosition';
+import { findOrderTarget, getGatherTarget } from './orderTargets';
 import { isHostilePlayer } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
 
@@ -97,12 +97,10 @@ export class CommandInputHandler implements InputHandler {
 
       switch (commandMode) {
         case 'attack': {
-          const target = findEntityAtScreenPosition(
-            world,
-            event.position.x,
-            event.position.y,
-            camera
-          );
+          const target =
+            world && camera
+              ? findOrderTarget(world, event.position, camera, selectedUnits, localPlayer)
+              : null;
           const owner = target?.get<Selectable>('Selectable')?.playerId;
           if (target && owner && isHostilePlayer(owner)) {
             game.issueCommand({
@@ -272,13 +270,12 @@ export class CommandInputHandler implements InputHandler {
       this.mode === 'rally' &&
       (event.button === MouseButton.Left || event.button === MouseButton.Right)
     ) {
-      const clickedEntity = findEntityAtScreenPosition(
-        world,
-        event.position.x,
-        event.position.y,
-        camera
-      );
-      const resource = clickedEntity?.get<Resource>('Resource');
+      const clickedEntity =
+        world && camera
+          ? findOrderTarget(world, event.position, camera, selectedUnits, localPlayer)
+          : null;
+      const targetId =
+        (world && clickedEntity && getGatherTarget(world, clickedEntity, localPlayer)) ?? undefined;
 
       for (const buildingId of selectedUnits) {
         game.issueCommand({
@@ -288,7 +285,7 @@ export class CommandInputHandler implements InputHandler {
           entityIds: [buildingId],
           buildingId,
           targetPosition: { x: event.worldPosition.x, y: event.worldPosition.z },
-          targetEntityId: resource ? clickedEntity!.id : undefined,
+          targetEntityId: targetId,
           queue: state.modifiers.shift,
         });
       }

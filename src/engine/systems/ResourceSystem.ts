@@ -29,6 +29,8 @@ const MINING_TIME = 2.5;
 
 /** Range at which a worker can mine a mineral patch. */
 const MINERAL_GATHER_RANGE = 2;
+/** Whoever is at it already may be pushed aside a little by the others. */
+const ELBOW_ROOM = 1;
 
 /** How far from a footprint workers aim to stop. */
 const EDGE_STANDOFF = 1;
@@ -237,7 +239,8 @@ export class ResourceSystem extends System {
     }
 
     const isMineral = resource.resourceType === 'minerals';
-    if (!this.isInGatherRange(transform, resource, resourceTransform)) {
+    const isThere = unit.isMining || (unit.targetX === null && unit.path.length === 0);
+    if (!this.isInGatherRange(transform, isThere, resource, resourceTransform)) {
       unit.isMining = false;
       this.approachResource(unit, transform, resourceEntity!);
       return;
@@ -277,14 +280,20 @@ export class ResourceSystem extends System {
     }
   }
 
-  private isInGatherRange(worker: Transform, resource: Resource, target: Transform): boolean {
+  private isInGatherRange(
+    worker: Transform,
+    isThere: boolean,
+    resource: Resource,
+    target: Transform
+  ): boolean {
+    const elbowRoom = isThere ? ELBOW_ROOM : 0;
     if (resource.resourceType === 'minerals') {
-      return worker.distanceTo(target) <= MINERAL_GATHER_RANGE;
+      return worker.distanceTo(target) <= MINERAL_GATHER_RANGE + elbowRoom;
     }
     const { width, height } = this.getExtractorSize(resource);
     return (
       distanceToFootprint(worker.x, worker.y, target.x, target.y, width, height) <=
-      BUILDING_INTERACTION_RANGE
+      BUILDING_INTERACTION_RANGE + elbowRoom
     );
   }
 

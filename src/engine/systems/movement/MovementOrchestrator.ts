@@ -56,6 +56,8 @@ import { validateEntityAlive } from '@/utils/EntityValidator';
 import { FlockingBehavior, FlockingEntityCache, FlockingSpatialGrid } from './FlockingBehavior';
 import { PathfindingMovement } from './PathfindingMovement';
 import { FormationMovement, PathRequestCallback } from './FormationMovement';
+import { getGroupDestinations, type Traveler } from './groupDestinations';
+import { UnitSpacing } from './UnitSpacing';
 
 // Static temp vectors for steering behaviors
 const tempSeparation: PooledVector2 = { x: 0, y: 0 };
@@ -72,6 +74,7 @@ export class MovementOrchestrator {
   private flocking: FlockingBehavior;
   private pathfinding: PathfindingMovement;
   private formation: FormationMovement;
+  private readonly spacing = new UnitSpacing();
 
   // Core references
   private game: IGameInstance;
@@ -202,22 +205,20 @@ export class MovementOrchestrator {
     queue?: boolean;
   }): void {
     const { entityIds, targetPosition, queue } = data;
-
-    for (const entityId of entityIds) {
-      const entity = this.world.getEntity(entityId);
-      if (!validateEntityAlive(entity, entityId, 'MovementOrchestrator:handleAttackMoveCommand'))
+    const travelers: Traveler[] = [];
+    for (const id of entityIds) {
+      const entity = this.world.getEntity(id);
+      if (!validateEntityAlive(entity, id, 'MovementOrchestrator:handleAttackMoveCommand')) {
         continue;
-
+      }
       const unit = entity.get<Unit>('Unit');
       const transform = entity.get<Transform>('Transform');
-      if (!unit || !transform) continue;
+      if (unit && transform) travelers.push({ id, unit, transform });
+    }
+    const destinations = getGroupDestinations(travelers, targetPosition, this.recast);
 
-      // Validate target for unit's movement domain (prevents boats on land, etc.)
-      const validatedTarget = this.validateTargetForDomain(
-        targetPosition.x,
-        targetPosition.y,
-        unit.movementDomain
-      );
+    for (const { id: entityId, unit } of travelers) {
+      const validatedTarget = destinations.get(entityId);
       if (!validatedTarget) continue;
 
       if (queue) {
@@ -314,6 +315,10 @@ export class MovementOrchestrator {
     for (const entity of entities) {
       this.processEntity(entity, dt);
     }
+    this.spacing.update(this.frameEntityCache, this.world.unitGrid, dt, (id, body, dx, dy) => {
+      this.pathfinding.applyMovement(body.transform, body.unit, dx, dy);
+      this.unitMovedThisTick.add(id);
+    });
 
     const updateElapsed = performance.now() - updateStart;
     if (updateElapsed > 16) {

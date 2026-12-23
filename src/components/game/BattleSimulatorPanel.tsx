@@ -119,9 +119,7 @@ function orderAttack(teams: readonly Team[]): void {
 function takeControl(team: Team): void {
   useGameSetupStore.getState().setLocalPlayerId(team);
   Game.getInstanceSync()?.selectionSystem.setPlayerId(team);
-  const unitIds = getUnitIds(team);
-  useGameStore.getState().selectUnits(unitIds);
-  getWorkerBridge()?.setSelection(unitIds, team);
+  useGameStore.getState().selectUnits(getUnitIds(team));
 }
 
 export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {

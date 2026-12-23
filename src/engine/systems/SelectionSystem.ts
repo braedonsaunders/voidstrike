@@ -20,8 +20,7 @@ export class SelectionSystem extends System {
 
   // Screen-space selection callback (set by canvas)
   private worldToScreenFn:
-    | ((x: number, z: number, y?: number) => { x: number; y: number } | null)
-    | null = null;
+    ((x: number, z: number, y?: number) => { x: number; y: number } | null) | null = null;
 
   // Terrain height lookup function (set by canvas)
   private getTerrainHeightFn: ((x: number, z: number) => number) | null = null;
@@ -32,9 +31,6 @@ export class SelectionSystem extends System {
 
   // World provider for entity queries (RenderStateWorldAdapter in worker mode)
   private worldProvider: IWorldProvider | null = null;
-
-  // Callback to notify worker of selection changes
-  private onSelectionSync: ((entityIds: number[], playerId: string) => void) | null = null;
 
   // Current player ID for selection sync
   private currentPlayerId: string | null = null;
@@ -50,14 +46,6 @@ export class SelectionSystem extends System {
    */
   public setWorldProvider(provider: IWorldProvider): void {
     this.worldProvider = provider;
-  }
-
-  /**
-   * Set the callback for syncing selection to the worker.
-   * This should be WorkerBridge.setSelection in worker mode.
-   */
-  public setSelectionSyncCallback(callback: (entityIds: number[], playerId: string) => void): void {
-    this.onSelectionSync = callback;
   }
 
   /**
@@ -124,16 +112,11 @@ export class SelectionSystem extends System {
   }
 
   /**
-   * Sync selection to worker and update local state
+   * Put a selection into the store, from where it goes to the simulation
    */
   private syncSelection(selectedIds: number[], playerId: string): void {
     // Update local state port (Zustand store)
     this.game.statePort.selectUnits(selectedIds);
-
-    // Notify worker to update isSelected on actual entities
-    if (this.onSelectionSync) {
-      this.onSelectionSync(selectedIds, playerId);
-    }
 
     // Emit event for UI updates
     this.game.eventBus.emit('selection:changed', { selectedIds, playerId });

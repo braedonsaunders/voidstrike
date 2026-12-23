@@ -7,7 +7,7 @@
 
 /** Meters around a unit that others keep out of. */
 const COLLISION_RADII: Record<string, number> = {
-  fabricator: 0.5,
+  fabricator: 0.6,
   trooper: 0.5,
   breacher: 0.7,
   vanguard: 0.5,
@@ -27,7 +27,7 @@ const COLLISION_RADII: Record<string, number> = {
   hunter: 1.5,
   kraken: 1.5,
 
-  attendant: 0.5,
+  attendant: 0.6,
   acolyte: 0.6,
   sentinel: 0.8,
   shade: 0.6,
@@ -44,7 +44,7 @@ const COLLISION_RADII: Record<string, number> = {
   prism: 1.6,
   citadel: 2.3,
 
-  grub: 0.5,
+  grub: 0.65,
   ripper: 0.5,
   spitter: 0.7,
   bloater: 0.6,

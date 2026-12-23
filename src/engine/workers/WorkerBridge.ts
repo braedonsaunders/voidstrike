@@ -302,9 +302,10 @@ export class WorkerBridge {
     this.eventBus.emit('command:issued', command);
   }
 
-  public setSelection(entityIds: number[], playerId: string): void {
+  /** `isChoice` is false when the player did nothing and some of the selected are gone. */
+  public setSelection(entityIds: number[], isChoice: boolean): void {
     this.post({ type: 'setSelection', entityIds });
-    this.eventBus.emit('selection:changed', { entityIds, playerId });
+    if (isChoice) this.eventBus.emit('selection:changed', { entityIds });
   }
 
   public setDebugSettings(settings: DebugSettings): void {

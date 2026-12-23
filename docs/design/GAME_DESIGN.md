@@ -46,7 +46,7 @@ build, survive and win. Everything about them is data in `public/data/factions/`
 | Unit          | Cost      | Supply | HP        | Armor | Speed | Range | Damage      | Role                                                                 |
 | ------------- | --------- | ------ | --------- | ----- | ----- | ----- | ----------- | -------------------------------------------------------------------- |
 | **Attendant** | 50m       | 1      | 20 + 20   | 0     | 4.8   | 1     | 5 × 0.7/s   | Gathers resources and opens the gates through which buildings arrive |
-| **Acolyte**   | 100m      | 2      | 80 + 50   | 0     | 3.9   | 1     | 13 × 0.83/s | Sturdy swordsman                                                     |
+| **Acolyte**   | 100m      | 2      | 80 + 45   | 0     | 3.9   | 1     | 12 × 0.83/s | Sturdy swordsman                                                     |
 | **Sentinel**  | 125m/50p  | 2      | 70 + 50   | 1     | 4.1   | 6     | 13 × 0.75/s | Hovering marksman                                                    |
 | **Shade**     | 125m/125p | 2      | 40 + 80   | 1     | 4.2   | 1     | 45 × 0.6/s  | Assassin that is always cloaked                                      |
 | **Arbiter**   | 50m/150p  | 2      | 40 + 60   | 0     | 3.4   | 6     | 8 × 0.6/s   | Psionic sage                                                         |
@@ -91,8 +91,8 @@ build, survive and win. Everything about them is data in `public/data/factions/`
 | Unit            | Cost      | Supply | HP  | Armor | Speed | Range | Damage      | Role                                                          |
 | --------------- | --------- | ------ | --- | ----- | ----- | ----- | ----------- | ------------------------------------------------------------- |
 | **Grub**        | 50m       | 1      | 40  | 0     | 4.8   | 1     | 5 × 0.7/s   | Gathers resources and grows into buildings                    |
-| **Ripper**      | 50m for 2 | 1      | 25  | 0     | 5.2   | 1     | 4 × 0.9/s   | Fast claws that hatch in pairs                                |
-| **Spitter**     | 75m/25p   | 1      | 75  | 0     | 4.4   | 5     | 9 × 0.75/s  | Sprays acid at ground and air                                 |
+| **Ripper**      | 50m for 2 | 1      | 28  | 0     | 5.2   | 1     | 4 × 0.9/s   | Fast claws that hatch in pairs                                |
+| **Spitter**     | 75m/25p   | 1      | 80  | 0     | 4.4   | 5     | 9 × 0.75/s  | Sprays acid at ground and air                                 |
 | **Bloater**     | 25m/25p   | 0.5    | 30  | 0     | 4.9   | 1     | 30 × 1/s    | Runs at the enemy and bursts, dissolving everything around it |
 | **Stalker**     | 100m/75p  | 2      | 110 | 1     | 4.3   | 6     | 18 × 0.6/s  | Ambusher that strikes from under the ground                   |
 | **Ravager**     | 125m/100p | 3      | 140 | 1     | 3.4   | 8     | 20 × 0.55/s | Living artillery                                              |
