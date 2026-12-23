@@ -1,5 +1,6 @@
 'use client';
 
+import { Maximize, Minimize } from 'lucide-react';
 import { useEffect, memo } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore, isAnyMenuOpen, type GameOverlayType } from '@/store/uiStore';
@@ -108,6 +109,8 @@ export const HUD = memo(function HUD() {
   const showFirstSteps = useUIStore((state) => state.showFirstSteps);
   const activeOverlay = useUIStore((state) => state.overlaySettings.activeOverlay);
   const consoleEnabled = useUIStore((state) => state.consoleEnabled);
+  const isFullscreen = useUIStore((state) => state.isFullscreen);
+  const toggleFullscreen = useUIStore((state) => state.toggleFullscreen);
   const setFullscreen = useUIStore((state) => state.setFullscreen);
   const anyMenuOpen = useUIStore(isAnyMenuOpen);
   const isBattleSimulator = useGameSetupStore((state) => state.isBattleSimulator);
@@ -154,6 +157,14 @@ export const HUD = memo(function HUD() {
             title="F10"
           >
             Menu
+          </button>
+          <button
+            onClick={toggleFullscreen}
+            className="menu-button !p-2"
+            aria-label={isFullscreen ? 'Leave full screen' : 'Full screen'}
+            title={isFullscreen ? 'Leave full screen' : 'Full screen'}
+          >
+            {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
           </button>
           <IdleWorkerButton />
           <ConnectionIndicator />

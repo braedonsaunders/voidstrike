@@ -392,6 +392,7 @@ export type MainToWorkerMessage =
   | { type: 'pause' }
   | { type: 'resume' }
   | { type: 'setGameSpeed'; multiplier: number }
+  | { type: 'startSpectating' }
   | { type: 'command'; command: GameCommand }
   | { type: 'setSelection'; entityIds: number[] }
   | { type: 'setDebugSettings'; settings: DebugSettings }

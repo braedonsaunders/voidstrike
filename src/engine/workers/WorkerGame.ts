@@ -164,6 +164,7 @@ export class WorkerGame extends GameCore {
   private selectedEntityIds: ReadonlySet<number> = new Set();
   private readonly rememberedBuildings = new Map<number, BuildingRenderState>();
   private sentFogVersion = -1;
+  private isSpectating = false;
   private hasSpawnedEntities = false;
   private readonly invinciblePlayers = new Set<string>();
   private readonly fastBuilders = new Set<string>();
@@ -748,15 +749,27 @@ export class WorkerGame extends GameCore {
     this.sendEvents();
   }
 
+  /** From now on, whoever is at the screen only watches. Has no effect on the match. */
+  public startSpectating(): void {
+    this.isSpectating = true;
+    this.forceRenderStateUpdate();
+  }
+
+  /** Those who watch see everything. Nobody explores the map for them. */
+  private hasFog(): boolean {
+    const isWatching = this.isSpectating || !this.playerTeams.has(this.config.playerId);
+    return this.config.fogOfWar && !isWatching;
+  }
+
   private isHiddenByFog(ownerId: string, x: number, y: number): boolean {
-    if (this.isFriendly(ownerId) || !this.config.fogOfWar) return false;
+    if (!this.hasFog() || this.isFriendly(ownerId)) return false;
     return !this.visionSystem.isVisible(x, y);
   }
 
   /** Whether the local player sees everything about a player's units. */
   private isFriendly(ownerId: string): boolean {
     const viewer = this.config.playerId;
-    if (ownerId === viewer || !this.playerTeams.has(viewer)) return true;
+    if (ownerId === viewer || this.isSpectating || !this.playerTeams.has(viewer)) return true;
     const team = this.getPlayerTeam(viewer);
     return team !== 0 && team === this.getPlayerTeam(ownerId);
   }
@@ -764,7 +777,8 @@ export class WorkerGame extends GameCore {
   private sendRenderState(): void {
     const fogVersion = this.visionSystem.getVersion();
     const hasNewFog = fogVersion !== this.sentFogVersion;
-    this.sentFogVersion = this.config.fogOfWar ? fogVersion : -1;
+    const hasFog = this.hasFog();
+    this.sentFogVersion = hasFog ? fogVersion : -1;
 
     this.post({
       type: 'renderState',
@@ -778,7 +792,7 @@ export class WorkerGame extends GameCore {
         projectiles: this.collectProjectileRenderState(),
         watchTowers: this.visionSystem.getWatchTowers(),
         territory: this.collectTerritory(),
-        fog: !this.config.fogOfWar ? null : hasNewFog ? this.visionSystem.copyGrid() : undefined,
+        fog: !hasFog ? null : hasNewFog ? this.visionSystem.copyGrid() : undefined,
         playerResources: this.playerResources,
       },
     });
