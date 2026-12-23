@@ -76,6 +76,7 @@ export interface GpuInfo {
 // ============================================
 
 const GRAPHICS_SETTINGS_KEY = 'voidstrike_graphics_settings';
+const FIRST_STEPS_KEY = 'voidstrike_first_steps_done';
 const AUDIO_SETTINGS_KEY = 'voidstrike_audio_settings';
 
 interface AudioSettings {
@@ -94,6 +95,24 @@ type SavedAudioState = AudioSettings & { version: number };
 /** Raised when settings are added or change their meaning. Older ones are dropped. */
 const SETTINGS_VERSION = 3;
 const AUDIO_SETTINGS_VERSION = 1;
+
+function rememberFirstSteps(areDone: boolean): void {
+  try {
+    if (areDone) localStorage.setItem(FIRST_STEPS_KEY, 'true');
+    else localStorage.removeItem(FIRST_STEPS_KEY);
+  } catch (e) {
+    debugInitialization.warn('Failed to remember the first steps:', e);
+  }
+}
+
+function areFirstStepsDone(): boolean {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return true;
+  try {
+    return localStorage.getItem(FIRST_STEPS_KEY) !== null;
+  } catch {
+    return true;
+  }
+}
 
 function saveGraphicsSettings(settings: GraphicsSettings): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
@@ -237,6 +256,8 @@ export interface UIState {
   showOptionsMenu: boolean;
   showOverlayMenu: boolean;
   showPlayerStatus: boolean;
+  /** Tasks for a first match, until all have been done. */
+  showFirstSteps: boolean;
 
   // Notifications
   notifications: Notification[];
@@ -341,6 +362,7 @@ export interface UIState {
   setShowOptionsMenu: (show: boolean) => void;
   setShowOverlayMenu: (show: boolean) => void;
   setShowPlayerStatus: (show: boolean) => void;
+  setShowFirstSteps: (show: boolean) => void;
   closeAllMenus: () => void;
   // Overlay settings actions
   setActiveOverlay: (overlay: GameOverlayType) => void;
@@ -363,6 +385,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   showOptionsMenu: false,
   showOverlayMenu: false,
   showPlayerStatus: false,
+  showFirstSteps: !areFirstStepsDone(),
   notifications: [],
   tooltipContent: null,
   tooltipPosition: null,
@@ -591,6 +614,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   setShowOptionsMenu: (show: boolean) => set({ showOptionsMenu: show }),
   setShowOverlayMenu: (show: boolean) => set({ showOverlayMenu: show }),
   setShowPlayerStatus: (show: boolean) => set({ showPlayerStatus: show }),
+  setShowFirstSteps: (show: boolean) => {
+    rememberFirstSteps(!show);
+    set({ showFirstSteps: show });
+  },
   closeAllMenus: () =>
     set({
       showOptionsMenu: false,

@@ -122,6 +122,14 @@ export const GameMenu = memo(function GameMenu() {
         >
           Players
         </MenuButton>
+        {!isBattleSimulator && localPlayerId && (
+          <MenuButton
+            onClick={() => ui.setShowFirstSteps(!ui.showFirstSteps)}
+            value={onOff(ui.showFirstSteps)}
+          >
+            First steps
+          </MenuButton>
+        )}
         {GAME_OVERLAYS.filter((overlay) => overlay !== 'none').map((overlay) => (
           <MenuButton
             key={overlay}
