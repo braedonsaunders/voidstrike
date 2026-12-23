@@ -58,6 +58,7 @@ import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { temporalReproject } from 'three/addons/tsl/display/TemporalReprojectNode.js';
 import type { GraphicsSettings } from '@/data/graphicsSettings';
 import { setSceneDepth } from '../effects/sceneDepth';
+import { COVER_LAYER } from '../layers';
 import { createFogOfWarPass, type FogOfWarPass } from './FogOfWarPass';
 
 /** Only light brighter than this blooms, which is what glows and what the sun glints off. */
@@ -106,6 +107,7 @@ export class GameRenderPipeline {
   private readonly passes: THREE.PassNode[] = [];
   private readonly effects: Disposable[] = [];
   private overlayPass: THREE.PassNode | null = null;
+  private resolutionShare = 1;
   private fogOfWar: FogOfWarPass | null = null;
   /** Stays still while the temporal filter shakes the other one by fractions of a pixel. */
   private readonly steadyCamera = new THREE.PerspectiveCamera();
@@ -197,9 +199,15 @@ export class GameRenderPipeline {
   /** Screens with large pixels show every one that is missing, and are quick to fill. */
   private getRenderScale(): number {
     const { renderScale } = this.settings;
-    return this.renderer.getPixelRatio() < SHARP_SCREEN
-      ? Math.min(1, renderScale * 1.2)
-      : renderScale;
+    const wanted =
+      this.renderer.getPixelRatio() < SHARP_SCREEN ? Math.min(1, renderScale * 1.2) : renderScale;
+    return wanted * this.resolutionShare;
+  }
+
+  /** Draw only this share of the width and height that was asked for, 0-1. */
+  public setResolutionShare(share: number): void {
+    this.resolutionShare = share;
+    this.updateResolution();
   }
 
   /** Call when the renderer has got another size or pixel ratio. */
@@ -220,6 +228,9 @@ export class GameRenderPipeline {
       settings.ambientOcclusion || settings.globalIllumination || settings.reflections;
 
     const beauty = this.createPass();
+    const everything = new THREE.Layers();
+    everything.enable(COVER_LAYER);
+    beauty.setLayers(everything);
     const prePass = needsPrePass ? this.createPrePass() : null;
     if (prePass) {
       this.addIndirectLight(beauty, prePass);

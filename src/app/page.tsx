@@ -4,7 +4,7 @@ import { Maximize, Minimize, Volume2, VolumeX } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MUSIC_BUTTON_ATTRIBUTE, MusicPlayer } from '@/audio/MusicPlayer';
 import { TitleLogo } from '@/components/home/TitleLogo';
 import { InstallAppButton } from '@/components/pwa/InstallPrompt';
@@ -32,6 +32,7 @@ export default function Home() {
   const [hasMounted, setHasMounted] = useState(false);
   const [isIntro, setIsIntro] = useState(true);
   const [hasBattle, setHasBattle] = useState<boolean | null>(null);
+  const openedAt = useRef(0);
   const router = useRouter();
   const startBattleSimulator = useGameSetupStore((state) => state.startBattleSimulator);
   const isMusicWanted = useUIStore((state) => state.musicEnabled);
@@ -61,7 +62,9 @@ export default function Home() {
   // Anyone who has seen it before can go straight to the menu
   useEffect(() => {
     const end = (): void => setIsIntro(false);
-    const timer = window.setTimeout(end, hasBattle === null ? LONGEST_INTRO_MS : SHORTEST_INTRO_MS);
+    openedAt.current ||= performance.now();
+    const length = hasBattle === null ? LONGEST_INTRO_MS : SHORTEST_INTRO_MS;
+    const timer = window.setTimeout(end, openedAt.current + length - performance.now());
     window.addEventListener('pointerdown', end);
     window.addEventListener('keydown', end);
     return () => {
@@ -88,10 +91,10 @@ export default function Home() {
       data-intro={isIntro}
       className="race-theme home-page relative h-screen overflow-hidden bg-black"
     >
-      <div className="home-void" />
+      {(isIntro || !hasBattle) && <div className="home-void" />}
       {/* Only for those who cannot see the battle, or asked for less movement */}
       {hasBattle === false && <KeyArt name="home" focus="70% 50%" />}
-      <HomeStage onSettled={setHasBattle} />
+      <HomeStage isShown={!isIntro} onSettled={setHasBattle} />
       <div className="home-shade" />
 
       <nav className="absolute right-6 top-6 flex gap-2">

@@ -16,6 +16,7 @@ import type { EventBus } from '@/engine/core/EventBus';
 import { RTSCamera } from '@/rendering/Camera';
 import { TerrainGrid } from '@/rendering/Terrain';
 import { EnvironmentManager } from '@/rendering/EnvironmentManager';
+import { AdaptiveResolution } from '@/rendering/AdaptiveResolution';
 import { AutoQuality } from '@/rendering/AutoQuality';
 import { EntityRenderer } from '@/rendering/EntityRenderer';
 import { MapOverlay } from '@/rendering/MapOverlay';
@@ -140,6 +141,7 @@ export function useWebGPURenderer({
   const lastMeasureRef = useRef(0);
   const portraitRef = useRef<Portrait | null>(null);
   const autoQualityRef = useRef<AutoQuality | null>(null);
+  const adaptiveResolutionRef = useRef<AdaptiveResolution | null>(null);
   const accumulatedTrianglesRef = useRef<number>(0);
   const accumulatedDrawCallsRef = useRef<number>(0);
 
@@ -227,7 +229,10 @@ export function useWebGPURenderer({
       const getEventBus = (): EventBus => eventBusRef?.current ?? game.eventBus;
 
       try {
-        autoQualityRef.current = loadGraphicsSettings() ? null : new AutoQuality(DEFAULT_PRESET);
+        // Whoever chose their graphics gets exactly what they chose
+        const isUndecided = loadGraphicsSettings() === null;
+        autoQualityRef.current = isUndecided ? new AutoQuality(DEFAULT_PRESET) : null;
+        adaptiveResolutionRef.current = isUndecided ? new AdaptiveResolution() : null;
         const { graphicsSettings } = useUIStore.getState();
         const renderContext = await createWebGPURenderer({
           canvas,
@@ -470,6 +475,9 @@ export function useWebGPURenderer({
       threeCamera.updateMatrixWorld();
 
       AudioManager.updateListener(threeCamera, camera.target);
+
+      const share = adaptiveResolutionRef.current?.measure(deltaTime) ?? null;
+      if (share !== null) renderPipelineRef.current?.setResolutionShare(share);
 
       const deltaSeconds = deltaTime / 1000;
       entityRendererRef.current?.update(deltaSeconds, threeCamera);

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { SHADOW_LAYER } from '../layers';
 import { isPlaceholder, type ModelLevel } from './ModelLibrary';
 import { INSTANCE_SLOTS } from './ModelMaterial';
 
@@ -62,6 +63,7 @@ const _still: Motion = {
  */
 export class ModelBatch {
   private mesh!: THREE.Mesh<THREE.InstancedBufferGeometry>;
+  private shadow!: THREE.Mesh<THREE.InstancedBufferGeometry>;
   private buffer!: THREE.InstancedInterleavedBuffer;
   private readonly motions = new Map<number, Motion>();
   private count = 0;
@@ -76,15 +78,28 @@ export class ModelBatch {
   }
 
   private allocate(capacity: number): void {
-    const old = this.mesh as THREE.Mesh<THREE.InstancedBufferGeometry> | undefined;
+    const isLarger = this.mesh !== undefined;
     const values = new Float32Array(capacity * STRIDE);
-    if (old) values.set(this.buffer.array);
+    if (isLarger) values.set(this.buffer.array);
     this.buffer = new THREE.InstancedInterleavedBuffer(values, STRIDE);
 
-    // Shares the vertices, but brings its own values per instance
+    const old = isLarger ? [this.mesh, this.shadow] : [];
+    this.mesh = this.createMesh(this.level);
+    this.mesh.receiveShadow = true;
+    this.mesh.renderOrder = this.renderOrder;
+    this.shadow = this.createMesh(this.level.shadow ?? this.level);
+    this.shadow.castShadow = true;
+    this.shadow.layers.set(SHADOW_LAYER);
+    this.scene.add(this.mesh, this.shadow);
+    for (const { geometry } of old) geometry.dispose();
+    this.scene.remove(...old);
+  }
+
+  /** Shares the vertices, but brings its own values per instance. */
+  private createMesh({ geometry: shape, material }: ModelLevel): typeof this.mesh {
     const geometry = new THREE.InstancedBufferGeometry();
-    geometry.index = this.level.geometry.index;
-    for (const [name, attribute] of Object.entries(this.level.geometry.attributes)) {
+    geometry.index = shape.index;
+    for (const [name, attribute] of Object.entries(shape.attributes)) {
       geometry.setAttribute(name, attribute);
     }
     INSTANCE_SLOTS.forEach((name, slot) => {
@@ -93,18 +108,11 @@ export class ModelBatch {
         new THREE.InterleavedBufferAttribute(this.buffer, FLOATS_PER_SLOT, slot * FLOATS_PER_SLOT)
       );
     });
-
-    this.mesh = new THREE.Mesh(geometry, this.level.material);
-    this.mesh.castShadow = true;
-    this.mesh.receiveShadow = true;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.matrixAutoUpdate = false;
     // The renderers only add what is in view
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = this.renderOrder;
-    this.scene.add(this.mesh);
-    if (old) {
-      this.scene.remove(old);
-      old.geometry.dispose();
-    }
+    mesh.frustumCulled = false;
+    return mesh;
   }
 
   public begin(): void {
@@ -164,8 +172,10 @@ export class ModelBatch {
   }
 
   public end(): void {
-    this.mesh.geometry.instanceCount = this.count;
-    this.mesh.visible = this.count > 0;
+    for (const mesh of [this.mesh, this.shadow]) {
+      mesh.geometry.instanceCount = this.count;
+      mesh.visible = this.count > 0;
+    }
     if (this.motions.size > this.count * 2 + START_CAPACITY) this.forgetAbsent();
     if (this.count === 0) return;
     this.buffer.clearUpdateRanges();
@@ -180,8 +190,9 @@ export class ModelBatch {
   }
 
   public dispose(): void {
-    this.scene.remove(this.mesh);
+    this.scene.remove(this.mesh, this.shadow);
     this.mesh.geometry.dispose();
+    this.shadow.geometry.dispose();
   }
 }
 

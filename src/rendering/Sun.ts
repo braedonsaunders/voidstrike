@@ -10,6 +10,7 @@ import {
 } from 'three/tsl';
 import type { GraphicsQuality } from '@/data/graphicsSettings';
 import type { BiomeLight } from './Biomes';
+import { SHADOW_LAYER } from './layers';
 
 interface ShadowQuality {
   mapSize: number;
@@ -67,6 +68,7 @@ export class Sun {
     this.light = new THREE.DirectionalLight(settings.sunColor, settings.sunIntensity);
     this.light.castShadow = true;
     this.light.shadow.autoUpdate = false;
+    this.light.shadow.camera.layers.enable(SHADOW_LAYER);
     this.light.shadow.intensity = SHADOW_STRENGTH;
     this.light.shadow.bias = -0.0004;
     this.light.position.copy(this.direction).multiplyScalar(SUN_DISTANCE);

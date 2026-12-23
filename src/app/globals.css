@@ -211,6 +211,7 @@
   font-size: clamp(40px, 6.6vw, 104px);
   transform-origin: 0 0;
   transition: transform 1.25s cubic-bezier(0.65, 0, 0.15, 1);
+  will-change: transform;
 
   /* From its corner to the middle of the screen */
   &[data-centered='true'] {
@@ -228,7 +229,7 @@
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.02em;
-  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 0.7)) drop-shadow(0 0 26px rgb(255 120 40 / 0.45));
+  isolation: isolate;
 }
 
 .title-letter {
@@ -255,24 +256,42 @@
   }
 }
 
-/* Light that runs over the letters now and then */
+/* Lights up now and then. Only its opacity changes, which needs no drawing */
 .title-sheen {
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 44%, white 50%, transparent 56%) 130% 0 / 300%
-    100% no-repeat;
+  background: linear-gradient(100deg, transparent 12%, white 38%, white 52%, transparent 80%);
   background-clip: text;
   color: transparent;
-  animation: title-sheen 5.5s ease-in-out 1.5s infinite;
+  opacity: 0;
+  animation: title-sheen 5.5s ease-in-out 1.6s infinite;
 }
 
 @keyframes title-sheen {
-  0% {
-    background-position: 130% 0;
+  12% {
+    opacity: 0.85;
   }
-  32%,
+  30%,
   100% {
-    background-position: -30% 0;
+    opacity: 0;
+  }
+}
+
+/* A glow that is drawn once. As a filter it would be worked out anew in every frame */
+.title-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: transparent;
+  text-shadow:
+    0 2px 2px rgb(0 0 0 / 0.7),
+    0 0 26px rgb(255 120 40 / 0.5);
+  animation: title-glow 0.8s ease-out 0.5s both;
+}
+
+@keyframes title-glow {
+  from {
+    opacity: 0;
   }
 }
 
@@ -339,7 +358,7 @@
 @keyframes title-genre {
   from {
     opacity: 0;
-    letter-spacing: 0.9em;
+    transform: translateY(-0.5em);
   }
 }
 
@@ -347,6 +366,7 @@
   .home-void,
   .title-letter,
   .title-sheen,
+  .title-glow,
   .title-strike,
   .title-line,
   .title-genre {

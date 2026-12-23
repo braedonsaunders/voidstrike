@@ -157,7 +157,7 @@ function Standings() {
             </span>
             <span className="w-12 font-mono text-white/80">{value}</span>
             <span className="w-24 text-white/60">{workers} workers</span>
-            <span className="w-24 text-white/60">{buildings} buildings</span>
+            <span className="w-24 whitespace-nowrap text-white/60">{buildings} buildings</span>
             {players.length < 4 && (
               <span className="flex gap-1 overflow-hidden">
                 {army.map(({ id: unitId, members }) => (
