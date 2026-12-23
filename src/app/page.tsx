@@ -144,6 +144,9 @@ export default function Home() {
             <span>Map Editor</span>
             <small>Build your own battlefield</small>
           </button>
+          <p className="hidden text-sm text-amber-200/90 pointer-coarse:block">
+            Made for a mouse and a keyboard, so best played on a computer.
+          </p>
         </nav>
       </div>
     </main>
