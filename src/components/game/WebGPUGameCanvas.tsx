@@ -29,13 +29,16 @@
  */
 
 import { loadGroundTextures } from '@/rendering/groundTextures';
+import { RACES } from '@/data/races';
+import { initializeDefinitions } from '@/engine/definitions/bootstrap';
+import { getMatchModels } from '@/rendering/models/matchModels';
 import { getModelProgress, loadModels } from '@/rendering/models/ModelLibrary';
 import { NO_WEBGPU_MESSAGE, requestAdapter } from '@/rendering/tsl/WebGPURenderer';
 import { useRef, useEffect, useMemo } from 'react';
 
 import { RenderStateWorldAdapter } from '@/engine/workers';
 import { useGameStore } from '@/store/gameStore';
-import { useGameSetupStore } from '@/store/gameSetupStore';
+import { getPlayedRaces, useGameSetupStore } from '@/store/gameSetupStore';
 import { InputManager, type InputContext } from '@/engine/input';
 import { SelectionBox } from './SelectionBox';
 import { useHover } from './hooks/useHover';
@@ -157,12 +160,20 @@ export function WebGPUGameCanvas() {
 
         setProgress(10, 'Loading 3D models');
 
+        await initializeDefinitions();
+        const { playerSlots, isBattleSimulator } = useGameSetupStore.getState();
+        // The simulator lets players fight with everything
+        const races = isBattleSimulator ? RACES.map(({ id }) => id) : getPlayedRaces(playerSlots);
+        const needed = getMatchModels(races, currentMap);
         const progressTimer = setInterval(
-          () => setProgress(10 + getModelProgress() * 40, 'Loading 3D models'),
+          () => setProgress(10 + getModelProgress(needed) * 40, 'Loading 3D models'),
           100
         );
         try {
-          await Promise.all([loadModels(), loadGroundTextures(currentMap.biome ?? 'grassland')]);
+          await Promise.all([
+            loadModels(needed),
+            loadGroundTextures(currentMap.biome ?? 'grassland'),
+          ]);
         } finally {
           clearInterval(progressTimer);
         }

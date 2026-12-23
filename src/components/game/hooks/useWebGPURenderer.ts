@@ -154,6 +154,7 @@ export function useWebGPURenderer({
     const { maxPixelRatio } = useUIStore.getState().graphicsSettings;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     renderer.setSize(width, height, false);
+    renderPipelineRef.current?.updateResolution();
     cameraRef.current.setScreenDimensions(width, height);
   }, [containerRef]);
 

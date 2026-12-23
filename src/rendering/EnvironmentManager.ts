@@ -37,9 +37,11 @@ export class EnvironmentManager {
     private readonly scene: THREE.Scene,
     renderer: THREE.WebGPURenderer,
     private readonly map: MapData,
-    settings: GraphicsSettings
+    settings: GraphicsSettings,
+    /** Another time of day than usual. */
+    mood: Partial<Pick<BiomeConfig, 'light' | 'haze' | 'weather'>> = {}
   ) {
-    this.biome = BIOMES[map.biome || 'grassland'];
+    this.biome = { ...BIOMES[map.biome || 'grassland'], ...mood };
     // The fog at the map's edges fades into this
     scene.background = getBorderColor(this.biome.haze.color);
 
@@ -88,6 +90,11 @@ export class EnvironmentManager {
     this.groundCover.update(focus);
     this.borderFog.update(gameTime);
     this.decorations.update(camera, this.detailDistance);
+  }
+
+  /** For views that never get to see where the map ends. */
+  public removeBorder(): void {
+    this.borderFog.mesh.removeFromParent();
   }
 
   public getSunDirection(): THREE.Vector3 {

@@ -64,6 +64,9 @@ import { createFogOfWarPass, type FogOfWarPass } from './FogOfWarPass';
 const BLOOM_THRESHOLD = 1;
 const BLOOM_RADIUS = 0.55;
 
+/** Pixel ratio from which on single pixels cannot be seen. */
+const SHARP_SCREEN = 1.5;
+
 /** What gives the tone mapping its punch, on top of what the player sets. */
 const FILM_EXPOSURE = 1.3;
 const FILM_SATURATION = 1.22;
@@ -154,7 +157,7 @@ export class GameRenderPipeline {
 
   public getRenderResolution(): Resolution {
     const { width, height } = this.getDisplayResolution();
-    const { renderScale } = this.settings;
+    const renderScale = this.getRenderScale();
     return { width: Math.round(width * renderScale), height: Math.round(height * renderScale) };
   }
 
@@ -182,12 +185,25 @@ export class GameRenderPipeline {
     this.uSaturation.value = settings.saturation;
     this.uContrast.value = settings.contrast;
     this.uVignette.value = settings.vignette;
-    for (const scenePass of this.passes) scenePass.setResolutionScale(settings.renderScale);
+    this.updateResolution();
+  }
+
+  /** Screens with large pixels show every one that is missing, and are quick to fill. */
+  private getRenderScale(): number {
+    const { renderScale } = this.settings;
+    return this.renderer.getPixelRatio() < SHARP_SCREEN
+      ? Math.min(1, renderScale * 1.2)
+      : renderScale;
+  }
+
+  /** Call when the renderer has got another size or pixel ratio. */
+  public updateResolution(): void {
+    for (const scenePass of this.passes) scenePass.setResolutionScale(this.getRenderScale());
   }
 
   private createPass(): THREE.PassNode {
     const scenePass = pass(this.scene, this.camera, { samples: 0 });
-    scenePass.setResolutionScale(this.settings.renderScale);
+    scenePass.setResolutionScale(this.getRenderScale());
     this.passes.push(scenePass);
     return scenePass;
   }

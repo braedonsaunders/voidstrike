@@ -15,7 +15,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ALL_MAPS, findMap, useCustomMaps } from '@/data/maps';
-import { RACES } from '@/data/races';
 import { useGameSetupStore, type PlayerSlot } from '@/store/gameSetupStore';
 import { KeyArt } from '@/components/ui/KeyArt';
 import { InstallAppButton } from '@/components/pwa/InstallPrompt';
@@ -23,17 +22,23 @@ import { LobbyBrowser } from '@/components/lobby/LobbyBrowser';
 import { getStartGameButtonState } from './getStartGameButtonState';
 
 // Extracted components
-import { MapPreview, PlayerSlotRow, SettingSelect, JoinLobbyModal } from '@/components/game-setup';
+import {
+  MapPreview,
+  PlayerSlotRow,
+  RaceCards,
+  SettingSelect,
+  JoinLobbyModal,
+} from '@/components/game-setup';
 
 // Extracted hooks
 import { useGameSetupMusic } from '@/hooks/useGameSetupMusic';
+import { usePreloadModels } from '@/hooks/usePreloadModels';
 import { useLobbySync } from '@/hooks/useLobbySync';
 import { useGameStart } from '@/hooks/useGameStart';
 
 const ICON_BUTTON =
   'flex h-9 w-9 items-center justify-center rounded-md bg-white/10 transition-colors hover:bg-white/20';
-const HEADER_BUTTON =
-  'rounded-md bg-white/10 px-4 py-2 text-sm transition-colors hover:bg-white/20 disabled:opacity-40';
+const HEADER_BUTTON = 'menu-button !px-4 !py-2 !text-[13px] disabled:opacity-40';
 const FIELD =
   'rounded-md border border-white/15 bg-black/40 px-3 py-1.5 text-sm placeholder:text-white/40 focus:border-accent-bright focus:outline-hidden';
 
@@ -56,9 +61,11 @@ function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className={`rounded-lg bg-black/45 p-4 backdrop-blur-md ${className}`}>
+    <section className={`setup-panel p-4 ${className}`}>
       <div className="mb-3 flex shrink-0 items-center justify-between gap-4">
-        <h2 className="shrink-0 font-display text-base">{title}</h2>
+        <h2 className="console-readout shrink-0 font-display text-[15px] font-semibold tracking-wide">
+          {title}
+        </h2>
         {action}
       </div>
       {children}
@@ -81,6 +88,7 @@ export default function GameSetupPage() {
 
   // Music and fullscreen
   const { musicEnabled, isFullscreen, handleMusicToggle, toggleFullscreen } = useGameSetupMusic();
+  usePreloadModels();
 
   // Lobby sync (multiplayer)
   const {
@@ -161,7 +169,6 @@ export default function GameSetupPage() {
   const ownSlot = isGuestMode
     ? displayPlayerSlots.find(({ id }) => id === mySlotId)
     : playerSlots.find(({ type, isGuest }) => type === 'human' && !isGuest);
-  const ownRace = RACES.find(({ id }) => id === ownSlot?.faction);
   const startGameButtonState = getStartGameButtonState({
     activePlayerCount,
     connectedGuestCount,
@@ -214,7 +221,7 @@ export default function GameSetupPage() {
   }, [playerName, firstSlotId, firstSlotName, isGuestMode, setPlayerSlotName]);
 
   return (
-    <main className="relative h-screen text-white">
+    <main data-race={ownSlot?.faction} className="race-theme relative h-screen text-white">
       <KeyArt key={displayMap.biome} name={`loading_${displayMap.biome}`}>
         <div className="absolute inset-0 bg-black/70" />
       </KeyArt>
@@ -273,16 +280,19 @@ export default function GameSetupPage() {
 
         <div className="grid min-h-0 flex-1 content-start gap-6 lg:content-stretch lg:grid-rows-[minmax(0,1fr)] overflow-y-auto pb-4 lg:grid-cols-[1fr_24rem] xl:grid-cols-[1fr_27rem] lg:overflow-hidden">
           <div className="flex flex-col gap-4 lg:min-h-0" aria-label="Match">
+            {ownSlot && (
+              <RaceCards
+                race={ownSlot.faction}
+                isReadOnly={false}
+                onChange={(race) => {
+                  if (isGuestMode) chooseRace(race);
+                  else setPlayerSlotFaction(ownSlot.id, race);
+                }}
+              />
+            )}
             <Panel
               title={`Players ${displayActivePlayerCount}/${displayMap.maxPlayers}`}
               className="flex flex-col lg:min-h-0 lg:flex-1"
-              action={
-                ownRace && (
-                  <p className="text-right text-sm text-white/60">
-                    <span className="text-white">{ownRace.name}:</span> {ownRace.description}
-                  </p>
-                )
-              }
             >
               <ul className="space-y-1.5 lg:short:space-y-1 lg:min-h-0 lg:overflow-y-auto">
                 {displayPlayerSlots.map((slot, index) => (
@@ -366,7 +376,7 @@ export default function GameSetupPage() {
                       onChange={(event) => setFogOfWar(event.target.checked)}
                       className="peer sr-only"
                     />
-                    <span className="relative my-1.5 h-5 w-9 rounded-full bg-white/20 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-accent peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-white" />
+                    <span className="relative my-1.5 h-5 w-9 rounded-full bg-white/20 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-(--console-glow) peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-white" />
                   </label>
                 </div>
               </Panel>
@@ -491,7 +501,7 @@ export default function GameSetupPage() {
               <button
                 onClick={handleStartGame}
                 disabled={startGameButtonState.disabled}
-                className="shrink-0 rounded-md bg-accent px-10 py-3.5 font-display text-base font-semibold tracking-wide transition-colors hover:bg-accent-bright disabled:pointer-events-none disabled:opacity-40"
+                className="menu-button menu-button-primary shrink-0 !px-14 !py-4 !text-[19px] font-semibold disabled:pointer-events-none disabled:opacity-40"
               >
                 Start Game
               </button>

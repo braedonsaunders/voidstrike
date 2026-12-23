@@ -51,8 +51,8 @@ export function usePublicLobbies(): { lobbies: PublicLobby[]; isSearching: boole
 
     const cleanup = setInterval(() => {
       const oldest = Date.now() / 1000 - MAX_AGE_SECONDS;
-      setListings((known) =>
-        new Map([...known].filter(([, { updatedAt }]) => updatedAt >= oldest))
+      setListings(
+        (known) => new Map([...known].filter(([, { updatedAt }]) => updatedAt >= oldest))
       );
     }, CLEANUP_INTERVAL_MS);
     const search = setTimeout(() => setIsSearching(false), SEARCH_TIME_MS);

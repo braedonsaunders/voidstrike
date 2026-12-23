@@ -12,6 +12,7 @@ import {
   mix,
   normalGeometry,
   normalLocal,
+  normalMap,
   normalView,
   normalWorld,
   positionGeometry,
@@ -85,6 +86,11 @@ export interface ModelLook {
 
 /** Small things have to stand out from the ground they are on. */
 const BRIGHTNESS = 1.35;
+/**
+ * Textures pick their size for the resolution that is drawn. The temporal filter turns
+ * several such frames into a sharper one, which has room for more detail.
+ */
+const SHARPER = float(-0.8);
 const EDGE_LIGHT = vec3(0.75, 0.95, 1.3);
 const REVEAL_COLOR = vec3(1, 0.5, 0.12);
 const SHIELD_COLOR = vec3(0.1, 0.9, 1);
@@ -134,8 +140,8 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
   }
 
   private buildNodes(maps: ModelMaps, look: ModelLook): void {
-    const texel = maps.color ? texture(maps.color) : vec4(0.6, 0.6, 0.62, 1);
-    const surface = maps.surface ? texture(maps.surface) : vec4(0, 0.7, 0.1, 1);
+    const texel = maps.color ? texture(maps.color).bias(SHARPER) : vec4(0.6, 0.6, 0.62, 1);
+    const surface = maps.surface ? texture(maps.surface).bias(SHARPER) : vec4(0, 0.7, 0.1, 1);
     const tint = look.tint ?? new THREE.Color(1, 1, 1);
     const plain = texel.rgb.mul(vec3(tint.r, tint.g, tint.b)).mul(BRIGHTNESS);
     let color: THREE.Node<'vec3'> = plain;
@@ -251,7 +257,7 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
     this.emissiveNode = light;
     this.roughnessNode = roughness;
     this.metalnessNode = metalness;
-    if (maps.normal) this.normalMap = maps.normal;
+    if (maps.normal) this.normalNode = normalMap(texture(maps.normal).bias(SHARPER));
     if (look.sway) {
       this.sway = look.sway;
       this.positionNode = swayed(positionLocal, look.sway, uTime);

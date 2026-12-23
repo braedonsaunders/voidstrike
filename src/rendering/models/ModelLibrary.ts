@@ -30,12 +30,10 @@ const PARALLEL_DOWNLOADS = 8;
 const USED_ATTRIBUTES = new Set(['position', 'normal', 'uv', 'skinIndex', 'skinWeight']);
 
 const models = new Map<string, Model>();
-let loading: Promise<void> | null = null;
-let progress = 0;
 
 function readMaps(material: THREE.Material): ModelMaps {
   const { map, normalMap, roughnessMap } = material as THREE.MeshStandardMaterial;
-  for (const used of [map, normalMap, roughnessMap]) if (used) used.anisotropy = 4;
+  for (const used of [map, normalMap, roughnessMap]) if (used) used.anisotropy = 8;
   return { color: map, normal: normalMap, surface: roughnessMap };
 }
 
@@ -93,37 +91,48 @@ function bakeTransform(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): v
   geometry.applyMatrix4(matrix);
 }
 
-async function loadAll(): Promise<void> {
+/** Files that are on their way or here. */
+const requests = new Map<string, Promise<void>>();
+
+async function loadFiles(ids: readonly string[]): Promise<void> {
+  // First, so that nobody else asks for them in the meantime
+  const finished = new Map<string, () => void>();
+  for (const id of ids) {
+    requests.set(id, new Promise((resolve) => finished.set(id, resolve)));
+  }
   const textures = await createTextureLoader();
   const loader = new GLTFLoader().setKTX2Loader(textures).setMeshoptDecoder(MeshoptDecoder);
+  const load = async (id: string): Promise<void> => {
+    const spec = MODELS[id];
+    try {
+      const gltf = await loader.loadAsync(`/models/${spec.kind}/${id}.glb`);
+      models.set(id, readModel(id, spec, gltf));
+    } catch (error) {
+      debugAssets.warn(`[ModelLibrary] Could not load ${id}:`, error);
+    }
+  };
 
-  const queue = Object.entries(MODELS);
-  const total = queue.length;
-  let done = 0;
+  const queue = [...ids];
   const work = async (): Promise<void> => {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const [id, spec] = next;
-      try {
-        const gltf = await loader.loadAsync(`/models/${spec.kind}/${id}.glb`);
-        models.set(id, readModel(id, spec, gltf));
-      } catch (error) {
-        debugAssets.warn(`[ModelLibrary] Could not load ${id}:`, error);
-      }
-      progress = ++done / total;
+      await load(next);
+      finished.get(next)!();
     }
   };
   await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, work));
   textures.dispose();
 }
 
-/** Load every model. Calling it again returns the same promise. */
-export function loadModels(): Promise<void> {
-  return (loading ??= loadAll());
+/** Load some models, or all of them. What has been asked for before is not loaded again. */
+export async function loadModels(ids: readonly string[] = Object.keys(MODELS)): Promise<void> {
+  const missing = ids.filter((id) => !requests.has(id));
+  if (missing.length > 0) void loadFiles(missing);
+  await Promise.all(ids.map((id) => requests.get(id)));
 }
 
-/** 0-1. */
-export function getModelProgress(): number {
-  return progress;
+/** How many of these have arrived, 0-1. */
+export function getModelProgress(ids: readonly string[]): number {
+  return ids.filter((id) => models.has(id)).length / Math.max(1, ids.length);
 }
 
 let placeholder: ModelLevel | null = null;
@@ -142,8 +151,14 @@ export function getModel(id: string): Model | null {
 }
 
 export function getModelLevel(id: string, level: DetailLevel): ModelLevel {
-  return models.get(id)?.levels[level] ?? getPlaceholder();
+  const model = models.get(id);
+  if (model) return model.levels[level];
+  // Nobody expected this one, such as a unit from the console
+  if (id in MODELS && !requests.has(id)) void loadModels([id]);
+  return getPlaceholder();
 }
+
+export const isPlaceholder = (level: ModelLevel): boolean => level === placeholder;
 
 let box: ModelLevel | null = null;
 

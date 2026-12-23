@@ -3,7 +3,7 @@ import { useUIStore } from '@/store/uiStore';
 import type { DetailLevel } from './ModelLibrary';
 
 /** Distances up to which the two better versions of a model are used, for a lens of 60 degrees. */
-const LIMITS = [38, 85] as const;
+const LIMITS = [15, 46] as const;
 /** How much farther than a limit something has to be before its model changes back. */
 const HYSTERESIS = 0.1;
 
