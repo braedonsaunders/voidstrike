@@ -645,6 +645,8 @@ export class CombatSystem extends System {
       // Auto-acquire targets for units that need them
       // Moving units check attack range only (don't chase at sight range during move orders)
       // RTS-STYLE: Assault mode units ALWAYS need to acquire targets when idle
+      // Whatever was shot at in passing is forgotten on arrival, to choose anew
+      if (unit.canAttackWhileMoving && unit.state === 'idle') unit.targetEntityId = null;
       const needsTarget =
         unit.targetEntityId === null &&
         (unit.state === 'idle' ||
@@ -730,7 +732,7 @@ export class CombatSystem extends System {
         // Without this, units find targets at sight range (24-30), immediately switch to 'attacking'
         // state, lose cohesion/alignment forces, and spread apart from physics push.
         // SC2 behavior: units march together and peel off individually when close enough to fight.
-        if (target !== null && unit.state === 'attackmoving' && !unit.canAttackWhileMoving) {
+        if (target !== null && unit.state === 'attackmoving') {
           const candidateEntity = this.world.getEntity(target);
           if (candidateEntity) {
             const candidateTransform = candidateEntity.get<Transform>('Transform');
@@ -765,11 +767,8 @@ export class CombatSystem extends System {
         }
 
         if (target && !unit.isHoldingPosition) {
-          // Units with canAttackWhileMoving keep moving while attacking
-          if (
-            unit.canAttackWhileMoving &&
-            (unit.state === 'moving' || unit.state === 'attackmoving')
-          ) {
+          // On a move order these shoot at what they pass. An attack is for staying and fighting
+          if (unit.canAttackWhileMoving && unit.state === 'moving') {
             unit.setAttackTargetWhileMoving(target);
           } else {
             // For attackmoving units, save the destination before switching to attacking
@@ -835,18 +834,13 @@ export class CombatSystem extends System {
         }
       }
 
-      // Process attacks for units in attacking state
-      // Also process for canAttackWhileMoving units that are moving/attackmoving with a target
+      // Process attacks for units in attacking state, and for those that shoot in passing
+      const isAttackingWhileMoving = unit.canAttackWhileMoving && unit.state === 'moving';
       const canProcessAttack =
-        unit.targetEntityId !== null &&
-        (unit.state === 'attacking' ||
-          (unit.canAttackWhileMoving &&
-            (unit.state === 'moving' || unit.state === 'attackmoving')));
+        unit.targetEntityId !== null && (unit.state === 'attacking' || isAttackingWhileMoving);
 
       if (canProcessAttack) {
         const targetEntity = this.world.getEntity(unit.targetEntityId!);
-        const isAttackingWhileMoving =
-          unit.canAttackWhileMoving && (unit.state === 'moving' || unit.state === 'attackmoving');
 
         if (!targetEntity || targetEntity.isDestroyed()) {
           // Target no longer exists
