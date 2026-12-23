@@ -43,7 +43,6 @@ interface PooledAudioSource {
   priority: SoundPriority;
   startTime: number;
   position: THREE.Vector3;
-  fadeOutStart: number | null;
 }
 
 interface SoundInstance {
@@ -60,8 +59,22 @@ const PARALLEL_DOWNLOADS = 6;
 const TYPICAL_DURATION = 1.8;
 const POOL_SIZE = 96;
 const MAX_CONCURRENT_SOUNDS = 64;
-const FADE_OUT_DURATION = 100;
+/** Between what the player looks at, at 0, and the camera, at 1. */
+const EAR_HEIGHT = 0.35;
+/** Dozens of these play at once, where voices and alerts are alone. */
+const BATTLEFIELD_VOLUME = 0.4;
 const CLUSTER_TIME_WINDOW = 50;
+
+/** Holds back the loudest moments, so that a hundred explosions do not distort. */
+function createLimiter(context: AudioContext): DynamicsCompressorNode {
+  return new DynamicsCompressorNode(context, {
+    threshold: -12,
+    knee: 4,
+    ratio: 20,
+    attack: 0.001,
+    release: 0.15,
+  });
+}
 
 /**
  * AudioManager - Fully data-driven sound effects system
@@ -217,21 +230,12 @@ class AudioManagerClass {
     return audioConfig.getBiomeAmbient();
   }
 
-  public async initialize(camera?: THREE.Camera): Promise<void> {
-    // Load config first
+  public async initialize(): Promise<void> {
     await this.loadConfig();
-
-    if (camera) {
-      this.listener = new THREE.AudioListener();
-      camera.add(this.listener);
-      this.audioContext = this.listener.context;
-      this.initializePool();
-    } else {
-      this.audioContext = new (
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-      )();
-    }
+    this.listener = new THREE.AudioListener();
+    this.audioContext = this.listener.context;
+    this.listener.setFilter(createLimiter(this.audioContext));
+    this.initializePool();
 
     // Resume audio context - handle both initial autoplay policy and subsequent suspensions
     // Browsers can suspend AudioContext when tabs go to background for power saving
@@ -305,7 +309,6 @@ class AudioManagerClass {
         priority: SoundPriority.LOW,
         startTime: 0,
         position: new THREE.Vector3(),
-        fadeOutStart: null,
       });
     }
 
@@ -314,10 +317,15 @@ class AudioManagerClass {
   }
 
   /**
-   * Update listener position for distance culling (call each frame)
+   * Call once per frame. The ear is closer to what the player looks at than the camera
+   * is, so that battles are loud and what is far away is not.
    */
-  public updateListenerPosition(position: THREE.Vector3): void {
-    this.listenerPosition.copy(position);
+  public updateListener(camera: THREE.Camera, focus: THREE.Vector3): void {
+    this.listenerPosition.lerpVectors(focus, camera.position, EAR_HEIGHT);
+    if (!this.listener) return;
+    this.listener.position.copy(this.listenerPosition);
+    this.listener.quaternion.copy(camera.quaternion);
+    this.listener.updateMatrixWorld();
   }
 
   // ============================================================================
@@ -526,6 +534,12 @@ class AudioManagerClass {
     // Check cooldown
     if (!this.checkCooldown(soundId, config)) return;
 
+    const isPlayingIt = ({ inUse, soundId: id }: PooledAudioSource): boolean =>
+      inUse && id === soundId;
+    if (config.maxInstances && this.audioPool.filter(isPlayingIt).length >= config.maxInstances) {
+      return;
+    }
+
     // Spatial clustering
     if (config.clusterRadius && this.isClusteredSound(soundId, position, config.clusterRadius)) {
       return;
@@ -561,13 +575,19 @@ class AudioManagerClass {
 
     const distanceFactor = 1 - Math.min(distance / maxDistance, 1);
     const attenuatedVolume =
-      this.getEffectiveVolume(config) * volumeMultiplier * (0.3 + 0.7 * distanceFactor);
+      this.getEffectiveVolume(config) *
+      volumeMultiplier *
+      BATTLEFIELD_VOLUME *
+      (0.3 + 0.7 * distanceFactor);
     sound.setVolume(attenuatedVolume);
 
     sound.setLoop(config.loop || false);
     sound.setPlaybackRate(this.pickRate(config));
-    sound.position.copy(position);
     sound.play();
+    // The graphics card never sees it, so nobody else tells the panner where it is. That
+    // only has an effect on what is already playing
+    sound.position.copy(position);
+    sound.updateMatrixWorld(true);
 
     this.activeSoundCount++;
 
@@ -592,25 +612,22 @@ class AudioManagerClass {
     priority: SoundPriority,
     position: THREE.Vector3
   ): PooledAudioSource | null {
-    for (const source of this.audioPool) {
-      if (!source.inUse) {
-        source.inUse = true;
-        source.soundId = soundId;
-        source.priority = priority;
-        source.startTime = Date.now();
-        source.position.copy(position);
-        source.fadeOutStart = null;
-        return source;
-      }
-    }
+    const occupy = (source: PooledAudioSource): PooledAudioSource => {
+      source.inUse = true;
+      source.soundId = soundId;
+      source.priority = priority;
+      source.startTime = Date.now();
+      source.position.copy(position);
+      return source;
+    };
+    const free = this.audioPool.find((source) => !source.inUse);
+    if (free) return occupy(free);
 
     let lowestPrioritySource: PooledAudioSource | null = null;
     let lowestPriority = priority;
     let oldestTime = Date.now();
 
     for (const source of this.audioPool) {
-      if (source.fadeOutStart !== null) continue;
-
       if (
         source.priority < lowestPriority ||
         (source.priority === lowestPriority && source.startTime < oldestTime)
@@ -622,47 +639,18 @@ class AudioManagerClass {
     }
 
     if (lowestPrioritySource && lowestPriority < priority) {
-      this.fadeOutAndSteal(lowestPrioritySource, soundId, priority, position);
-      return lowestPrioritySource;
+      this.releasePooledSource(lowestPrioritySource);
+      this.activeSoundCount--;
+      return occupy(lowestPrioritySource);
     }
 
     return null;
-  }
-
-  private fadeOutAndSteal(
-    source: PooledAudioSource,
-    newSoundId: string,
-    newPriority: SoundPriority,
-    newPosition: THREE.Vector3
-  ): void {
-    source.fadeOutStart = Date.now();
-    const originalVolume = source.audio.getVolume();
-
-    const fadeInterval = setInterval(() => {
-      const elapsed = Date.now() - (source.fadeOutStart ?? 0);
-      const progress = Math.min(elapsed / FADE_OUT_DURATION, 1);
-
-      source.audio.setVolume(originalVolume * (1 - progress));
-
-      if (progress >= 1) {
-        clearInterval(fadeInterval);
-        source.audio.stop();
-        source.audio.setVolume(originalVolume);
-
-        source.soundId = newSoundId;
-        source.priority = newPriority;
-        source.position.copy(newPosition);
-        source.startTime = Date.now();
-        source.fadeOutStart = null;
-      }
-    }, 16);
   }
 
   private releasePooledSource(source: PooledAudioSource): void {
     source.inUse = false;
     source.soundId = null;
     source.priority = SoundPriority.LOW;
-    source.fadeOutStart = null;
     if (source.audio.isPlaying) {
       source.audio.stop();
     }
@@ -723,7 +711,7 @@ class AudioManagerClass {
     }
 
     for (const source of this.audioPool) {
-      if (source.inUse && source.priority < requiredPriority && source.fadeOutStart === null) {
+      if (source.inUse && source.priority < requiredPriority) {
         this.releasePooledSource(source);
         this.activeSoundCount--;
         return true;

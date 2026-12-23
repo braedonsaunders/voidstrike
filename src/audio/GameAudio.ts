@@ -107,15 +107,11 @@ export class GameAudio {
   }
 
   /**
-   * Prepare every sound of the match. Needs the camera to know where the player is
-   * listening from, and what the player looks at to hear the base at work.
+   * Prepare every sound of the match. Needs to know what the player looks at, to hear
+   * the base at work.
    */
-  public async initialize(
-    camera: THREE.Camera | undefined,
-    getFocus: () => Position,
-    biome: string
-  ): Promise<void> {
-    await AudioManager.initialize(camera);
+  public async initialize(getFocus: () => Position, biome: string): Promise<void> {
+    await AudioManager.initialize();
 
     const settings = useUIStore.getState();
     for (const category of ['combat', 'ui', 'unit', 'building', 'ambient'] as const) {

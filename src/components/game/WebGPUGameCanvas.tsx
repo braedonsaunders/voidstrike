@@ -212,7 +212,7 @@ export function WebGPUGameCanvas() {
           const { x, z } = camera?.target ?? { x: 0, z: 0 };
           return { x, y: z };
         };
-        await audioRef.current?.initialize(camera?.camera, getFocus, currentMap.biome);
+        await audioRef.current?.initialize(getFocus, currentMap.biome);
         void audioRef.current?.startMusic();
 
         setProgress(100, 'Ready');

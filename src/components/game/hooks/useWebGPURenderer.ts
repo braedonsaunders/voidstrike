@@ -469,8 +469,7 @@ export function useWebGPURenderer({
       const threeCamera = camera.camera;
       threeCamera.updateMatrixWorld();
 
-      // Sync camera position for audio distance culling (spatial sound pre-cull)
-      AudioManager.updateListenerPosition(threeCamera.position);
+      AudioManager.updateListener(threeCamera, camera.target);
 
       const deltaSeconds = deltaTime / 1000;
       entityRendererRef.current?.update(deltaSeconds, threeCamera);
