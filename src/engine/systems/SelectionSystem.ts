@@ -274,6 +274,7 @@ export class SelectionSystem extends System {
     screenY: number;
     additive: boolean;
     selectAllOfType?: boolean;
+    isSecondClick?: boolean;
     playerId: string;
   }): void {
     const { screenX, screenY, additive, selectAllOfType, playerId } = data;
@@ -291,7 +292,11 @@ export class SelectionSystem extends System {
       const owner = entity.get<Selectable>('Selectable')?.playerId;
       return owner === playerId || owner === 'neutral';
     };
-    const own = pickEntity(world, screenX, screenY, projection, isOwn);
+    const [first, ...others] = this.game.statePort.getSelectedUnits();
+    const own =
+      pickEntity(world, screenX, screenY, projection, isOwn) ??
+      // Whoever walks may have left before the second click, and is still meant
+      (data.isSecondClick && others.length === 0 ? this.getOwnUnit(first, playerId) : null);
     // Others can be looked at, one at a time
     const clicked =
       own ?? (additive ? null : pickEntity(world, screenX, screenY, projection, isSomebody));
@@ -339,6 +344,12 @@ export class SelectionSystem extends System {
     }
 
     this.syncSelection(selectedIds, playerId);
+  }
+
+  private getOwnUnit(id: number | undefined, playerId: string): IEntity | null {
+    const entity = id === undefined ? null : this.getWorldProvider().getEntity(id);
+    const isOwn = entity?.get<Selectable>('Selectable')?.playerId === playerId;
+    return entity && isOwn && entity.has('Unit') ? entity : null;
   }
 
   private selectAllOfUnitType(unitId: string, playerId: string, additive: boolean): void {

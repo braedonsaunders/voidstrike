@@ -6,6 +6,10 @@ import { AudioManager } from '@/audio/AudioManager';
 import { MusicPlayer } from '@/audio/MusicPlayer';
 import { BasePanel } from './BasePanel';
 
+/** Files are named like "gameplay_14". */
+const getTrackTitle = (name: string): string =>
+  name.replace(/[_-]+/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
+
 /**
  * Sound options panel with volume sliders, now playing display, and playback controls.
  * NOTE: Edge scrolling is controlled centrally by HUD.tsx via isAnyMenuOpen selector.
@@ -192,7 +196,7 @@ export function SoundOptionsPanel() {
               fontWeight: 500,
             }}
           >
-            {currentTrack || 'No music playing'}
+            {currentTrack ? getTrackTitle(currentTrack) : 'No music playing'}
           </div>
           <div style={{ display: 'flex', gap: '6px' }}>
             {/* Play/Pause Button */}

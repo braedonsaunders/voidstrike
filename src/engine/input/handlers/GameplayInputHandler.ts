@@ -250,6 +250,7 @@ export class GameplayInputHandler implements InputHandler {
         screenY: event.position.y,
         additive: state.modifiers.shift,
         selectAllOfType: true,
+        isSecondClick: true,
         playerId: getLocalPlayerId(),
       });
       return true;
