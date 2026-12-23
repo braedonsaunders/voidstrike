@@ -16,13 +16,20 @@ import {
 import { generateWaterNavmeshGeometry } from '@/data/maps/navmesh/generateWaterNavmeshGeometry';
 import { debugInitialization } from '@/utils/debugLogger';
 import { clamp } from '@/utils/math';
-import { NavMeshSurface, type NavPoint, type PathResult } from './NavMeshSurface';
+import { deterministicDistance as distance } from '@/utils/DeterministicMath';
+import { NavMeshSurface, pathLength, type NavPoint, type PathResult } from './NavMeshSurface';
+import { findShoreCrossings, getBestCrossings, type ShoreCrossing } from './shoreCrossings';
 
 export type { NavPoint, PathResult } from './NavMeshSurface';
 
 export type MovementDomain = 'ground' | 'water' | 'amphibious' | 'air';
 
 const MAP_EDGE_MARGIN = 1;
+const NO_WAY: PathResult = { path: [], found: false, complete: false };
+/** Ways longer than this many times the distance are worth comparing with others. */
+const DETOUR_FACTOR = 1.4;
+/** Small ones are faster, and find something almost always. */
+const DESTINATION_RADII = [8, 24, 80];
 
 /** A unit that cannot travel this far in any direction is considered trapped. */
 const ESCAPE_TEST_RADIUS = 14;
@@ -44,6 +51,7 @@ export class RecastNavigation {
 
   private ground: NavMeshSurface | null = null;
   private water: NavMeshSurface | null = null;
+  private crossings: readonly ShoreCrossing[] = [];
   private groundHeights: Float32Array | null = null;
   private mapWidth = 0;
   private mapHeight = 0;
@@ -93,6 +101,9 @@ export class RecastNavigation {
       heightAt: (x, y) => this.getGroundHeight(x, y),
       dynamic: true,
     });
+    this.crossings = this.water
+      ? findShoreCrossings(terrain, (x, y, surface) => this[surface]?.isWalkable(x, y) ?? false)
+      : [];
 
     debugInitialization.log(
       `[RecastNavigation] ${width}x${height} map ready in ${(performance.now() - startTime).toFixed(0)}ms`
@@ -113,6 +124,61 @@ export class RecastNavigation {
       x: clamp(x, MAP_EDGE_MARGIN, this.mapWidth - MAP_EDGE_MARGIN),
       y: clamp(y, MAP_EDGE_MARGIN, this.mapHeight - MAP_EDGE_MARGIN),
     };
+  }
+
+  /** Whoever can do both takes the shorter way: around the water, or through it. */
+  private findAmphibiousPath(start: NavPoint, end: NavPoint): PathResult {
+    const { water, ground } = this;
+    const from = water?.isWalkable(start.x, start.y) ? 'water' : 'ground';
+    const isEndInWater = water?.isWalkable(end.x, end.y) ?? false;
+    const here = from === 'water' ? water : ground;
+    const there = from === 'water' ? ground : water;
+    const direct = here?.findPath(start.x, start.y, end.x, end.y);
+    const isSameSide = isEndInWater === (from === 'water');
+    if (!here || !there || this.crossings.length === 0) return direct ?? NO_WAY;
+
+    const straight = distance(start.x, start.y, end.x, end.y);
+    let best = isSameSide && direct?.complete ? direct : null;
+    let bestLength = best ? pathLength(start, best.path) : Infinity;
+    if (bestLength <= straight * DETOUR_FACTOR) return best!;
+
+    const consider = (parts: readonly (NavPoint | PathResult)[]): void => {
+      const path: NavPoint[] = [];
+      for (const part of parts) {
+        if (!('path' in part)) path.push(part);
+        else if (part.complete) path.push(...part.path);
+        else return;
+      }
+      const length = pathLength(start, path);
+      if (length >= bestLength) return;
+      best = { path, found: true, complete: true };
+      bestLength = length;
+    };
+
+    const to = from === 'water' ? 'ground' : 'water';
+    const first = getBestCrossings(this.crossings, start, end, from);
+    if (!isSameSide) {
+      for (const { [from]: near, [to]: far } of first) {
+        const toShore = here.findPath(start.x, start.y, near.x, near.y);
+        if (!toShore.complete) continue;
+        const landing = { ...far, isAshore: true };
+        consider([toShore, landing, there.findPath(far.x, far.y, end.x, end.y)]);
+      }
+    } else {
+      // Through the water between two coasts, or over a tongue of land
+      const [out] = first;
+      const [back] = getBestCrossings(this.crossings, end, start, from);
+      if (out !== back) {
+        consider([
+          here.findPath(start.x, start.y, out[from].x, out[from].y),
+          { ...out[to], isAshore: true },
+          there.findPath(out[to].x, out[to].y, back[to].x, back[to].y),
+          { ...back[from], isAshore: true },
+          here.findPath(back[from].x, back[from].y, end.x, end.y),
+        ]);
+      }
+    }
+    return best ?? direct ?? NO_WAY;
   }
 
   /**
@@ -136,6 +202,9 @@ export class RecastNavigation {
       return { path: [this.clampToMap(endX, endY)], found: true, complete: true };
     }
 
+    if (domain === 'amphibious') {
+      return this.findAmphibiousPath({ x: startX, y: startY }, { x: endX, y: endY });
+    }
     const surface = this.surfaceFor(domain, startX, startY);
     const result = surface?.findPath(startX, startY, endX, endY);
     return result ?? { path: [], found: false, complete: false };
@@ -150,10 +219,30 @@ export class RecastNavigation {
   public findNearestPoint(
     x: number,
     y: number,
-    domain: MovementDomain = 'ground'
+    domain: MovementDomain = 'ground',
+    radius?: number
   ): NavPoint | null {
     if (domain === 'air') return this.clampToMap(x, y);
-    return this.surfaceFor(domain, x, y)?.findNearestPoint(x, y) ?? null;
+    if (domain !== 'amphibious')
+      return this.surfaceFor(domain, x, y)?.findNearestPoint(x, y, radius) ?? null;
+    const [wet, dry] = [this.water, this.ground].map(
+      (side) => side?.findNearestPoint(x, y, radius) ?? null
+    );
+    if (!wet || !dry) return wet ?? dry;
+    return distance(x, y, wet.x, wet.y) < distance(x, y, dry.x, dry.y) ? wet : dry;
+  }
+
+  /**
+   * Where a unit goes that is sent to this place. Orders to places it cannot get to, like
+   * the open sea for soldiers, take it to the closest shore, however far that is.
+   */
+  public findDestination(x: number, y: number, domain: MovementDomain): NavPoint | null {
+    if (!this.isReady() || this.isWalkable(x, y, domain)) return { x, y };
+    for (const radius of DESTINATION_RADII) {
+      const point = this.findNearestPoint(x, y, domain, radius);
+      if (point) return point;
+    }
+    return null;
   }
 
   /**
@@ -228,6 +317,7 @@ export class RecastNavigation {
     this.ground = null;
     this.water = null;
     this.groundHeights = null;
+    this.crossings = [];
   }
 }
 

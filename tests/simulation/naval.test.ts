@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findDockNear, getAheadOfDock, getDock, isSea } from '@/data/maps/coast';
 import { Building } from '@/engine/components/Building';
+import { Health } from '@/engine/components/Health';
 import { Selectable } from '@/engine/components/Selectable';
 import { Transform } from '@/engine/components/Transform';
 import { Unit } from '@/engine/components/Unit';
@@ -30,6 +31,71 @@ describe('ships', () => {
     expect(Math.hypot(at.x - THERE.x, at.y - THERE.y)).toBeLessThan(2);
     // The island in the middle
     sailTo({ x: 140, y: 140 }, 20);
+  });
+
+  it.each(['kraken', 'lancer'])('%s goes from the land into the sea and back', async (id) => {
+    const { game, arena, spawnUnit, order, seconds } = await createSandbox(MAP);
+    const beach = { x: 80, y: 70 };
+    const swimmer = spawnUnit(id, 'player1', beach.x - arena.x, beach.y - arena.y);
+    const at = swimmer.get<Transform>('Transform')!;
+    for (const targetPosition of [{ x: 95, y: 105 }, HERE, beach]) {
+      order('player1', { type: 'MOVE', entityIds: [swimmer.id], targetPosition });
+      seconds(14);
+      expect(Math.hypot(at.x - targetPosition.x, at.y - targetPosition.y)).toBeLessThan(2);
+      expect(isSea(game.getTerrainGrid()!, at.x, at.y)).toBe(targetPosition !== beach);
+    }
+  });
+
+  it('fetch soldiers from the beach', async () => {
+    const { arena, spawnUnit, order, seconds } = await createSandbox(MAP);
+    const kraken = spawnUnit('kraken', 'player1', HERE.x - arena.x, HERE.y + 6 - arena.y);
+    const squad = [0, 1].map((i) =>
+      spawnUnit('trooper', 'player1', 78 + i - arena.x, 72 - arena.y)
+    );
+    order('player1', {
+      type: 'LOAD',
+      entityIds: squad.map(({ id }) => id),
+      transportId: kraken.id,
+    });
+    seconds(20);
+    expect(kraken.get<Unit>('Unit')!.loadedUnits).toHaveLength(2);
+  });
+
+  it('are shot at from the beach, but not chased out to sea', async () => {
+    const { arena, spawnUnit, order, seconds } = await createSandbox(MAP);
+    const at = (x: number, y: number) => [x - arena.x, y - arena.y] as const;
+    const life = (entity: ReturnType<typeof spawnUnit>) => entity.get<Health>('Health')!.current;
+    // Close to the shore, in sight of whoever walks along it
+    const near = spawnUnit('mariner', 'player2', ...at(86.5, 82));
+    const far = spawnUnit('mariner', 'player2', ...at(94, 100));
+    const [before, untouched] = [life(near), life(far)];
+    const squad = ['trooper', 'ripper'].map((id) => spawnUnit(id, 'player1', ...at(72, 72)));
+    order('player1', {
+      type: 'ATTACK_MOVE',
+      entityIds: squad.map(({ id }) => id),
+      targetPosition: { x: 100, y: 72 },
+    });
+    seconds(12);
+    expect(life(near)).toBeLessThan(before);
+    seconds(14);
+    expect(life(far)).toBe(untouched);
+    for (const soldier of squad) {
+      expect(soldier.get<Transform>('Transform')!.x).toBeGreaterThan(94);
+    }
+  });
+
+  it('leave soldiers on the beach that are sent after them', async () => {
+    const { game, arena, spawnUnit, order, seconds } = await createSandbox(MAP);
+    const soldier = spawnUnit('trooper', 'player1', 80 - arena.x, 66 - arena.y);
+    const at = soldier.get<Transform>('Transform')!;
+    order('player1', {
+      type: 'MOVE',
+      entityIds: [soldier.id],
+      targetPosition: { x: 95, y: 105 },
+    });
+    seconds(12);
+    expect(at.y).toBeGreaterThan(78);
+    expect(isSea(game.getTerrainGrid()!, at.x, at.y)).toBe(false);
   });
 });
 

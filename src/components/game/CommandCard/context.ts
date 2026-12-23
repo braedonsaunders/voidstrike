@@ -51,6 +51,7 @@ export function getCompletedBuildings(): Set<string> {
 interface AbilityComponent {
   energy: number;
   getAbilityList(): AbilityState[];
+  getAbility?(id: string): AbilityState | undefined;
   isUnlocked(id: string): boolean;
   canUseAbility(id: string): boolean;
 }
@@ -67,25 +68,40 @@ export function getAbilityCommands({ entity, selectedIds }: CommandContext): Com
   const ability = entity.get<AbilityComponent>('Ability');
   if (!ability) return [];
   const isHidden = entity.get<{ isCloaked: boolean }>('Unit')?.isCloaked ?? false;
+  const world = getRenderStateAdapter();
+  const others = selectedIds.flatMap(
+    (id) => world.getEntity(id)?.get<AbilityComponent>('Ability') ?? []
+  );
 
   return ability
     .getAbilityList()
     .filter(({ definition }) => !definition.isPassive)
-    .map(({ definition, currentCooldown }) => {
+    .map((own) => {
+      const { definition } = own;
       const { id, energyCost, description, targetType, hotkey } = definition;
       const name = getAbilityLabel(definition, isHidden);
+      // One that is ready is enough for the whole group
+      const isReady = others.some((other) => other.canUseAbility(id));
+      const cooldowns = others.flatMap((other) => other.getAbility?.(id)?.currentCooldown ?? []);
+      const currentCooldown = Math.min(own.currentCooldown, ...cooldowns);
+      const energy = Math.max(
+        ability.energy,
+        ...others.filter((other) => other.getAbility?.(id)).map((other) => other.energy)
+      );
+      // Coming out of hiding is free
+      const isComingOut = isHidden && name !== definition.name;
       const notes: string[] = [];
       if (energyCost > 0) notes.push(`${energyCost} energy`);
       if (!ability.isUnlocked(id)) notes.push('Requires research');
       else if (currentCooldown > 0) notes.push(`Ready in ${Math.ceil(currentCooldown)}s`);
-      else if (ability.energy < energyCost) notes.push('Not enough energy');
+      else if (energy < energyCost) notes.push('Not enough energy');
 
       return {
         id: `ability_${id}`,
         label: name,
         shortcut: hotkey,
         tooltip: notes.length > 0 ? `${description} (${notes.join(', ')})` : description,
-        isDisabled: !ability.canUseAbility(id),
+        isDisabled: !isReady && !isComingOut,
         action: () => {
           if (targetType === 'self' || targetType === 'none') {
             issueCommand({ type: 'ABILITY', entityIds: selectedIds, abilityId: id });

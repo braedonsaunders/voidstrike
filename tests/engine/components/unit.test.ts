@@ -304,10 +304,10 @@ describe('Unit Component', () => {
       });
 
       it('checks naval attack capability', () => {
-        unit.canAttackNaval = false;
+        unit.navalOverride = false;
         expect(unit.canAttackTarget(false, true)).toBe(false);
 
-        unit.canAttackNaval = true;
+        unit.navalOverride = true;
         expect(unit.canAttackTarget(false, true)).toBe(true);
       });
 

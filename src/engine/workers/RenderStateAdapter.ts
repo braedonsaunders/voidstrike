@@ -32,7 +32,7 @@ import {
   type WatchTowerState,
 } from '../systems/VisionSystem';
 import { SnapshotClock } from './SnapshotClock';
-import { getAltitude } from '@/data/models';
+import { FLYING_BUILDING_HEIGHT, getAltitude } from '@/data/models';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { WALL_DEFINITIONS } from '@/data/buildings/walls';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
@@ -45,7 +45,6 @@ const REMEMBERED = 6;
 
 const MAX_MINERAL_GATHERERS = 2;
 const MAX_PLASMA_GATHERERS = 3;
-const FLYING_BUILDING_HEIGHT = 8;
 
 /** Shared by every view: the state that is arriving, and the moment that is shown, in ticks. */
 const moment = { arriving: 0, shown: 0 };

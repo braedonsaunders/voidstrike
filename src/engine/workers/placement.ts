@@ -29,6 +29,7 @@ export function canPlaceBuilding(
   const halfWidth = width / 2;
   const halfHeight = height / 2;
   if (!game.isValidTerrainForBuilding(x, y, width, height, site)) return false;
+  if (!game.isPositionClearOfDecorations(x, y, width, height)) return false;
 
   for (const entity of world.getEntitiesWith('Building', 'Transform')) {
     const other = entity.get<{ width: number; height: number; isFlying: boolean }>('Building');

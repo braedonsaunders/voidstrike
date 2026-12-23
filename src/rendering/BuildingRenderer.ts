@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { getFaction } from '@/data/factions';
-import { getModelSize, MODELS } from '@/data/models';
+import { FLYING_BUILDING_HEIGHT, getModelSize, MODELS } from '@/data/models';
 import { RENDER_ORDER } from '@/data/rendering.config';
 import type { Building } from '@/engine/components/Building';
 import type { Health } from '@/engine/components/Health';
@@ -34,7 +34,6 @@ import {
 } from './overlayColors';
 import type { Terrain } from './Terrain';
 
-const FLYING_HEIGHT = 4.5;
 /** How much of a lowered building disappears into the ground. */
 const LOWERED_SHARE = 0.85;
 
@@ -42,7 +41,10 @@ const LOWERED_SHARE = 0.85;
 const SMOKING_SHARE = 0.66;
 const BURNING_SHARE = 0.4;
 
-const GATE_HEIGHT = 1.5;
+/** Of the energy that closes a gate, up to the beam on top. */
+const GATE_HEIGHT = 2.35;
+/** Parts of a wall stand one meter apart. */
+const WALL_LENGTH = 1.03;
 const BAR_GAP = 0.5;
 const SECOND_BAR_GAP = 0.28;
 const SHIELD_BAR_GAP = 0.17;
@@ -84,6 +86,7 @@ interface Site {
   style: ConstructionStyle;
   hasPower: boolean;
   isOwn: boolean;
+  isWall: boolean;
 }
 
 /** Draws all buildings, from their first plans until they burn. */
@@ -143,13 +146,14 @@ export class BuildingRenderer {
         x,
         y,
         ground,
-        base: ground + lift * FLYING_HEIGHT - sunk,
+        base: ground + lift * FLYING_BUILDING_HEIGHT - sunk,
         modelHeight,
         facing: getFacing(building.buildingId, transform.rotation),
         color: this.getColor(ownerId),
         style: getStyle(building.buildingId),
         hasPower: hasPower(building.buildingId, x, y, ownerId),
         isOwn: ownerId === getLocalPlayerId(),
+        isWall: entity.has('Wall'),
       };
       const health = entity.get<Health>('Health');
       const share = health ? health.current / health.max : 1;
@@ -181,7 +185,13 @@ export class BuildingRenderer {
 
   private place(site: Site, scale = 1, raise = 0): THREE.Matrix4 {
     _position.set(site.x, site.base + raise, site.y);
-    return _matrix.compose(_position, site.facing, _scale.setScalar(scale));
+    _scale.setScalar(scale);
+    if (site.isWall) {
+      // Without gaps between one part and the next
+      const { length, width } = getModelSize(site.building.buildingId);
+      _scale.set((scale * WALL_LENGTH) / length, scale, (scale * WALL_LENGTH) / width);
+    }
+    return _matrix.compose(_position, site.facing, _scale);
   }
 
   private drawModel(site: Site, healthShare: number, camera: THREE.Camera): void {
@@ -395,7 +405,7 @@ export class BuildingRenderer {
         this.particles.emit('fire', _point, 1, { direction: DOWN, spread: 0.12, scale: 0.8 });
       }
     }
-    if (base - site.ground < FLYING_HEIGHT * 0.6 && this.isDue(25)) {
+    if (base - site.ground < FLYING_BUILDING_HEIGHT * 0.6 && this.isDue(25)) {
       this.particles.emit('dust', this.getPointOn(site, 1.2, site.ground), 1, { scale: 1.6 });
     }
   }

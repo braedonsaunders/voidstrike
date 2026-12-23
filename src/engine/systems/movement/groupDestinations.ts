@@ -53,10 +53,7 @@ function assignPlaces(
   const { unit } = travelers[0];
   const domain = unit.isFlying ? 'air' : unit.movementDomain;
   const isReady = recast.isReady();
-  const middle =
-    !isReady || recast.isWalkable(target.x, target.y, domain)
-      ? target
-      : recast.findNearestPoint(target.x, target.y, domain);
+  const middle = recast.findDestination(target.x, target.y, domain);
   if (!middle) return;
 
   // The largest units around the middle, smaller ones outside

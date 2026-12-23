@@ -75,6 +75,8 @@ export interface TargetQueryOptions {
   attackerVisualRadius?: number;
   /** Exclude specific entity ID (usually self) */
   excludeEntityId?: number;
+  /** Whether the attacker can get close enough to a target that is out of range */
+  canGetInRange?: (target: { x: number; y: number }, targetRadius: number) => boolean;
   /** Custom scoring config (uses defaults if not provided) */
   scoringConfig?: Partial<TargetScoringConfig>;
 }
@@ -189,6 +191,8 @@ export function findBestTarget(world: World, options: TargetQueryOptions): Targe
     const distance = Math.max(0, centerDistance - attackerRadius - targetRadius);
 
     if (distance > options.range) continue;
+    if (distance > attackRange && options.canGetInRange?.(transform, targetRadius) === false)
+      continue;
 
     // Calculate score
     const score = calculateTargetScore(
@@ -240,6 +244,11 @@ export function findBestTarget(world: World, options: TargetQueryOptions): Targe
       const distance = Math.max(0, deterministicMagnitude(edgeDx, edgeDy) - attackerRadius);
 
       if (distance > options.range) continue;
+      if (
+        distance > attackRange &&
+        options.canGetInRange?.(transform, Math.min(halfW, halfH)) === false
+      )
+        continue;
 
       // Calculate score (buildings use fixed base priority)
       const score = calculateTargetScore(

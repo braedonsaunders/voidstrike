@@ -415,7 +415,7 @@ export class AbilitySystem extends System {
         return true;
 
       case 'emp_round':
-        this.detonateEMP(point!, radius);
+        this.detonateEMP(caster, point!, radius);
         return true;
 
       case 'scanner_sweep':
@@ -724,10 +724,11 @@ export class AbilitySystem extends System {
     });
   }
 
-  private detonateEMP(position: Point, radius: number): void {
+  private detonateEMP(caster: Entity, position: Point, radius: number): void {
     for (const entity of this.world.getEntitiesWith('Transform', 'Health')) {
       const transform = entity.get<Transform>('Transform')!;
       if (distance(transform.x, transform.y, position.x, position.y) > radius) continue;
+      if (!this.isHostile(caster, entity)) continue;
       entity.get<Health>('Health')!.shield = 0;
       const ability = entity.get<Ability>('Ability');
       if (ability) ability.energy = 0;

@@ -10,6 +10,8 @@ import {
 } from '@/store/gameSetupStore';
 import { getCameraRef } from '@/store/cameraStore';
 import { DEFAULT_MAP, findMap, type MapData } from '@/data/maps';
+import type { Building } from '@/engine/components/Building';
+import { DefinitionRegistry } from '@/engine/definitions/DefinitionRegistry';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
 import { clamp } from '@/utils/math';
 import { drawTerrain } from '@/rendering/terrainColors';
@@ -118,36 +120,70 @@ export function Minimap() {
     [map]
   );
 
-  const orderSelectedUnits = useCallback(
-    (mode: CommandTargetMode, event: React.MouseEvent) => {
+  /** Give an order for a place on the map. Buildings fly there, or send their new units there. */
+  const orderSelected = useCallback(
+    (mode: CommandTargetMode | 'rally', event: React.MouseEvent) => {
       const bridge = getWorkerBridge();
       const playerId = getLocalPlayerId();
-      const world = getRenderStateAdapter();
-      const unitIds = useGameStore
-        .getState()
-        .selectedUnits.filter((id) => world.getEntity(id)?.has('Unit'));
-      if (!bridge || !playerId || unitIds.length === 0) return;
-
+      if (!bridge || !playerId) return;
       const targetPosition = toMapPosition(event);
-      bridge.issueCommand({
-        tick: bridge.currentTick,
-        playerId,
-        type: mode === 'attack' ? 'ATTACK' : mode === 'patrol' ? 'PATROL' : 'MOVE',
-        entityIds: unitIds,
-        targetPosition,
-        queue: event.shiftKey,
-      });
+      const order = { tick: bridge.currentTick, playerId, targetPosition, queue: event.shiftKey };
+
+      const world = getRenderStateAdapter();
+      const { selectedUnits } = useGameStore.getState();
+      const unitIds = selectedUnits.filter((id) => world.getEntity(id)?.has('Unit'));
+      const buildingIds = selectedUnits.filter((id) => world.getEntity(id)?.has('Building'));
+      if (unitIds.length > 0) {
+        const type = mode === 'attack' ? 'ATTACK_MOVE' : mode === 'patrol' ? 'PATROL' : 'MOVE';
+        bridge.issueCommand({ ...order, type, entityIds: unitIds });
+      }
+      for (const id of unitIds.length > 0 ? [] : buildingIds) {
+        const building = world.getEntity(id)!.get<Building>('Building')!;
+        const isFlying = building.state === 'flying';
+        if (!isFlying && building.canProduce.length === 0) continue;
+        const type = isFlying ? 'FLYING_BUILDING_MOVE' : 'RALLY';
+        bridge.issueCommand({ ...order, type, entityIds: [id], buildingId: id });
+      }
+      if (selectedUnits.length === 0) return;
       addPing(pingsRef.current, targetPosition, '255, 255, 0', PING_DURATION_MS);
     },
     [toMapPosition]
   );
 
+  const castAtPlace = (abilityId: string, event: React.MouseEvent): void => {
+    const bridge = getWorkerBridge();
+    const playerId = getLocalPlayerId();
+    // Those that need somebody as their target are for the battlefield
+    if (!bridge || !playerId || DefinitionRegistry.getAbility(abilityId)?.targetType !== 'point')
+      return;
+    bridge.issueCommand({
+      tick: bridge.currentTick,
+      playerId,
+      type: 'ABILITY',
+      entityIds: useGameStore.getState().selectedUnits,
+      abilityId,
+      targetPosition: toMapPosition(event),
+      queue: event.shiftKey,
+    });
+  };
+
   const handleMouseDown = (event: React.MouseEvent): void => {
     if (event.button !== 0) return;
+    const store = useGameStore.getState();
+    // Holding shift keeps the mode, to queue several orders
     if (commandTargetMode) {
-      orderSelectedUnits(commandTargetMode, event);
-      // Holding shift keeps the mode, to queue several orders
-      if (!event.shiftKey) useGameStore.getState().setCommandTargetMode(null);
+      orderSelected(commandTargetMode, event);
+      if (!event.shiftKey) store.setCommandTargetMode(null);
+      return;
+    }
+    if (store.isSettingRallyPoint) {
+      orderSelected('rally', event);
+      if (!event.shiftKey) store.setRallyPointMode(false);
+      return;
+    }
+    if (store.abilityTargetMode) {
+      castAtPlace(store.abilityTargetMode, event);
+      if (!event.shiftKey) store.setAbilityTargetMode(null);
       return;
     }
     setIsDragging(true);
@@ -182,7 +218,7 @@ export function Minimap() {
         onMouseLeave={() => setIsDragging(false)}
         onContextMenu={(event) => {
           event.preventDefault();
-          orderSelectedUnits('move', event);
+          orderSelected('move', event);
         }}
       />
       <div

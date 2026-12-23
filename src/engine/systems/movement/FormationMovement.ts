@@ -18,11 +18,7 @@ import {
 } from '@/data/formations/formations';
 import { MAGIC_BOX_MARGIN, FORMATION_BUFFER_SIZE } from '@/data/movement.config';
 import { integerSqrt, deterministicAtan2 } from '@/utils/DeterministicMath';
-import {
-  getRecastNavigation,
-  type MovementDomain,
-  type RecastNavigation,
-} from '../../pathfinding/RecastNavigation';
+import { getRecastNavigation, type RecastNavigation } from '../../pathfinding/RecastNavigation';
 import { getGroupDestinations, type Traveler } from './groupDestinations';
 
 // PERF: Pooled formation position buffer to avoid allocation per move command
@@ -68,20 +64,6 @@ export class FormationMovement {
     this.world = world;
     this.requestPathWithCooldown = requestPathWithCooldown;
     this.recast = getRecastNavigation();
-  }
-
-  /**
-   * Closest position to the target that the unit can stand on.
-   */
-  private validateTargetForDomain(
-    targetX: number,
-    targetY: number,
-    domain: MovementDomain
-  ): { x: number; y: number } | null {
-    if (!this.recast.isReady() || this.recast.isWalkable(targetX, targetY, domain)) {
-      return { x: targetX, y: targetY };
-    }
-    return this.recast.findNearestPoint(targetX, targetY, domain);
   }
 
   /**
@@ -200,7 +182,7 @@ export class FormationMovement {
       if (!unit) return;
 
       // Validate target for unit's movement domain (prevents boats on land, etc.)
-      const validatedTarget = this.validateTargetForDomain(
+      const validatedTarget = this.recast.findDestination(
         targetPosition.x,
         targetPosition.y,
         unit.movementDomain
@@ -342,7 +324,7 @@ export class FormationMovement {
       const unitTargetY = targetY + offsetY;
 
       // Validate target for unit's movement domain (prevents boats on land, etc.)
-      const validatedTarget = this.validateTargetForDomain(
+      const validatedTarget = this.recast.findDestination(
         unitTargetX,
         unitTargetY,
         unit.movementDomain
@@ -464,7 +446,7 @@ export class FormationMovement {
       if (!pos) continue;
 
       // Validate target for unit's movement domain (prevents boats on land, etc.)
-      const validatedTarget = this.validateTargetForDomain(pos.x, pos.y, unit.movementDomain);
+      const validatedTarget = this.recast.findDestination(pos.x, pos.y, unit.movementDomain);
       if (!validatedTarget) continue;
 
       if (queue) {

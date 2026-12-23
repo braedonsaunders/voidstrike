@@ -56,6 +56,8 @@ export interface GameState {
 
   // Selection
   selectedUnits: number[];
+  /** The part of a mixed selection whose orders are on offer. Null for the usual one. */
+  leadingKind: string | null;
   controlGroups: Map<number, number[]>;
 
   // Game state
@@ -103,6 +105,7 @@ export interface GameState {
 
   // Actions
   selectUnits: (ids: number[]) => void;
+  setLeadingKind: (kind: string | null) => void;
   addToSelection: (ids: number[]) => void;
   removeFromSelection: (ids: number[]) => void;
   clearSelection: () => void;
@@ -171,6 +174,7 @@ const initialState = {
   supply: 0,
   maxSupply: 0, // Will be set from buildings when game starts
   selectedUnits: [],
+  leadingKind: null,
   controlGroups: new Map<number, number[]>(),
   gameTime: 0,
   isPaused: false,
@@ -206,7 +210,14 @@ const initialState = {
 export const useGameStore = create<GameState>((set, get) => ({
   ...initialState,
 
-  selectUnits: (ids) => set({ selectedUnits: ids }),
+  selectUnits: (ids) =>
+    set((state) => ({
+      selectedUnits: ids,
+      // The same group with somebody more or less in it keeps its leader
+      leadingKind: ids.some((id) => state.selectedUnits.includes(id)) ? state.leadingKind : null,
+    })),
+
+  setLeadingKind: (leadingKind) => set({ leadingKind }),
 
   addToSelection: (ids) =>
     set((state) => ({
@@ -218,7 +229,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       selectedUnits: state.selectedUnits.filter((id) => !ids.includes(id)),
     })),
 
-  clearSelection: () => set({ selectedUnits: [] }),
+  clearSelection: () => set({ selectedUnits: [], leadingKind: null }),
 
   setControlGroup: (key, ids) =>
     set((state) => {

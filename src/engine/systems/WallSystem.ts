@@ -4,12 +4,15 @@ import { Entity } from '../ecs/Entity';
 import { Transform } from '../components/Transform';
 import { Building } from '../components/Building';
 import { Wall } from '../components/Wall';
+import { Unit } from '../components/Unit';
 import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
 import { WALL_UPGRADE_DEFINITIONS, WallUpgradeType } from '@/data/buildings/walls';
 import { EnhancedAISystem } from './EnhancedAISystem';
 
 const WALL_SHIELD = 200;
+/** Whoever is closer than this to the middle of a gate stands in it. */
+const GATE_WIDTH = 1.2;
 /** Per second, once the wall has been left alone for a while. */
 const WALL_SHIELD_REGENERATION = 5;
 
@@ -50,7 +53,6 @@ export class WallSystem extends System {
 
     // Wall upgrade commands
     this.game.eventBus.on('command:wall_upgrade', this.handleWallUpgrade.bind(this));
-
   }
 
   public update(deltaTime: number): void {
@@ -116,7 +118,16 @@ export class WallSystem extends System {
         (unitSelectable.teamId !== 0 && unitSelectable.teamId === gateSelectable.teamId);
       if (!isAlly) continue;
 
-      // Unit is within trigger distance (spatial grid already filtered by distance)
+      // Standing around next to it is not a reason to open
+      const unit = unitEntity.get<Unit>('Unit');
+      const at = unitEntity.get<Transform>('Transform');
+      if (!unit || !at) continue;
+      const isInside = at.distanceTo(gateTransform) < GATE_WIDTH;
+      const isComing = unit.path
+        .slice(unit.pathIndex)
+        .some(({ gateId }) => gateId === gateEntity.id);
+      if (!isInside && !isComing) continue;
+
       wall.triggerOpen();
       break;
     }
@@ -280,7 +291,9 @@ export class WallSystem extends System {
       const wall = entity.get<Wall>('Wall');
       const selectable = entity.get<Selectable>('Selectable');
 
-      if (!wall || selectable?.playerId !== playerId) continue;
+      if (!wall || wall.isGate || selectable?.playerId !== playerId) continue;
+      // Paid for already
+      if (wall.upgradeInProgress !== null) continue;
 
       // Check if already upgraded
       if (wall.appliedUpgrade !== null) {

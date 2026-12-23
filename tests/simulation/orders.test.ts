@@ -148,7 +148,48 @@ describe('economy', () => {
   });
 });
 
+describe('changing plans', () => {
+  it('gives most of the price of a building back, however little of it stands', async () => {
+    const site = await createSandbox();
+    const minerals = (): number => site.game.statePort.getMinerals('player1');
+    const [worker] = [site.spawnUnit('fabricator', 'player1')];
+    site.game.statePort.addResources(1000, 0, 'player1');
+    const before = minerals();
+    const { x, y } = site.arena;
+    site.order('player1', {
+      type: 'BUILD',
+      entityIds: [worker.id],
+      buildingType: 'supply_cache',
+      targetPosition: { x: x + 3, y },
+    });
+    site.seconds(3);
+    const cache = site.game.world
+      .getEntitiesWith('Building')
+      .find((e) => e.get<Building>('Building')!.buildingId === 'supply_cache')!;
+    expect(cache.get<Building>('Building')!.state).toBe('constructing');
+    expect(minerals()).toBe(before - 100);
+    site.order('player1', { type: 'DEMOLISH', entityIds: [cache.id] });
+    site.seconds(0.5);
+    expect(minerals()).toBe(before - 25);
+  });
+});
+
 describe('fighting', () => {
+  it('goes on until somebody has won, whatever the distance they stop at', async () => {
+    // Just out of range, and in range of where they were a moment ago
+    for (const distance of [9.1, 9.3, 9.6, 9.9]) {
+      const duel = await createSandbox();
+      const one = duel.spawnUnit('trooper', 'player1', 0);
+      const other = duel.spawnUnit('trooper', 'player2', 8.5);
+      duel.order('player1', { type: 'ATTACK', entityIds: [one.id], targetEntityId: other.id });
+      duel.seconds(2);
+      const [here, there] = [one, other].map((unit) => unit.get<Transform>('Transform')!);
+      there.x = here.x + distance;
+      duel.seconds(30);
+      expect([one, other].filter((unit) => !unit.isDestroyed()).length).toBeLessThan(2);
+    }
+  });
+
   it('attack-moving troops find and kill an enemy', () => {
     const { x, y } = box.arena;
     const squad = [0, 1, 2, 3].map((i) => box.spawnUnit('trooper', ME, -14, i * 1.5));
