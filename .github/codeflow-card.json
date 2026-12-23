@@ -2,108 +2,6 @@
   "version": 1,
   "runs": [
     {
-      "at": "2026-12-22T19:14:59.509Z",
-      "sha": "30f4bcca66bd918c100c05470c72465edf14ed51",
-      "pr": null,
-      "actor": "braedonsaunders",
-      "files": 474,
-      "functions": 2710,
-      "loc": 132311,
-      "languages": 8,
-      "topLanguages": [
-        {
-          "ext": "ts",
-          "pct": 82,
-          "lines": 108102
-        },
-        {
-          "ext": "tsx",
-          "pct": 9,
-          "lines": 11965
-        },
-        {
-          "ext": "json",
-          "pct": 7,
-          "lines": 9484
-        },
-        {
-          "ext": "md",
-          "pct": 1,
-          "lines": 1745
-        },
-        {
-          "ext": "js",
-          "pct": 1,
-          "lines": 795
-        }
-      ],
-      "dead": 41,
-      "deadPct": 1.5,
-      "circular": 1,
-      "godObjects": 1,
-      "avgCoupling": 7.9,
-      "securityIssues": 9,
-      "patterns": 8,
-      "duplicates": 15,
-      "layerViolations": 533,
-      "connections": 3751,
-      "avgFnLines": 15.5,
-      "longestFn": 16,
-      "testFiles": 86,
-      "testRatio": 18.1,
-      "topFolders": [
-        {
-          "name": "src",
-          "count": 343
-        },
-        {
-          "name": "tests",
-          "count": 89
-        },
-        {
-          "name": "public",
-          "count": 18
-        },
-        {
-          "name": "root",
-          "count": 13
-        },
-        {
-          "name": "docs",
-          "count": 7
-        }
-      ],
-      "folders": 5,
-      "grade": "D",
-      "score": 61,
-      "topBlast": {
-        "path": "public/basis/basis_transcoder.js",
-        "direct": 285,
-        "transitive": 407,
-        "total": 692
-      },
-      "fragility": [
-        {
-          "path": "public/basis/basis_transcoder.js",
-          "direct": 285,
-          "transitive": 407,
-          "total": 692
-        },
-        {
-          "path": "src/engine/workers/RenderStateAdapter.ts",
-          "direct": 239,
-          "transitive": 407,
-          "total": 646
-        },
-        {
-          "path": "src/engine/ecs/World.ts",
-          "direct": 178,
-          "transitive": 406,
-          "total": 584
-        }
-      ]
-    },
-    {
       "at": "2026-12-22T21:26:01.236Z",
       "sha": "dce4b7aa84d248151611fbb02da3b79ed52365fc",
       "pr": null,
@@ -3058,6 +2956,108 @@
           "direct": 213,
           "transitive": 477,
           "total": 690
+        }
+      ]
+    },
+    {
+      "at": "2026-12-23T23:58:44.264Z",
+      "sha": "4063d84b826209e0e66e01e38fb92fbca0bf01b2",
+      "pr": null,
+      "actor": "braedonsaunders",
+      "files": 565,
+      "functions": 3025,
+      "loc": 146494,
+      "languages": 9,
+      "topLanguages": [
+        {
+          "ext": "ts",
+          "pct": 79,
+          "lines": 115134
+        },
+        {
+          "ext": "json",
+          "pct": 11,
+          "lines": 15540
+        },
+        {
+          "ext": "tsx",
+          "pct": 9,
+          "lines": 12649
+        },
+        {
+          "ext": "md",
+          "pct": 1,
+          "lines": 1380
+        },
+        {
+          "ext": "css",
+          "pct": 1,
+          "lines": 961
+        }
+      ],
+      "dead": 34,
+      "deadPct": 1.1,
+      "circular": 1,
+      "godObjects": 1,
+      "avgCoupling": 8.1,
+      "securityIssues": 9,
+      "patterns": 9,
+      "duplicates": 15,
+      "layerViolations": 652,
+      "connections": 4566,
+      "avgFnLines": 15.4,
+      "longestFn": 16,
+      "testFiles": 105,
+      "testRatio": 18.6,
+      "topFolders": [
+        {
+          "name": "src",
+          "count": 404
+        },
+        {
+          "name": "tests",
+          "count": 108
+        },
+        {
+          "name": "public",
+          "count": 28
+        },
+        {
+          "name": "root",
+          "count": 13
+        },
+        {
+          "name": "docs",
+          "count": 7
+        }
+      ],
+      "folders": 5,
+      "grade": "D",
+      "score": 61,
+      "topBlast": {
+        "path": "public/basis/basis_transcoder.js",
+        "direct": 332,
+        "transitive": 478,
+        "total": 810
+      },
+      "fragility": [
+        {
+          "path": "public/basis/basis_transcoder.js",
+          "direct": 332,
+          "transitive": 478,
+          "total": 810
+        },
+        {
+          "path": "src/engine/workers/RenderStateAdapter.ts",
+          "direct": 281,
+          "transitive": 478,
+          "total": 759
+        },
+        {
+          "path": "src/engine/ecs/World.ts",
+          "direct": 214,
+          "transitive": 478,
+          "total": 692
         }
       ]
     }
