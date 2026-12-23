@@ -57,6 +57,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { temporalReproject } from 'three/addons/tsl/display/TemporalReprojectNode.js';
 import type { GraphicsSettings } from '@/data/graphicsSettings';
+import { shiftGrain } from '../models/ModelMaterial';
 import { setSceneDepth } from '../effects/sceneDepth';
 import { COVER_LAYER } from '../layers';
 import { createFogOfWarPass, type FogOfWarPass } from './FogOfWarPass';
@@ -108,6 +109,7 @@ export class GameRenderPipeline {
   private readonly effects: Disposable[] = [];
   private overlayPass: THREE.PassNode | null = null;
   private resolutionShare = 1;
+  private frame = 0;
   private fogOfWar: FogOfWarPass | null = null;
   /** Stays still while the temporal filter shakes the other one by fractions of a pixel. */
   private readonly steadyCamera = new THREE.PerspectiveCamera();
@@ -151,6 +153,7 @@ export class GameRenderPipeline {
   }
 
   public render(): void {
+    shiftGrain(this.settings.antiAliasing ? this.frame++ : null);
     this.fogOfWar?.updateCamera(this.camera);
     this.camera.updateMatrixWorld();
     this.steadyCamera.copy(this.camera, false);

@@ -47,6 +47,8 @@ interface BuildingPlacedEvent {
 export interface AudioPlayers {
   getRace(playerId: string | null): string;
   races: ReadonlySet<string>;
+  /** Those whose units the player gets to command, and to hear. */
+  commanded: ReadonlySet<string>;
 }
 
 const WORK_INTERVAL_MS = 100;
@@ -123,11 +125,12 @@ export class GameAudio {
     AudioManager.setMuted(!settings.soundEnabled);
 
     // Sounds not loaded yet play straight from their file, so this need not hold up the match
-    const ownRace = this.players.getRace(this.localPlayerId);
     const ambient = AudioManager.getBiomeAmbient()[biome];
     void AudioManager.preload(ambient ? [ambient] : []).then(() => {
       if (ambient) AudioManager.play(ambient);
-      return AudioManager.preload(AudioManager.getPreloadSoundIds(this.players.races, ownRace));
+      return AudioManager.preload(
+        AudioManager.getPreloadSoundIds(this.players.races, this.players.commanded)
+      );
     });
 
     this.workTimer = setInterval(() => this.work.update(getFocus()), WORK_INTERVAL_MS);
@@ -261,6 +264,9 @@ export class GameAudio {
       const hasWon = winningPlayers.includes(this.localPlayerId);
       this.announcer.announceLast(hasWon ? 'victory' : 'defeat');
     });
+    this.subscribe<{ unitType: string }>('simulator:placed', ({ unitType }) =>
+      this.voices.speak(unitType, 'ready')
+    );
     for (const [event, line] of Object.entries(ANNOUNCEMENTS)) {
       this.subscribePersonal(event, () => this.announcer.announce(line));
     }
