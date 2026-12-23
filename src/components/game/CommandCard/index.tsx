@@ -1,10 +1,12 @@
 'use client';
 
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
-import { sortByLeadership } from '@/data/selectionLeader';
+import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
+import { getKind, sortByLeadership } from '@/data/selectionLeader';
+import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { CommandTooltip } from '@/components/ui/CommandTooltip';
 import { GameIcon } from '@/components/ui/GameIcon';
 import { CommandGrid } from './CommandGrid';
@@ -19,6 +21,12 @@ import { useCommandShortcuts } from './useCommandShortcuts';
 
 /** Cooldowns, energy and queues change on their own, so the card looks again regularly. */
 const REFRESH_INTERVAL_MS = 200;
+
+interface Menu {
+  mode: MenuMode;
+  selection: number[];
+  leadingKind: string | null;
+}
 
 const MENU_TITLES: Record<Exclude<MenuMode, 'main'>, string> = {
   build_basic: 'Basic Structures',
@@ -46,6 +54,18 @@ function getCommands(
   return [];
 }
 
+/** Whether some of the abilities of the selection are not known yet. */
+function isAwaitingAbilities(): boolean {
+  const world = getRenderStateAdapter();
+  return useGameStore.getState().selectedUnits.some((id) => {
+    const entity = world.getEntity(id);
+    const kind = entity && getKind(entity);
+    if (!kind || entity.has('Ability')) return false;
+    const { abilities = [] } = UNIT_DEFINITIONS[kind] ?? BUILDING_DEFINITIONS[kind] ?? {};
+    return abilities.length > 0;
+  });
+}
+
 /** The grid of orders available to the current selection. */
 export const CommandCard = memo(function CommandCard() {
   const selectedIds = useGameStore((state) => state.selectedUnits);
@@ -57,18 +77,24 @@ export const CommandCard = memo(function CommandCard() {
   const leadingKind = useGameStore((state) => state.leadingKind);
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{
-    mode: MenuMode;
-    selection: number[];
-    leadingKind: string | null;
-  }>({ mode: 'main', selection: selectedIds, leadingKind });
+  const [menu, setMenu] = useState<Menu>({ mode: 'main', selection: selectedIds, leadingKind });
   // Submenus close by themselves when something else is selected
   const menuMode =
     menu.selection === selectedIds && menu.leadingKind === leadingKind ? menu.mode : 'main';
-  const setMenuMode = useCallback(
-    (mode: MenuMode) => setMenu({ mode, selection: selectedIds, leadingKind }),
-    [selectedIds, leadingKind]
-  );
+  const latestMenu = useRef(menu);
+  const setMenuMode = useCallback((mode: MenuMode) => {
+    const { selectedUnits: selection, leadingKind } = useGameStore.getState();
+    latestMenu.current = { mode, selection, leadingKind };
+    setMenu(latestMenu.current);
+  }, []);
+  /** What the card offers at this very moment, for fingers that are faster than the screen. */
+  const readCommands = useCallback((): CommandButtonData[] => {
+    const { selectedUnits, leadingKind, ...funds } = useGameStore.getState();
+    const { mode, selection, leadingKind: leader } = latestMenu.current;
+    const isOpen = selection === selectedUnits && leader === leadingKind;
+    const context = { ...funds, selectedIds: selectedUnits };
+    return getCommands(context, isOpen ? mode : 'main', setMenuMode, leadingKind);
+  }, [setMenuMode]);
 
   const [refreshCount, setRefreshCount] = useState(0);
   useEffect(() => {
@@ -109,7 +135,7 @@ export const CommandCard = memo(function CommandCard() {
     [minerals, plasma, supply, maxSupply]
   );
 
-  useCommandShortcuts(commands, explainDisabled);
+  useCommandShortcuts(readCommands, isAwaitingAbilities, explainDisabled);
 
   const hovered = commands.find(({ id }) => id === hoveredId);
 

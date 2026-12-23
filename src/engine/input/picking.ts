@@ -47,7 +47,7 @@ interface Target {
   top: number;
   minPixels: number;
   /** Of a building, which is a box and not a pillar. */
-  box?: { width: number; depth: number; bottom: number; top: number };
+  box?: { width: number; depth: number; bottom: number; top: number; roof: number };
 }
 
 /** Units come before the buildings they stand in front of, and those before resources. */
@@ -72,6 +72,7 @@ function describe(entity: IEntity): Target | null {
       bottom: lift,
       // Masts and towers are not as wide as the rest. Walls are what they seem
       top: lift + height * (building.width > 1 ? 0.6 : 1),
+      roof: building.width > 1 ? 0.7 : 1,
     };
     return { rank: BUILDING_RANK, radius, bottom, top, minPixels: 0, box };
   }
@@ -116,7 +117,10 @@ export function pickEntity(
       const { width, depth, ...box } = target.box;
       const corners = [box.bottom, box.top].flatMap((height) =>
         [-0.5, 0.5].flatMap((i) =>
-          [-0.5, 0.5].flatMap((j) => toScreen(x + i * width, y + j * depth, ground + height) ?? [])
+          [-0.5, 0.5].flatMap((j) => {
+            const share = height > box.bottom ? box.roof : 1;
+            return toScreen(x + i * width * share, y + j * depth * share, ground + height) ?? [];
+          })
         )
       );
       if (corners.length === 8 && isInOutline(pointer, corners)) closeness = 0;
