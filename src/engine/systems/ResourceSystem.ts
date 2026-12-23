@@ -23,6 +23,8 @@ import { distanceToFootprint } from '@/utils/DeterministicMath';
 import { validateEntityAlive } from '@/utils/EntityValidator';
 
 /** Seconds to mine one load. */
+/** How many times the load of a worker a dropped drone carries. */
+const DRONE_LOADS = 4;
 const MINING_TIME = 2.5;
 
 /** Range at which a worker can mine a mineral patch. */
@@ -256,7 +258,11 @@ export class ResourceSystem extends System {
     unit.miningTimer -= dt;
     if (unit.miningTimer > 0) return;
 
-    const load = resource.gather();
+    let load = resource.gather();
+    // Drones that only stay for a while make the most of it
+    if (unit.expiresAt !== null) {
+      for (let extra = 1; extra < DRONE_LOADS; extra++) load += resource.gather();
+    }
     if (isMineral) unit.carryingMinerals = load;
     else unit.carryingPlasma = load;
     unit.isMining = false;

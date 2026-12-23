@@ -27,7 +27,7 @@ registerFactionAIConfig(
         plasma: 75,
         priority: 74,
       },
-      { id: 'spawning_pit', workers: 14, minerals: 175, perBase: 2, total: 5, priority: 70 },
+      { id: 'spawning_pit', workers: 20, minerals: 175, perBase: 2, total: 7, priority: 59 },
       {
         id: 'aerie',
         trains: true,
@@ -36,8 +36,8 @@ registerFactionAIConfig(
         plasma: 125,
         priority: 67,
       },
-      { id: 'bone_forge', workers: 26, minerals: 150, plasma: 100, total: 2, priority: 63 },
-      { id: 'aerie', workers: 32, minerals: 150, plasma: 125, total: 2, priority: 61 },
+      { id: 'bone_forge', workers: 26, minerals: 150, plasma: 100, total: 3, priority: 58 },
+      { id: 'aerie', workers: 32, minerals: 150, plasma: 125, total: 2, priority: 57 },
     ],
     upgrades: [
       { id: 'adrenal_glands', armySupply: 8 },
@@ -51,6 +51,19 @@ registerFactionAIConfig(
       { id: 'swarm_claws_3', armySupply: 40 },
       { id: 'swarm_hide_3', armySupply: 44 },
     ],
+    fleet: {
+      dock: {
+        id: 'spawnreef',
+        workers: 20,
+        armySupply: 15,
+        after: ['bone_forge'],
+        minerals: 175,
+        plasma: 75,
+        total: 2,
+        priority: 77,
+      },
+      ships: { snapper: 40, razorfin: 35, maw: 35 },
+    },
     antiAir: ['spitter', 'gnat', 'hivelord'],
     support: [
       { id: 'matriarch', count: 2, armySupply: 4 },

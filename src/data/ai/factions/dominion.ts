@@ -16,8 +16,9 @@ registerFactionAIConfig(
     barracks: 'infantry_bay',
     tower: 'garrison',
     buildings: [
+      { id: 'orbital_station', workers: 14, minerals: 150, total: 4, priority: 84 },
       { id: 'infantry_bay', trains: true, workers: 6, minerals: 150, priority: 85 },
-      { id: 'infantry_bay', workers: 11, minerals: 150, perBase: 2, total: 6, priority: 82 },
+      { id: 'infantry_bay', workers: 20, minerals: 150, perBase: 2, total: 6, priority: 59 },
       { id: 'research_module', armySupply: 3, minerals: 50, plasma: 25, priority: 79 },
       {
         id: 'forge',
@@ -41,8 +42,8 @@ registerFactionAIConfig(
       },
       { id: 'hangar', trains: true, armySupply: 14, minerals: 150, plasma: 100, priority: 67 },
       { id: 'arsenal', armySupply: 20, minerals: 150, plasma: 100, priority: 66 },
-      { id: 'forge', workers: 24, minerals: 150, plasma: 100, total: 2, priority: 64 },
-      { id: 'hangar', workers: 30, minerals: 150, plasma: 100, total: 2, priority: 61 },
+      { id: 'forge', workers: 24, minerals: 150, plasma: 100, total: 2, priority: 58 },
+      { id: 'hangar', workers: 30, minerals: 150, plasma: 100, total: 2, priority: 57 },
     ],
     upgrades: [
       { id: 'combat_stim', armySupply: 10 },
@@ -67,8 +68,8 @@ registerFactionAIConfig(
     fleet: {
       dock: {
         id: 'drydock',
-        workers: 16,
-        armySupply: 8,
+        workers: 20,
+        armySupply: 15,
         after: ['forge'],
         minerals: 200,
         plasma: 100,

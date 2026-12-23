@@ -22,7 +22,8 @@
     "advanced": [
       "foundry",
       "reliquary",
-      "starforge"
+      "starforge",
+      "tidegate"
     ]
   },
   "unitsFile": "units.json",
@@ -40,6 +41,11 @@
     "monolith": "vehicle",
     "wisp": "ship",
     "seraph": "ship",
-    "halo": "ship"
+    "halo": "ship",
+    "skimmer": "ship",
+    "prism": "ship",
+    "citadel": "ship",
+    "eclipse": "ship",
+    "empyrean": "ship"
   }
 }

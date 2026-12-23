@@ -53,7 +53,20 @@ registerFactionAIConfig(
       { id: 'syn_armor_3', armySupply: 42 },
       { id: 'syn_hulls_2', armySupply: 44 },
     ],
-    antiAir: ['sentinel', 'seraph', 'arbiter', 'halo'],
+    fleet: {
+      dock: {
+        id: 'tidegate',
+        workers: 20,
+        armySupply: 15,
+        after: ['foundry'],
+        minerals: 175,
+        plasma: 100,
+        total: 2,
+        priority: 77,
+      },
+      ships: { skimmer: 30, prism: 30, citadel: 40 },
+    },
+    antiAir: ['sentinel', 'seraph', 'arbiter', 'eclipse', 'halo', 'empyrean'],
     support: [
       { id: 'wisp', count: 1, armySupply: 12 },
       { id: 'arbiter', count: 2, armySupply: 14 },
@@ -64,17 +77,27 @@ registerFactionAIConfig(
       balanced: [
         { acolyte: 55, sentinel: 45 },
         { acolyte: 25, sentinel: 30, lancer: 15, aegis: 15, arbiter: 10, seraph: 5 },
-        { sentinel: 20, aegis: 25, acolyte: 15, lancer: 10, monolith: 10, arbiter: 10, halo: 10 },
+        {
+          sentinel: 20,
+          aegis: 20,
+          acolyte: 15,
+          lancer: 5,
+          monolith: 10,
+          arbiter: 10,
+          eclipse: 5,
+          halo: 5,
+          empyrean: 10,
+        },
       ],
       aggressive: [
         { acolyte: 70, sentinel: 30 },
         { acolyte: 35, sentinel: 25, shade: 15, lancer: 15, seraph: 10 },
-        { acolyte: 25, sentinel: 20, lancer: 20, shade: 10, aegis: 15, seraph: 10 },
+        { acolyte: 25, sentinel: 20, lancer: 15, shade: 10, aegis: 10, seraph: 10, eclipse: 10 },
       ],
       heavy: [
         { acolyte: 40, sentinel: 60 },
         { sentinel: 35, lancer: 20, aegis: 20, acolyte: 15, arbiter: 10 },
-        { aegis: 25, monolith: 15, halo: 20, sentinel: 20, arbiter: 10, seraph: 10 },
+        { aegis: 20, monolith: 15, halo: 15, empyrean: 15, eclipse: 5, sentinel: 20, arbiter: 10 },
       ],
     },
   })

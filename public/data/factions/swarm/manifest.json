@@ -21,7 +21,8 @@
     ],
     "advanced": [
       "bone_forge",
-      "aerie"
+      "aerie",
+      "spawnreef"
     ]
   },
   "unitsFile": "units.json",
@@ -40,6 +41,9 @@
     "drifter": "ship",
     "gnat": "ship",
     "sporecaster": "ship",
-    "hivelord": "ship"
+    "hivelord": "ship",
+    "snapper": "ship",
+    "razorfin": "ship",
+    "maw": "ship"
   }
 }
