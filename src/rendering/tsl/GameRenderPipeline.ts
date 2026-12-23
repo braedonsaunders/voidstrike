@@ -20,7 +20,6 @@ import {
   builtinAOContext,
   builtinIndirectDiffuseContext,
   builtinIndirectSpecularContext,
-  convertToTexture,
   dot,
   float,
   interleavedGradientNoise,
@@ -111,6 +110,8 @@ export class GameRenderPipeline {
   private readonly passes: THREE.PassNode[] = [];
   private readonly effects: Disposable[] = [];
   private overlayPass: THREE.PassNode | null = null;
+  /** What goes into the temporal filter, in the resolution of the passes. */
+  private filterInput: THREE.RTTNode | null = null;
   private resolutionShare = 1;
   private frame = 0;
   private fogOfWar: FogOfWarPass | null = null;
@@ -185,6 +186,8 @@ export class GameRenderPipeline {
     for (const scenePass of this.passes) scenePass.dispose();
     this.overlayPass?.dispose();
     this.overlayPass = null;
+    this.filterInput?.dispose();
+    this.filterInput = null;
     this.effects.length = 0;
     this.passes.length = 0;
     this.fogOfWar?.dispose();
@@ -219,6 +222,7 @@ export class GameRenderPipeline {
   /** Call when the renderer has got another size or pixel ratio. */
   public updateResolution(): void {
     for (const scenePass of this.passes) scenePass.setResolutionScale(this.getRenderScale());
+    this.filterInput?.setResolutionScale(this.getRenderScale());
   }
 
   private createPass(): THREE.PassNode {
@@ -259,8 +263,12 @@ export class GameRenderPipeline {
     }
 
     if (settings.antiAliasing) {
+      // The filter looks up depth and motion pixel by pixel. In another resolution they would
+      // be those of other places on the screen
+      this.filterInput = rtt(image);
+      this.filterInput.setResolutionScale(this.getRenderScale());
       const upscaled = taau(
-        convertToTexture(image),
+        this.filterInput,
         surfaces.getTextureNode('depth'),
         surfaces.getTextureNode('velocity'),
         camera

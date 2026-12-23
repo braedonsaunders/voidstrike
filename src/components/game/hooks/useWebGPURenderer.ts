@@ -458,7 +458,7 @@ export function useWebGPURenderer({
 
       // Update systems
       const updatesStart = performance.now();
-      RenderStateWorldAdapter.getInstance().beginFrame(updatesStart);
+      RenderStateWorldAdapter.getInstance().beginFrame(currentTime);
       camera.update(deltaTime);
       InputManager.getInstanceSync()?.followView();
 
