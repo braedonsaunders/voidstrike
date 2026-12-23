@@ -487,8 +487,49 @@ function CancelMark() {
   );
 }
 
-/** More than this many are counted instead of shown. */
-const MAX_PORTRAITS = 48;
+/** Sizes of the pictures, from two rows for a squad to three for an army. */
+const TWO_ROWS = { size: 55, most: 32 };
+const THREE_ROWS = { size: 36, most: 66 };
+
+interface Kind {
+  id: string;
+  name: string;
+  members: SelectedEntityInfo[];
+}
+
+function groupByKind(entities: readonly SelectedEntityInfo[]): Kind[] {
+  const kinds = new Map<string, Kind>();
+  for (const entity of entities) {
+    const id = getIconId(entity);
+    const kind = kinds.get(id);
+    if (kind) kind.members.push(entity);
+    else kinds.set(id, { id, name: entity.name, members: [entity] });
+  }
+  return [...kinds.values()];
+}
+
+/** For armies that are too large for a picture of everybody. A click keeps only this kind. */
+function KindTile({ id, name, members }: Kind) {
+  const share =
+    members.reduce((sum, { health, maxHealth }) => sum + health / maxHealth, 0) / members.length;
+  return (
+    <button
+      title={`Select only ${name}`}
+      onClick={() => useGameStore.getState().selectUnits(members.map((member) => member.id))}
+      className="console-slot relative flex items-center gap-1.5 pl-1 pr-3"
+      style={{ height: TWO_ROWS.size }}
+    >
+      <GameIcon id={id} className="h-11 w-11" />
+      <span className="font-mono text-[17px] font-semibold text-white">{members.length}</span>
+      <span className="console-bar absolute inset-x-1 bottom-0.5 h-[4px]">
+        <span
+          className="block"
+          style={{ width: `${share * 100}%`, background: getHealthTone(share) }}
+        />
+      </span>
+    </button>
+  );
+}
 
 /** A picture of everybody, sorted by type. A click selects one of them. */
 function GroupSelection({ entities }: { entities: SelectedEntityInfo[] }) {
@@ -496,18 +537,15 @@ function GroupSelection({ entities }: { entities: SelectedEntityInfo[] }) {
     (a, b) => (b.maxHealth ?? 0) - (a.maxHealth ?? 0) || a.name.localeCompare(b.name)
   );
   const producing = entities.filter(({ productionQueue }) => (productionQueue?.length ?? 0) > 0);
-  const size = entities.length > 32 ? 38 : entities.length > 14 ? 50 : 62;
+  const { size } = entities.length > TWO_ROWS.most ? THREE_ROWS : TWO_ROWS;
   return (
-    <div className="flex h-full items-center gap-4 px-8 py-2">
-      <div className="flex max-h-full flex-1 flex-wrap content-center gap-1 overflow-hidden">
-        {sorted.slice(0, MAX_PORTRAITS).map((entity) => (
-          <MultiSelectEntityIcon key={entity.id} entity={entity} size={size} />
-        ))}
-        {sorted.length > MAX_PORTRAITS && (
-          <span className="self-center px-2 font-mono text-[14px] text-white/70">
-            +{sorted.length - MAX_PORTRAITS}
-          </span>
-        )}
+    <div className="flex h-full items-start gap-4 pl-9 pr-6 py-1.5">
+      <div className="flex max-h-full flex-1 flex-wrap content-start gap-1 overflow-hidden">
+        {entities.length > THREE_ROWS.most
+          ? groupByKind(sorted).map((kind) => <KindTile key={kind.id} {...kind} />)
+          : sorted.map((entity) => (
+              <MultiSelectEntityIcon key={entity.id} entity={entity} size={size} />
+            ))}
       </div>
       {producing.length > 0 && (
         <div className="grid max-h-full shrink-0 grid-cols-4 gap-1.5 overflow-hidden border-l border-white/10 pl-4">
