@@ -459,6 +459,7 @@ export function useWebGPURenderer({
       const updatesStart = performance.now();
       RenderStateWorldAdapter.getInstance().beginFrame(updatesStart);
       camera.update(deltaTime);
+      InputManager.getInstanceSync()?.followView();
 
       // Update viewport bounds
       const viewportBounds = camera.getViewportBounds();
@@ -620,10 +621,9 @@ export function useWebGPURenderer({
     [handleResize]
   );
 
-  // Handle resize
+  // From the start, although there is nothing to resize until the renderer is ready: this
+  // runs only once
   useEffect(() => {
-    if (!isInitializedRef.current) return;
-
     window.addEventListener('resize', handleResize);
 
     let resizeObserver: ResizeObserver | null = null;

@@ -39,7 +39,7 @@ const TILE_SIZE = 0.92;
 const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 const MAX_TILES = 64;
 /** Docks jump to the shore from this far away, in meters. */
-const SHORE_MAGNET = 5;
+const SHORE_MAGNET = 3;
 
 const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();

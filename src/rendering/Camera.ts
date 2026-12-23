@@ -72,7 +72,7 @@ export class RTSCamera {
   private boundHandleMouseDown: (e: MouseEvent) => void;
   private boundHandleMouseUp: (e: MouseEvent) => void;
   private boundHandleWheel: (e: WheelEvent) => void;
-  private boundHandleMouseLeave: () => void;
+  private boundHandleMouseLeave: (e: MouseEvent) => void;
   private boundHandleMouseEnter: () => void;
 
   // Terrain height function for accurate screen-to-world conversion
@@ -173,10 +173,25 @@ export class RTSCamera {
   private releaseKeys(): void {
     this.keys.clear();
     this.isMiddleMouseDown = false;
+    // Somebody who went on to another window does not want the view to keep moving
+    this.mouseInViewport = false;
   }
 
-  private handleMouseLeaveViewport(): void {
-    this.mouseInViewport = false;
+  /**
+   * On a full screen the mouse can only leave by being pushed against an edge: to another
+   * screen, or into the menu bar of the system. That is where the player wants to look.
+   */
+  private handleMouseLeaveViewport(e: MouseEvent): void {
+    this.mouseInViewport = fillsScreen();
+    if (!this.mouseInViewport) return;
+    const { screenWidth: width, screenHeight: height } = this;
+    const x = clamp(e.clientX, 0, width);
+    const y = clamp(e.clientY, 0, height);
+    const nearest = Math.min(x, y, width - x, height - y);
+    if (nearest === x) this.mousePosition = { x: 0, y };
+    else if (nearest === width - x) this.mousePosition = { x: width, y };
+    else if (nearest === y) this.mousePosition = { x, y: 0 };
+    else this.mousePosition = { x, y: height };
   }
 
   private handleMouseEnterViewport(): void {
@@ -367,6 +382,8 @@ export class RTSCamera {
 
     this.camera.position.set(x, y, z);
     this.camera.lookAt(this.lookedAt);
+    // What is under the mouse is looked up before the next image is drawn
+    this.camera.updateMatrixWorld();
   }
 
   public setPosition(x: number, z: number): void {
@@ -542,6 +559,13 @@ export class RTSCamera {
     document.removeEventListener('mouseleave', this.boundHandleMouseLeave);
     document.removeEventListener('mouseenter', this.boundHandleMouseEnter);
   }
+}
+
+/** Whether there is nothing on the screen but the game. */
+function fillsScreen(): boolean {
+  return (
+    document.fullscreenElement !== null || window.matchMedia('(display-mode: fullscreen)').matches
+  );
 }
 
 function isInsideScrollable(target: EventTarget | null): boolean {
