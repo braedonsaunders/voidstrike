@@ -28,7 +28,7 @@ const MINING_SITE_RADIUS = 18;
 const WORKERS_PER_PATCH = 2;
 const WORKERS_PER_GEYSER = 3;
 /** Mineral workers a base keeps before it staffs extractors. */
-const MIN_MINERAL_WORKERS = 6;
+const MIN_MINERAL_WORKERS = 8;
 const MAX_TRANSFERS_PER_UPDATE = 4;
 
 /** Resources mined from one base and the workers assigned to them. */
@@ -64,6 +64,13 @@ function closestSite(sites: readonly MiningSite[], x: number, y: number): Mining
 const MIN_REPAIR_MINERALS = 50;
 /** Of all workers. */
 const MAX_REPAIR_SHARE = 0.15;
+
+/** Plasma that nobody spends is minerals that nobody mined. */
+function getWantedPerGeyser({ plasma, minerals }: AIPlayer): number {
+  if (plasma < 100 || plasma < minerals) return WORKERS_PER_GEYSER;
+  if (plasma < 200) return 2;
+  return plasma < 400 ? 1 : 0;
+}
 
 export class AIEconomyManager {
   private game: IGameInstance;
@@ -479,8 +486,7 @@ export class AIEconomyManager {
    * everything, so gas is only fully staffed once a basic mineral income exists.
    */
   private balanceGas(ai: AIPlayer, sites: MiningSite[]): void {
-    const hasSurplus = ai.plasma > 200 && ai.plasma > ai.minerals * 2;
-    const wantedPerGeyser = hasSurplus ? 1 : WORKERS_PER_GEYSER;
+    const wantedPerGeyser = getWantedPerGeyser(ai);
 
     for (const site of sites) {
       for (const geyser of site.geysers) {

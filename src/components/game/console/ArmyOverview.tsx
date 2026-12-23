@@ -6,7 +6,8 @@ import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getRenderStateAdapter } from '@/engine/workers';
-import { getLocalPlayerId } from '@/store/gameSetupStore';
+import { hexToCSS } from '@/components/game-setup/utils';
+import { getColorHex, getLocalPlayerId, useGameSetupStore } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
 
 const REFRESH_INTERVAL_MS = 400;
@@ -84,6 +85,99 @@ const getName = (id: string): string =>
 
 /** With nothing selected, the console shows who there is and what is on its way. */
 export function ArmyOverview() {
+  const isSpectator = useGameSetupStore((state) => state.isSpectator());
+  return isSpectator ? <Standings /> : <OwnForces />;
+}
+
+interface Standing {
+  workers: number;
+  buildings: number;
+  /** What the army is worth. */
+  value: number;
+  army: Kind[];
+}
+
+function readStandings(): Map<string, Standing> {
+  const standings = new Map<string, Standing>();
+  for (const entity of getRenderStateAdapter().getEntitiesWith('Selectable')) {
+    const { playerId } = entity.get<{ playerId: string }>('Selectable')!;
+    let standing = standings.get(playerId);
+    if (!standing) {
+      standing = { workers: 0, buildings: 0, value: 0, army: [] };
+      standings.set(playerId, standing);
+    }
+    const unit = entity.get<{ unitId: string; isWorker: boolean }>('Unit');
+    if (!unit) standing.buildings++;
+    else if (unit.isWorker) standing.workers++;
+    else {
+      const { mineralCost = 0, plasmaCost = 0 } = UNIT_DEFINITIONS[unit.unitId] ?? {};
+      standing.value += mineralCost + plasmaCost;
+      const kind = standing.army.find(({ id }) => id === unit.unitId);
+      if (kind) kind.members.push(entity.id);
+      else standing.army.push({ id: unit.unitId, members: [entity.id] });
+    }
+  }
+  return standings;
+}
+
+/** For whoever watches: how everybody is doing, side by side. */
+function Standings() {
+  const slots = useGameSetupStore((state) => state.playerSlots);
+  const [standings, setStandings] = useState<ReadonlyMap<string, Standing>>(new Map());
+  useEffect(() => {
+    const refresh = (): void => setStandings(readStandings());
+    refresh();
+    const interval = setInterval(refresh, REFRESH_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, []);
+
+  const players = slots.filter(({ type }) => type === 'human' || type === 'ai');
+  const best = Math.max(1, ...[...standings.values()].map(({ value }) => value));
+  return (
+    <ul
+      className={`grid h-full content-center gap-x-8 gap-y-1 px-8 ${players.length > 3 ? 'grid-cols-2' : ''}`}
+    >
+      {players.map(({ id, name, colorId }) => {
+        const { workers, buildings, value, army } = standings.get(id) ?? EMPTY_STANDING;
+        return (
+          <li key={id} className="flex h-[27px] items-center gap-3 text-[13px]">
+            <span
+              className="h-3 w-3 shrink-0 rounded-full"
+              style={{ background: hexToCSS(getColorHex(colorId)) }}
+            />
+            <span className="w-24 truncate text-white">{name}</span>
+            <span className="console-bar h-[9px] w-40 shrink-0" title={`Army worth ${value}`}>
+              <span
+                className="block"
+                style={{
+                  width: `${(value / best) * 100}%`,
+                  background: hexToCSS(getColorHex(colorId)),
+                }}
+              />
+            </span>
+            <span className="w-12 font-mono text-white/80">{value}</span>
+            <span className="w-24 text-white/60">{workers} workers</span>
+            <span className="w-24 text-white/60">{buildings} buildings</span>
+            {players.length < 4 && (
+              <span className="flex gap-1 overflow-hidden">
+                {army.map(({ id: unitId, members }) => (
+                  <span key={unitId} title={getName(unitId)} className="flex items-center gap-0.5">
+                    <GameIcon id={unitId} className="h-6 w-6" />
+                    <span className="font-mono text-[11px] text-white/80">{members.length}</span>
+                  </span>
+                ))}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const EMPTY_STANDING: Standing = { workers: 0, buildings: 0, value: 0, army: [] };
+
+function OwnForces() {
   const [{ army, orders }, setOverview] = useState(NOTHING);
   useEffect(() => {
     const refresh = (): void => setOverview(readOverview());

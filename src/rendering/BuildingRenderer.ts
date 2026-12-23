@@ -13,7 +13,7 @@ import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { isCovered } from '@/engine/systems/TerritorySystem';
 import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import type { WallRenderState } from '@/engine/workers/types';
-import { getLocalPlayerId, getPlayerColor, isSpectatorMode } from '@/store/gameSetupStore';
+import { getLocalPlayerId, getPlayerColor } from '@/store/gameSetupStore';
 import type { Particles } from './effects/Particles';
 import type { EntityOverlays } from './EntityOverlays';
 import { FrustumCuller } from './FrustumCuller';
@@ -149,7 +149,7 @@ export class BuildingRenderer {
         color: this.getColor(ownerId),
         style: getStyle(building.buildingId),
         hasPower: hasPower(building.buildingId, x, y, ownerId),
-        isOwn: ownerId === getLocalPlayerId() || isSpectatorMode(),
+        isOwn: ownerId === getLocalPlayerId(),
       };
       const health = entity.get<Health>('Health');
       const share = health ? health.current / health.max : 1;
