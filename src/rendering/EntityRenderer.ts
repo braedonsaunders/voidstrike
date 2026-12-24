@@ -82,7 +82,8 @@ export class EntityRenderer {
       this.marks,
       lights,
       getHeightAt,
-      (entityId) => RenderStateWorldAdapter.getInstance().getProjectilePosition(entityId)
+      (entityId) => RenderStateWorldAdapter.getInstance().getProjectilePosition(entityId),
+      world
     );
     this.abilities = new AbilityEffects(
       eventBus,

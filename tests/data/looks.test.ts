@@ -15,7 +15,7 @@ it('shows in which mode a unit is', () => {
   }
   const looks = (unitId: string): string[] =>
     modes.filter((mode) => mode.unitId === unitId).map((mode) => getUnitLook(mode).id);
-  for (const unitId of ['devastator', 'valkyrie', 'scorcher']) {
+  for (const unitId of ['devastator', 'valkyrie', 'scorcher', 'colossus']) {
     expect(new Set(looks(unitId)).size, unitId).toBe(2);
   }
 });

@@ -12,6 +12,8 @@ const ICE_GATHER_TIMEOUT_MS = 3000;
 const PING_INTERVAL_MS = 1000;
 /** Pings arrive every second, so this much silence means the link is dead. */
 const SILENCE_TIMEOUT_MS = 12000;
+/** Longer than a guest waits before asking again, so that nobody holds a place in vain. */
+const OPEN_TIMEOUT_MS = 25_000;
 /** Larger messages, such as maps, are sent in parts that every browser accepts. */
 const MAX_PART_LENGTH = 48_000;
 const PART_PREFIX = '+';
@@ -35,6 +37,7 @@ export class PeerLink {
   public readonly latency: LinkLatency = { rtt: 0, jitter: 0 };
 
   private readonly connection: RTCPeerConnection;
+  private readonly openTimer: ReturnType<typeof setTimeout>;
   private channel: RTCDataChannel | null = null;
   private handlers: PeerLinkHandlers;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -48,6 +51,7 @@ export class PeerLink {
   constructor(iceServers: RTCIceServer[], handlers: PeerLinkHandlers) {
     this.handlers = handlers;
     this.connection = new RTCPeerConnection({ iceServers });
+    this.openTimer = setTimeout(() => this.finish(), OPEN_TIMEOUT_MS);
     this.connection.onconnectionstatechange = () => {
       const state = this.connection.connectionState;
       debugNetworking.log(`[PeerLink] Connection ${state}`);
@@ -101,6 +105,8 @@ export class PeerLink {
     channel.onmessage = (event) => this.receive(event.data);
     channel.onclose = () => this.finish();
     const handleOpen = (): void => {
+      if (this.isFinished) return;
+      clearTimeout(this.openTimer);
       this.lastHeardAt = performance.now();
       this.pingTimer = setInterval(() => this.ping(), PING_INTERVAL_MS);
       this.ping();
@@ -191,6 +197,7 @@ export class PeerLink {
   private finish(): void {
     if (this.isFinished) return;
     this.isFinished = true;
+    clearTimeout(this.openTimer);
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.connection.onconnectionstatechange = null;
     // Messages already sent, such as a goodbye, still go out before the channel closes

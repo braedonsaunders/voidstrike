@@ -105,7 +105,6 @@ export default function GameSetupPage() {
     lobbyError,
     guests,
     hasOpenSlot,
-    hasGuests,
     guestSlotCount,
     connectedGuestCount,
     mySlotId,
@@ -424,7 +423,9 @@ export default function GameSetupPage() {
                     {hasOpenSlot
                       ? 'Give friends this code. The match can start once they are here.'
                       : 'Set a player to “Open” and give a friend this code.'}
-                    {hasGuests && ` ${guests.length} connected.`}
+                    {connectedGuestCount > 0 && ` ${connectedGuestCount} connected.`}
+                    {guests.length > connectedGuestCount &&
+                      ` ${guests.length - connectedGuestCount} still connecting…`}
                   </p>
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                     <label className="flex min-w-48 flex-1 items-center gap-3 text-sm text-white/80">

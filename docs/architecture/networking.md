@@ -16,8 +16,16 @@ be down.
 `PeerLink` is one data channel. Offers contain their ICE candidates, so connecting
 takes one message each way. Large messages, such as custom maps, are split.
 
-Only STUN servers are configured. Two players who are both behind strict networks
-cannot connect; that would take a TURN server.
+A guest whose connection gets stuck asks again, three times in all. The host gives the
+place of somebody who never arrives to the next one.
+
+STUN servers (`public/data/networking.json`) tell players their address, which is enough
+for most of them. A network that uses another port for every destination, as some
+companies and mobile networks do, needs a relay. `/api/ice` hands out passwords for the
+[TURN service of Cloudflare](https://developers.cloudflare.com/realtime/turn/) when the
+server has a `TURN_KEY_ID` and a `TURN_KEY_API_TOKEN`. Without them there is no relay, and
+those players are told that they cannot connect. Relays are only used when there is no
+other way.
 
 ## The lobby
 

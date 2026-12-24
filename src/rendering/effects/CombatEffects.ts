@@ -1,8 +1,11 @@
 import * as THREE from 'three/webgpu';
+import { getUnitLook } from '@/data/looks';
 import { getAltitude, getModelRadius, getModelSize } from '@/data/models';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import type { Unit } from '@/engine/components/Unit';
 import type { EventBus } from '@/engine/core/EventBus';
+import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { getLocalPlayerId, isSpectatorMode } from '@/store/gameSetupStore';
 import type { SceneLights } from '../SceneLights';
 import type { GroundMarks } from './GroundMarks';
@@ -119,6 +122,7 @@ function isSoldier(unitType: string | undefined): boolean {
 const FOCUS_INTERVAL_SECONDS = 0.6;
 
 const _from = new THREE.Vector3();
+const _muzzle = new THREE.Vector3();
 const _to = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 const _point = new THREE.Vector3();
@@ -137,7 +141,9 @@ export class CombatEffects {
     private readonly marks: GroundMarks,
     private readonly lights: SceneLights,
     private readonly getHeightAt: (x: number, y: number) => number,
-    private readonly getProjectilePosition: (entityId: number) => MapPosition | null
+    private readonly getProjectilePosition: (entityId: number) => MapPosition | null,
+    /** The title screen has no units with modes. */
+    private readonly world?: IWorldProvider
   ) {
     this.unsubscribe = [
       eventBus.on<AttackEvent>('combat:attack', (event) => this.showAttack(event)),
@@ -346,6 +352,8 @@ export class CombatEffects {
       this.showLight(isMelee, event.damage > 0);
     } else if (isWorker) {
       this.particles.emit('spark', _to, 5, { scale: 0.7 });
+    } else if (this.fireGuns(attackerEntityId, attackerPos)) {
+      if (event.damage > 0) this.shootInstantly(event.damageType);
     } else {
       this.particles.emit('flash', _from, 1, { scale: 0.7 });
       this.particles.emit('spark', _from, 2, { direction: _direction, spread: 0.3, scale: 0.7 });
@@ -355,6 +363,30 @@ export class CombatEffects {
     if (attackerEntityId !== undefined && targetId !== undefined) {
       this.trackFocus(attackerEntityId, targetId, targetPos, _to.y);
     }
+  }
+
+  /** Big guns that sit somewhere else than in the middle. Tells whether there are any. */
+  private fireGuns(entityId: number | undefined, { x, y }: { x: number; y: number }): boolean {
+    const unit =
+      entityId === undefined ? undefined : this.world?.getEntity(entityId)?.get<Unit>('Unit');
+    const muzzles = unit && getUnitLook(unit).muzzles;
+    if (!muzzles) return false;
+    const { ahead, up, aside } = muzzles;
+    const length = Math.hypot(_direction.x, _direction.z) || 1;
+    const [dx, dy] = [_direction.x / length, _direction.z / length];
+    for (const side of [-aside, aside]) {
+      _muzzle.set(
+        x + dx * ahead - dy * side,
+        this.getHeightAt(x, y) + up,
+        y + dy * ahead + dx * side
+      );
+      this.particles.emit('flash', _muzzle, 2, { scale: 1.9 });
+      this.particles.emit('fire', _muzzle, 6, { direction: _direction, spread: 0.2, scale: 0.7 });
+      this.particles.emit('trail', _muzzle, 5, { direction: _direction, spread: 0.4, scale: 1.6 });
+      this.particles.emit('spark', _muzzle, 6, { direction: _direction, spread: 0.3 });
+    }
+    this.lights.flash(_muzzle, 0xffb060, 160, 12, 0.16);
+    return true;
   }
 
   /** Weapons of the Synthesis: blades that flash where they strike, and rays. */

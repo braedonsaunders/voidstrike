@@ -23,7 +23,7 @@ describe('models of a match', () => {
 
   it('has what units turn into, and the drone that comes from orbit', () => {
     const { opening, later } = getMatchModels(['dominion'], map);
-    for (const id of ['devastator_siege', 'colossus', 'overseer']) {
+    for (const id of ['devastator_siege', 'colossus_payload', 'overseer']) {
       expect([...opening, ...later]).toContain(id);
     }
     expect(new Set(later).size).toBe(later.length);
