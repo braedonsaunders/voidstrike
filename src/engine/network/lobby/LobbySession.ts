@@ -7,6 +7,10 @@
  * Reconnecting is the same handshake as joining: the guest asks again with the
  * same key, and the host recognizes it and swaps in the new link. The lockstep
  * layer then asks for whatever turns were missed.
+ *
+ * When the host of a running match leaves, the first guest on the list everybody has takes
+ * over: the others join them the same way as they joined the host. The new host collects
+ * what each of them got from the one who left, so that all agree on where that ended.
  */
 
 import { isRace } from '@/data/races';
@@ -14,7 +18,7 @@ import { debugNetworking } from '@/utils/debugLogger';
 import { useMultiplayerStore, type GuestInfo } from '@/store/multiplayerStore';
 import { calculateInputDelay } from '../LockstepSession';
 import type { MapJson } from '@/data/maps/schema/MapJsonSchema';
-import type { LobbyState, MatchMessage, PeerMessage } from './messages';
+import type { LobbyState, MatchMessage, PeerMessage, RosterEntry } from './messages';
 import {
   EVENT_KINDS,
   NostrSignaling,
@@ -62,6 +66,8 @@ export interface MatchHandler {
   /** Stop waiting for a player. Only called on the host. */
   onPlayerGone: (playerId: string) => void;
   onHostGone: () => void;
+  /** This player is the host now, and knows what everybody else knew. */
+  onHandover: (gone: string[]) => void;
   onInputDelay: (ticks: number) => void;
 }
 
@@ -73,6 +79,14 @@ interface Guest {
   dropTimer: ReturnType<typeof setTimeout> | null;
   /** The custom map this link has received. */
   sentMap: MapJson | null;
+}
+
+/** Whoever opens the lobby plays this one. */
+const HOST_SLOT = 'player1';
+
+/** A guest of the former host who is expected here. */
+interface ExpectedGuest extends RosterEntry {
+  timer: ReturnType<typeof setTimeout>;
 }
 
 class LobbySession {
@@ -96,6 +110,14 @@ class LobbySession {
   private joined: { code: string; name: string } | null = null;
   private reconnectDeadline: number | null = null;
   private otherLinkRtt = 0;
+  private roster: RosterEntry[] = [];
+  private hostSlotId = HOST_SLOT;
+
+  // Taking over from a host who left
+  private readonly expected = new Map<string, ExpectedGuest>();
+  /** Those who have not told yet what they know, or null outside of a handover. */
+  private unheard: Set<string> | null = null;
+  private gone: string[] = [];
 
   private latencyTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -116,19 +138,23 @@ class LobbySession {
       if (generation !== this.generation) return;
 
       const code = generateCode();
-      this.code = code;
-      signaling.subscribe<JoinRequest>(
-        { kinds: [EVENT_KINDS.join], '#t': [code] },
-        ({ from, content }) => void this.handleJoinRequest(from, content)
-      );
-      signaling.subscribe<{ sdp: string; attempt: string }>(
-        { kinds: [EVENT_KINDS.answer], '#p': [signaling.publicKey] },
-        ({ from, content }) => void this.handleAnswer(from, content)
-      );
+      this.listenForGuests(signaling, code);
       this.update({ lobbyStatus: 'hosting', lobbyCode: code });
     } catch (error) {
       if (generation === this.generation) this.fail(error);
     }
+  }
+
+  private listenForGuests(signaling: NostrSignaling, code: string): void {
+    this.code = code;
+    signaling.subscribe<JoinRequest>(
+      { kinds: [EVENT_KINDS.join], '#t': [code] },
+      ({ from, content }) => void this.handleJoinRequest(from, content)
+    );
+    signaling.subscribe<{ sdp: string; attempt: string }>(
+      { kinds: [EVENT_KINDS.answer], '#p': [signaling.publicKey] },
+      ({ from, content }) => void this.handleAnswer(from, content)
+    );
   }
 
   private readonly attempts = new Map<string, string>();
@@ -138,7 +164,7 @@ class LobbySession {
     if (!signaling || !code || this.attempts.get(from) === request.attempt) return;
     this.attempts.set(from, request.attempt);
 
-    const existing = this.guests.get(from);
+    const existing = this.guests.get(from) ?? this.expected.get(from);
     const name = String(request.name || 'Guest').slice(0, 24);
     const slotId =
       existing?.slotId ??
@@ -151,7 +177,8 @@ class LobbySession {
       return;
     }
 
-    existing?.link.close();
+    const former = this.guests.get(from);
+    former?.link.close();
     const link = new PeerLink(this.iceServers!, {
       onOpen: () => this.handleGuestConnected(from),
       onMessage: (message) => this.handleGuestMessage(from, message),
@@ -162,7 +189,7 @@ class LobbySession {
       name,
       slotId,
       link,
-      dropTimer: existing?.dropTimer ?? null,
+      dropTimer: former?.dropTimer ?? null,
       sentMap: null,
     };
     this.guests.set(from, guest);
@@ -195,7 +222,9 @@ class LobbySession {
     debugNetworking.log(`[Lobby] ${guest.name} connected`);
     if (guest.dropTimer) clearTimeout(guest.dropTimer);
     guest.dropTimer = null;
+    this.stopExpecting(pubkey);
     this.update({ isMultiplayer: true, connectionStatus: 'connected' });
+    if (this.unheard?.has(pubkey)) guest.link.send({ type: 'askKnownTurns' });
     this.publishGuests();
     this.startLatencyReports();
     if (!this.isMatchRunning && this.lastLobbyState) {
@@ -217,6 +246,11 @@ class LobbySession {
       case 'requestTurns':
         this.relay(message, pubkey);
         this.deliver(message);
+        break;
+      case 'knownTurns':
+        if (!this.unheard?.delete(pubkey)) return;
+        this.deliver(message);
+        this.finishHandover();
         break;
       case 'chooseRace':
         if (!this.isMatchRunning && isRace(message.race)) {
@@ -245,11 +279,16 @@ class LobbySession {
   private removeGuest(guest: Guest): void {
     if (this.guests.get(guest.pubkey)?.slotId !== guest.slotId) return;
     if (guest.dropTimer) clearTimeout(guest.dropTimer);
+    this.stopExpecting(guest.pubkey);
     this.guests.get(guest.pubkey)?.link.close();
     this.guests.delete(guest.pubkey);
     this.attempts.delete(guest.pubkey);
     if (!this.isMatchRunning) this.callbacks?.onGuestLeave(guest.slotId);
-    else if (this.matchHandler) this.matchHandler.onPlayerGone(guest.slotId);
+    else if (this.unheard) {
+      this.gone.push(guest.slotId);
+      this.unheard.delete(guest.pubkey);
+      this.finishHandover();
+    } else if (this.matchHandler) this.matchHandler.onPlayerGone(guest.slotId);
     else this.goneWhileLoading.push(guest.slotId);
     if (this.guests.size === 0 && !this.isMatchRunning) this.update({ isMultiplayer: false });
     this.publishGuests();
@@ -266,6 +305,9 @@ class LobbySession {
   public dropPlayer(playerId: string): void {
     for (const guest of this.guests.values()) {
       if (guest.slotId === playerId) this.kick(guest.pubkey);
+    }
+    for (const guest of this.expected.values()) {
+      if (guest.slotId === playerId) this.giveUpOn(guest.pubkey);
     }
   }
 
@@ -291,6 +333,7 @@ class LobbySession {
     for (const { link, slotId } of guests) link.send({ type: 'gameStart', state, slotId });
     void this.withdrawListing();
     this.isMatchRunning = guests.length > 0;
+    this.sendRoster();
     return true;
   }
 
@@ -403,6 +446,7 @@ class LobbySession {
           lobbyStatus: 'connected',
           connectionStatus: 'connected',
           disconnectedPlayers: [],
+          isChangingHost: false,
         });
         this.startLatencyReports();
         onConnected();
@@ -432,6 +476,9 @@ class LobbySession {
       case 'lobbyState':
         this.callbacks?.onLobbyState(message.state, message.slotId);
         break;
+      case 'roster':
+        this.roster = message.players;
+        break;
       case 'gameStart':
         this.isMatchRunning = true;
         this.callbacks?.onGameStart(message.state, message.slotId);
@@ -442,6 +489,7 @@ class LobbySession {
       case 'turn':
       case 'requestTurns':
       case 'playerLeft':
+      case 'askKnownTurns':
         this.deliver(message);
         break;
       case 'leave':
@@ -459,33 +507,121 @@ class LobbySession {
       return;
     }
     this.update({ connectionStatus: 'reconnecting' });
-    void this.reconnect();
+    void this.reconnect().then((isBack) => {
+      if (isBack === false) this.handleHostGone();
+    });
   }
 
-  private async reconnect(): Promise<void> {
+  /** Returns nothing if the session is not the same any more. */
+  private async reconnect(): Promise<boolean | undefined> {
     const generation = this.generation;
     this.reconnectDeadline = Date.now() + RECONNECT_WINDOW_MS;
     while (this.reconnectDeadline !== null && Date.now() < this.reconnectDeadline) {
       try {
         await this.requestLink(RECONNECT_ATTEMPT_MS);
-        return;
+        return true;
       } catch (error) {
         debugNetworking.warn('[Lobby] Reconnect attempt failed:', error);
         await new Promise((resolve) => setTimeout(resolve, 1000));
       }
-      if (generation !== this.generation) return;
+      if (generation !== this.generation) return undefined;
     }
-    if (generation === this.generation && !this.hostLink) this.handleHostGone();
+    return generation === this.generation ? !!this.hostLink : undefined;
   }
 
   private handleHostGone(): void {
     if (this.isMatchRunning) {
-      this.update({ connectionStatus: 'failed', hasHostLeft: true });
-      this.matchHandler?.onHostGone();
+      void this.changeHost();
       return;
     }
     this.leave();
     this.update({ lobbyStatus: 'error', lobbyError: 'The host closed the lobby' });
+  }
+
+  // ==================== CHANGING THE HOST ====================
+
+  /** Go on with the next player on the list as the host. */
+  private async changeHost(): Promise<void> {
+    const { signaling, joined, roster, hostSlotId: formerHost } = this;
+    const [next, ...others] = roster;
+    if (!signaling || !joined || !next) {
+      this.loseEverybody();
+      return;
+    }
+    // Everybody comes to the same code by themselves
+    const code = `${joined.code}-${next.slotId}`;
+    this.hostSlotId = next.slotId;
+    this.roster = others;
+    this.update({ isChangingHost: true, connectionStatus: 'reconnecting' });
+
+    if (next.pubkey === signaling.publicKey) {
+      this.takeOver(signaling, code, formerHost, others);
+      return;
+    }
+    this.joined = { ...joined, code };
+    const hasArrived = await this.reconnect();
+    if (hasArrived === false) this.loseEverybody();
+  }
+
+  private takeOver(
+    signaling: NostrSignaling,
+    code: string,
+    formerHost: string,
+    others: readonly RosterEntry[]
+  ): void {
+    this.joined = null;
+    this.gone = [formerHost];
+    this.unheard = new Set(others.map(({ pubkey }) => pubkey));
+    for (const other of others) {
+      const timer = setTimeout(() => this.giveUpOn(other.pubkey), RECONNECT_WINDOW_MS);
+      this.expected.set(other.pubkey, { ...other, timer });
+    }
+    this.listenForGuests(signaling, code);
+    this.update({ isHost: true, lobbyStatus: 'hosting' });
+    this.publishGuests();
+    this.finishHandover();
+  }
+
+  private stopExpecting(pubkey: string): void {
+    clearTimeout(this.expected.get(pubkey)?.timer);
+    this.expected.delete(pubkey);
+  }
+
+  private giveUpOn(pubkey: string): void {
+    const guest = this.expected.get(pubkey);
+    if (!guest) return;
+    this.stopExpecting(pubkey);
+    this.guests.get(pubkey)?.link.close();
+    this.guests.delete(pubkey);
+    this.gone.push(guest.slotId);
+    this.unheard?.delete(pubkey);
+    this.publishGuests();
+    this.finishHandover();
+  }
+
+  /** As soon as everybody has said what they know, or is not coming. */
+  private finishHandover(): void {
+    if (!this.unheard || this.unheard.size > 0) return;
+    this.unheard = null;
+    const { gone } = this;
+    this.gone = [];
+    if (this.matchHandler) this.matchHandler.onHandover(gone);
+    else this.goneWhileLoading.push(...gone);
+    this.update({ isChangingHost: false, connectionStatus: 'connected' });
+  }
+
+  private loseEverybody(): void {
+    this.update({ connectionStatus: 'failed', hasHostLeft: true, isChangingHost: false });
+    this.matchHandler?.onHostGone();
+  }
+
+  private sendRoster(): void {
+    const players = [...this.guests.values()].map(({ pubkey, slotId, name }) => ({
+      pubkey,
+      slotId,
+      name,
+    }));
+    this.relay({ type: 'roster', players });
   }
 
   // ==================== MATCH ====================
@@ -572,6 +708,11 @@ class LobbySession {
     this.joined = null;
     this.reconnectDeadline = null;
     this.otherLinkRtt = 0;
+    this.roster = [];
+    this.hostSlotId = HOST_SLOT;
+    for (const pubkey of [...this.expected.keys()]) this.stopExpecting(pubkey);
+    this.unheard = null;
+    this.gone = [];
     this.lastLobbyState = null;
     this.customMap = null;
     useMultiplayerStore.getState().reset();
@@ -601,9 +742,12 @@ class LobbySession {
     this.update({
       guests,
       disconnectedPlayers: this.isMatchRunning
-        ? guests.filter((guest) => !guest.isConnected).map((guest) => guest.slotId)
+        ? [...guests.filter((guest) => !guest.isConnected), ...this.expected.values()].map(
+            ({ slotId }) => slotId
+          )
         : [],
     });
+    if (this.isMatchRunning) this.sendRoster();
   }
 
   private update(state: Partial<ReturnType<typeof useMultiplayerStore.getState>>): void {

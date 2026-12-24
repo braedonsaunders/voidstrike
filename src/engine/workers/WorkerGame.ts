@@ -32,7 +32,7 @@ import type {
 } from '../core/GameEvents';
 import type { SimulationTerrain } from '@/data/maps/simulationMap';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
-import { LockstepSession, type TurnPacket } from '../network/LockstepSession';
+import { LockstepSession, type Departure, type TurnPacket } from '../network/LockstepSession';
 import { computeStateChecksum, type StateChecksum } from '../network/stateChecksum';
 import { MAX_SUPPLY } from '@/data/gameRules';
 import { clamp } from '@/utils/math';
@@ -665,6 +665,34 @@ export class WorkerGame extends GameCore {
     if (departureTick === null) return;
     if (atTick === undefined) this.post({ type: 'playerLeft', playerId, atTick: departureTick });
     this.lockstep.removePlayer(playerId, departureTick);
+  }
+
+  /** Tell a new host everything that arrived here before the last one left. */
+  public shareKnownTurns(): void {
+    if (!this.lockstep) return;
+    this.post({
+      type: 'knownTurns',
+      packets: this.lockstep.getKnownTurns(),
+      departures: this.lockstep.getDepartures(),
+    });
+  }
+
+  public learnTurns(packets: TurnPacket[], departures: Departure[]): void {
+    for (const packet of packets) this.receiveTurn(packet);
+    for (const { playerId, atTick } of departures) this.lockstep?.removePlayer(playerId, atTick);
+  }
+
+  /**
+   * Bring everybody to the same state after a change of the host, and go on without those
+   * who are gone. Only the new host does this, who knows what all of the others know by now.
+   */
+  public finishHandover(gone: string[]): void {
+    if (!this.lockstep) return;
+    for (const packet of this.lockstep.getKnownTurns()) this.post({ type: 'turn', packet });
+    for (const departure of this.lockstep.getDepartures()) {
+      this.post({ type: 'playerLeft', ...departure });
+    }
+    for (const playerId of gone) this.removePlayer(playerId);
   }
 
   private handleStall(now: number): void {

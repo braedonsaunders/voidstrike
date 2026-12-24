@@ -56,10 +56,6 @@ const HUNT_MODE_BUILDING_THRESHOLD = 3; // Enter hunt mode when enemy has <= 3 b
 const COMMITMENT_SWITCH_SCORE_MULTIPLIER = 1.5; // New target must score 1.5x higher to switch
 const COMMITMENT_NEAR_ELIMINATION_SCORE_FLOOR = 0.05; // Near-dead enemies almost never abandoned
 
-// Hunt mode stuck detection: disengage even in hunt mode after prolonged non-engagement.
-// Prevents armies from sitting forever at a destroyed base while hunt mode blocks normal disengage.
-const HUNT_MODE_STUCK_DISENGAGE_TICKS = 300; // ~15 seconds with no combat → force disengage
-
 // Air control constants
 const AIR_HARASS_MAX_UNITS = 3; // Max air units for harassment
 const AIR_FLANK_OFFSET = 20; // How far air units flank from the main army's attack vector
@@ -482,7 +478,7 @@ export class AITacticsManager {
     }
 
     // Priority 2b: Expansion when economically ready and area is safe
-    const baseCount = this.coordinator.countPlayerBases(ai);
+    const baseCount = this.coordinator.countMiningBases(ai);
     const maxBases = diffConfig.maxBases;
     if (baseCount < maxBases && currentTick - ai.lastExpansionTick >= ai.expansionCooldown) {
       if (ai.minerals >= 350 && ai.armySupply >= 6) {
@@ -505,7 +501,10 @@ export class AITacticsManager {
     }
 
     // Priority 3: Start NEW attack when army is strong enough
-    const attackThreshold = tacticalConfig.attackThresholds[ai.difficulty];
+    // Waiting does not make anybody stronger who has no income left
+    const attackThreshold = this.coordinator.isBroke(ai)
+      ? 1
+      : tacticalConfig.attackThresholds[ai.difficulty];
     const canAttack = ai.armySupply >= attackThreshold;
     // Bypass cooldown when transitioning from defense — the threat cleared, don't penalize
     const justDefended = ai.state === 'defending';
@@ -980,7 +979,9 @@ export class AITacticsManager {
 
     // Split army: keep defenseRatio portion near base for defense
     const config = ai.config!;
-    const defenseRatio = config.tactical.defenseRatio[ai.difficulty];
+    const defenseRatio = this.coordinator.isBroke(ai)
+      ? 0
+      : config.tactical.defenseRatio[ai.difficulty];
     if (defenseRatio > 0 && armyUnits.length > 3) {
       const basePos = this.coordinator.findAIBase(ai);
       if (basePos) {
@@ -1282,24 +1283,14 @@ export class AITacticsManager {
         debugAI.log(`[AITactics] ${ai.playerId}: Enemy eliminated, returning units to base`);
       }
     } else if (!engaged) {
-      const lastEngaged =
-        this.lastEngagedTick.get(ai.playerId) ?? ai.activeAttackOperation?.startTick ?? currentTick;
+      // The last fight of an earlier attack says nothing about this one
+      const lastEngaged = Math.max(
+        this.lastEngagedTick.get(ai.playerId) ?? 0,
+        ai.activeAttackOperation?.startTick ?? currentTick
+      );
       const disengagedDuration = currentTick - lastEngaged;
 
-      if (inHuntMode) {
-        // Hunt mode stuck detection: if army has had zero combat for an extended period,
-        // the target is likely unreachable or already destroyed by another player.
-        // Force disengage to prevent armies sitting at destroyed bases forever.
-        if (disengagedDuration > HUNT_MODE_STUCK_DISENGAGE_TICKS) {
-          this.returnUnitsToBase(ai, armyUnits, currentTick);
-          ai.state = 'building';
-          ai.activeAttackOperation = null;
-          this.isEngaged.set(ai.playerId, false);
-          debugAI.log(
-            `[AITactics] ${ai.playerId}: Hunt mode stuck for ${disengagedDuration} ticks with no combat, returning to build`
-          );
-        }
-      } else if (disengagedDuration > this.getDisengageTimeout(ai, mainArmyUnits, attackTarget)) {
+      if (disengagedDuration > this.getDisengageTimeout(ai, mainArmyUnits, attackTarget)) {
         this.returnUnitsToBase(ai, armyUnits, currentTick);
         ai.state = 'building';
         ai.activeAttackOperation = null;

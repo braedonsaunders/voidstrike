@@ -1498,7 +1498,7 @@ export class AIBuildOrderExecutor {
     const diffConfig = config.difficultyConfig[ai.difficulty];
 
     // Check if we've hit the max bases for this difficulty
-    const currentBases = this.coordinator.countPlayerBases(ai);
+    const currentBases = this.coordinator.countMiningBases(ai);
     if (currentBases >= diffConfig.maxBases) {
       return false;
     }
@@ -1553,7 +1553,7 @@ export class AIBuildOrderExecutor {
   /**
    * Closest base location that is free, safe from enemies and still has minerals.
    */
-  private findExpansionLocation(ai: AIPlayer): { x: number; y: number } | null {
+  public findExpansionLocation(ai: AIPlayer): { x: number; y: number } | null {
     const ownBases = this.coordinator.getAIBasePositions(ai);
     if (ownBases.length === 0) return null;
 
@@ -1615,6 +1615,13 @@ export class AIBuildOrderExecutor {
     return null;
   }
 
+  /** Whether there are hardly any minerals left to mine from the bases it has. */
+  public needsNewHome(ai: AIPlayer): boolean {
+    if (ai.state === 'defending' || ai.workerCount === 0) return false;
+    if ((ai.buildingsInProgress.get(ai.config!.roles.mainBase) ?? 0) > 0) return false;
+    return this.coordinator.countMiningBases(ai) === 0 && this.findExpansionLocation(ai) !== null;
+  }
+
   /**
    * Whether the AI should bank minerals for its next base instead of spending
    * them. Without this, unit production always wins and it never expands.
@@ -1622,7 +1629,7 @@ export class AIBuildOrderExecutor {
   private isSavingForExpansion(ai: AIPlayer): boolean {
     const { roles, difficultyConfig } = ai.config!;
     const settings = difficultyConfig[ai.difficulty];
-    const bases = this.coordinator.countPlayerBases(ai);
+    const bases = this.coordinator.countMiningBases(ai);
 
     if (bases >= settings.maxBases || ai.state === 'defending') return false;
     if ((ai.buildingsInProgress.get(roles.mainBase) ?? 0) > 0) return false;

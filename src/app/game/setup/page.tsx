@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ALL_MAPS, findMap, useCustomMaps } from '@/data/maps';
-import { useGameSetupStore, type PlayerSlot } from '@/store/gameSetupStore';
+import { DEFAULT_PLAYER_NAME, useGameSetupStore, type PlayerSlot } from '@/store/gameSetupStore';
 import { KeyArt } from '@/components/ui/KeyArt';
 import { InstallAppButton } from '@/components/pwa/InstallPrompt';
 import { LobbyBrowser } from '@/components/lobby/LobbyBrowser';
@@ -81,7 +81,7 @@ export default function GameSetupPage() {
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [showLobbyBrowser, setShowLobbyBrowser] = useState(false);
   const [joinCode, setJoinCode] = useState('');
-  const [playerName, setPlayerName] = useState('Player');
+  const [playerName, setPlayerName] = useState(DEFAULT_PLAYER_NAME);
   const [codeCopied, setCodeCopied] = useState(false);
   const [isPublicLobby, setIsPublicLobby] = useState(false);
   const [mapSearch, setMapSearch] = useState('');
@@ -214,11 +214,12 @@ export default function GameSetupPage() {
   // Sync player name with first slot
   const firstSlotId = playerSlots[0]?.id;
   const firstSlotName = playerSlots[0]?.name;
+  const ownName = playerName === DEFAULT_PLAYER_NAME ? 'Player 1' : playerName;
   useEffect(() => {
-    if (firstSlotId && !isGuestMode && playerName !== firstSlotName) {
-      setPlayerSlotName(firstSlotId, playerName);
+    if (firstSlotId && !isGuestMode && ownName !== firstSlotName) {
+      setPlayerSlotName(firstSlotId, ownName);
     }
-  }, [playerName, firstSlotId, firstSlotName, isGuestMode, setPlayerSlotName]);
+  }, [ownName, firstSlotId, firstSlotName, isGuestMode, setPlayerSlotName]);
 
   return (
     <main data-race={ownSlot?.faction} className="race-theme relative h-screen text-white">

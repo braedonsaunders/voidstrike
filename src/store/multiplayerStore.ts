@@ -47,6 +47,8 @@ export interface MultiplayerState {
   disconnectedPlayers: string[];
   desyncTick: number | null;
   hasHostLeft: boolean;
+  /** The host has left, and the players are finding each other again. */
+  isChangingHost: boolean;
 
   reset: () => void;
 }
@@ -66,6 +68,7 @@ const initialState = {
   disconnectedPlayers: [],
   desyncTick: null,
   hasHostLeft: false,
+  isChangingHost: false,
 };
 
 export const useMultiplayerStore = create<MultiplayerState>((set) => ({

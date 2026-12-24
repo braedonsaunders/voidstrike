@@ -63,6 +63,7 @@ export function MultiplayerOverlay() {
     disconnectedPlayers,
     desyncTick,
     hasHostLeft,
+    isChangingHost,
   } = useMultiplayerStore();
   const playerSlots = useGameSetupStore((state) => state.playerSlots);
   const hasStarted = useGameStore((state) => state.gameTime > 0);
@@ -88,9 +89,7 @@ export function MultiplayerOverlay() {
   if (hasHostLeft && !isDismissed) {
     return (
       <Dialog title="The host left the match">
-        <p className="text-void-300 mb-6">
-          The other players were connected through the host and are gone too.
-        </p>
+        <p className="text-void-300 mb-6">The others could not be reached without them.</p>
         <div className="flex justify-center gap-3">
           <button onClick={() => setIsDismissed(true)} className="game-button px-6 py-3">
             Keep Playing
@@ -118,13 +117,15 @@ export function MultiplayerOverlay() {
     <Dialog title={hasStarted ? 'Waiting for connection' : 'Waiting for players'}>
       <div className="w-12 h-12 mx-auto mb-5 border-4 border-void-600 border-t-void-400 rounded-full animate-spin" />
       <p className="text-void-300 mb-5">
-        {connectionStatus === 'reconnecting'
-          ? `You lost your connection. Reconnecting... (${secondsLeft}s)`
-          : isReconnecting
-            ? `${names} lost their connection. Waiting for them to return... (${secondsLeft}s)`
-            : hasStarted
-              ? `${names} is not responding.`
-              : `${names} is still loading.`}
+        {isChangingHost
+          ? `The host left. Connecting everybody again... (${secondsLeft}s)`
+          : connectionStatus === 'reconnecting'
+            ? `You lost your connection. Reconnecting... (${secondsLeft}s)`
+            : isReconnecting
+              ? `${names} lost their connection. Waiting for them to return... (${secondsLeft}s)`
+              : hasStarted
+                ? `${names} is not responding.`
+                : `${names} is still loading.`}
       </p>
       <div className="flex justify-center gap-3">
         {isHost && waitedMs > OFFER_DROP_AFTER_MS && (
