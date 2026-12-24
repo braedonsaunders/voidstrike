@@ -9,6 +9,7 @@ interface FakeLink {
   handlers: PeerLinkHandlers;
   isOpen: boolean;
   isClosed: boolean;
+  said: { type: string }[];
 }
 
 const wire = vi.hoisted(() => ({
@@ -50,7 +51,11 @@ vi.mock('@/engine/network/lobby/PeerLink', () => ({
     public createOffer = async (): Promise<string> => 'offer';
     public acceptOffer = async (): Promise<string> => 'answer';
     public acceptAnswer = async (): Promise<void> => {};
-    public send = (): boolean => this.isOpen;
+    public said: { type: string }[] = [];
+    public send = (message: { type: string }): boolean => {
+      if (this.isOpen) this.said.push(message);
+      return this.isOpen;
+    };
     public close = (): void => void (this.isClosed = true);
   },
 }));
@@ -100,6 +105,45 @@ it('tries again when a connection gets stuck or fails', async () => {
   await joining;
   expect(useMultiplayerStore.getState().lobbyStatus).toBe('connected');
   expect(new Set(joins().map(({ content }) => content.attempt)).size).toBe(3);
+});
+
+it('comes back to the lobby after the page was asleep, with the same race', async () => {
+  const joining = lobbySession.join('ABCD', 'Friend');
+  await settle();
+  await invite();
+  wire.links[0].isOpen = true;
+  wire.links[0].handlers.onOpen();
+  await joining;
+  lobbySession.chooseRace('swarm');
+
+  wire.links[0].isOpen = false;
+  wire.links[0].handlers.onLost();
+  await settle();
+  expect(useMultiplayerStore.getState()).toMatchObject({
+    lobbyStatus: 'connected',
+    connectionStatus: 'reconnecting',
+  });
+  await invite();
+  wire.links[1].isOpen = true;
+  wire.links[1].handlers.onOpen();
+  await settle();
+  expect(useMultiplayerStore.getState().connectionStatus).toBe('connected');
+  expect(wire.links[1].said).toContainEqual({ type: 'chooseRace', race: 'swarm' });
+});
+
+it('leaves the lobby when the host is not there any more', async () => {
+  const joining = lobbySession.join('ABCD', 'Friend');
+  await settle();
+  await invite();
+  wire.links[0].isOpen = true;
+  wire.links[0].handlers.onOpen();
+  await joining;
+  wire.links[0].handlers.onLost();
+  await vi.advanceTimersByTimeAsync(25_000);
+  expect(useMultiplayerStore.getState()).toMatchObject({
+    lobbyStatus: 'error',
+    lobbyError: 'The host closed the lobby',
+  });
 });
 
 it('gives up in the end and says why', async () => {
