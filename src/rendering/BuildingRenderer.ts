@@ -45,6 +45,11 @@ const BURNING_SHARE = 0.4;
 const GATE_HEIGHT = 2.35;
 /** Parts of a wall stand one meter apart. */
 const WALL_LENGTH = 1.03;
+/** The bar that shows how long it is going to stand. */
+/** Of the plates around a reinforced wall. */
+const STEEL_COLOR = new THREE.Color(0x232a33);
+const CREW_COLOR = new THREE.Color(0xdff2ff);
+const TIME_COLOR = new THREE.Color(0xffc23a);
 const BAR_GAP = 0.5;
 const SECOND_BAR_GAP = 0.28;
 const SHIELD_BAR_GAP = 0.17;
@@ -163,11 +168,19 @@ export class BuildingRenderer {
       this.drawModel(site, share, camera);
       if (isFinished(building)) {
         if (wall) this.drawWallExtras(site, wall);
+        if ((building as unknown as { hasBonusSupply: boolean }).hasBonusSupply) {
+          this.addPart('supply_cache', this.place(site, 0.55, modelHeight), site.color);
+        }
         if (lift > 0) this.emitThrust(site);
         if (share < SMOKING_SHARE && !wall) this.emitFire(site, share);
         if (building.productionQueue.length > 0) this.emitProduction(site);
       } else if (building.state === 'constructing' && !wall) {
         this.emitWork(site);
+      }
+      const { timeLeft } = building as unknown as { timeLeft: number | null };
+      if (timeLeft !== null) {
+        const top = site.base + modelHeight + BAR_GAP + SECOND_BAR_GAP;
+        this.overlays.addBar(x, top, y, building.width, timeLeft, TIME_COLOR);
       }
       this.drawOverlays(site, share, shield, selectable?.isSelected ?? false, ownerId);
     }
@@ -264,9 +277,24 @@ export class BuildingRenderer {
         ghostFrom: site.ground,
       });
     }
+    if (wall.upgradeInProgress !== null) {
+      const top = site.base + site.modelHeight;
+      if (this.isDue(6)) {
+        const point = this.getPointOn(site, 1.1, site.base + Math.random() * site.modelHeight);
+        this.particles.emit('flash', point, 1, { scale: 0.3 });
+        this.particles.emit('spark', point, 6, { scale: 0.6 });
+      }
+      if (site.isOwn) {
+        const height = top + BAR_GAP + SECOND_BAR_GAP;
+        this.overlays.addBar(site.x, height, site.y, 0.85, wall.upgradeProgress, PROGRESS_COLOR);
+      }
+    }
     switch (wall.appliedUpgrade) {
       case 'reinforced':
-        this.addPart('wall_segment', this.place(site, 1.12), color);
+        // A second, darker wall around the lower part of the first
+        _position.set(site.x, site.base, site.y);
+        _matrix.compose(_position, FACING, _scale.set(1.34, 0.7, 1.34));
+        this.addPart('wall_segment', _matrix, STEEL_COLOR);
         break;
       case 'shielded':
         _position.set(site.x, site.base, site.y);
@@ -433,6 +461,14 @@ export class BuildingRenderer {
       if (shieldShare !== null) {
         this.overlays.addBar(x, top + SHIELD_BAR_GAP, y, width, shieldShare, SHIELD_COLOR);
       }
+    }
+    const { passengerCount, bunkerCapacity } = building as unknown as {
+      passengerCount: number;
+      bunkerCapacity: number;
+    };
+    if (passengerCount > 0) {
+      const share = passengerCount / Math.max(bunkerCapacity, passengerCount);
+      this.overlays.addBar(x, top + SECOND_BAR_GAP, y, width, share, CREW_COLOR);
     }
     if (ownerId !== getLocalPlayerId()) return;
     if (!isDone) {

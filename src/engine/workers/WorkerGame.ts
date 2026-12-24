@@ -110,7 +110,6 @@ const PERSONAL_EVENTS: ReadonlySet<string> = new Set([
   'research:complete',
   'research:started',
   'ui:error',
-  'ui:notification',
   'warning:lowMinerals',
   'warning:lowPlasma',
   'warning:supplyBlocked',
@@ -832,6 +831,11 @@ export class WorkerGame extends GameCore {
       .map((area) => ({ ...area }));
   }
 
+  private getTimeLeft(visitor: { expiresAt: number | null; lifespan: number }): number | undefined {
+    if (visitor.expiresAt === null || visitor.lifespan <= 0) return undefined;
+    return clamp((visitor.expiresAt - this.getGameTime()) / visitor.lifespan, 0, 1);
+  }
+
   private collectUnitRenderState(): UnitRenderState[] {
     const states: UnitRenderState[] = [];
     const viewer = this.config.playerId;
@@ -877,6 +881,11 @@ export class WorkerGame extends GameCore {
         gatherTargetId: unit.gatherTargetId,
         attackRange: unit.attackRange,
         selectionRadius: selectable.selectionRadius,
+        buffs: unit.activeBuffs.size > 0 ? [...unit.activeBuffs.keys()] : undefined,
+        healTargetId: unit.healTargetId !== null && unit.isHealing ? unit.healTargetId : undefined,
+        repairTargetId: unit.isRepairing ? (unit.repairTargetId ?? undefined) : undefined,
+        passengerCount: this.countPassengers(unit.loadedUnits, playerId),
+        timeLeft: this.getTimeLeft(unit),
         details: this.selectedEntityIds.has(entity.id)
           ? {
               armor: health.getArmor(),
@@ -901,6 +910,10 @@ export class WorkerGame extends GameCore {
     }
 
     return states;
+  }
+
+  private countPassengers(entityIds: readonly number[], playerId: string): number | undefined {
+    return entityIds.length > 0 && this.isFriendly(playerId) ? entityIds.length : undefined;
   }
 
   private getPassengerTypes(unitIds: number[]): string[] {
@@ -970,12 +983,17 @@ export class WorkerGame extends GameCore {
         isProducing: building.productionQueue.length > 0,
         attackRange: building.attackRange,
         selectionRadius: selectable.selectionRadius,
+        isBoosted: this.getGameTime() < building.boostedUntil || undefined,
+        hasBonusSupply: building.hasBonusSupply || undefined,
+        passengerCount: this.countPassengers(building.garrisonedUnits, playerId),
+        timeLeft: this.getTimeLeft(building),
         wall: wall && {
           isGate: wall.isGate,
           gateState: wall.gateState,
           gateOpenProgress: wall.gateOpenProgress,
           appliedUpgrade: wall.appliedUpgrade,
           upgradeInProgress: wall.upgradeInProgress,
+          upgradeProgress: wall.upgradeProgress,
         },
         details: hasDetails
           ? {

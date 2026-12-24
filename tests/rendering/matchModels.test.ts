@@ -21,6 +21,14 @@ describe('models of a match', () => {
     }
   );
 
+  it('has what units turn into, and the drone that comes from orbit', () => {
+    const { opening, later } = getMatchModels(['dominion'], map);
+    for (const id of ['devastator_siege', 'colossus', 'overseer']) {
+      expect([...opening, ...later]).toContain(id);
+    }
+    expect(new Set(later).size).toBe(later.length);
+  });
+
   it('brings ships only where there is water', () => {
     expect(getMatchModels(['dominion'], map).later).not.toContain('leviathan');
     const terrain = [[{ ...map.terrain[0][0], feature: 'water_deep' as const }]];

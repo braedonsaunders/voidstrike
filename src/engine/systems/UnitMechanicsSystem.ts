@@ -367,6 +367,11 @@ export class UnitMechanicsSystem extends System {
     if (building) building.garrisonedUnits.push(entity.id);
     else container.get<Unit>('Unit')!.loadedUnits.push(entity.id);
 
+    this.game.eventBus.emit('ability:effect', {
+      type: 'load',
+      position: { x, y },
+      casterId: container.id,
+    });
     this.game.eventBus.emit(building ? 'unit:loadedBunker' : 'unit:loaded', {
       transportId: container.id,
       bunkerId: container.id,
@@ -460,6 +465,11 @@ export class UnitMechanicsSystem extends System {
       unit.clearTarget();
       transform.setPosition(spot.x, spot.y, this.game.getTerrainHeightAt(spot.x, spot.y));
       transform.syncPrevious();
+      this.game.eventBus.emit('ability:effect', {
+        type: 'unload',
+        position: { x: spot.x, y: spot.y },
+        targetId: unitId,
+      });
       this.game.eventBus.emit(building ? 'unit:unloadedBunker' : 'unit:unloaded', {
         transportId: container.id,
         bunkerId: container.id,
@@ -740,7 +750,10 @@ export class UnitMechanicsSystem extends System {
           if (ability.energy <= 0) {
             ability.energy = 0;
             unit.setCloak(false);
-            this.game.eventBus.emit('unit:cloakDepleted', { entityId: entity.id });
+            this.game.eventBus.emit('ui:error', {
+              message: 'Out of energy, no longer cloaked',
+              playerId: entity.get<Selectable>('Selectable')?.playerId,
+            });
           }
         }
       }
@@ -906,6 +919,7 @@ export class UnitMechanicsSystem extends System {
   }
 
   private processHealing(entity: { id: number }, unit: Unit, dt: number, _gameTime: number): void {
+    unit.isHealing = false;
     if (!unit.canHeal || unit.healTargetId === null) return;
 
     const healer = this.world.getEntity(entity.id);
@@ -966,6 +980,7 @@ export class UnitMechanicsSystem extends System {
     healerAbility.energy -= energyCost;
     const healAmount = unit.healRate * dt;
     targetHealth.heal(healAmount);
+    unit.isHealing = true;
 
     this.game.eventBus.emit('unit:healed', {
       healerId: entity.id,

@@ -123,7 +123,9 @@ export class SpawnSystem extends System {
     if (ability) entity.add(ability);
 
     if (data.lifetime !== undefined) {
-      entity.get<Unit>('Unit')!.expiresAt = this.game.getGameTime() + data.lifetime;
+      const unit = entity.get<Unit>('Unit')!;
+      unit.expiresAt = this.game.getGameTime() + data.lifetime;
+      unit.lifespan = data.lifetime;
     }
 
     // Note: Supply is already reserved when production is queued in ProductionSystem
@@ -231,6 +233,7 @@ export class SpawnSystem extends System {
     }
     if (data.lifetime !== undefined) {
       building.expiresAt = this.game.getGameTime() + data.lifetime;
+      building.lifespan = data.lifetime;
     }
 
     // Selection radius based on building size

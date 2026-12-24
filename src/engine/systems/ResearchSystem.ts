@@ -126,13 +126,6 @@ export class ResearchSystem extends System {
     // Register the upgrade
     this.game.statePort.addResearch(playerId, upgradeId, upgrade.effects, this.game.getGameTime());
 
-    // Emit UI notification
-    this.game.eventBus.emit('ui:notification', {
-      type: 'research',
-      message: `${upgrade.name} complete!`,
-      playerId,
-    });
-
     for (const owned of this.world.getEntitiesWith('Selectable')) {
       if (owned.get<Selectable>('Selectable')!.playerId === playerId) {
         applyUpgrade(owned, upgradeId, false);

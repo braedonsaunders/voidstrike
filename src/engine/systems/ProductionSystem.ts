@@ -508,6 +508,7 @@ export class ProductionSystem extends System {
         if (playerId) {
           this.game.eventBus.emit('research:complete', {
             upgradeId: item.id,
+            buildingId,
             researchName: RESEARCH_DEFINITIONS[item.id]?.name ?? item.id,
             playerId,
           });

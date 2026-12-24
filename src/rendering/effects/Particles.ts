@@ -140,7 +140,13 @@ export class Particles {
   }
 
   /** A straight ray that lights up and fades. */
-  public emitBeam(from: THREE.Vector3, to: THREE.Vector3, width: number, color: THREE.Color): void {
+  public emitBeam(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    width: number,
+    color: THREE.Color,
+    seconds = PARTICLE_LOOKS.beam.lifetime[0]
+  ): void {
     const look = PARTICLE_LOOKS.beam;
     _direction.subVectors(to, from);
     const length = _direction.length();
@@ -152,7 +158,7 @@ export class Particles {
       (from.y + to.y) / 2,
       (from.z + to.z) / 2,
       _direction,
-      look.lifetime[0],
+      seconds,
       width,
       length / width,
       color

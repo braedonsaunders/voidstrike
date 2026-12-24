@@ -4,6 +4,7 @@ import type { IEntity } from '@/engine/ecs/IWorldProvider';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
 import { getLocalPlayerId } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
+import { RESEARCH_DEFINITIONS } from '@/data/research/dominion';
 import type { CommandButtonData } from './types';
 
 export interface PlayerFunds {
@@ -92,8 +93,12 @@ export function getAbilityCommands({ entity, selectedIds }: CommandContext): Com
       const isComingOut = isHidden && name !== definition.name;
       const notes: string[] = [];
       if (energyCost > 0) notes.push(`${energyCost} energy`);
-      if (!ability.isUnlocked(id)) notes.push('Requires research');
-      else if (currentCooldown > 0) notes.push(`Ready in ${Math.ceil(currentCooldown)}s`);
+      if (!ability.isUnlocked(id)) {
+        const { requiresResearch } = definition;
+        const research =
+          typeof requiresResearch === 'string' && RESEARCH_DEFINITIONS[requiresResearch];
+        notes.push(research ? `Requires ${research.name}` : 'Requires research');
+      } else if (currentCooldown > 0) notes.push(`Ready in ${Math.ceil(currentCooldown)}s`);
       else if (energy < energyCost) notes.push('Not enough energy');
 
       return {

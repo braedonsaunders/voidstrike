@@ -1,6 +1,7 @@
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { getFaction } from '@/data/factions';
 import type { MapData } from '@/data/maps';
+import { getExtraModels } from '@/data/looks';
 import { MODELS } from '@/data/models';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 
@@ -32,8 +33,10 @@ export function getMatchModels(races: Iterable<string>, map: MapData | null): Ma
 
   const later: string[] = [];
   const needsShips = map !== null && hasWater(map);
-  for (const { id, faction, isNaval } of Object.values(UNIT_DEFINITIONS)) {
-    if (played.has(faction) && (needsShips || !isNaval)) later.push(id);
+  for (const { id, faction, isNaval, transformModes } of Object.values(UNIT_DEFINITIONS)) {
+    if (played.has(faction) && (needsShips || !isNaval)) {
+      later.push(id, ...getExtraModels(id, transformModes));
+    }
   }
   for (const definition of Object.values(BUILDING_DEFINITIONS)) {
     const { id, faction, requiresDeepWater, requiresWaterAdjacent } = definition;
@@ -42,6 +45,6 @@ export function getMatchModels(races: Iterable<string>, map: MapData | null): Ma
   }
   return {
     opening: [...opening].filter((id) => id in MODELS),
-    later: later.filter((id) => id in MODELS && !opening.has(id)),
+    later: [...new Set(later)].filter((id) => id in MODELS && !opening.has(id)),
   };
 }

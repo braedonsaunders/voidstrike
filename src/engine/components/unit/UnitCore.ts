@@ -49,6 +49,8 @@ export class UnitCore extends Component {
   public boardingTargetId: number | null = null;
   /** Game time at which a summoned unit expires, or null for ordinary units. */
   public expiresAt: number | null = null;
+  /** How long it stays in all, in seconds. */
+  public lifespan = 0;
 
   /**
    * Permanent bonuses from research. Kept separately because switching mode

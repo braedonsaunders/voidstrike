@@ -21,6 +21,7 @@ interface UnitComponent {
   canRepair: boolean;
   autocastRepair: boolean;
   isNaval: boolean;
+  timeLeft: number | null;
 }
 
 /** What a worker can build. Those at sea do not get to the land, and the other way round. */
@@ -91,7 +92,7 @@ export function getUnitCommands(
     ...getAbilityCommands(context),
   ];
 
-  if (unit.canRepair) {
+  if (unit.canRepair && unit.timeLeft === null) {
     commands.push(
       {
         id: 'repair',
@@ -120,7 +121,8 @@ export function getUnitCommands(
   }
 
   const race = getFaction(unit.faction);
-  if (unit.isWorker) {
+  // A drone that is only here to mine builds nothing
+  if (unit.isWorker && unit.timeLeft === null) {
     commands.push(
       {
         id: 'build_basic',

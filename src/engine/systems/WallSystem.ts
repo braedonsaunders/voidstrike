@@ -16,6 +16,9 @@ const GATE_WIDTH = 1.2;
 /** Per second, once the wall has been left alone for a while. */
 const WALL_SHIELD_REGENERATION = 5;
 
+/** How often a repair drone is seen at work. */
+const REPAIR_EFFECT_TICKS = 10;
+
 /**
  * WallSystem handles all wall-related mechanics:
  * - Gate open/close state machine
@@ -164,6 +167,15 @@ export class WallSystem extends System {
       const wallHealth = wallEntity.get<Health>('Health');
       if (wallHealth && wallHealth.current < wallHealth.max) {
         wallHealth.current = Math.min(wallHealth.max, wallHealth.current + wall.repairRate * dt);
+        if (this.game.getCurrentTick() % REPAIR_EFFECT_TICKS === 0) {
+          const { x, y } = wallEntity.get<Transform>('Transform')!;
+          this.game.eventBus.emit('ability:effect', {
+            type: 'wall_repair',
+            position: { x, y },
+            casterId: droneEntity.id,
+            targetId: buildingId,
+          });
+        }
       }
     }
   }

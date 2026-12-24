@@ -58,6 +58,10 @@ interface AreaDamage {
 }
 
 const TICKS_PER_SECOND = 20;
+/** How long it takes until these arrive, for everybody to see where they come from. */
+const EMP_FLIGHT_SECONDS = 0.35;
+const MISSILE_FLIGHT_SECONDS = 0.6;
+const DROP_SECONDS = 0.9;
 const NUKE_DELAY_SECONDS = 10;
 const STIM_HEALTH_COST = 10;
 const STIM_BONUS = 0.5;
@@ -328,7 +332,7 @@ export class AbilitySystem extends System {
         return point !== undefined && this.jump(caster, point, 'tactical_jump');
 
       case 'grenade':
-        this.strikeArea(id, 0.5, {
+        this.strikeArea(caster, id, 0.5, {
           position: point!,
           radius,
           damage,
@@ -339,7 +343,7 @@ export class AbilitySystem extends System {
         return true;
 
       case 'flak_barrage':
-        this.strikeArea(id, 0.5, {
+        this.strikeArea(caster, id, 0.5, {
           position: point!,
           radius,
           damage,
@@ -350,7 +354,7 @@ export class AbilitySystem extends System {
         return true;
 
       case 'shore_bombardment':
-        this.strikeArea(id, 1.5, {
+        this.strikeArea(caster, id, 1.5, {
           position: point!,
           radius,
           damage,
@@ -365,7 +369,7 @@ export class AbilitySystem extends System {
         return true;
 
       case 'acid_barrage':
-        this.strikeArea(id, 1.2, {
+        this.strikeArea(caster, id, 1.2, {
           position: point!,
           radius,
           damage,
@@ -400,7 +404,10 @@ export class AbilitySystem extends System {
 
       case 'mend':
         target!.get<Health>('Health')!.heal(damage);
-        this.emitEffect('mend', this.getPosition(target!));
+        this.emitEffect('mend', this.getPosition(target!), {
+          from: this.getPosition(caster),
+          targetId: target!.id,
+        });
         return true;
 
       case 'plant_tendril':
@@ -415,7 +422,11 @@ export class AbilitySystem extends System {
         return true;
 
       case 'emp_round':
-        this.detonateEMP(caster, point!, radius);
+        this.emitEffect('emp_launch', point!, {
+          from: this.getPosition(caster),
+          duration: EMP_FLIGHT_SECONDS,
+        });
+        this.schedule(EMP_FLIGHT_SECONDS, () => this.detonateEMP(caster, point!, radius));
         return true;
 
       case 'scanner_sweep':
@@ -427,6 +438,10 @@ export class AbilitySystem extends System {
         return this.dropDepthCharges(caster, damage, radius);
 
       case 'snipe':
+        this.emitEffect('snipe', this.getPosition(target!), {
+          from: this.getPosition(caster),
+          targetId: target!.id,
+        });
         this.shootTarget(caster, target!, damage, 'ability_snipe');
         return true;
 
@@ -436,8 +451,18 @@ export class AbilitySystem extends System {
         return true;
 
       case 'anti_armor_missile':
-        this.shootTarget(caster, target!, damage, 'missile_ground');
-        target!.get<Unit>('Unit')?.applyBuff(id, duration, { armorBonus: -ANTI_ARMOR_REDUCTION });
+        this.emitEffect('anti_armor_launch', this.getPosition(target!), {
+          from: this.getPosition(caster),
+          targetId: target!.id,
+          duration: MISSILE_FLIGHT_SECONDS,
+        });
+        this.schedule(MISSILE_FLIGHT_SECONDS, () => {
+          const victim = target!;
+          if (victim.isDestroyed() || victim.get<Health>('Health')?.isDead()) return;
+          this.dealDamage(victim, damage, playerId);
+          victim.get<Unit>('Unit')?.applyBuff(id, duration, { armorBonus: -ANTI_ARMOR_REDUCTION });
+          this.emitEffect('anti_armor', this.getPosition(victim), { targetId: victim.id });
+        });
         return true;
 
       case 'interference_matrix': {
@@ -544,6 +569,11 @@ export class AbilitySystem extends System {
       if (health.shield >= health.maxShield) continue;
       health.shield = Math.min(health.maxShield, health.shield + amount);
       isUseful = true;
+      this.emitEffect('shield_restored', this.getPosition(entity), {
+        from: this.getPosition(caster),
+        casterId: caster.id,
+        targetId: entity.id,
+      });
     }
     if (!isUseful) {
       this.reportError(caster, 'No shields to restore nearby');
@@ -701,11 +731,12 @@ export class AbilitySystem extends System {
       return false;
     }
 
-    this.emitEffect(`${effect}_start`, { x: transform.x, y: transform.y });
+    const from = { x: transform.x, y: transform.y };
+    this.emitEffect(`${effect}_start`, from, { casterId: caster.id });
     unit.clearTarget();
     transform.setPosition(landing.x, landing.y, this.game.getTerrainHeightAt(landing.x, landing.y));
     transform.syncPrevious();
-    this.emitEffect(`${effect}_end`, landing);
+    this.emitEffect(`${effect}_end`, landing, { from, casterId: caster.id });
     return true;
   }
 
@@ -767,6 +798,7 @@ export class AbilitySystem extends System {
       if (target.isDestroyed() || target.get<Health>('Health')?.isDead()) return;
       this.shootTarget(caster, target, definition.damage ?? 0, 'ability_power_cannon');
       this.emitEffect('power_cannon', this.getPosition(target), {
+        from: this.getPosition(caster),
         casterId: caster.id,
         targetId: target.id,
       });
@@ -788,29 +820,42 @@ export class AbilitySystem extends System {
       completed: true,
       lifetime: duration,
     });
+    this.emitEffect('auto_turret', { x, y });
     return true;
   }
 
   private dropDrone(playerId: string, point: Point, duration: number): void {
     const spot = RecastNavigation.getInstance().findNearestPoint(point.x, point.y, 'ground');
     const { x, y } = spot ?? point;
-    this.game.eventBus.emit('unit:spawn', {
-      unitType: getFaction('dominion').roles.worker,
-      x,
-      y,
-      playerId,
-      lifetime: duration,
-      autoGather: true,
+    this.emitEffect('mule_drop_launch', { x, y }, { playerId, duration: DROP_SECONDS });
+    this.schedule(DROP_SECONDS, () => {
+      this.game.eventBus.emit('unit:spawn', {
+        unitType: getFaction('dominion').roles.worker,
+        x,
+        y,
+        playerId,
+        lifetime: duration,
+        autoGather: true,
+      });
+      this.emitEffect('mule_drop', { x, y }, { playerId });
     });
-    this.emitEffect('mule_drop', { x, y }, { playerId });
   }
 
   private dropSupplies(target: Entity): boolean {
     const building = target.get<Building>('Building');
     if (!building) return false;
 
+    if (building.isComplete() && building.hasBonusSupply) return false;
+    this.emitEffect('supply_drop_launch', this.getPosition(target), { duration: DROP_SECONDS });
+    this.schedule(DROP_SECONDS, () => {
+      if (!target.isDestroyed()) this.landSupplies(target, building);
+    });
+    return true;
+  }
+
+  private landSupplies(target: Entity, building: Building): void {
     if (building.isComplete()) {
-      if (building.hasBonusSupply) return false;
+      if (building.hasBonusSupply) return;
       building.hasBonusSupply = true;
       building.supplyProvided += SUPPLY_DROP_BONUS;
     } else {
@@ -826,7 +871,6 @@ export class AbilitySystem extends System {
       });
     }
     this.emitEffect('supply_drop', this.getPosition(target), { targetId: target.id });
-    return true;
   }
 
   // ==================== DAMAGE ====================
@@ -872,10 +916,17 @@ export class AbilitySystem extends System {
     });
   }
 
-  private strikeArea(effect: string, delaySeconds: number, strike: AreaDamage): void {
+  private strikeArea(
+    caster: Entity,
+    effect: string,
+    delaySeconds: number,
+    strike: AreaDamage
+  ): void {
     this.emitEffect(`${effect}_launch`, strike.position, {
       radius: strike.radius,
       duration: delaySeconds,
+      from: this.getPosition(caster),
+      casterId: caster.id,
     });
     this.schedule(delaySeconds, () => {
       this.damageArea(strike);

@@ -2,9 +2,9 @@ import { expect, it } from 'vitest';
 import { getNextLeadingKind, sortByLeadership } from '@/data/selectionLeader';
 import type { IEntity } from '@/engine/ecs/IWorldProvider';
 
-const unit = (id: number, unitId: string): IEntity => ({
+const unit = (id: number, unitId: string, timeLeft: number | null = null): IEntity => ({
   id,
-  get: <T>(name: string) => (name === 'Unit' ? ({ unitId } as T) : undefined),
+  get: <T>(name: string) => (name === 'Unit' ? ({ unitId, timeLeft } as T) : undefined),
   has: (name) => name === 'Unit',
   isDestroyed: () => false,
 });
@@ -13,6 +13,10 @@ it('lets the most valuable unit speak for the group, and workers only for themse
   const group = [unit(1, 'fabricator'), unit(2, 'trooper'), unit(3, 'dreadnought')];
   expect(sortByLeadership(group).map(({ id }) => id)).toEqual([3, 2, 1]);
   expect(sortByLeadership([unit(1, 'fabricator'), unit(2, 'fabricator')])[0].id).toBe(1);
+});
+
+it('never lets a drone that only mines speak for workers who can build', () => {
+  expect(sortByLeadership([unit(1, 'fabricator', 0.5), unit(2, 'fabricator')])[0].id).toBe(2);
 });
 
 it('hands the lead from one kind to the next, and starts again after the last', () => {

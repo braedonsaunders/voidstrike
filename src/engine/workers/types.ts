@@ -58,6 +58,16 @@ export interface UnitRenderState {
   gatherTargetId: number | null;
   attackRange: number;
   selectionRadius: number;
+  /** What abilities have done to it, only while there is something. */
+  buffs?: string[];
+  /** Whom it is healing right now. */
+  healTargetId?: number;
+  /** What it is repairing right now. */
+  repairTargetId?: number;
+  /** How many are inside, only while there is somebody and only for the player's own side. */
+  passengerCount?: number;
+  /** Share of its time that is left, only for those who stay for a while. */
+  timeLeft?: number;
   /** Only for selected units. */
   details?: UnitDetails;
 }
@@ -122,6 +132,14 @@ export interface BuildingRenderState {
   isProducing: boolean;
   attackRange: number;
   selectionRadius: number;
+  /** An ability makes it work faster. */
+  isBoosted?: boolean;
+  /** Extra supplies were dropped onto it. */
+  hasBonusSupply?: boolean;
+  /** How many are inside, only while there is somebody and only for the player's own side. */
+  passengerCount?: number;
+  /** Share of its time that is left, only for those that stand for a while. */
+  timeLeft?: number;
   wall?: WallRenderState;
   /** Only for buildings that are selected, or that are making something for the player. */
   details?: BuildingDetails;
@@ -133,6 +151,7 @@ export interface WallRenderState {
   gateOpenProgress: number;
   appliedUpgrade: WallUpgradeType | null;
   upgradeInProgress: WallUpgradeType | null;
+  upgradeProgress: number;
 }
 
 export interface BuildingDetails {
@@ -321,6 +340,7 @@ export interface DamageDealtEvent {
  * code listens for these names on the bridge's event bus.
  */
 export const FORWARDED_EVENTS = [
+  'ability:channeling',
   'ability:effect',
   'ability:major',
   'ability:nuke_impact',
@@ -348,11 +368,12 @@ export const FORWARDED_EVENTS = [
   'research:complete',
   'research:started',
   'ui:error',
-  'ui:notification',
   'unit:cloakToggle',
+  'unit:expired',
   'unit:spawned',
   'warning:lowMinerals',
   'warning:lowPlasma',
+  'wall:upgrade_complete',
   'warning:supplyBlocked',
 ] as const;
 
