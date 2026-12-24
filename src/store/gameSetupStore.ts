@@ -150,6 +150,9 @@ export const TEAM_COLORS: Record<TeamNumber, { name: string; color: string }> = 
   4: { name: 'Team 4', color: '#ffff40' },
 };
 
+/** What the field for the name says until the player writes something else. */
+export const DEFAULT_PLAYER_NAME = 'Player';
+
 // Default player slots (player 1 human, player 2 AI)
 const defaultPlayerSlots: PlayerSlot[] = [
   {
@@ -311,10 +314,13 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
     const openSlot = state.playerSlots.find((s) => s.type === 'open');
     if (!openSlot) return null;
 
+    // Those who did not choose a name would all have the same one
+    const name =
+      guestName === DEFAULT_PLAYER_NAME ? openSlot.id.replace('player', 'Player ') : guestName;
     set((state) => ({
       playerSlots: state.playerSlots.map((slot) =>
         slot.id === openSlot.id
-          ? { ...slot, type: 'human' as PlayerType, isGuest: true, guestName, name: guestName }
+          ? { ...slot, type: 'human' as PlayerType, isGuest: true, guestName: name, name }
           : slot
       ),
     }));

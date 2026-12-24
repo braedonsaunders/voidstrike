@@ -204,7 +204,15 @@ export class WorkerBridge {
           playerId: message.playerId,
           atTick: message.atTick,
         });
-        this.eventBus.emit('multiplayer:playerLeft', { playerId: message.playerId });
+        this.announceDeparture(message.playerId);
+        break;
+
+      case 'knownTurns':
+        lobbySession.broadcast({
+          type: 'knownTurns',
+          packets: message.packets,
+          departures: message.departures,
+        });
         break;
 
       case 'waitingFor':
@@ -254,10 +262,21 @@ export class WorkerBridge {
             break;
           case 'playerLeft':
             this.post({ type: 'playerLeft', playerId: message.playerId, atTick: message.atTick });
-            this.eventBus.emit('multiplayer:playerLeft', { playerId: message.playerId });
+            this.announceDeparture(message.playerId);
+            break;
+          case 'askKnownTurns':
+            this.post({ type: 'askKnownTurns' });
+            break;
+          case 'knownTurns':
+            this.post({
+              type: 'learnTurns',
+              packets: message.packets,
+              departures: message.departures,
+            });
             break;
         }
       },
+      onHandover: (gone) => this.post({ type: 'finishHandover', gone }),
       onPlayerGone: (playerId) => this.post({ type: 'playerLeft', playerId }),
       onHostGone: () => {
         // Nobody is left to relay turns, so every opponent is out of reach
@@ -271,6 +290,15 @@ export class WorkerBridge {
         this.post({ type: 'setInputDelay', ticks });
       },
     });
+  }
+
+  private readonly departed = new Set<string>();
+
+  /** Once per player, although a new host repeats what the last one said. */
+  private announceDeparture(playerId: string): void {
+    if (this.departed.has(playerId)) return;
+    this.departed.add(playerId);
+    this.eventBus.emit('multiplayer:playerLeft', { playerId });
   }
 
   // ==================== CONTROL ====================

@@ -15,7 +15,7 @@ import type { ResourceType } from '../components/Resource';
 import type { GameConfig, GameState } from '../core/GameCore';
 import type { GameCommand } from '../core/GameCommand';
 import type { StateChecksum } from '../network/stateChecksum';
-import type { TurnPacket } from '../network/LockstepSession';
+import type { Departure, TurnPacket } from '../network/LockstepSession';
 import type { SimulationLayout, SimulationTerrain } from '@/data/maps/simulationMap';
 import type { DebugSettings } from '@/store/uiStore';
 
@@ -403,6 +403,10 @@ export type MainToWorkerMessage =
   | { type: 'setInputDelay'; ticks: number }
   /** Without a tick the host decides when the player leaves and announces it. */
   | { type: 'playerLeft'; playerId: string; atTick?: number }
+  | { type: 'askKnownTurns' }
+  | { type: 'learnTurns'; packets: TurnPacket[]; departures: Departure[] }
+  /** Everybody is connected to this player now, except for those who are gone. */
+  | { type: 'finishHandover'; gone: string[] }
   // Sandbox and console, single player only
   | { type: 'spawnUnit'; unitType: string; x: number; y: number; playerId: string }
   | { type: 'destroyEntity'; entityId: number }
@@ -484,6 +488,7 @@ export type WorkerToMainMessage =
   /** Players holding up the simulation, empty once it moves again. */
   | { type: 'waitingFor'; playerIds: string[] }
   | { type: 'playerLeft'; playerId: string; atTick: number }
+  | { type: 'knownTurns'; packets: TurnPacket[]; departures: Departure[] }
   | { type: 'desync'; tick: number; playerId: string }
   | { type: 'checksum'; tick: number; checksum: StateChecksum };
 

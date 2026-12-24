@@ -47,11 +47,19 @@ export interface ChecksumMismatch {
   remote: number;
 }
 
+export interface Departure {
+  playerId: string;
+  atTick: number;
+}
+
 export const MIN_INPUT_DELAY = 2;
 export const MAX_INPUT_DELAY = 20;
 
 /** Ticks of sent turns kept for resending. */
 const TURN_HISTORY = 1200;
+
+/** Players are never further apart than this, so older turns have reached everybody. */
+const HANDOVER_TICKS = 200;
 
 /** Ticks of local checksums kept for comparison. */
 const CHECKSUM_HISTORY = 600;
@@ -155,8 +163,9 @@ export class LockstepSession {
         commands.push({ tick, playerId, type: 'SURRENDER', entityIds: [] });
       } else if (tick < remote.leftAtTick) {
         commands.push(...remote.turns.get(tick)!);
-        remote.turns.delete(tick);
       }
+      // Kept for a while, for others who may never get it from a player who is gone
+      remote.turns.delete(tick - TURN_HISTORY);
     }
 
     this.localTurns.delete(tick - TURN_HISTORY);
@@ -215,6 +224,25 @@ export class LockstepSession {
       if (packet) packets.push(packet);
     }
     return packets;
+  }
+
+  // ==================== HANDOVER ====================
+
+  /** What the others have done lately, as far as it got here. */
+  public getKnownTurns(): TurnPacket[] {
+    const first = Math.max(1, this.currentTick - HANDOVER_TICKS);
+    return [...this.remotes].flatMap(([playerId, { turns }]) =>
+      [...turns]
+        .filter(([tick]) => tick >= first)
+        .map(([tick, commands]) => ({ playerId, tick, commands }))
+    );
+  }
+
+  /** Who has left, and since when. */
+  public getDepartures(): Departure[] {
+    return [...this.remotes]
+      .filter(([, { leftAtTick }]) => leftAtTick !== Infinity)
+      .map(([playerId, { leftAtTick }]) => ({ playerId, atTick: leftAtTick }));
   }
 
   // ==================== CHECKSUMS ====================

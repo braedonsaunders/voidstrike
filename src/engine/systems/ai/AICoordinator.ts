@@ -30,6 +30,7 @@ import { Unit } from '../../components/Unit';
 import { Building } from '../../components/Building';
 import { Health } from '../../components/Health';
 import { Selectable } from '../../components/Selectable';
+import { Resource } from '../../components/Resource';
 import type { IGameInstance } from '../../core/IGameInstance';
 import type { GameCommand } from '../../core/GameCommand';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
@@ -185,6 +186,10 @@ export const PERSONALITY_WEIGHTS: Record<AIPersonality, PersonalityWeights> = {
 
 /** With no way to rebuild, an army this small is not going to win. */
 const HOPELESS_ARMY_SUPPLY = 4;
+/** Minerals within this range belong to a base. */
+const MINING_RADIUS = 18;
+/** A base with less than this around it is not worth much longer than a new one takes. */
+const RUNNING_OUT = 3000;
 
 export interface AIPlayer {
   playerId: string;
@@ -1017,6 +1022,33 @@ export class AICoordinator extends System {
     return count;
   }
 
+  /** Where the next base could stand, or null. */
+  public findExpansionLocation(ai: AIPlayer): { x: number; y: number } | null {
+    return this.buildOrderExecutor.findExpansionLocation(ai);
+  }
+
+  /** Bases that still pay for something. The others do not keep anybody from building new ones. */
+  public countMiningBases(ai: AIPlayer): number {
+    const minerals = this.getCachedResources().filter(
+      (entity) => entity.get<Resource>('Resource')!.resourceType === 'minerals'
+    );
+    return this.getAIBasePositions(ai).filter(({ x, y }) => {
+      let left = 0;
+      for (const entity of minerals) {
+        const at = entity.get<Transform>('Transform')!;
+        if (deterministicMagnitude(at.x - x, at.y - y) > MINING_RADIUS) continue;
+        left += entity.get<Resource>('Resource')!.amount;
+      }
+      return left > RUNNING_OUT;
+    }).length;
+  }
+
+  /** Without workers, and without the means to train one. */
+  public isBroke(ai: AIPlayer): boolean {
+    const { worker } = ai.config!.roles;
+    return ai.workerCount === 0 && ai.minerals < UNIT_DEFINITIONS[worker].mineralCost;
+  }
+
   public findAIBase(ai: AIPlayer): { x: number; y: number } | null {
     const buildings = this.world.getEntitiesWith('Building', 'Transform', 'Selectable');
 
@@ -1337,6 +1369,12 @@ export class AICoordinator extends System {
     this.economyManager.distributeWorkers(ai);
 
     if (ai.difficulty !== 'easy') this.abilityUser.useAtHome(ai.playerId);
+
+    // Everything else can wait for a base that pays for it
+    if (this.buildOrderExecutor.needsNewHome(ai)) {
+      this.buildOrderExecutor.tryExpand(ai);
+      return;
+    }
 
     // Follow build order if still in progress
     if (ai.buildOrderIndex < ai.buildOrder.length) {

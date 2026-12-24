@@ -380,7 +380,6 @@ export class AIEconomyManager {
    */
   public distributeWorkers(ai: AIPlayer): void {
     const sites = this.getMiningSites(ai);
-    if (sites.length === 0) return;
 
     const siteByResource = new Map<number, MiningSite>();
     for (const site of sites) {
@@ -418,9 +417,42 @@ export class AIEconomyManager {
       }
     }
 
+    if (!sites.some((site) => site.minerals.length > 0)) {
+      this.mineFarAway(ai, idle);
+      return;
+    }
     for (const entity of idle) this.assignIdleWorker(entity, sites);
     this.balanceGas(ai, sites);
     this.balanceBases(sites);
+  }
+
+  /** With nothing left at home, the way to the next minerals is worth it. */
+  private mineFarAway(ai: AIPlayer, workers: readonly Entity[]): void {
+    const isMineral = (entity: Entity | undefined): entity is Entity => {
+      const resource = entity?.get<Resource>('Resource');
+      return resource?.resourceType === 'minerals' && !resource.isDepleted();
+    };
+    const waiting = workers.filter((worker) => {
+      const { gatherTargetId } = worker.get<Unit>('Unit')!;
+      return gatherTargetId === null || !isMineral(this.world.getEntity(gatherTargetId));
+    });
+    if (waiting.length === 0) return;
+    // Where the next base is going to stand
+    const place = this.coordinator.findExpansionLocation(ai);
+    if (!place) return;
+
+    let closest: Entity | null = null;
+    let closestDistance = Infinity;
+    for (const entity of this.coordinator.getCachedResources()) {
+      if (!isMineral(entity)) continue;
+      const { x, y } = entity.get<Transform>('Transform')!;
+      const distance = deterministicMagnitude(place.x - x, place.y - y);
+      if (distance >= closestDistance) continue;
+      closest = entity;
+      closestDistance = distance;
+    }
+    if (!closest) return;
+    for (const worker of waiting) this.sendToGather(worker, closest.id, ai.playerId);
   }
 
   private getMiningSites(ai: AIPlayer): MiningSite[] {

@@ -78,6 +78,15 @@ async function handleMessage(message: MainToWorkerMessage): Promise<void> {
     case 'playerLeft':
       game.removePlayer(message.playerId, message.atTick);
       break;
+    case 'askKnownTurns':
+      game.shareKnownTurns();
+      break;
+    case 'learnTurns':
+      game.learnTurns(message.packets, message.departures);
+      break;
+    case 'finishHandover':
+      game.finishHandover(message.gone);
+      break;
     case 'spawnUnit':
       game.spawnUnit(message.unitType, message.x, message.y, message.playerId);
       break;
