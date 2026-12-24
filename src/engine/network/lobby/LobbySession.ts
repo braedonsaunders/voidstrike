@@ -119,6 +119,8 @@ class LobbySession {
   private joined: { code: string; name: string } | null = null;
   private reconnectDeadline: number | null = null;
   private otherLinkRtt = 0;
+  /** What this guest has asked for. */
+  private race: string | null = null;
   private roster: RosterEntry[] = [];
   private hostSlotId = HOST_SLOT;
 
@@ -490,6 +492,7 @@ class LobbySession {
 
   /** Ask the host to change what this guest plays. */
   public chooseRace(race: string): void {
+    this.race = race;
     this.hostLink?.send({ type: 'chooseRace', race });
   }
 
@@ -531,14 +534,27 @@ class LobbySession {
 
   private handleHostLost(): void {
     this.hostLink = null;
+    this.update({ connectionStatus: 'reconnecting' });
     if (!this.isMatchRunning) {
-      this.handleHostGone();
+      void this.returnToLobby();
       return;
     }
-    this.update({ connectionStatus: 'reconnecting' });
     void this.reconnect().then((isBack) => {
       if (isBack === false) this.handleHostGone();
     });
+  }
+
+  /** Browsers put pages to sleep that nobody looks at, and that ends the connection. */
+  private async returnToLobby(): Promise<void> {
+    const { generation } = this;
+    try {
+      await this.requestLinkPatiently(generation);
+      if (generation === this.generation && this.race) this.chooseRace(this.race);
+    } catch (error) {
+      debugNetworking.warn('[Lobby] Could not return:', error);
+      if (generation !== this.generation) return;
+      this.handleHostGone(error instanceof Rejection ? error.message : undefined);
+    }
   }
 
   /** Returns nothing if the session is not the same any more. */
@@ -558,13 +574,13 @@ class LobbySession {
     return generation === this.generation ? !!this.hostLink : undefined;
   }
 
-  private handleHostGone(): void {
+  private handleHostGone(reason = 'The host closed the lobby'): void {
     if (this.isMatchRunning) {
       void this.changeHost();
       return;
     }
     this.leave();
-    this.update({ lobbyStatus: 'error', lobbyError: 'The host closed the lobby' });
+    this.update({ lobbyStatus: 'error', lobbyError: reason });
   }
 
   // ==================== CHANGING THE HOST ====================
@@ -736,6 +752,7 @@ class LobbySession {
     this.isMatchRunning = false;
     this.code = null;
     this.joined = null;
+    this.race = null;
     this.reconnectDeadline = null;
     this.otherLinkRtt = 0;
     this.roster = [];

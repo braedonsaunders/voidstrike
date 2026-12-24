@@ -33,6 +33,7 @@ import {
 // Extracted hooks
 import { useGameSetupMusic } from '@/hooks/useGameSetupMusic';
 import { usePreloadModels } from '@/hooks/usePreloadModels';
+import { useMultiplayerStore } from '@/store/multiplayerStore';
 import { useLobbySync } from '@/hooks/useLobbySync';
 import { useGameStart } from '@/hooks/useGameStart';
 
@@ -113,6 +114,7 @@ export default function GameSetupPage() {
     kickGuest,
     chooseRace,
   } = useLobbySync({ playerName, isPublicLobby });
+  const connectionStatus = useMultiplayerStore((state) => state.connectionStatus);
 
   // Game start handling
   const { startGameError, handleStartGame } = useGameStart({
@@ -232,7 +234,11 @@ export default function GameSetupPage() {
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <h1 className="mr-auto font-display text-2xl">
-            {isGuestMode ? 'Joining a match' : 'New match'}
+            {!isGuestMode
+              ? 'New match'
+              : connectionStatus === 'reconnecting'
+                ? 'Connection lost, coming back…'
+                : 'Joining a match'}
           </h1>
           {isGuestMode ? (
             <button
