@@ -38,5 +38,9 @@
   "aegis": {
     "walk": 2.53,
     "run": 5.44
+  },
+  "colossus_payload": {
+    "walk": 2.78,
+    "run": 4.11
   }
 }

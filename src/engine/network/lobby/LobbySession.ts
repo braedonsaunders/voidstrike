@@ -26,20 +26,23 @@ import {
   createId,
   type JoinRequest,
 } from './NostrSignaling';
+import { getIceServers } from './iceServers';
 import { PeerLink } from './PeerLink';
 
 // No easily confused characters
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 export const LOBBY_CODE_LENGTH = 4;
 
-const JOIN_TIMEOUT_MS = 30_000;
-const RECONNECT_ATTEMPT_MS = 12_000;
+/** A new attempt often works where the last one got stuck. */
+const JOIN_ATTEMPTS = 3;
+/** Codes are mistyped more often than nobody hears the question. */
+const JOIN_ATTEMPTS_UNANSWERED = 2;
+const ATTEMPT_MS = 12_000;
 /** How long everyone waits for a player who lost their connection. */
 export const RECONNECT_WINDOW_MS = 60_000;
+const NO_CONNECTION = 'Your network and the host’s do not let you connect to each other';
 const LATENCY_REPORT_INTERVAL_MS = 2_000;
 const SIMULATION_TICK_MS = 50;
-
-const FALLBACK_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 
 export interface PublicListing {
   hostName: string;
@@ -89,9 +92,15 @@ interface ExpectedGuest extends RosterEntry {
   timer: ReturnType<typeof setTimeout>;
 }
 
+/** The host does not want this guest, so there is no point in asking again. */
+class Rejection extends Error {}
+
+/** Nobody has this code, or they have not heard of it. */
+class Unanswered extends Error {}
+
 class LobbySession {
   private signaling: NostrSignaling | null = null;
-  private iceServers: RTCIceServer[] | null = null;
+  private iceServers: RTCIceServer[] = [];
   private callbacks: LobbyCallbacks | null = null;
   private matchHandler: MatchHandler | null = null;
   /** Gameplay messages that arrived while the match was still loading. */
@@ -157,11 +166,15 @@ class LobbySession {
     );
   }
 
+  /** The latest attempt of each guest. */
   private readonly attempts = new Map<string, string>();
+  /** Some servers deliver a request long after the others. */
+  private readonly seenAttempts = new Set<string>();
 
   private async handleJoinRequest(from: string, request: JoinRequest): Promise<void> {
     const { signaling, code } = this;
-    if (!signaling || !code || this.attempts.get(from) === request.attempt) return;
+    if (!signaling || !code || this.seenAttempts.has(request.attempt)) return;
+    this.seenAttempts.add(request.attempt);
     this.attempts.set(from, request.attempt);
 
     const existing = this.guests.get(from) ?? this.expected.get(from);
@@ -179,7 +192,7 @@ class LobbySession {
 
     const former = this.guests.get(from);
     former?.link.close();
-    const link = new PeerLink(this.iceServers!, {
+    const link = new PeerLink(this.iceServers, {
       onOpen: () => this.handleGuestConnected(from),
       onMessage: (message) => this.handleGuestMessage(from, message),
       onLost: () => this.handleGuestLost(from, link),
@@ -377,14 +390,28 @@ class LobbySession {
     try {
       await this.connectSignaling();
       if (generation !== this.generation) return;
-      await this.requestLink(JOIN_TIMEOUT_MS);
+      await this.requestLinkPatiently(generation);
     } catch (error) {
       if (generation === this.generation) this.fail(error);
     }
   }
 
+  private async requestLinkPatiently(generation: number): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.requestLink();
+        return;
+      } catch (error) {
+        const most = error instanceof Unanswered ? JOIN_ATTEMPTS_UNANSWERED : JOIN_ATTEMPTS;
+        if (error instanceof Rejection || attempt >= most) throw error;
+        debugNetworking.warn(`[Lobby] Attempt ${attempt} failed:`, error);
+      }
+      if (generation !== this.generation) return;
+    }
+  }
+
   /** Ask the host for a connection and wait until it opens. */
-  private requestLink(timeoutMs: number): Promise<void> {
+  private requestLink(): Promise<void> {
     const signaling = this.signaling!;
     const { code, name } = this.joined!;
     const attempt = createId();
@@ -396,7 +423,7 @@ class LobbySession {
           { kinds: [EVENT_KINDS.offer], '#p': [signaling.publicKey] },
           ({ from, content }) => {
             if (content.attempt !== attempt || link) return;
-            link = this.createHostLink(() => finish());
+            link = this.createHostLink(finish);
             link
               .acceptOffer(content.sdp)
               .then((sdp) => signaling.publish(EVENT_KINDS.answer, [['p', from]], { sdp, attempt }))
@@ -406,20 +433,21 @@ class LobbySession {
         signaling.subscribe<{ reason: string; attempt: string }>(
           { kinds: [EVENT_KINDS.reject], '#p': [signaling.publicKey] },
           ({ content }) => {
-            if (content.attempt === attempt) finish(new Error(content.reason));
+            if (content.attempt === attempt) finish(new Rejection(content.reason));
           }
         ),
       ];
 
       const timer = setTimeout(
         () =>
-          finish(
-            new Error(link ? 'Could not connect to the host' : 'No lobby found with that code')
-          ),
-        timeoutMs
+          finish(link ? new Error(NO_CONNECTION) : new Unanswered('No lobby found with that code')),
+        ATTEMPT_MS
       );
 
+      let isFinished = false;
       const finish = (error?: unknown): void => {
+        if (isFinished) return;
+        isFinished = true;
         clearTimeout(timer);
         for (const stop of stopListening) stop();
         if (error) {
@@ -434,8 +462,8 @@ class LobbySession {
     });
   }
 
-  private createHostLink(onConnected: () => void): PeerLink {
-    const link: PeerLink = new PeerLink(this.iceServers!, {
+  private createHostLink(onDone: (error?: Error) => void): PeerLink {
+    const link: PeerLink = new PeerLink(this.iceServers, {
       onOpen: () => {
         this.hostLink?.close();
         this.hostLink = link;
@@ -449,11 +477,12 @@ class LobbySession {
           isChangingHost: false,
         });
         this.startLatencyReports();
-        onConnected();
+        onDone();
       },
       onMessage: (message) => this.handleHostMessage(message),
       onLost: () => {
         if (this.hostLink === link) this.handleHostLost();
+        else onDone(new Error(NO_CONNECTION));
       },
     });
     return link;
@@ -518,7 +547,7 @@ class LobbySession {
     this.reconnectDeadline = Date.now() + RECONNECT_WINDOW_MS;
     while (this.reconnectDeadline !== null && Date.now() < this.reconnectDeadline) {
       try {
-        await this.requestLink(RECONNECT_ATTEMPT_MS);
+        await this.requestLink();
         return true;
       } catch (error) {
         debugNetworking.warn('[Lobby] Reconnect attempt failed:', error);
@@ -695,6 +724,7 @@ class LobbySession {
     }
     this.guests.clear();
     this.attempts.clear();
+    this.seenAttempts.clear();
     if (this.latencyTimer) clearInterval(this.latencyTimer);
     this.latencyTimer = null;
     const { signaling } = this;
@@ -721,7 +751,7 @@ class LobbySession {
   private async connectSignaling(): Promise<NostrSignaling> {
     const signaling = new NostrSignaling();
     this.signaling = signaling;
-    this.iceServers ??= await loadIceServers();
+    this.iceServers = await getIceServers();
     return signaling;
   }
 
@@ -758,17 +788,6 @@ class LobbySession {
 function generateCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(LOBBY_CODE_LENGTH));
   return Array.from(bytes, (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('');
-}
-
-async function loadIceServers(): Promise<RTCIceServer[]> {
-  try {
-    const response = await fetch('/data/networking.json');
-    const { iceServers } = await response.json();
-    if (Array.isArray(iceServers) && iceServers.length > 0) return iceServers;
-  } catch (error) {
-    debugNetworking.warn('[Lobby] Using fallback connection servers:', error);
-  }
-  return FALLBACK_ICE_SERVERS;
 }
 
 export const lobbySession = new LobbySession();

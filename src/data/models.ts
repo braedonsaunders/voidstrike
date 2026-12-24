@@ -118,6 +118,7 @@ export const MODELS: Record<string, ModelSpec> = {
     kind: 'units',
     trails: [{ type: 'dust', points: both(0, 0, 0.25), perSecond: 4, scale: 1 }],
   },
+  colossus_payload: { kind: 'units' },
   scorcher: {
     kind: 'units',
     machine: {

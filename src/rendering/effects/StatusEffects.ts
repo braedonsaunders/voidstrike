@@ -40,7 +40,7 @@ const HASTE = { power: new THREE.Color(0x38f0d8), growth: new THREE.Color(0xa8f0
 const GOLD = new THREE.Color(0xffc23a);
 const UP = new THREE.Vector3(0, 1, 0);
 /** Modes in which weapons are ready to burn. */
-const HOT_MODES = new Set(['inferno', 'payload']);
+const HOT_MODES = new Set(['inferno']);
 const MAX_DISTANCE = 110;
 
 const _center = new THREE.Vector3();

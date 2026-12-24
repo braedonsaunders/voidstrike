@@ -543,5 +543,10 @@
     "length": 3.9,
     "width": 2.6,
     "height": 2.28
+  },
+  "colossus_payload": {
+    "length": 1.81,
+    "width": 2.19,
+    "height": 3.35
   }
 }

@@ -35,7 +35,8 @@ describe('models', () => {
 
   it('knows how fast every soldier walks, and never slows a clip down to slow motion', () => {
     for (const [id, speeds] of Object.entries(clipSpeeds)) {
-      const { speed } = UNIT_DEFINITIONS[id];
+      // Those with another shape walk like the unit they belong to
+      const { speed } = UNIT_DEFINITIONS[id] ?? UNIT_DEFINITIONS[id.replace(/_.*/, '')];
       // Below 0 it would walk backwards
       expect(speeds.walk, id).toBeGreaterThan(0.5);
       expect(speeds.run, id).toBeGreaterThan(speeds.walk);

@@ -10,6 +10,8 @@ export interface UnitLook {
   pitch: number;
   /** Stays where it stands and only turns its turret. */
   isDugIn?: boolean;
+  /** Where a pair of guns ends, in meters: ahead of the middle, above the ground, to each side. */
+  muzzles?: { ahead: number; up: number; aside: number };
   /** Walks below the model. Only what is lower than `upTo` meters is drawn of these. */
   legs?: { modelId: string; scale: number; upTo: number };
 }
@@ -36,6 +38,7 @@ const VISITORS: Record<string, UnitLook> = {
 };
 
 const MODES: Record<string, UnitLook> = {
+  payload: { ...usual('colossus_payload'), muzzles: { ahead: 1.65, up: 3.1, aside: 0.51 } },
   siege: { ...usual('devastator_siege'), isDugIn: true },
   assault: {
     ...usual('valkyrie'),
