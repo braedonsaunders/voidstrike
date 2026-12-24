@@ -218,6 +218,7 @@ export interface UnitFields {
   containerId: number | null;
   boardingTargetId: number | null;
   expiresAt: number | null;
+  lifespan: number;
   readonly upgrades: {
     damage: number;
     range: number;
@@ -294,6 +295,7 @@ export interface UnitFields {
   isRepairing: boolean;
   repairTargetId: number | null;
   healTargetId: number | null;
+  isHealing: boolean;
   autocastRepair: boolean;
 
   // CommandQueue fields (CommandQueueMixin)

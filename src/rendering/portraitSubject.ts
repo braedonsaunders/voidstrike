@@ -7,6 +7,7 @@ import { sortByLeadership } from '@/data/selectionLeader';
 import type { Building } from '@/engine/components/Building';
 import type { Health } from '@/engine/components/Health';
 import type { Resource } from '@/engine/components/Resource';
+import { getUnitLook } from '@/data/looks';
 import type { Selectable } from '@/engine/components/Selectable';
 import type { Unit } from '@/engine/components/Unit';
 import type { IEntity } from '@/engine/ecs/IWorldProvider';
@@ -19,8 +20,9 @@ const _color = new THREE.Color();
 
 function describe(entity: IEntity): PortraitSubject | null {
   const building = entity.get<Building>('Building');
+  const unit = entity.get<Unit>('Unit');
   const modelId =
-    entity.get<Unit>('Unit')?.unitId ??
+    (unit && getUnitLook(unit).modelId) ??
     building?.buildingId ??
     entity.get<Resource>('Resource')?.resourceType;
   if (!modelId || !(modelId in MODELS)) return null;
@@ -30,7 +32,8 @@ function describe(entity: IEntity): PortraitSubject | null {
     entityId: entity.id,
     modelId,
     color: _color.set(getPlayerColor(entity.get<Selectable>('Selectable')?.playerId ?? '')),
-    race: (UNIT_DEFINITIONS[modelId] ?? BUILDING_DEFINITIONS[modelId])?.faction ?? '',
+    race:
+      (UNIT_DEFINITIONS[unit?.unitId ?? modelId] ?? BUILDING_DEFINITIONS[modelId])?.faction ?? '',
     damage: THREE.MathUtils.clamp(0.7 - share, 0, 0.6),
   };
 }

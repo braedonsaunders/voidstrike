@@ -134,6 +134,10 @@ export const MODELS: Record<string, ModelSpec> = {
       { type: 'exhaust', points: [[-0.48, 0.45, 0]], perSecond: 5, scale: 0.6 },
     ],
   },
+  devastator_siege: {
+    kind: 'units',
+    machine: { turret: { above: 0.5, pivot: [-0.62, 0.05], barrelFrom: 1 } },
+  },
   kraken: { kind: 'units', trails: wake(1.2) },
   valkyrie: { kind: 'units', altitude: 4, trails: jet(both(-0.46, 0.5, 0.12), 0.7) },
   lifter: {

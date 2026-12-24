@@ -32,6 +32,7 @@ import {
   type WatchTowerState,
 } from '../systems/VisionSystem';
 import { SnapshotClock } from './SnapshotClock';
+import { getUnitLook, VISITOR_TEXTS } from '@/data/looks';
 import { FLYING_BUILDING_HEIGHT, getAltitude } from '@/data/models';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { WALL_DEFINITIONS } from '@/data/buildings/walls';
@@ -42,6 +43,8 @@ const TELEPORT_DISTANCE = 5;
 
 /** Positions to remember, to have those around the moment that is shown. */
 const REMEMBERED = 6;
+
+const NO_BUFFS: readonly string[] = [];
 
 const MAX_MINERAL_GATHERERS = 2;
 const MAX_PLASMA_GATHERERS = 3;
@@ -195,6 +198,7 @@ class UnitView {
     return this.data.unitId;
   }
   public get name(): string {
+    if (this.timeLeft !== null) return VISITOR_TEXTS[this.unitId]?.name ?? this.definition.name;
     return this.definition.name;
   }
   public get faction(): string {
@@ -220,6 +224,21 @@ class UnitView {
   }
   public get isStimmed(): boolean {
     return this.data.isStimmed;
+  }
+  public get buffs(): readonly string[] {
+    return this.data.buffs ?? NO_BUFFS;
+  }
+  public get healTargetId(): number | null {
+    return this.data.healTargetId ?? null;
+  }
+  public get passengerCount(): number {
+    return this.data.passengerCount ?? 0;
+  }
+  public get repairTargetId(): number | null {
+    return this.data.repairTargetId ?? null;
+  }
+  public get timeLeft(): number | null {
+    return this.data.timeLeft ?? null;
   }
   public get isMining(): boolean {
     return this.data.isMining;
@@ -341,7 +360,8 @@ class UnitSelectableView {
     return maxHealth > 300 ? 1.5 : maxHealth > 150 ? 1.2 : 1;
   }
   public get visualHeight(): number {
-    return this.data.isFlying ? getAltitude(this.data.unitId) : 0;
+    const { raise } = getUnitLook(this.data);
+    return raise + (this.data.isFlying ? getAltitude(this.data.unitId) : 0);
   }
 }
 
@@ -480,6 +500,18 @@ class BuildingView {
   }
   public get attackSpeed(): number {
     return this.data.details?.attackSpeed ?? this.definition.attackSpeed ?? 0;
+  }
+  public get hasBonusSupply(): boolean {
+    return this.data.hasBonusSupply ?? false;
+  }
+  public get isBoosted(): boolean {
+    return this.data.isBoosted ?? false;
+  }
+  public get passengerCount(): number {
+    return this.data.passengerCount ?? 0;
+  }
+  public get timeLeft(): number | null {
+    return this.data.timeLeft ?? null;
   }
   public get canProduce(): string[] {
     return this.definition.canProduce ?? [];

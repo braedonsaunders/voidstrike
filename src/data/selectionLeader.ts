@@ -2,10 +2,12 @@ import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import type { IEntity } from '@/engine/ecs/IWorldProvider';
 
 function getWeight(entity: IEntity): number {
-  const unitId = entity.get<{ unitId: string }>('Unit')?.unitId;
+  const unit = entity.get<{ unitId: string; timeLeft?: number | null }>('Unit');
   // Buildings and resources are never selected together with units
-  if (!unitId) return 0;
-  const { isWorker, mineralCost = 0, plasmaCost = 0 } = UNIT_DEFINITIONS[unitId] ?? {};
+  if (!unit) return 0;
+  // Drones that were dropped only mine
+  if (typeof unit.timeLeft === 'number') return 0.5;
+  const { isWorker, mineralCost = 0, plasmaCost = 0 } = UNIT_DEFINITIONS[unit.unitId] ?? {};
   return isWorker ? 1 : 2 + mineralCost + plasmaCost * 1.5;
 }
 

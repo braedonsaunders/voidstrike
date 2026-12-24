@@ -72,7 +72,7 @@
   },
   "supply_drop": {
     "id": "supply_drop",
-    "name": "Calldown: Extra Supplies",
+    "name": "Supply Drop",
     "description": "Instantly finish a Supply Cache that is under construction, or give a finished one 8 extra supply",
     "cooldown": 50,
     "energyCost": 50,

@@ -159,6 +159,8 @@ export class Building extends Component {
   public boostedUntil: number = 0;
   /** Game time at which a deployed structure expires, or null for ordinary ones. */
   public expiresAt: number | null = null;
+  /** How long it stands in all, in seconds. */
+  public lifespan = 0;
 
   // Attack (for turrets)
   public attackRange: number;

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { getUnitLook } from '@/data/looks';
 import { getAltitude, getModelSize, MODELS, type TrailType } from '@/data/models';
 import type { Transform } from '@/engine/components/Transform';
 import type { Unit } from '@/engine/components/Unit';
@@ -87,6 +88,8 @@ export class UnitTrails {
       if (unit?.state === 'building' && transform) this.weld(entity, unit, transform, deltaSeconds);
       const trails = unit && MODELS[unit.unitId]?.trails;
       if (!trails || !transform || unit.isCloaked) continue;
+      // Their engines are off, or belong to another model
+      if (getUnitLook(unit).id !== unit.unitId) continue;
       const { x, y, rotation } = transform;
       const base = this.terrain.getHeightAt(x, y) + (unit.isFlying ? getAltitude(unit.unitId) : 0);
       if (camera.position.distanceTo(_point.set(x, base, y)) > MAX_DISTANCE) continue;

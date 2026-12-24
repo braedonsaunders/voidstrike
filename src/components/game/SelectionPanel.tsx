@@ -14,6 +14,7 @@ import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import type { IEntity } from '@/engine/ecs/IWorldProvider';
 import { isCovered } from '@/engine/systems/TerritorySystem';
 import { GameIcon } from '@/components/ui/GameIcon';
+import { getUnitLook, VISITOR_TEXTS } from '@/data/looks';
 import { getKind, sortByLeadership } from '@/data/selectionLeader';
 
 interface ProductionQueueItem {
@@ -56,6 +57,9 @@ interface SelectedEntityInfo {
   maxShield?: number;
   state?: string;
   unitId?: string;
+  /** Its picture, where that is not the usual one. */
+  iconId?: string;
+  timeLeft?: number | null;
   buildingId?: string;
   // Combat stats for units
   attackDamage?: number;
@@ -99,6 +103,7 @@ export const SelectionPanel = memo(function SelectionPanel() {
         const unit = entity.get<{
           name?: string;
           unitId: string;
+          timeLeft: number | null;
           state: string;
           attackDamage?: number;
           attackSpeed?: number;
@@ -162,6 +167,8 @@ export const SelectionPanel = memo(function SelectionPanel() {
             maxShield: health.maxShield,
             state: unit.state,
             unitId: unit.unitId,
+            timeLeft: unit.timeLeft,
+            iconId: getUnitLook(unit).modelId,
             attackDamage: unit.attackDamage ?? unitDef?.attackDamage,
             attackSpeed: unit.attackSpeed ?? unitDef?.attackSpeed,
             attackRange: unit.attackRange ?? unitDef?.attackRange,
@@ -328,7 +335,11 @@ function SingleSelection({ entity }: { entity: SelectedEntityInfo }) {
         ) : (
           <p className="line-clamp-4 max-w-[360px] border-l border-white/10 pl-6 text-[13px] leading-relaxed text-white/50">
             {(
-              UNIT_DEFINITIONS[entity.unitId ?? ''] ?? BUILDING_DEFINITIONS[entity.buildingId ?? '']
+              (typeof entity.timeLeft !== 'number'
+                ? undefined
+                : VISITOR_TEXTS[entity.unitId ?? '']) ??
+              UNIT_DEFINITIONS[entity.unitId ?? ''] ??
+              BUILDING_DEFINITIONS[entity.buildingId ?? '']
             )?.description ?? 'Send workers here to bring it to your base.'}
           </p>
         )}
@@ -501,7 +512,7 @@ interface Kind {
 function groupByKind(entities: readonly SelectedEntityInfo[]): Kind[] {
   const kinds = new Map<string, Kind>();
   for (const entity of entities) {
-    const id = getIconId(entity);
+    const id = getKindId(entity);
     const kind = kinds.get(id);
     if (kind) kind.members.push(entity);
     else kinds.set(id, { id, name: entity.name, members: [entity] });
@@ -536,7 +547,7 @@ function KindTile({ id, name, members, isLeading }: Kind & { isLeading: boolean 
 /** Whose orders are on the command card, or null while there is only one kind. */
 function useLeadingKind(entities: SelectedEntityInfo[]): string | null {
   const picked = useGameStore((state) => state.leadingKind);
-  if (new Set(entities.map(getIconId)).size < 2) return null;
+  if (new Set(entities.map(getKindId)).size < 2) return null;
   const world = getRenderStateAdapter();
   const [leader] = sortByLeadership(
     entities.flatMap(({ id }) => world.getEntity(id) ?? []),
@@ -565,7 +576,7 @@ function GroupSelection({ entities }: { entities: SelectedEntityInfo[] }) {
                 key={entity.id}
                 entity={entity}
                 size={size}
-                isLeading={getIconId(entity) === leadingKind}
+                isLeading={getKindId(entity) === leadingKind}
               />
             ))}
       </div>
@@ -643,8 +654,12 @@ const MultiSelectEntityIcon = memo(function MultiSelectEntityIcon({
   );
 });
 
-function getIconId({ unitId, buildingId, resourceType, name }: SelectedEntityInfo): string {
+function getKindId({ unitId, buildingId, resourceType, name }: SelectedEntityInfo): string {
   return unitId ?? buildingId ?? resourceType ?? name;
+}
+
+function getIconId(entity: SelectedEntityInfo): string {
+  return entity.iconId ?? getKindId(entity);
 }
 
 // PERFORMANCE: Memoized tooltip content for entities in multi-selection

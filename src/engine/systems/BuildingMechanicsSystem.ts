@@ -197,9 +197,9 @@ export class BuildingMechanicsSystem extends System {
     if (
       !this.game.isValidBuildingPlacement(x, y, building.width, building.height, command.buildingId)
     ) {
-      this.game.eventBus.emit('building:landingFailed', {
-        buildingId: command.buildingId,
-        reason: 'Invalid landing position',
+      this.game.eventBus.emit('ui:error', {
+        message: 'Cannot land there',
+        playerId: entity.get<Selectable>('Selectable')?.playerId,
       });
       return;
     }

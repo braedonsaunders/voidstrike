@@ -649,8 +649,8 @@
   },
   "sensor_sweep": {
     "id": "sensor_sweep",
-    "name": "Sensor Sweep",
-    "description": "Orbital Station can reveal any area of the map temporarily.",
+    "name": "Sweep Protocol",
+    "description": "Lets Orbital Stations use Scanner Sweep, which reveals any area of the map for a while.",
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,
@@ -667,8 +667,8 @@
   },
   "supply_drop": {
     "id": "supply_drop",
-    "name": "Supply Drop",
-    "description": "Orbital Station can call down extra supplies to boost economy.",
+    "name": "Supply Protocol",
+    "description": "Lets Orbital Stations use Supply Drop, which adds 8 supply to a Supply Cache.",
     "faction": "dominion",
     "mineralCost": 100,
     "plasmaCost": 100,

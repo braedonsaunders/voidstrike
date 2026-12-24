@@ -18,6 +18,7 @@ export interface HealRepairFields {
   isRepairing: boolean;
   repairTargetId: number | null;
   healTargetId: number | null;
+  isHealing: boolean;
   autocastRepair: boolean;
 }
 
@@ -43,6 +44,8 @@ export function HealRepairMixin<TBase extends Constructor<HealRepairBase>>(Base:
     public isRepairing: boolean = false;
     public repairTargetId: number | null = null;
     public healTargetId: number | null = null;
+    /** Close enough, with the energy for it, and not just on the way. */
+    public isHealing = false;
     public autocastRepair: boolean = false;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

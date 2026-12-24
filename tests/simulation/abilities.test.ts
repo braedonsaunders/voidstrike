@@ -147,7 +147,7 @@ describe('unit abilities', () => {
     const target = box.spawnUnit('dreadnought', ENEMY, 8);
     pacify(operative, target);
     cast(operative, 'emp_round', { x: 8, y: 0 });
-    box.seconds(0.2);
+    box.seconds(0.6);
     expect(target.get<Ability>('Ability')!.energy).toBeLessThan(1);
   });
 

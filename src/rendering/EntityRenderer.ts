@@ -8,6 +8,8 @@ import { AbilityEffects } from './effects/AbilityEffects';
 import { CombatEffects } from './effects/CombatEffects';
 import { GroundMarks } from './effects/GroundMarks';
 import { Particles } from './effects/Particles';
+import { MilestoneEffects } from './effects/MilestoneEffects';
+import { StatusEffects } from './effects/StatusEffects';
 import { UnitTrails } from './effects/UnitTrails';
 import { EntityOverlays } from './EntityOverlays';
 import type { EnvironmentManager } from './EnvironmentManager';
@@ -33,6 +35,8 @@ export class EntityRenderer {
   private readonly resources: ResourceRenderer;
   private readonly combat: CombatEffects;
   private readonly abilities: AbilityEffects;
+  private readonly status: StatusEffects;
+  private readonly milestones: MilestoneEffects;
   private readonly trails: UnitTrails;
   private readonly orders: OrderPaths;
   private readonly orderMarkers: OrderMarkers;
@@ -86,6 +90,16 @@ export class EntityRenderer {
       this.particles,
       this.marks,
       lights,
+      getHeightAt,
+      world
+    );
+    this.status = new StatusEffects(world, this.particles, this.marks, lights, getHeightAt);
+    this.milestones = new MilestoneEffects(
+      eventBus,
+      world,
+      this.particles,
+      this.marks,
+      lights,
       getHeightAt
     );
     this.trails = new UnitTrails(world, terrain, this.particles, lights);
@@ -124,6 +138,7 @@ export class EntityRenderer {
     this.territory.update(deltaSeconds);
     this.combat.update(deltaSeconds);
     this.abilities.update(deltaSeconds);
+    this.status.update(deltaSeconds, camera);
     this.particles.update(deltaSeconds);
     this.marks.update(deltaSeconds);
   }
@@ -134,6 +149,7 @@ export class EntityRenderer {
     this.towers.dispose();
     this.territory.dispose();
     this.abilities.dispose();
+    this.milestones.dispose();
     this.combat.dispose();
     this.units.dispose();
     this.buildings.dispose();
