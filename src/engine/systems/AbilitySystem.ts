@@ -161,6 +161,7 @@ export class AbilitySystem extends System {
   }
 
   private isUnlocked(entity: Entity, definition: AbilityDefinition): boolean {
+    if (!this.game.config.lockedAbilities) return true;
     const casterType =
       entity.get<Unit>('Unit')?.unitId ?? entity.get<Building>('Building')?.buildingId ?? '';
     const research = getRequiredResearch(definition, casterType);

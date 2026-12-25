@@ -950,7 +950,10 @@ export class WorkerGame extends GameCore {
         return {
           id: definition.id,
           cooldown: currentCooldown,
-          isUnlocked: !research || this.statePort.hasResearch(playerId, research),
+          isUnlocked:
+            !research ||
+            !this.config.lockedAbilities ||
+            this.statePort.hasResearch(playerId, research),
         };
       }),
     };

@@ -104,6 +104,13 @@ describe('research', () => {
     cast(trooper, 'stim_pack');
     expect(unit(trooper).hasBuff('stim')).toBe(true);
   });
+
+  it('is not needed for abilities where nobody can research anything', () => {
+    box.game.config.lockedAbilities = false;
+    const trooper = box.spawnUnit('trooper', ME);
+    cast(trooper, 'stim_pack');
+    expect(unit(trooper).hasBuff('stim')).toBe(true);
+  });
 });
 
 describe('unit abilities', () => {

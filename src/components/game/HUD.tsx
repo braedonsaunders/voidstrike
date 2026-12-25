@@ -193,7 +193,7 @@ export const HUD = memo(function HUD() {
         {activeOverlay !== 'none' && <OverlayLegend overlayType={activeOverlay} />}
       </div>
 
-      {isBattleSimulator && !isPiloting && <BattleSimulatorPanel />}
+      {isBattleSimulator && <BattleSimulatorPanel />}
       <GameMenu />
       <TechTreePanel />
       <KeyboardShortcutsPanel />

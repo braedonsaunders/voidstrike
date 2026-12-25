@@ -28,7 +28,9 @@ import {
   getLocalPlayerId,
   getPlayerColor,
   isHostilePlayer,
+  isBattleSimulatorMode,
   isSpectatorMode,
+  useGameSetupStore,
 } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
 import {
@@ -236,7 +238,10 @@ export class PilotController implements CameraDriver {
       .flatMap((id) => this.world.getEntity(id) ?? [])
       .filter((entity) => {
         const owner = getOwner(entity);
-        return isPilotable(entity) && (isSpectatorMode() || owner === localPlayerId);
+        return (
+          isPilotable(entity) &&
+          (isSpectatorMode() || isBattleSimulatorMode() || owner === localPlayerId)
+        );
       });
     return sortByLeadership(candidates, leadingKind)[0]?.id ?? null;
   }
@@ -245,6 +250,11 @@ export class PilotController implements CameraDriver {
   public enter(entityId: number | null = this.getCandidate()): boolean {
     const entity = entityId === null ? null : this.world.getEntity(entityId);
     if (!isPilotable(entity)) return false;
+    if (isBattleSimulatorMode()) {
+      // Both armies are ours there, and time stands still until the first fight
+      useGameSetupStore.getState().setLocalPlayerId(getOwner(entity)!);
+      useGameStore.setState({ isPaused: false });
+    }
     const isFirst = !isPiloting();
     const from: Pose = {
       position: this.camera.camera.position.clone(),
