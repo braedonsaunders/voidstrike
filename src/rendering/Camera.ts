@@ -324,9 +324,13 @@ export class RTSCamera {
   public update(deltaTime: number): void {
     const dt = deltaTime / 1000;
     if (this.driver) {
-      this.focus = this.driver.update(dt, this.camera);
-      const { x, z } = this.focus;
-      this.target.set(x, this.getTerrainHeight?.(x, z) ?? 0, z);
+      const focus = this.driver.update(dt, this.camera);
+      // Whoever has just let go has already put everything back in its place
+      if (this.driver) {
+        this.focus = focus;
+        const { x, z } = focus;
+        this.target.set(x, this.getTerrainHeight?.(x, z) ?? 0, z);
+      }
       this.camera.updateMatrixWorld();
       return;
     }
