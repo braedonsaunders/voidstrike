@@ -138,6 +138,8 @@ const _from = new THREE.Vector3();
 const _muzzle = new THREE.Vector3();
 const _to = new THREE.Vector3();
 const _direction = new THREE.Vector3();
+const _ahead = new THREE.Vector3();
+const _color = new THREE.Color();
 const _point = new THREE.Vector3();
 
 /** Shows shots, hits, explosions and orders. */
@@ -420,15 +422,16 @@ export class CombatEffects {
       return;
     }
     // Up close even a small flash fills half of the view
-    const size = shot.isFromOutside ? 0.9 : nature === 'machine' ? 0.32 : 0.2;
+    const size = shot.isFromOutside ? 0.9 : nature === 'machine' ? 0.32 : 0.12;
     if (FLAMETHROWERS.has(unitId)) {
       // The fire would hide everything if it began right in front of the eyes
       const isClose = !shot.isFromOutside;
-      if (isClose) _from.addScaledVector(_direction, 1.1);
-      this.particles.emit('fire', _from, isClose ? 9 : 16, {
+      if (isClose) _from.addScaledVector(_direction, 1.7);
+      const reach = _from.distanceTo(_to);
+      this.particles.emit('fire', _from, isClose ? 6 : 16, {
         direction: _direction,
         spread: 0.12,
-        scale: 0.55 + Math.min(6, _from.distanceTo(_to)) * (isClose ? 0.16 : 0.3),
+        scale: isClose ? 0.34 + Math.min(6, reach) * 0.09 : 0.55 + Math.min(6, reach) * 0.3,
       });
       this.lights.flash(_from, 0xff7a20, 60, 8, 0.4);
       return;
@@ -439,11 +442,23 @@ export class CombatEffects {
         : nature === 'flesh'
           ? ACID_COLOR
           : new THREE.Color(0xffc070);
-    this.particles.emit('flash', _from, 1, { scale: size, color });
+    // Light adds up with the glow of one's own nose until nothing else can be seen
+    const flash =
+      nature === 'light' && !shot.isFromOutside ? _color.set(color).multiplyScalar(0.3) : color;
+    this.particles.emit('flash', _from, 1, { scale: size, color: flash });
     if (nature === 'machine') {
       this.particles.emit('spark', _from, 3, { direction: _direction, spread: 0.3, scale: size });
     }
-    this.lights.flash(_from, color, shot.isFromOutside ? 45 : 20, 9, 0.09);
+    // Right at the muzzle it would burn out one's own hull
+    if (shot.isFromOutside) this.lights.flash(_from, color, 45, 9, 0.09);
+    else
+      this.lights.flash(
+        _ahead.copy(_from).addScaledVector(_direction, 1.6),
+        color,
+        nature === 'light' ? 6 : 14,
+        9,
+        0.09
+      );
     if (isInstantProjectile(projectileType)) {
       this.shootInstantly(nature === 'light' ? 'psionic' : damageType);
       return;
@@ -451,7 +466,7 @@ export class CombatEffects {
     const trailType = getProjectileType(projectileType)?.trailType ?? 'bullet';
     // The others are on their way as soon as the simulation has fired them
     if (TRAILS[trailType]) return;
-    this.launch(-1, trailType, nature);
+    this.launch(-1, trailType, nature, !shot.isFromOutside);
     if (hasTarget) this.showHit(_to);
   }
 
@@ -499,11 +514,12 @@ export class CombatEffects {
     this.showHit(_to);
   }
 
-  private launch(entityId: number, trailType: string, nature: Nature): void {
+  private launch(entityId: number, trailType: string, nature: Nature, isClose = false): void {
     if (trailType === 'laser') {
       const color = nature === 'light' ? LIGHT_COLOR : LASER_COLOR;
-      this.particles.emitBeam(_from, _to, 0.34, color);
-      this.lights.flash(_from, color, 45, 7, 0.15);
+      // Along the line of sight, all of a beam is in the same place
+      this.particles.emitBeam(_from, _to, isClose ? 0.15 : 0.34, color);
+      if (!isClose) this.lights.flash(_from, color, 45, 7, 0.15);
       return;
     }
     const style = TRAILS[trailType];

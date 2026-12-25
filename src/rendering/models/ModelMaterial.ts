@@ -96,6 +96,9 @@ const BRIGHTNESS = 1.35;
  * several such frames into a sharper one, which has room for more detail.
  */
 const SHARPER = float(-0.8);
+/** Closer than this, in meters, glowing parts get darker, down to this share. */
+const DAZZLING = 5;
+const DIMMED = 0.16;
 const EDGE_LIGHT = vec3(0.75, 0.95, 1.3);
 const REVEAL_COLOR = vec3(1, 0.5, 0.12);
 const SHIELD_COLOR = vec3(0.1, 0.9, 1);
@@ -110,6 +113,13 @@ const grain = interleavedGradientNoise(screenCoordinate.add(uGrainShift));
  */
 export function shiftGrain(frame: number | null): void {
   uGrainShift.value = frame === null ? 0 : (frame % 64) * 5.588238;
+}
+
+/** 1 for eyes on the ground. Portraits are close to their models too, but have their own light. */
+const uGroundView = uniform(0);
+
+export function setModelGroundView(amount: number): void {
+  uGroundView.value = amount;
 }
 
 const uTime = uniform(0);
@@ -269,6 +279,14 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
       const upwards = normalWorld.y.mul(0.5).add(0.5);
       light = light.add(EDGE_LIGHT.mul(edge).mul(upwards).mul(luminance(color).add(0.08)));
     }
+
+    // What glows as if seen from far away would blind somebody who sits on it
+    const away = positionWorld.distance(cameraPosition);
+    const isClose = smoothstep(DAZZLING, 0.4, away).mul(uGroundView);
+    light = light.mul(mix(float(1), float(DIMMED), isClose));
+
+    // White paint in bright sun burns out too, once it fills half of the view
+    color = color.mul(mix(float(1), float(0.62), smoothstep(2.4, 0.5, away).mul(uGroundView)));
 
     this.colorNode = color;
     this.emissiveNode = light;

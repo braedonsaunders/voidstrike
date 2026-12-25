@@ -6,7 +6,7 @@ import type { Unit } from '@/engine/components/Unit';
 import type { Velocity } from '@/engine/components/Velocity';
 import type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import type { SceneLights } from '../SceneLights';
-import { getPilotedId, isSteered, pilotBody } from '@/store/pilotStore';
+import { getPilotedId, getTiltShift, isSteered, pilotBody } from '@/store/pilotStore';
 import type { Terrain } from '../Terrain';
 import type { Particles } from './Particles';
 import type { ParticleType } from './particleLooks';
@@ -48,6 +48,8 @@ const MAX_DISTANCE = 110;
 const MOVING_STATES = new Set(['moving', 'attackmoving', 'patrolling', 'gathering']);
 const WELD_COLOR = new THREE.Color(0x9fd4ff);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const NO_SHIFT = { ahead: 0, up: 0 };
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const _point = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 
@@ -95,7 +97,10 @@ export class UnitTrails {
       const isOurs = isSteered(entity.id);
       const { x, y, rotation } = isOurs ? pilotBody : transform;
       const altitude = unit.isFlying ? getAltitude(unit.unitId) : 0;
-      const base = this.terrain.getHeightAt(x, y) + altitude + (isOurs ? pilotBody.jump : 0);
+      const base = isOurs ? pilotBody.height : this.terrain.getHeightAt(x, y) + altitude;
+      const tilt = isOurs && pilotBody.isTilting ? pilotBody.pitch : 0;
+      const { ahead, up } = isOurs ? getTiltShift() : NO_SHIFT;
+      const shift = new THREE.Vector3(ahead, up, 0);
       if (camera.position.distanceTo(_point.set(x, base, y)) > MAX_DISTANCE) continue;
 
       const { length, width, height } = getModelSize(unit.unitId);
@@ -105,9 +110,13 @@ export class UnitTrails {
         const { particle, direction, spread, color } = LOOKS[type];
         for (const [along, up, across] of points) {
           if (Math.random() > perSecond * deltaSeconds) continue;
-          _point.set(along * length, up * height, across * width).applyAxisAngle(Y_AXIS, rotation);
+          _point
+            .set(along * length, up * height, across * width)
+            .applyAxisAngle(Z_AXIS, tilt)
+            .add(shift)
+            .applyAxisAngle(Y_AXIS, rotation);
           _point.add(new THREE.Vector3(x, base, y));
-          _direction.copy(direction).applyAxisAngle(Y_AXIS, rotation);
+          _direction.copy(direction).applyAxisAngle(Z_AXIS, tilt).applyAxisAngle(Y_AXIS, rotation);
           this.particles.emit(particle, _point, 1, {
             direction: _direction,
             spread,
