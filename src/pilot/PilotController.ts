@@ -567,7 +567,7 @@ export class PilotController implements CameraDriver {
       pitch: this.pitch,
       jump: unit.isFlying ? this.lift : this.view.jump,
       speed,
-      isInside: this.getView(entity).hands !== null && !isFromOutside && this.isArriving(),
+      isInside: !isFromOutside && this.isArriving() && this.isOutOfSight(entity),
     });
     const steps = Math.floor(this.view.steps);
     if (steps !== this.lastStep && kind === 'walk' && !unit.isFlying && this.view.jump <= 0) {
@@ -592,6 +592,11 @@ export class PilotController implements CameraDriver {
       isFromOutside,
       zoom: this.zoom,
     };
+  }
+
+  /** Those with hands see only these. All others see past themselves when they aim. */
+  private isOutOfSight(entity: IEntity): boolean {
+    return this.getView(entity).hands !== null || this.zoom > 0.5;
   }
 
   /** Close enough to the eyes not to see the head from the inside. */

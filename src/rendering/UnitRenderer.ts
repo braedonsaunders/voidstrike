@@ -341,7 +341,8 @@ export class UnitRenderer {
       color: unit.isCloaked ? HOLOGRAM_COLOR : view.color,
       ghostFrom: unit.isCloaked ? NOWHERE : undefined,
       damage: Math.max(0, 0.75 - share),
-      flash: view.flash,
+      // Around somebody's own eyes, all would be white
+      flash: isOurs ? view.flash * 0.15 : view.flash,
       player: (legs ? view.machine : (view.player ?? view.gait ?? view.machine)) ?? undefined,
       id: entityId,
     });
