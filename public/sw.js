@@ -2,7 +2,7 @@
 // Runtime caching only — no precaching of game assets (well over 100 MB)
 
 // Raise this whenever files in public/ change without changing their name
-const CACHE_VERSION = 19;
+const CACHE_VERSION = 20;
 const SHELL_CACHE = `voidstrike-shell-v${CACHE_VERSION}`;
 const ASSET_CACHE = `voidstrike-assets-v${CACHE_VERSION}`;
 const DATA_CACHE = `voidstrike-data-v${CACHE_VERSION}`;
@@ -132,6 +132,20 @@ function getRequestStrategy(request, pathname) {
 // CACHING STRATEGIES
 // ============================================
 
+// A network that is gone for a moment must not cost a match its models or sounds
+const RETRY_DELAYS_MS = [400, 1200, 3000];
+
+async function fetchPatiently(request) {
+  for (const delay of RETRY_DELAYS_MS) {
+    try {
+      return await fetch(request);
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return fetch(request);
+}
+
 // Cache-First: check cache, fallback to network, cache the response
 // Best for immutable assets (WASM, models, textures, audio)
 async function cacheFirst(request, cacheName) {
@@ -140,7 +154,7 @@ async function cacheFirst(request, cacheName) {
   if (cached) return cached;
 
   try {
-    const response = await fetch(request);
+    const response = await fetchPatiently(request);
     if (response.ok) {
       cache.put(request, response.clone());
       trimCache(cacheName, MAX_ASSET_ENTRIES);
@@ -158,7 +172,7 @@ async function staleWhileRevalidate(request, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
 
-  const fetchPromise = fetch(request)
+  const fetchPromise = fetchPatiently(request)
     .then((response) => {
       if (response.ok) {
         cache.put(request, response.clone());

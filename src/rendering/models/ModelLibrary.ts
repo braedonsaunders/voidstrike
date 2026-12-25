@@ -28,6 +28,7 @@ export interface Model {
 const DEFAULT_GLOW = 5;
 /** Files that are loaded at the same time. */
 const PARALLEL_DOWNLOADS = 8;
+const RETRY_DELAYS_MS = [1000, 3000];
 /** Attributes that models may have. Anything else would only waste memory. */
 const USED_ATTRIBUTES = new Set(['position', 'normal', 'uv', 'skinIndex', 'skinWeight']);
 
@@ -100,6 +101,18 @@ const requests = new Map<string, Promise<void>>();
 /** Those that nobody has started on yet, per batch. */
 const queues = new Set<string[]>();
 
+/** Without the file, a unit would be a box for the whole match. */
+async function retry<T>(load: () => Promise<T>): Promise<T> {
+  for (const delay of RETRY_DELAYS_MS) {
+    try {
+      return await load();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return load();
+}
+
 async function loadFiles(ids: readonly string[], parallel: number): Promise<void> {
   // First, so that nobody else asks for them in the meantime
   const finished = new Map<string, () => void>();
@@ -111,7 +124,8 @@ async function loadFiles(ids: readonly string[], parallel: number): Promise<void
   const load = async (id: string): Promise<void> => {
     const spec = MODELS[id];
     try {
-      const gltf = await loader.loadAsync(`/models/${spec.kind}/${id}.glb`);
+      const url = `/models/${spec.kind}/${id}.glb`;
+      const gltf = await retry(() => loader.loadAsync(url));
       models.set(id, readModel(id, spec, gltf));
     } catch (error) {
       debugAssets.warn(`[ModelLibrary] Could not load ${id}:`, error);
