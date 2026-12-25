@@ -42,7 +42,7 @@ export function describeTarget(
   self: IEntity,
   target: IEntity,
   canBeHit: boolean
-): PilotTarget | null {
+): Omit<PilotTarget, 'canSwap'> | null {
   const playerId = getLocalPlayerId();
   // Those who only watch take the side of whoever's eyes they look through
   const use = playerId === null ? null : getUse(world, self, target, playerId);

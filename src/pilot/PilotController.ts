@@ -1069,8 +1069,9 @@ export class PilotController implements CameraDriver {
     pilotReadout.head = null;
     const target = this.aimed?.entity;
     const owner = getOwner(target ?? null);
-    pilotReadout.isOnWeakSpot = this.isWeakSpot(unit);
-    if (!target || owner === undefined || !isHostilePlayer(owner) || isMelee(unit)) return;
+    const isEnemy = owner !== undefined && isHostilePlayer(owner);
+    pilotReadout.isOnWeakSpot = isEnemy && this.isWeakSpot(unit);
+    if (!target || !isEnemy || isMelee(unit)) return;
     const head = getHead(target, (x, y) => this.getGround(x, y));
     if (!head) return;
     const at = new THREE.Vector3(head.x, head.y, head.z);
@@ -1134,6 +1135,7 @@ export class PilotController implements CameraDriver {
     if (action === 'next') this.goToNext();
     else if (action === 'dodge') this.dodge();
     else if (action === 'view') this.changeView();
+    else if (action === 'swap') this.swap();
     else if (action === 'help') {
       usePilotStore.setState({ showsHelp: !state.showsHelp });
       if (state.showsHelp) rememberHelp();
@@ -1191,6 +1193,17 @@ export class PilotController implements CameraDriver {
     this.prediction = null;
     this.lastSent = null;
     usePilotStore.setState({ isRiding: true });
+  }
+
+  /** Right into whoever is in the crosshairs. */
+  private swap(): void {
+    const target = this.aimed?.entity;
+    if (target && this.canSwapTo(target)) this.enter(target.id);
+  }
+
+  private canSwapTo(target: IEntity): boolean {
+    const isOurs = isSpectatorMode() || getOwner(target) === getLocalPlayerId();
+    return isPilotable(target) && isOurs;
   }
 
   /** From one to the next, starting with those close by. */
@@ -1352,7 +1365,8 @@ export class PilotController implements CameraDriver {
     this.statusAt = now;
     const status = describeStatus(entity, unit, this.charge);
     const { entity: aimed = null } = this.aimed ?? {};
-    const target = aimed && describeTarget(this.world, entity, aimed, this.canReach(entity, aimed));
+    const about = aimed && describeTarget(this.world, entity, aimed, this.canReach(entity, aimed));
+    const target = about && { ...about, canSwap: this.canSwapTo(aimed) };
     const key = JSON.stringify([status, target]);
     if (key === this.statusKey) return;
     this.statusKey = key;

@@ -111,7 +111,8 @@ function getTrackKind(unit: Unit): TrackKind | null {
 }
 
 /** Those who walk only jump aside. */
-function isVehicleBoosted({ unitId, isFlying }: Unit): boolean {
+function isVehicleBoosted({ unitId, isFlying, isBiological }: Unit): boolean {
+  if (isBiological) return false;
   const { kind } = getHandling(unitId, isFlying);
   const age = (performance.now() - pilotReadout.dodgeAt) / 1000;
   return kind !== 'walk' && age < getDodge(kind).seconds;
