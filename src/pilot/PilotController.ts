@@ -266,7 +266,7 @@ export class PilotController implements CameraDriver {
       heir: null,
       message: null,
       streak: 0,
-      ...(isFirst && { kills: 0, showsHelp: !hasSeenHelp() }),
+      ...(isFirst && { kills: 0, showsHelp: !hasSeenHelp() && !isSpectatorMode() }),
     });
     useGameStore.getState().selectUnits([entity.id]);
     this.bridge.setSelection([entity.id], false);

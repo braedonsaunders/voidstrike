@@ -39,7 +39,9 @@ export function describeTarget(
   target: IEntity,
   canBeHit: boolean
 ): PilotTarget | null {
-  const use = getUse(world, self, target, getLocalPlayerId() ?? '');
+  const playerId = getLocalPlayerId();
+  // Those who only watch take the side of whoever's eyes they look through
+  const use = playerId === null ? null : getUse(world, self, target, playerId);
   const other = target.get<Unit>('Unit') ?? target.get<Building>('Building');
   const health = target.get<Health>('Health');
   const action = use?.label ?? null;
@@ -59,7 +61,8 @@ export function describeTarget(
     };
   }
   const owner = getOwner(target);
-  const isEnemy = owner !== undefined && isHostilePlayer(owner);
+  const isEnemy =
+    owner !== undefined && (playerId === null ? owner !== getOwner(self) : isHostilePlayer(owner));
   return {
     entityId: target.id,
     name: other.name,
