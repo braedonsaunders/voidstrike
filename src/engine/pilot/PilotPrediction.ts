@@ -161,8 +161,9 @@ export class PilotPrediction {
         const ticks = this.delay / TICK_MS;
         aheadX = actualX * ticks;
         aheadY = actualY * ticks;
-        // Whoever is stuck has no speed to go on with
-        if (this.isDriving) bump(this.motion, Math.max(0, along));
+        // No faster than it really is. It may have glanced off, and go on somewhere else
+        const share = Math.hypot(actualX, actualY) / expected;
+        if (this.isDriving) bump(this.motion, Math.min(1, share));
       }
     }
 

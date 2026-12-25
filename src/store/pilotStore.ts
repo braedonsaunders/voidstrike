@@ -12,6 +12,8 @@ export interface PilotTarget {
   isInReach: boolean;
   /** What happens on a click, if it is not a shot. */
   action: string | null;
+  /** Whether somebody can go on as this one. */
+  canSwap: boolean;
 }
 
 export interface PilotAbility {

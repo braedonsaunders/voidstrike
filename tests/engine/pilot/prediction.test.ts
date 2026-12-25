@@ -130,6 +130,26 @@ describe('showing a steered unit before the simulation has moved it', () => {
     expect(prediction.motion.rotation).toBeCloseTo(motion.rotation, 1);
   });
 
+  it('keeps its speed when the simulation has glanced off something', () => {
+    const prediction = new PilotPrediction(0, 0, 0, () => {});
+    prediction.recordInput(1, 0);
+    let [x, y] = [0, 0];
+    let speed = 0;
+    for (let frame = 0; frame < 150; frame++) {
+      const now = frame * FRAME * 1000;
+      prediction.move(BUGGY, { ...REST, throttle: 1 }, 1, true, now, FRAME);
+      if (frame % 3 > 0) continue;
+      // Ahead for a while, and then along something that only the simulation knows of
+      const [dx, dy] = frame < 75 ? [Math.min(0.5, frame * 0.02), 0] : [0.05, 0.3];
+      const before = { prevX: x, prevY: y };
+      x += dx;
+      y += dy;
+      prediction.learn({ tick: frame, x, y, ...before, rotation: 0, sequence: 1 }, now);
+      speed = Math.hypot(prediction.motion.velocityX, prediction.motion.velocityY);
+    }
+    expect(speed).toBeGreaterThan(3);
+  });
+
   it('follows a jump at once', () => {
     const prediction = new PilotPrediction(0, 0, 0, () => {});
     const place = { prevX: 8, prevY: 3, rotation: 0, sequence: null };

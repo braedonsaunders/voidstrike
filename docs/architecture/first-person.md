@@ -64,6 +64,11 @@ like in a racing game, from behind:
 - The camera follows a moment late, backs off for nothing but walls, rocks and slopes, and
   trees turn see-through (`TreeCover`).
 
+## From one to the next
+
+T goes on as whoever is in the crosshairs, Tab as the next one close by, and a click after a
+death as whoever is left. Every hop glides, so that nobody loses track of where they are.
+
 ## Seeing past oneself
 
 Creatures sit on their own back, which must never hide what they aim at.

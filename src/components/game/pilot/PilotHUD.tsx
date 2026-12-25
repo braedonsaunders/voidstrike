@@ -157,7 +157,7 @@ function Weapon({ status }: { status: PilotStatus }) {
 }
 
 function TargetName({ target }: { target: PilotTarget }) {
-  const { name, kind, health, shield, isInReach, action } = target;
+  const { name, kind, health, shield, isInReach, action, canSwap } = target;
   return (
     <div className="pilot-target" data-kind={kind}>
       <div className="font-display text-[13px] font-semibold tracking-wide">
@@ -170,9 +170,18 @@ function TargetName({ target }: { target: PilotTarget }) {
           <i style={{ width: `${health * 100}%` }} />
         </div>
       )}
-      {action && (
-        <div className="mt-1.5 text-xs">
-          <Key>E</Key> {action}
+      {(action || canSwap) && (
+        <div className="mt-1.5 flex justify-center gap-3 whitespace-nowrap text-xs">
+          {action && (
+            <span>
+              <Key>E</Key> {action}
+            </span>
+          )}
+          {canSwap && (
+            <span>
+              <Key>T</Key> Take over
+            </span>
+          )}
         </div>
       )}
     </div>
@@ -191,6 +200,7 @@ const ANYBODY: readonly Line[] = [
   ['E', 'Use: gather, repair, get in'],
   ['F', 'Units nearby attack there'],
   ['G', 'Units nearby follow you'],
+  ['T', 'Take over whom you look at'],
   ['Tab', 'Next unit'],
   ['– / +', 'Mouse speed'],
   ['Esc', 'Back to command'],

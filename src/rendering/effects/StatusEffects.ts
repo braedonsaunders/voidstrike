@@ -4,6 +4,7 @@ import type { Building } from '@/engine/components/Building';
 import type { Health } from '@/engine/components/Health';
 import type { Transform } from '@/engine/components/Transform';
 import type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
+import { getPilotedId } from '@/store/pilotStore';
 import type { SceneLights } from '../SceneLights';
 import { getAnchor } from './anchors';
 import type { GroundMarks } from './GroundMarks';
@@ -13,6 +14,7 @@ import type { Particles } from './Particles';
 interface AffectedUnit {
   unitId: string;
   isCloaked: boolean;
+  isMechanical: boolean;
   isFlying: boolean;
   isNaval: boolean;
   buffs: readonly string[];
@@ -42,6 +44,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Modes in which weapons are ready to burn. */
 const HOT_MODES = new Set(['inferno']);
 const MAX_DISTANCE = 110;
+/** Shares of the health, and meters across. */
+const SMOKES_FROM = 0.5;
+const BURNS_FROM = 0.25;
+const SMALLEST_FIRE = 1.6;
 
 const _center = new THREE.Vector3();
 const _from = new THREE.Vector3();
@@ -65,6 +71,7 @@ export class StatusEffects {
     for (const entity of this.world.getEntitiesWith('Transform', 'Unit')) {
       const unit = entity.get<AffectedUnit>('Unit');
       if (!unit || unit.isCloaked) continue;
+      if (unit.isMechanical) this.smoulder(entity, deltaSeconds, camera);
       const isVisitor = unit.timeLeft !== null;
       const isChanging = unit.state === 'transforming' || HOT_MODES.has(unit.currentMode);
       const isAffected = unit.buffs.length > 0 || unit.healTargetId !== null || isVisitor;
@@ -82,6 +89,37 @@ export class StatusEffects {
       const building = entity.get<AffectedBuilding>('Building');
       if (building?.isBoosted) this.hasten(entity, building, deltaSeconds);
     }
+  }
+
+  /** Machines smoke when they have taken a lot, and burn before they fall apart. */
+  private smoulder(entity: IEntity, seconds: number, camera: THREE.Camera): void {
+    const health = entity.get<Health>('Health');
+    const share = health ? health.current / health.max : 1;
+    if (share >= SMOKES_FROM || share <= 0) return;
+    const size = getAnchor(entity, this.getHeightAt, _center);
+    if (size < SMALLEST_FIRE || camera.position.distanceTo(_center) > MAX_DISTANCE) return;
+    const badly = 1 - share / SMOKES_FROM;
+    const reach = Math.min(1.6, size * 0.28);
+    // Whoever drives it has to see past their own smoke
+    const amount = entity.id === getPilotedId() ? 0.3 : 1;
+    if (Math.random() < (4 + badly * 12) * amount * seconds) {
+      this.particles.emit('smoke', _center, 1, {
+        scale: 0.3 + reach * 0.4 * (0.5 + badly),
+        radius: reach * 0.5,
+        direction: UP,
+        spread: 0.25,
+      });
+    }
+    if (share > BURNS_FROM) return;
+    if (Math.random() < 14 * seconds) {
+      this.particles.emit('fire', _center, 1, {
+        scale: 0.16 + reach * 0.2,
+        radius: reach * 0.55,
+        direction: UP,
+        spread: 0.3,
+      });
+    }
+    if (Math.random() < 3 * seconds) this.particles.emit('spark', _center, 3, { scale: 0.6 });
   }
 
   private showBuff(
