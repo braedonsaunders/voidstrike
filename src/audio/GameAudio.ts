@@ -22,8 +22,9 @@ import type {
 } from '@/engine/workers/types';
 import type { WorkerBridge } from '@/engine/workers/WorkerBridge';
 import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
+import { isBattleSimulatorMode } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
-import { isSteered, type PilotShot } from '@/store/pilotStore';
+import { isPiloting, isSteered, type PilotShot } from '@/store/pilotStore';
 import { useUIStore } from '@/store/uiStore';
 import { Announcer } from './Announcer';
 import { AudioManager } from './AudioManager';
@@ -267,6 +268,8 @@ export class GameAudio {
       this.timers.push(setTimeout(() => this.announcer.announce('start'), greeting));
     });
     this.subscribe<{ playerId: string; isBuilding?: boolean }>('alert:underAttack', (alert) => {
+      // Whoever is out there with them, or has set up the battle, knows
+      if (!alert.isBuilding && (isPiloting() || isBattleSimulatorMode())) return;
       if (!this.isLocal(alert.playerId)) return;
       this.announcer.announce(alert.isBuilding ? 'under_attack' : 'forces_attacked');
     });

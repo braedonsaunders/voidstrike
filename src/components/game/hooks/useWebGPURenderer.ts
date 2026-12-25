@@ -285,8 +285,10 @@ export function useWebGPURenderer({
 
         const localPlayerSlot = useGameSetupStore.getState().getLocalPlayerSlot();
         const mapCenter = { x: mapWidth / 2, y: mapHeight / 2 };
+        const [first, second] = currentMap.spawns ?? [];
         const playerSpawn = isBattleSimulatorMode()
-          ? mapCenter
+          ? // On the open ground between both sides
+            { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 }
           : (currentMap.spawns?.find((s) => s.playerSlot === localPlayerSlot) ??
             currentMap.spawns?.[0] ??
             mapCenter);
