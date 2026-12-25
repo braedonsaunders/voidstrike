@@ -1,3 +1,4 @@
+import { getPattern } from '../pilot/support';
 import { getFaction } from '@/data/factions';
 import { System } from '../ecs/System';
 import type { Entity } from '../ecs/Entity';
@@ -52,10 +53,55 @@ interface AreaDamage {
   edgeFraction: number;
   /** Player who gets credit for what is destroyed. */
   attacker: string;
+  /** Which of their units, if somebody wants to know. */
+  attackerId?: number;
   /** Hits the attacker's own side as well. */
   hitsEveryone?: boolean;
   hits?: { air?: boolean; ground?: boolean };
 }
+
+interface SupportCall {
+  entityId: number;
+  playerId: string;
+  faction: string;
+  position: Point;
+}
+
+/** Times are in seconds, and distances in meters. */
+const SUPPORT = {
+  artillery: {
+    effect: 'artillery',
+    count: 10,
+    spread: 7,
+    delay: 1.3,
+    pause: 0.22,
+    flight: 0.6,
+    radius: 3.4,
+    damage: 70,
+  },
+  acid: {
+    effect: 'acid_rain',
+    count: 8,
+    spread: 6,
+    delay: 1.1,
+    pause: 0.18,
+    flight: 0.6,
+    radius: 3,
+    damage: 42,
+  },
+  /** Quick and exact. It leaves less time to get away than the others. */
+  lance: {
+    effect: 'lance',
+    count: 10,
+    spread: 5.5,
+    delay: 0.9,
+    pause: 0.17,
+    flight: 0.3,
+    radius: 3,
+    damage: 62,
+  },
+  brood: { unitType: 'ripper', count: 8, lifetime: 25, hatchesAfter: 2.2 },
+} as const;
 
 const TICKS_PER_SECOND = 20;
 /** How long it takes until these arrive, for everybody to see where they come from. */
@@ -107,6 +153,7 @@ export class AbilitySystem extends System {
   constructor(game: IGameInstance) {
     super(game);
     this.game.eventBus.on('command:ability', this.handleAbilityCommand.bind(this));
+    this.game.eventBus.on('pilot:support', this.bringSupport.bind(this));
     this.game.eventBus.on('command:received', (command: GameCommand) => {
       if (command.queue) return;
       for (const id of command.entityIds) {
@@ -940,8 +987,50 @@ export class AbilitySystem extends System {
     });
   }
 
+  /** What somebody has earned who fights in person. Every race helps in its own way. */
+  private bringSupport({ entityId, playerId, faction, position }: SupportCall): void {
+    const strike = { attacker: playerId, attackerId: entityId };
+    // Everybody gets to see where it is going to hit
+    this.emitEffect('support_called', position, { radius: 9 });
+    const isSwarm = faction === 'swarm';
+    const { effect, count, spread, delay, pause, flight, radius, damage } = isSwarm
+      ? SUPPORT.acid
+      : faction === 'synthesis'
+        ? SUPPORT.lance
+        : SUPPORT.artillery;
+    getPattern(count).forEach((place, i) => {
+      const at = { x: position.x + place.x * spread, y: position.y + place.y * spread };
+      const lands = delay + i * pause;
+      this.schedule(lands - flight, () =>
+        this.emitEffect(`${effect}_launch`, at, { radius, duration: flight })
+      );
+      this.schedule(lands, () => {
+        this.damageArea({
+          ...strike,
+          position: at,
+          radius,
+          damage,
+          edgeFraction: 0.45,
+          hits: { ground: true },
+        });
+        this.emitEffect(effect, at, { radius });
+      });
+    });
+    if (!isSwarm) return;
+    const { unitType, count: brood, lifetime, hatchesAfter } = SUPPORT.brood;
+    this.schedule(hatchesAfter, () => {
+      this.emitEffect('brood', position, { radius: 4 });
+      for (const place of getPattern(brood)) {
+        const [x, y] = [position.x + place.x * 3, position.y + place.y * 3];
+        this.emitEffect('burrow', { x, y }, {});
+        this.game.eventBus.emit('unit:spawn', { unitType, playerId, x, y, lifetime });
+      }
+    });
+  }
+
   private damageArea(strike: AreaDamage): void {
-    const { position, radius, damage, edgeFraction, attacker, hitsEveryone, hits } = strike;
+    const { position, radius, damage, edgeFraction, attacker, attackerId, hitsEveryone, hits } =
+      strike;
     const attackerTeam = this.game.getPlayerTeam(attacker);
 
     for (const entity of this.world.getEntitiesWith('Transform', 'Health', 'Selectable')) {
@@ -961,7 +1050,7 @@ export class AbilitySystem extends System {
       const health = entity.get<Health>('Health')!;
       const falloff = 1 - (gap / radius) * (1 - edgeFraction);
       const multiplier = getDamageMultiplier('normal', health.armorType);
-      this.dealDamage(entity, Math.round(damage * falloff * multiplier), attacker);
+      this.dealDamage(entity, Math.round(damage * falloff * multiplier), attacker, attackerId);
     }
   }
 

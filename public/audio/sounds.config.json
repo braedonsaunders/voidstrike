@@ -2196,6 +2196,45 @@
         "cooldown": 300,
         "maxInstances": 1,
         "priority": "CRITICAL"
+      },
+      "pilot_support_ready": {
+        "url": "/audio/vehicle/support_ready1.mp3",
+        "volume": 0.6,
+        "cooldown": 500,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "pilot_support_call": {
+        "url": "/audio/vehicle/support_call1.mp3",
+        "volume": 0.6,
+        "cooldown": 500,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "shell_whistle": {
+        "url": [
+          "/audio/vehicle/shell_whistle1.mp3",
+          "/audio/vehicle/shell_whistle2.mp3",
+          "/audio/vehicle/shell_whistle3.mp3"
+        ],
+        "volume": 0.55,
+        "pitch": 0.1,
+        "spatial": true,
+        "maxInstances": 5,
+        "cooldown": 90,
+        "priority": "HIGH",
+        "maxDistance": 160
+      },
+      "brood_hatches": {
+        "url": [
+          "/audio/vehicle/brood1.mp3",
+          "/audio/vehicle/brood2.mp3"
+        ],
+        "volume": 0.8,
+        "spatial": true,
+        "maxInstances": 2,
+        "priority": "HIGH",
+        "maxDistance": 160
       }
     },
     "unit": {

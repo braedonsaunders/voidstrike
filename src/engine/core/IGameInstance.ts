@@ -8,6 +8,7 @@
  * This eliminates the need for 'this as any' casts in GameCore and GameWorker.
  */
 
+import type { PilotSupport } from '../pilot/support';
 import type { BuildingSite } from '@/data/maps/coast';
 import type { TerritorySystem } from '../systems/TerritorySystem';
 import type { World } from '../ecs/World';
@@ -38,6 +39,9 @@ export interface IGameInstance {
 
   /** Game configuration (map size, tick rate, multiplayer settings) */
   readonly config: GameConfig;
+
+  /** What players have earned by fighting in person */
+  readonly support: PilotSupport;
 
   // ============================================================================
   // SYSTEM REFERENCES

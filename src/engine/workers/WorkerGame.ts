@@ -895,6 +895,7 @@ export class WorkerGame extends GameCore {
               focus: unit.skill?.focus ?? 0,
               parries: unit.skill?.parries ?? 0,
               kills: unit.skill?.kills ?? 0,
+              charge: this.support.get(playerId),
               isBlocking: unit.skill !== null && unit.skill.blockSince !== null,
               isDodging: health.isEvading,
             }

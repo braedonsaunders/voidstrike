@@ -354,6 +354,69 @@
   }
 }
 
+.pilot-support {
+  position: relative;
+  padding: 5px;
+  margin-right: 8px;
+  border-radius: 50%;
+
+  > .pilot-support-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(var(--pilot-glow) var(--share), rgb(0 0 0 / 0.5) 0);
+    mask: radial-gradient(circle, transparent 0 63%, #000 65%);
+  }
+
+  > img,
+  > svg {
+    border-radius: 50%;
+    filter: saturate(0.3) brightness(0.6);
+  }
+
+  > .pilot-key {
+    position: absolute;
+    top: -4px;
+    left: -6px;
+    background: rgb(8 18 26 / 0.92);
+  }
+
+  > small {
+    position: absolute;
+    right: 0;
+    bottom: -13px;
+    left: 0;
+    font-size: 11px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  &[data-ready='true'] {
+    animation: pilot-ready 1.1s ease-in-out infinite;
+
+    > .pilot-support-ring {
+      background: #ffc65a;
+    }
+
+    > img,
+    > svg {
+      filter: none;
+    }
+
+    > small {
+      font-weight: 700;
+      color: #ffd68a;
+    }
+  }
+}
+
+@keyframes pilot-ready {
+  50% {
+    transform: scale(1.09);
+    filter: brightness(1.35);
+  }
+}
+
 .pilot-wait {
   position: absolute;
   inset: 3px;

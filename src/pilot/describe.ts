@@ -13,7 +13,7 @@ import { getOwner, getReach, isMelee } from './pilotEntities';
 /** Enough to draw a bar, without a new one for every scratch. */
 const round = (share: number): number => Math.round(share * 100) / 100;
 
-export function describeStatus(entity: IEntity, unit: Unit): PilotStatus {
+export function describeStatus(entity: IEntity, unit: Unit, charge: number): PilotStatus {
   const health = entity.get<Health>('Health')!;
   const ability = entity.get<Abilities>('Ability');
   const { isVehicle } = getPilotView(unit.unitId, unit.unitId, unit.isFlying);
@@ -33,6 +33,7 @@ export function describeStatus(entity: IEntity, unit: Unit): PilotStatus {
     isFlying: unit.isFlying,
     isVehicle,
     abilities: describeAbilities(entity),
+    charge: round(charge),
   };
 }
 

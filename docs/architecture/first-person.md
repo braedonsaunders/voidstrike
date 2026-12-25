@@ -92,6 +92,12 @@ gets several times as much out of it (`src/engine/pilot/skill`), and nothing of 
 | Block, parry | Right button with blades and claws. At the last moment nothing gets through     |
 | Kills        | Give back some health and the dodge, so that whoever is good stays in the fight |
 
+Kills also charge help from above (`src/engine/pilot/support`), by what those who fell could
+take, and whichever unit they were made with. A full charge is a call with X: artillery for the
+Dominion, lances of light for the Synthesis, and acid with a brood for the Swarm
+(`AbilitySystem.bringSupport`). It hits the battle that everybody else fights, so whoever
+shoots well for a minute can turn it. Everybody sees a ring where it is going to land.
+
 All of it happens in the simulation. The screen says whether the crosshairs are on a head
 (`isPrecise`) and counts dodges, and shows a dodge at once by the same rules (`dash`).
 `tests/simulation/pilot.test.ts` lets a good, a careless and no pilot at all fight the same

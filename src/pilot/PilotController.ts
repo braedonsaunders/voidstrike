@@ -22,6 +22,7 @@ import {
   getClearance,
   getHead,
   getShape,
+  keepOffResources,
   slideAlong,
   type AimResult,
 } from '@/engine/pilot/aim';
@@ -202,6 +203,8 @@ export class PilotController implements CameraDriver {
 
   private sequence = 0;
   private dodges = 0;
+  private calls = 0;
+  private charge = 0;
   private dodgeUntil = -Infinity;
   private dodgeReadyAt = -Infinity;
   private dodgeWay = { x: 0, y: 0 };
@@ -453,6 +456,8 @@ export class PilotController implements CameraDriver {
     const unit = entity.get<Unit>('Unit')!;
     const { movementDomain } = UNIT_DEFINITIONS[unit.unitId] ?? {};
     const domain = movementDomain ?? (unit.isNaval ? 'water' : 'ground');
+    const isDriver = domain !== 'water' && getHandling(unit.unitId, unit.isFlying).kind === 'drive';
+    const collisionRadius = getModelRadius(unit.unitId);
     this.prediction = new PilotPrediction(
       x + this.drift.x,
       y + this.drift.y,
@@ -461,6 +466,18 @@ export class PilotController implements CameraDriver {
         if (unit.isFlying) return;
         slideAlong(this.world, (a, b) => this.getGround(a, b), radius * 0.8, px, py, step);
         this.obstacles.slideAround(px, py, step, domain);
+        if (!isDriver) return;
+        const to = { x: px + step.x, y: py + step.y };
+        keepOffResources(
+          this.world
+            .getEntitiesWith('Resource')
+            .map((entity) => entity.get<Transform>('Transform')!),
+          { x: px, y: py },
+          to,
+          collisionRadius
+        );
+        step.x = to.x - px;
+        step.y = to.y - py;
       }
     );
     this.drift.set(0, 0);
@@ -902,6 +919,7 @@ export class PilotController implements CameraDriver {
       isPrecise: isEnemy && this.aimed.isHead,
       isBlocking: this.isBlocking,
       dodges: this.dodges,
+      calls: this.calls,
       sequence: this.sequence + 1,
     };
     if (now - this.lastSentAt < SEND_INTERVAL_MS || !this.isNews(input)) return;
@@ -951,6 +969,19 @@ export class PilotController implements CameraDriver {
     this.bridge.eventBus.emit('pilot:dodge', { unitId: unit.unitId, x, y, way: this.dodgeWay });
   }
 
+  /** What good fighting has earned, right where somebody looks. */
+  private callSupport(): void {
+    if (!this.prediction || usePilotStore.getState().isRiding) return;
+    if (this.charge < 1) {
+      this.say(`Kills charge your support: ${Math.floor(this.charge * 100)} %`);
+      return;
+    }
+    this.calls++;
+    this.charge = 0;
+    this.view.addShake(0.12);
+    this.bridge.eventBus.emit('pilot:call', {});
+  }
+
   /** What the simulation says about how well it goes. */
   private noticeSkill(entity: IEntity): void {
     const report = getLatest(entity)?.pilot;
@@ -959,6 +990,11 @@ export class PilotController implements CameraDriver {
       this.bridge.eventBus.emit('pilot:focus', {});
     }
     pilotReadout.focus = report.focus;
+    if (report.charge >= 1 && this.charge < 1 && this.charge > 0) {
+      this.say('Support is ready: aim and press X');
+      this.bridge.eventBus.emit('pilot:ready', {});
+    }
+    this.charge = report.charge;
     if (report.kills > this.seenKills) {
       // A kill gives the dodge back
       this.dodgeReadyAt = Math.min(this.dodgeReadyAt, performance.now());
@@ -979,6 +1015,7 @@ export class PilotController implements CameraDriver {
     if (input.isFiring !== last.isFiring || input.targetId !== last.targetId) return true;
     if (input.isPrecise !== last.isPrecise || input.isBlocking !== last.isBlocking) return true;
     if (input.dodges !== last.dodges || input.isBraking !== last.isBraking) return true;
+    if (input.calls !== last.calls) return true;
     if (input.throttle !== last.throttle || input.rudder !== last.rudder) return true;
     if (Math.hypot(input.moveX - last.moveX, input.moveY - last.moveY) > 0.004) return true;
     if (Math.abs(normalizeAngle(input.facing - last.facing)) > SMALLEST_TURN) return true;
@@ -1105,7 +1142,8 @@ export class PilotController implements CameraDriver {
     else if (isSpectatorMode()) return;
     else if (action === 'attack' && this.aimed) {
       this.squad.attack(this.aimed.entity, this.aimed.ground);
-    } else if (action === 'lead') this.squad.toggleFollowing(this.heading);
+    } else if (action === 'support') this.callSupport();
+    else if (action === 'lead') this.squad.toggleFollowing(this.heading);
     else if (action === 'jump') this.jump();
     else if (typeof action === 'object') this.cast(action.ability);
   }
@@ -1312,7 +1350,7 @@ export class PilotController implements CameraDriver {
     this.lastUnitId = unit.unitId;
     if (now - this.statusAt < STATUS_INTERVAL_MS) return;
     this.statusAt = now;
-    const status = describeStatus(entity, unit);
+    const status = describeStatus(entity, unit, this.charge);
     const { entity: aimed = null } = this.aimed ?? {};
     const target = aimed && describeTarget(this.world, entity, aimed, this.canReach(entity, aimed));
     const key = JSON.stringify([status, target]);

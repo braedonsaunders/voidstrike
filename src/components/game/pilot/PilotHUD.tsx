@@ -101,13 +101,38 @@ function AbilitySlot({
   );
 }
 
+/** Icons of what is most like it. */
+const SUPPORT: Record<string, { icon: string; name: string }> = {
+  dominion: { icon: 'shore_bombardment', name: 'Artillery' },
+  synthesis: { icon: 'power_cannon', name: 'Lance' },
+  swarm: { icon: 'acid_barrage', name: 'Brood' },
+};
+
+/** Help from above, which kills in person have to earn first. */
+function Support({ faction, charge }: { faction: string; charge: number }) {
+  const { icon, name } = SUPPORT[faction] ?? SUPPORT.dominion;
+  const isReady = charge >= 1;
+  return (
+    <div className="pilot-support" data-ready={isReady} title="Kills charge it">
+      <span
+        className="pilot-support-ring"
+        style={{ '--share': `${charge * 360}deg` } as CSSProperties}
+      />
+      <GameIcon id={icon} className="h-12 w-12" />
+      <Key>X</Key>
+      <small>{isReady ? name : `${Math.floor(charge * 100)} %`}</small>
+    </div>
+  );
+}
+
 function Weapon({ status }: { status: PilotStatus }) {
   const { abilities, damage, range, isMelee, energy, isVehicle, faction } = status;
   return (
     <div className="pilot-panel pilot-right flex flex-col items-end gap-2">
       {isVehicle && <Dashboard race={faction} />}
-      {abilities.length > 0 && (
-        <div className="flex gap-2">
+      {!isSpectatorMode() && (
+        <div className="mb-3 flex items-end gap-2">
+          <Support faction={faction} charge={status.charge} />
           {abilities.map((ability, index) => (
             <AbilitySlot key={ability.id} ability={ability} index={index} energy={energy} />
           ))}
@@ -162,6 +187,7 @@ const AIMING: readonly Line[] = [
 ];
 const ANYBODY: readonly Line[] = [
   ['1 – 9', 'Abilities'],
+  ['X', 'Support, once kills have charged it'],
   ['E', 'Use: gather, repair, get in'],
   ['F', 'Units nearby attack there'],
   ['G', 'Units nearby follow you'],

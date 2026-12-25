@@ -103,7 +103,7 @@ export const getTurretSpeed = (modelId: string): number => TURRETS[modelId] ?? I
  * than a machine should better get out of the way.
  */
 const RAMS: Record<string, number> = { scorcher: 3.4, devastator: 13, lancer: 5, monolith: 15 };
-export const RAM = { slowest: 2.6, keeps: 0.93, pauseSeconds: 0.7 };
+export const RAM = { slowest: 2.6, keeps: 0.96, pauseSeconds: 0.7 };
 export const getRamForce = (unitId: string): number => RAMS[unitId] ?? 0;
 
 /** Those on foot cannot run while they shoot. */

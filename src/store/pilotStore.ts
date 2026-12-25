@@ -43,6 +43,8 @@ export interface PilotStatus {
   isVehicle: boolean;
   isMelee: boolean;
   abilities: readonly PilotAbility[];
+  /** How close help from above is, 0-1. */
+  charge: number;
 }
 
 export type PilotPhase = 'off' | 'entering' | 'steering' | 'dying' | 'leaving';

@@ -58,6 +58,8 @@ export interface PilotSkill {
   lastHitAt: number;
   /** How often its pilot has asked for a dodge so far. */
   dodges: number;
+  /** The same for help from above. */
+  calls: number;
   dodgeUntil: number;
   evadeUntil: number;
   dodgeReadyAt: number;
@@ -76,10 +78,11 @@ export interface PilotSkill {
 export const isMelee = (unit: { projectileType?: string | null }): boolean =>
   unit.projectileType === 'instant_melee';
 
-export const createSkill = (dodges: number): PilotSkill => ({
+export const createSkill = (dodges: number, calls = 0): PilotSkill => ({
   focus: 0,
   lastHitAt: 0,
   dodges,
+  calls,
   dodgeUntil: 0,
   evadeUntil: 0,
   dodgeReadyAt: 0,
