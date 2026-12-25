@@ -30,12 +30,7 @@ const LOOKS: Record<TrailType, TrailLook> = {
     color: new THREE.Color(0x5aa8ff).multiplyScalar(0.45),
   },
   vapor: { particle: 'steam', direction: new THREE.Vector3(-1, 0, 0), spread: 0.2 },
-  wake: {
-    particle: 'steam',
-    direction: new THREE.Vector3(-0.7, 0.35, 0),
-    spread: 0.8,
-    color: new THREE.Color(0xe8f4f8),
-  },
+  wake: { particle: 'spray', direction: new THREE.Vector3(-0.55, 0.6, 0), spread: 0.45 },
   bubbles: {
     particle: 'steam',
     direction: new THREE.Vector3(-0.3, 1, 0),
@@ -97,7 +92,8 @@ export class UnitTrails {
       const isOurs = isSteered(entity.id);
       const { x, y, rotation } = isOurs ? pilotBody : transform;
       const altitude = unit.isFlying ? getAltitude(unit.unitId) : 0;
-      const base = isOurs ? pilotBody.height : this.terrain.getHeightAt(x, y) + altitude;
+      const lift = unit.isNaval ? (this.terrain.water?.getSwell(x, y).height ?? 0) : 0;
+      const base = isOurs ? pilotBody.height : this.terrain.getHeightAt(x, y) + altitude + lift;
       const tilt = isOurs && pilotBody.isTilting ? pilotBody.pitch : 0;
       const { ahead, up } = isOurs ? getTiltShift() : NO_SHIFT;
       const shift = new THREE.Vector3(ahead, up, 0);

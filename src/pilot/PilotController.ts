@@ -1038,7 +1038,9 @@ export class PilotController implements CameraDriver {
     const unit = entity.get<Unit>('Unit')!;
     const { modelId, raise } = getUnitLook(unit);
     const altitude = getPilotAltitude(modelId, unit.isFlying) + (unit.isFlying ? this.lift : 0);
-    return this.getGround(x, y) + raise + altitude;
+    const { water } = this.environment.terrain;
+    const swell = unit.isNaval ? (water?.getSwell(x, y).height ?? 0) : 0;
+    return this.getGround(x, y) + raise + altitude + swell;
   }
 
   private getGround(x: number, y: number): number {

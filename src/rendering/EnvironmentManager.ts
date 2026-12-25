@@ -14,7 +14,7 @@ import { SkyLight } from './SkyLight';
 import { Sun, type ViewBounds } from './Sun';
 import { Terrain } from './Terrain';
 import { getBorderColor, TSLMapBorderFog } from './tsl/MapBorderFog';
-import { Water } from './Water';
+import { Water } from './water/Water';
 import { Weather } from './Weather';
 
 const SKY_SIZE = [4096, 1024] as const;
@@ -74,12 +74,14 @@ export class EnvironmentManager {
 
     setGroundSharpness(getGroundTextures(map.biome ?? 'grassland'), settings.surfaceDetail ? 8 : 2);
     this.terrain = new Terrain({ mapData: map });
-    this.water = new Water(map, this.biome);
+    this.water = new Water(map, this.biome, this.terrain);
+    this.terrain.water = this.water.surface;
     this.groundCover = new GroundCover(scene, map, this.terrain);
     this.borderFog = new TSLMapBorderFog(map, this.biome.haze.color, this.biome.chasm);
     this.decorations = new DecorationField(
       map,
       (x, y) => this.terrain.getHeightAt(x, y),
+      (x, y) => this.terrain.getWaterDepth(x, y),
       this.lights
     );
     scene.add(this.terrain.mesh, this.borderFog.mesh, this.decorations.group);
@@ -95,6 +97,7 @@ export class EnvironmentManager {
     this.sun.setShadowQuality(settings.shadows);
     this.sky.setDetail(settings.surfaceDetail);
     this.terrain.setDetail(settings.surfaceDetail);
+    this.water.setDetail(settings.surfaceDetail);
     this.lights.setMaxLights(settings.dynamicLights);
     this.weather?.setAmount(settings.particles);
     this.groundCover.setAmount(settings.groundCover);
@@ -112,6 +115,7 @@ export class EnvironmentManager {
   ): void {
     this.sun.update(view, focus);
     this.lights.update(deltaSeconds, focus);
+    this.water.update(deltaSeconds, focus);
     this.weather?.update(focus);
     this.groundCover.update(focus);
     this.borderFog.update(gameTime);

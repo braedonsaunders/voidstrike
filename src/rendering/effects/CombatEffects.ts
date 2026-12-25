@@ -160,7 +160,8 @@ export class CombatEffects {
     private readonly getHeightAt: (x: number, y: number) => number,
     private readonly getProjectilePosition: (entityId: number) => MapPosition | null,
     /** The title screen has no units with modes. */
-    private readonly world?: IWorldProvider
+    private readonly world?: IWorldProvider,
+    private readonly isWater: (position: THREE.Vector3) => boolean = () => false
   ) {
     this.unsubscribe = [
       eventBus.on<AttackEvent>('combat:attack', (event) => {
@@ -273,9 +274,12 @@ export class CombatEffects {
     if (!hasGround) return;
 
     particles.emit('debris', position, 9 * root, { scale: root });
-    particles.emit('dust', position, 6 * root, { scale: size, direction: UP, spread: 2 });
+    if (!this.isWater(position)) {
+      particles.emit('dust', position, 6 * root, { scale: size, direction: UP, spread: 2 });
+    }
     this.marks.addScorch(position.x, position.z, 1.3 * size, 14 + 6 * size);
     this.marks.addRing(position.x, position.z, {
+      isWave: true,
       color: SHOCKWAVE_COLOR,
       from: 0.3 * size,
       to: 3.2 * size,
@@ -314,6 +318,7 @@ export class CombatEffects {
     particles.emit('steam', position, 5 * size, { scale: size, color: ACID_COLOR, radius });
     this.marks.addScorch(position.x, position.z, radius, 6, ACID_COLOR);
     this.marks.addRing(position.x, position.z, {
+      isWave: true,
       color: ACID_COLOR,
       from: 0.2 * radius,
       to: radius,
@@ -347,6 +352,7 @@ export class CombatEffects {
     this.lights.flash(position, LIGHT_COLOR, 140 * size, 7 + 4 * size, 0.4);
     if (!hasGround) return;
     this.marks.addRing(position.x, position.z, {
+      isWave: true,
       color: LIGHT_COLOR,
       from: 0.3 * size,
       to: 2.8 * size,
@@ -533,7 +539,8 @@ export class CombatEffects {
   private showHit(position: THREE.Vector3): void {
     this.particles.emit('flash', position, 1, { scale: 0.45 });
     this.particles.emit('spark', position, 5, { direction: UP, spread: 0.9, scale: 0.75 });
-    this.particles.emit('dust', position, 1, { scale: 0.5 });
+    const kicked = this.isWater(position) ? 'spray' : 'dust';
+    this.particles.emit(kicked, position, kicked === 'spray' ? 5 : 1, { scale: 0.5 });
   }
 
   /** Where a unit is hit: the middle of its body. */

@@ -39,6 +39,7 @@ import { LodSelector } from './models/LodSelector';
 import { ModelBatches } from './models/ModelBatch';
 import { getBoxLevel, getModel, getModelLevel } from './models/ModelLibrary';
 import type { Terrain } from './Terrain';
+import { getHover } from './water/hover';
 
 /** Turning covers most of the way to the new direction in this time. */
 const TURN_SECONDS = 0.1;
@@ -275,7 +276,7 @@ export class UnitRenderer {
     let { x, y, rotation } = transform;
     const isOurs = isSteered(entityId);
     if (isOurs) ({ x, y, rotation } = pilotBody);
-    let altitude = unit.isFlying ? getAltitude(modelId) : (MODELS[modelId]?.hover ?? 0);
+    let altitude = unit.isFlying ? getAltitude(modelId) : getHover(this.terrain, modelId, x, y);
     altitude += look.raise;
     const leap = this.leaps.get(entityId);
     if (leap) {
@@ -287,7 +288,8 @@ export class UnitRenderer {
       altitude += Math.sin(progress * Math.PI) * LEAP_HEIGHT;
     }
     const ground = this.terrain.getHeightAt(x, y);
-    let height = ground + altitude;
+    const swell = unit.isNaval ? this.terrain.water?.getSwell(x, y) : undefined;
+    let height = ground + altitude + (swell?.height ?? 0);
     // The same as for the eyes on it, or they would sink into it on every slope
     if (isOurs && !leap) height = pilotBody.height + (unit.isFlying ? 0 : altitude - look.raise);
     const size = getModelSize(modelId);
@@ -310,7 +312,15 @@ export class UnitRenderer {
       : (unit as unknown as { latest?: Readonly<UnitRenderState> }).latest?.pilot?.facing;
     if (facing !== undefined) view.machine?.aimAt(facing);
     const speed = isOurs ? pilotBody.speed : velocity ? Math.hypot(velocity.x, velocity.y) : 0;
-    this.lean(view, unit, x, y, size.length, turn / Math.max(deltaSeconds, 0.001), deltaSeconds);
+    if (swell && this.terrain.water?.isWater(x, y)) {
+      // Long hulls lie more quietly than short ones
+      const share = THREE.MathUtils.clamp(3.2 / size.length, 0.4, 1) * 1.6;
+      _normal.set(-swell.slopeX * share, 1, -swell.slopeY * share).normalize();
+      view.up.lerp(_normal, follow(deltaSeconds, 0.18)).normalize();
+    } else {
+      const turnRate = turn / Math.max(deltaSeconds, 0.001);
+      this.lean(view, unit, x, y, size.length, turnRate, deltaSeconds);
+    }
     if (view.player) this.animate(view, unit, legs?.modelId ?? modelId, speed, deltaSeconds);
     if (view.machine) this.rock(view, view.machine, speed, deltaSeconds);
     view.gait?.update(
