@@ -54,6 +54,8 @@ import { Squad } from './Squad';
 import { getSeat, type Seat } from './seat';
 import { ViewModel } from './ViewModel';
 
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /** In radians per pixel, for a sensitivity of 1. */
 const LOOK_SPEED = 0.0021;
 /** Aiming down the sights slows the mouse as much as it narrows the view. */
@@ -559,13 +561,16 @@ export class PilotController implements CameraDriver {
     this.height += (wanted - this.height) * follow(seconds, unit.isFlying ? 0.35 : 0.055);
     const speed = Math.hypot(velocityX, velocityY);
 
+    // Whoever is only along for the ride can look anywhere
+    const isTilting = unit.isFlying && !isRiding;
     Object.assign(pilotBody, {
       x,
       y,
       rotation: kind === 'drive' || !prediction ? rotation : this.heading,
       facing: this.heading,
       pitch: this.pitch,
-      jump: unit.isFlying ? this.lift : this.view.jump,
+      height: this.height + this.view.jump,
+      isTilting,
       speed,
       isInside: !isFromOutside && this.isArriving() && this.isOutOfSight(entity),
     });
@@ -588,6 +593,7 @@ export class PilotController implements CameraDriver {
       isOnFeet: kind === 'walk',
       hull: pilotBody.rotation,
       seat: this.getSeat(entity),
+      isTilting,
       view: this.getView(entity),
       isFromOutside,
       zoom: this.zoom,
@@ -741,13 +747,11 @@ export class PilotController implements CameraDriver {
     if (isSmall && !body.isFromOutside) {
       return new THREE.Vector3(0.2, -0.17, -0.95).applyQuaternion(quaternion).add(position);
     }
-    const forward = new THREE.Vector3(Math.cos(this.heading), 0, -Math.sin(this.heading));
     const lift = unit.isFlying ? 0 : (MODELS[unit.unitId]?.hover ?? 0);
-    return new THREE.Vector3(
-      body.x,
-      this.height + lift + size.height * 0.62,
-      body.y
-    ).addScaledVector(forward, size.length * 0.46);
+    return new THREE.Vector3(size.length * 0.46, size.height * 0.62, 0)
+      .applyAxisAngle(Z_AXIS, body.isTilting ? body.pitch : 0)
+      .applyAxisAngle(Y_AXIS, this.heading)
+      .add(new THREE.Vector3(body.x, this.height + lift, body.y));
   }
 
   /** What the simulation shot in the meantime tells when it will shoot again. */
@@ -1006,7 +1010,9 @@ export class PilotController implements CameraDriver {
     const unit = entity.get<Unit>('Unit')!;
     const { modelId, scale } = getUnitLook(unit);
     const view = this.getView(entity);
-    if (view.eyes !== null) return { pivot: 0, ahead: view.ahead, height: view.eyes };
+    if (view.eyes !== null) {
+      return { pivot: 0, ahead: view.ahead, height: view.eyes, outline: null, scale: 1 };
+    }
     const turnsWithHull = getHandling(unit.unitId, unit.isFlying).kind === 'drive';
     const seat = getSeat(modelId, view.ahead, turnsWithHull);
     const lift = unit.isFlying ? 0 : (MODELS[modelId]?.hover ?? 0);
@@ -1014,6 +1020,8 @@ export class PilotController implements CameraDriver {
       pivot: seat.pivot * scale,
       ahead: seat.ahead * scale,
       height: seat.height * scale + Math.max(-seat.height * 0.5, lift),
+      outline: seat.outline,
+      scale,
     };
   }
 

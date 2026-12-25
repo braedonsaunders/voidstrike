@@ -39,6 +39,19 @@ answer arrives. Small differences are put right within a blink. Shots are shown 
 at once too, as `pilot:shot`. What the simulation reports later about the same shot is
 left out (`isSteered`), but for the damage it did.
 
+## Seeing past oneself
+
+Those without hands sit on their own back, which must never hide what they aim at.
+
+- Aircraft point up and down with the line of sight (`pilotBody.isTilting`), so the nose
+  stays at the lower edge of the view. The seat moves back until the nose can be seen.
+- Everybody else bends forward the further down they look (`getLean`), just as far as the
+  outline of their model asks for. It starts gently: a jump at the horizon is worse than a
+  bit of hull in view.
+- Eyes and model use the same height (`pilotBody.height`), or one would sink into it on slopes.
+- Glowing parts and white paint get darker close to the eyes (`setModelGroundView`), and
+  muzzle flashes light up what is ahead instead of one's own hull.
+
 ## Fair, but fun
 
 Units open fire from up close. A person can aim further, so shots by hand reach

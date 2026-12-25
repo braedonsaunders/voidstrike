@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import type { Seat } from './seat';
+import { getLean, type Seat } from './seat';
 import type { PilotView } from '@/data/pilotViews';
 
 /** Where a camera is, and what it looks at how closely. */
@@ -23,6 +23,8 @@ export interface Body {
   /** Where the eyes are: along the hull, which can point elsewhere, along the sight, and up. */
   hull: number;
   seat: Seat;
+  /** The whole of it points wherever one looks, as an aircraft does. */
+  isTilting: boolean;
   /** In meters per second, and how much of that goes to its right. */
   speed: number;
   aside: number;
@@ -144,14 +146,17 @@ export class PilotCamera {
 
     const [fx, fz] = [Math.cos(heading), -Math.sin(heading)];
     const calm = 1 - body.zoom * 0.75;
+    let [ahead, above] = [seat.ahead, seat.height];
+    if (body.isTilting) {
+      const [cos, sin] = [Math.cos(pitch), Math.sin(pitch)];
+      [ahead, above] = [ahead * cos - above * sin, ahead * sin + above * cos];
+    } else {
+      ahead += getLean(seat, pitch, heading - hull);
+    }
     target.position.set(
-      body.x + Math.cos(hull) * seat.pivot + fx * seat.ahead - fz * sway * BOB_ASIDE * size * calm,
-      body.height +
-        seat.height +
-        this.jump +
-        bounce * BOB_HEIGHT * size * calm +
-        this.landing * 0.11,
-      body.y - Math.sin(hull) * seat.pivot + fz * seat.ahead + fx * sway * BOB_ASIDE * size * calm
+      body.x + Math.cos(hull) * seat.pivot + fx * ahead - fz * sway * BOB_ASIDE * size * calm,
+      body.height + above + this.jump + bounce * BOB_HEIGHT * size * calm + this.landing * 0.11,
+      body.y - Math.sin(hull) * seat.pivot + fz * ahead + fx * sway * BOB_ASIDE * size * calm
     );
 
     if (this.outside > 0.001) {

@@ -115,8 +115,10 @@ export const pilotBody = {
   rotation: 0,
   facing: 0,
   pitch: 0,
-  /** Above the ground, by a jump. */
-  jump: 0,
+  /** Of its feet or its belly, in the world. */
+  height: 0,
+  /** Points up and down with the line of sight. */
+  isTilting: false,
   speed: 0,
   /** Nobody sees their own head. */
   isInside: false,

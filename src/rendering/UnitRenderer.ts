@@ -280,7 +280,9 @@ export class UnitRenderer {
       altitude += Math.sin(progress * Math.PI) * LEAP_HEIGHT;
     }
     const ground = this.terrain.getHeightAt(x, y);
-    const height = ground + altitude + (isOurs ? pilotBody.jump : 0);
+    let height = ground + altitude;
+    // The same as for the eyes on it, or they would sink into it on every slope
+    if (isOurs && !leap) height = pilotBody.height + (unit.isFlying ? 0 : altitude - look.raise);
     const size = getModelSize(modelId);
 
     // Units keep moving while they are out of view, but nobody sees them lean
@@ -319,14 +321,18 @@ export class UnitRenderer {
     view.flash -=
       Math.sign(view.flash) * Math.min(Math.abs(view.flash), deltaSeconds / FLASH_SECONDS);
 
-    const bob = altitude
-      ? Math.sin(this.time * 1.3 + entityId * 1.7) * Math.min(BOB_HEIGHT, altitude * 0.4)
-      : 0;
+    const bob =
+      altitude && !isOurs
+        ? Math.sin(this.time * 1.3 + entityId * 1.7) * Math.min(BOB_HEIGHT, altitude * 0.4)
+        : 0;
     _position.set(x, height + bob, y);
     _facing.setFromAxisAngle(Y_AXIS, view.heading);
     _lean.setFromUnitVectors(Y_AXIS, view.up);
     _roll.setFromAxisAngle(X_AXIS, view.bank);
-    _pitch.setFromAxisAngle(Z_AXIS, view.pitch + look.pitch);
+    _pitch.setFromAxisAngle(
+      Z_AXIS,
+      view.pitch + look.pitch + (isOurs && pilotBody.isTilting ? pilotBody.pitch : 0)
+    );
     if (legs) this.drawLegs(entityId, view, legs, x, ground, y);
     _scale.setScalar(look.scale);
     view.matrix.compose(

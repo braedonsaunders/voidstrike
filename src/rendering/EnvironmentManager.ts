@@ -6,6 +6,7 @@ import { DecorationField } from './DecorationField';
 import { GroundCover } from './GroundCover';
 import { getGroundTextures, setGroundSharpness } from './groundTextures';
 import { SceneLights } from './SceneLights';
+import { setModelGroundView } from './models/ModelMaterial';
 import { paintSky } from './sky/paintSky';
 import { SKIES } from './sky/skyLooks';
 import { SkyPicture } from './sky/SkyPicture';
@@ -146,6 +147,7 @@ export class EnvironmentManager {
     if (amount === this.groundView) return;
     const wasOnGround = this.groundView > 0;
     this.groundView = amount;
+    setModelGroundView(amount);
     const isOnGround = amount > 0;
     if (isOnGround !== wasOnGround) this.showSky(isOnGround);
     // By then it is out of sight, either way
@@ -205,6 +207,7 @@ export class EnvironmentManager {
   }
 
   public dispose(): void {
+    setModelGroundView(0);
     this.scene.environment = null;
     this.scene.fog = null;
     this.scene.remove(this.terrain.mesh, this.borderFog.mesh, this.decorations.group);
