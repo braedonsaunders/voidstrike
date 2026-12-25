@@ -83,6 +83,10 @@ them all push against the same few of them, so nothing jumps from one state to a
 leave a `BladeTrail`. Rifles point ahead because the clips of the soldiers do: `rifle.mjs` in the
 art pipeline puts the stock to the shoulder and both hands on the weapon.
 
+Input lag counts more here than anywhere else. The display is drawn by the same graphics card:
+`shadowBlur` on one small canvas once made the whole picture come up to a second late in a fight,
+while the frame rate still looked fine. Measure `queue.onSubmittedWorkDone()`, not only frames.
+
 ## Fair, but fun
 
 Units open fire from up close. A person can aim further, so shots by hand reach

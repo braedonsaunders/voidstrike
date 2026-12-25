@@ -7,7 +7,6 @@ import type { Unit } from '@/engine/components/Unit';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { MODELS } from '@/data/models';
 import type { Particles } from './effects/Particles';
-import { isPiloting } from '@/store/pilotStore';
 import type { EntityOverlays } from './EntityOverlays';
 import { FrustumCuller } from './FrustumCuller';
 import { LodSelector } from './models/LodSelector';
@@ -31,6 +30,7 @@ const STEAM_PER_SECOND = 5;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const WHITE = new THREE.Color(1, 1, 1);
 const STEAM_COLOR = new THREE.Color(0x8cff70);
+const _direction = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const _position = new THREE.Vector3();
 const _rotation = new THREE.Quaternion();
@@ -79,7 +79,9 @@ export class ResourceRenderer {
     this.batches.begin();
     for (const deposit of deposits) this.draw(deposit, deltaSeconds, camera);
     this.batches.end();
-    this.updateLabels(deposits);
+    // Numbers are for those who look down on their base
+    const looksDown = camera.getWorldDirection(_direction).y < -0.5;
+    this.updateLabels(deposits, looksDown);
   }
 
   private getDeposits(): Deposit[] {
@@ -138,7 +140,7 @@ export class ResourceRenderer {
     });
   }
 
-  private updateLabels(deposits: readonly Deposit[]): void {
+  private updateLabels(deposits: readonly Deposit[], looksDown: boolean): void {
     const workers = new Map<number, number>();
     for (const entity of this.world.getEntitiesWith('Unit')) {
       const unit = entity.get<Unit>('Unit');
@@ -154,7 +156,7 @@ export class ResourceRenderer {
     for (const { patches: ids, label } of this.lines) {
       const count = ids.reduce((total, id) => total + (workers.get(id) ?? 0), 0);
       showWorkers(label, count, ids.length * OPTIMAL_WORKERS_PER_PATCH);
-      label.setVisible(count > 0 && !isPiloting());
+      label.setVisible(count > 0 && looksDown);
     }
 
     const covered = new Set<number>();
@@ -169,7 +171,7 @@ export class ResourceRenderer {
       }
       showWorkers(label, workers.get(id) ?? 0, OPTIMAL_WORKERS_PER_GEYSER);
       // Signs for those who look down on a base, not for those who stand in it
-      label.setVisible(!isPiloting());
+      label.setVisible(looksDown);
     }
     for (const [id, label] of this.geyserLabels) {
       if (covered.has(id)) continue;

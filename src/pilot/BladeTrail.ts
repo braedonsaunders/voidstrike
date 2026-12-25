@@ -46,7 +46,9 @@ export class BladeTrail {
     const place = places.length === PLACES ? places.pop()! : createPlace();
     place.inner.set(ENDS[0], 0, 0).applyMatrix4(blade);
     place.outer.set(ENDS[1], 0.05, 0).applyMatrix4(blade);
-    place.heat = heat;
+    // Triangles without any width would show as dotted lines
+    const moved = places.length > 0 ? place.outer.distanceTo(places[0].outer) : 0;
+    place.heat = heat * THREE.MathUtils.smoothstep(moved, 0.004, 0.02);
     places.unshift(place);
     this.mesh.visible = places.length === PLACES && places.some(({ heat: left }) => left > 0);
     if (this.mesh.visible) this.draw();

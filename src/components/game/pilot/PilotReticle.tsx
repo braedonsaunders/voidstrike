@@ -19,6 +19,25 @@ const PARRY_MS = 480;
 /** Middle of the arc that shows how well it goes. */
 const FOCUS_RADIUS = 46;
 
+/**
+ * The path again, wide and faint. Never use `shadowBlur` here: with every frame, it makes the
+ * whole picture come up to a second late, because the browser blurs on the graphics card, too.
+ */
+function strokeGlow(context: CanvasRenderingContext2D, width: number, strength: number): void {
+  const { globalAlpha, lineWidth } = context;
+  for (const [reach, share] of [
+    [1, 0.1],
+    [0.55, 0.16],
+    [0.25, 0.24],
+  ]) {
+    context.lineWidth = lineWidth + width * reach;
+    context.globalAlpha = globalAlpha * share * strength;
+    context.stroke();
+  }
+  context.globalAlpha = globalAlpha;
+  context.lineWidth = lineWidth;
+}
+
 function line(
   context: CanvasRenderingContext2D,
   [x1, y1]: readonly [number, number],
@@ -56,8 +75,9 @@ function drawClaws(context: CanvasRenderingContext2D, since: number, isMirrored:
     for (const [x, y] of edge.reverse()) context.lineTo(x, y);
     context.closePath();
     context.fillStyle = 'rgba(255, 236, 214, 0.92)';
-    context.shadowColor = '#ff3a20';
-    context.shadowBlur = 16;
+    context.strokeStyle = '#ff3a20';
+    context.lineWidth = 1;
+    strokeGlow(context, 22, 1);
     context.fill();
   }
   context.restore();
@@ -137,14 +157,13 @@ function drawSkill(
     context.globalAlpha = 0.35 + focus * 0.6;
     context.strokeStyle = isFull ? GOLD : accent;
     context.lineWidth = 2 + focus * 1.8;
-    context.shadowColor = isFull ? GOLD : accent;
-    context.shadowBlur = isFull ? 10 + Math.sin(now / 90) * 4 : focus * 6;
+    const glow = isFull ? 16 + Math.sin(now / 90) * 6 : focus * 9;
     for (const side of [0, Math.PI]) {
       context.beginPath();
       context.arc(0, 0, FOCUS_RADIUS, side - reach, side + reach);
+      strokeGlow(context, glow, 1);
       context.stroke();
     }
-    context.shadowBlur = 0;
   }
 
   const left = pilotReadout.dodgeReadyAt - now;
@@ -162,15 +181,13 @@ function drawSkill(
   if (isBlocking || parry > 0) {
     const fresh = Math.max(0, 1 - (now - blockAt) / 280);
     context.strokeStyle = parry > 0 ? GOLD : accent;
-    context.shadowColor = context.strokeStyle;
-    context.shadowBlur = 12;
     context.globalAlpha = Math.max(parry, 0.45 + fresh * 0.5);
     context.lineWidth = 3 + fresh * 4 + Math.max(0, parry) * 5;
     const radius = 92 + (parry > 0 ? (1 - parry) * 40 : 0);
     context.beginPath();
     context.arc(0, 0, radius, -Math.PI * 0.82, -Math.PI * 0.18);
+    strokeGlow(context, 18, 1);
     context.stroke();
-    context.shadowBlur = 0;
   }
   context.globalAlpha = 1;
 }
@@ -271,10 +288,6 @@ function draw(
     context.globalAlpha = Math.min(1, share * 1.6);
     context.strokeStyle = isKill ? ENEMY : isWeakHit ? GOLD : '#ffffff';
     context.lineWidth = isKill || isWeakHit ? 3.2 : 2.2;
-    if (isWeakHit) {
-      context.shadowColor = GOLD;
-      context.shadowBlur = 14 * share;
-    }
     const inner = 8 + (1 - share) * (isKill ? 10 : 3);
     const outer = inner + (isKill ? 11 : 7);
     for (const [x, y] of [
@@ -284,6 +297,7 @@ function draw(
       [-1, -1],
     ]) {
       line(context, [x * inner, y * inner], [x * outer, y * outer]);
+      if (isWeakHit) strokeGlow(context, 14, share);
     }
     if (isKill) {
       context.lineWidth = 1.5;
@@ -292,8 +306,6 @@ function draw(
       context.stroke();
     }
   }
-
-  context.shadowBlur = 0;
 
   for (const { angle, at, strength } of blows) {
     const left = 1 - (now - at) / BLOW_MS;
