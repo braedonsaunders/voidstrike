@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Health } from '@/engine/components/Health';
+import { Resource } from '@/engine/components/Resource';
+import { Selectable } from '@/engine/components/Selectable';
 import { Transform } from '@/engine/components/Transform';
 import { Unit } from '@/engine/components/Unit';
 import type { Entity } from '@/engine/ecs/Entity';
@@ -38,6 +40,7 @@ function pilot(entity: Entity, input: Partial<PilotInput> | null, playerId = ME)
       isPrecise: false,
       isBlocking: false,
       dodges: 0,
+      calls: 0,
       sequence: ++sequence,
       ...input,
     },
@@ -265,6 +268,22 @@ describe('driving in person', () => {
     for (const { max, current } of spared) expect(max - current).toBeLessThan(8);
   });
 
+  it('does not drive through crystals', () => {
+    const crystal = box.game.world.createEntity();
+    const { x, y } = box.arena;
+    crystal.add(new Transform(x + 8, y + 0.3, 0)).add(new Resource('minerals', 1000));
+    const buggy = box.spawnUnit('scorcher', ME);
+    place(buggy).rotation = 0;
+    pilot(buggy, { throttle: 1 });
+    let closest = Infinity;
+    for (let i = 0; i < 30; i++) {
+      box.seconds(0.05);
+      closest = Math.min(closest, Math.hypot(place(buggy).x - x - 8, place(buggy).y - y - 0.3));
+    }
+    expect(closest).toBeGreaterThan(1.5);
+    expect(place(buggy).x).toBeGreaterThan(x + 9);
+  });
+
   it('does nothing to anybody by rolling up to them slowly', () => {
     const tank = box.spawnUnit('devastator', ME);
     place(tank).rotation = 0;
@@ -288,6 +307,62 @@ describe('driving in person', () => {
     }
     expect(slowest).toBeLessThan(6);
     expect(Math.abs(place(buggy).y - box.arena.y)).toBeGreaterThan(2);
+  });
+});
+
+describe('help from above', () => {
+  /** Fights until it has earned a call, and makes it. */
+  function call(unitId: string, victims: number): { fallen: number; mine: number } {
+    const hero = box.spawnUnit(unitId, ME);
+    const crowd = Array.from({ length: victims }, (_, i) =>
+      box.spawnUnit('trooper', ENEMY, 16 + (i % 4) * 1.4, Math.floor(i / 4) * 1.4 - 2)
+    );
+    for (const entity of crowd) unit(entity).attackDamage = 0;
+    const [states, before] = [crowd.map(health), countMine()];
+    const { x, y } = place(hero);
+    const at = { aimX: x + 18, aimY: y };
+    pilot(hero, { ...at });
+    box.seconds(0.1);
+    pilot(hero, { ...at, calls: 1 });
+    box.seconds(1);
+    expect(states.every(({ current, max }) => current === max)).toBe(true);
+    box.game.support.earn(ME, 100_000);
+    pilot(hero, { ...at, calls: 2 });
+    box.seconds(2.6);
+    const mine = countMine() - before;
+    box.seconds(2.4);
+    expect(box.game.support.get(ME)).toBeLessThan(1);
+    return { fallen: states.filter((state) => state.isDead()).length, mine };
+  }
+  const countMine = (): number =>
+    box.game.world
+      .getEntitiesWith('Unit', 'Selectable')
+      .filter((entity) => entity.get<Selectable>('Selectable')!.playerId === ME).length;
+
+  it('has to be earned, and then breaks up a whole group', () => {
+    expect(call('trooper', 12).fallen).toBeGreaterThan(6);
+  });
+
+  it('is different for every race', () => {
+    expect(call('sentinel', 12).fallen).toBeGreaterThan(6);
+    expect(call('stalker', 12).mine).toBeGreaterThan(5);
+  });
+
+  it('is charged by kills, and more by larger ones', () => {
+    const hero = box.spawnUnit('breacher', ME);
+    const target = box.spawnUnit('ripper', ENEMY, 5);
+    unit(target).attackDamage = 0;
+    pilot(hero, { targetId: target.id, isFiring: true });
+    box.seconds(4);
+    const small = box.game.support.get(ME);
+    expect(small).toBeGreaterThan(0.02);
+    const large = box.spawnUnit('aegis', ENEMY, 5);
+    unit(large).attackDamage = 0;
+    health(large).current = 1;
+    health(large).shield = 0;
+    pilot(hero, { targetId: large.id, isFiring: true });
+    box.seconds(2);
+    expect(box.game.support.get(ME)).toBeGreaterThan(small * 4);
   });
 });
 

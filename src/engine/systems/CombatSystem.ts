@@ -1424,13 +1424,15 @@ export class CombatSystem extends System {
   }
 
   /** Whoever steers a unit well gets to stay in the fight. */
-  private rewardKill({ lastAttackerId }: Health, gameTime: number): void {
+  private rewardKill({ lastAttackerId, max, maxShield }: Health, gameTime: number): void {
     if (lastAttackerId === null) return;
     const killer = this.world.getEntity(lastAttackerId);
     const skill = killer?.get<Unit>('Unit')?.skill;
     const health = killer?.get<Health>('Health');
     if (!skill || !health || health.isDead()) return;
     noteKill(skill, gameTime);
+    const owner = killer?.get<Selectable>('Selectable')?.playerId;
+    if (owner) this.game.support.earn(owner, max + maxShield);
     const share = health.max * KILL_HEAL;
     const healed = health.heal(share);
     health.shield = Math.min(health.maxShield, health.shield + share - healed);

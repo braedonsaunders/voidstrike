@@ -63,6 +63,12 @@ const RING_STYLES: Record<string, RingStyle> = {
   phase_step_start: { color: 0x38f0d8, seconds: 0.4, from: 0.3, radius: 1.4 },
   phase_step_end: { color: 0x38f0d8, seconds: 0.4, from: 0.3, radius: 1.4 },
   warp_in: { color: 0x38f0d8, seconds: 0.8, from: 0.2, radius: 1.6 },
+  support_called: { color: 0xff3a24, seconds: 1.5, from: 1 },
+  artillery_launch: { color: 0xff6a33, seconds: 0.6, from: 1 },
+  acid_rain_launch: { color: 0xa8f020, seconds: 0.6, from: 1 },
+  lance_launch: { color: 0x38f0d8, seconds: 0.4, from: 1 },
+  lance: { color: 0x9ffff0, seconds: 0.5, from: 0.2 },
+  brood: { color: 0xa8f020, seconds: 0.8, from: 0.2 },
   acid_barrage_launch: { color: 0xa8f020, seconds: 0.8, from: 1 },
   quicken: { color: 0xa8f020, seconds: 1.2, from: 0.2 },
   mend: { color: 0xa8f020, seconds: 1, from: 0.2, radius: 3 },
@@ -75,6 +81,7 @@ const EXPLOSIONS: Record<string, number> = {
   grenade: 1.2,
   flak_barrage: 1.4,
   shore_bombardment: 2.2,
+  artillery: 1.9,
   depth_charge: 1.4,
   power_cannon: 2.2,
   anti_armor: 0.8,
@@ -82,6 +89,12 @@ const EXPLOSIONS: Record<string, number> = {
 
 /** Flashes of light where something of the Synthesis appears or leaves. */
 const WARPS = new Set(['recall', 'phase_step_start', 'phase_step_end', 'warp_in']);
+/** From where what is called in comes down. */
+const FALL = new THREE.Vector3(-11, 34, 7);
+/** Beams from above begin this high. */
+const SKY = 60;
+const LANCE = new THREE.Color(0.1, 2.6, 2.2);
+const LANCE_CORE = new THREE.Color(2.4, 4, 4);
 const LIGHT = new THREE.Color(0x38f0d8);
 const STORM = new THREE.Color(0x9a70ff);
 const EARTH = new THREE.Color(0x4a3a2a);
@@ -286,6 +299,17 @@ export class AbilityEffects {
     this.flights.push({ from, to, arc, age: 0, seconds, trail });
   }
 
+  /** Down from the sky, at a steep angle. */
+  private fall({ position, duration = 0.6 }: AbilityEvent, trail: Flight['trail']): void {
+    const to = new THREE.Vector3(
+      position.x,
+      this.getHeightAt(position.x, position.y) + 0.4,
+      position.y
+    );
+    const from = to.clone().add(FALL);
+    this.flights.push({ from, to, arc: 0, age: 0, seconds: duration, trail });
+  }
+
   /** What flies, falls or is shot, before anything happens where it lands. */
   private showFlight(event: AbilityEvent): void {
     const { type, position, duration = 0.5 } = event;
@@ -396,6 +420,39 @@ export class AbilityEffects {
         lights.flash(_top, JUMP, 400, 26, 0.6);
         break;
       }
+      case 'artillery_launch':
+        this.fall(event, (at, seconds) => {
+          particles.emit('fire', at, 90 * seconds, { scale: 0.8 });
+          particles.emit('trail', at, 110 * seconds, { scale: 2.4 });
+        });
+        break;
+      case 'lance_launch':
+        // A thin ray first, that shows where the wide one follows
+        this.getEnd(event, _bottom);
+        particles.emitBeam(_top.copy(_bottom).setY(_bottom.y + SKY), _bottom, 0.12, LIGHT, 0.5);
+        break;
+      case 'lance':
+        this.getEnd(event, _bottom);
+        _top.copy(_bottom).setY(_bottom.y + SKY);
+        particles.emitBeam(_top, _bottom, 4, LANCE, 0.6);
+        particles.emitBeam(_top, _bottom, 1.4, LANCE_CORE, 0.7);
+        // Light alone would be lost against a bright sky
+        for (let up = 1; up < 22; up += 1.4) {
+          _top.copy(_bottom).setY(_bottom.y + up);
+          particles.emit('energy', _top, 2, { scale: 1.9, color: LIGHT, radius: 0.4 });
+        }
+        particles.emit('flash', _bottom, 2, { scale: 4.5, color: LIGHT });
+        particles.emit('energy', _bottom, 34, { scale: 2.2, color: LIGHT, radius: 1.2 });
+        particles.emit('debris', _bottom, 14, { scale: 1, color: EARTH });
+        particles.emit('dust', _bottom, 12, { scale: 1.8, direction: UP, spread: 2 });
+        lights.flash(_top.copy(_bottom).setY(_bottom.y + 2), LIGHT, 320, 20, 0.35);
+        break;
+      case 'acid_rain_launch':
+        this.fall(event, (at, seconds) => {
+          particles.emit('drop', at, 90 * seconds, { scale: 1.5, color: ACID });
+          particles.emit('steam', at, 60 * seconds, { scale: 1.3, color: ACID });
+        });
+        break;
       case 'supply_drop_launch':
       case 'mule_drop_launch': {
         const { x, y } = position;
@@ -468,7 +525,7 @@ export class AbilityEffects {
     } else if (type === 'detonate') {
       this.combat.burst(at, 1.2);
       this.combat.splash(at, radius);
-    } else if (type === 'acid_barrage') {
+    } else if (type === 'acid_barrage' || type === 'acid_rain') {
       this.combat.splash(at, radius);
     }
   }

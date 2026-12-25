@@ -96,6 +96,8 @@ import {
   noteParry,
   PARRY_SECONDS,
 } from '../../pilot/skill';
+import { keepOffResources } from '../../pilot/aim';
+import { SUPPORT_REACH } from '../../pilot/support';
 import {
   bump,
   getWay,
@@ -352,7 +354,7 @@ export class MovementOrchestrator {
       unit.gatherTargetId = null;
       if (unit.state === 'transforming') unit.clearPath();
       else unit.stop();
-      unit.skill = createSkill(input.dodges);
+      unit.skill = createSkill(input.dodges, input.calls);
     }
     unit.pilot = input;
   }
@@ -410,6 +412,8 @@ export class MovementOrchestrator {
       skill.dodgeReadyAt = now + cooldown;
     }
     skill.dodges = pilot.dodges;
+    if (pilot.calls > skill.calls) this.callSupport(entityId, unit, transform, pilot);
+    skill.calls = pilot.calls;
 
     const isBlocking = pilot.isBlocking && isMelee(unit);
     if (!isBlocking) skill.blockSince = null;
@@ -422,6 +426,20 @@ export class MovementOrchestrator {
     health.isEvading = now < skill.evadeUntil || isParrying;
     health.damageTaken =
       (this.game.config.heroes ? HERO.damageTaken : 1) * (isBlocking ? BLOCK_DAMAGE : 1);
+  }
+
+  private callSupport(
+    entityId: number,
+    { faction }: Unit,
+    { x, y }: Transform,
+    { aimX, aimY }: PilotInput
+  ): void {
+    const owner = this.world.getEntity(entityId)?.get<Selectable>('Selectable')?.playerId;
+    if (!owner || !this.game.support.spend(owner)) return;
+    const away = deterministicMagnitude(aimX - x, aimY - y);
+    const share = away > SUPPORT_REACH ? SUPPORT_REACH / away : 1;
+    const position = { x: x + (aimX - x) * share, y: y + (aimY - y) * share };
+    this.game.eventBus.emit('pilot:support', { entityId, playerId: owner, faction, position });
   }
 
   /** Goes where somebody steers it, as far as the ground allows. */
@@ -492,10 +510,14 @@ export class MovementOrchestrator {
     const { x, y } = transform;
     const { velocityX, velocityY } = motion;
     const wanted = deterministicMagnitude(velocityX, velocityY) * dt;
+    const resources = this.world
+      .getEntitiesWith('Resource', 'Transform')
+      .map((entity) => entity.get<Transform>('Transform')!);
     const go = (vx: number, vy: number): number => {
       transform.x = x;
       transform.y = y;
       this.pathfinding.applyMovement(transform, unit, vx * dt, vy * dt);
+      if (!unit.isNaval) keepOffResources(resources, { x, y }, transform, unit.collisionRadius);
       return deterministicMagnitude(transform.x - x, transform.y - y) / wanted;
     };
     const share = go(velocityX, velocityY);

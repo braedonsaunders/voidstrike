@@ -1,12 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { getUnitLook } from '@/data/looks';
 import { getAltitude, getModelSize, MODELS, type TrailType } from '@/data/models';
+import { getHandling } from '@/data/piloting';
+import { getDodge } from '@/engine/pilot/skill';
 import type { Transform } from '@/engine/components/Transform';
 import type { Unit } from '@/engine/components/Unit';
 import type { Velocity } from '@/engine/components/Velocity';
 import type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import type { SceneLights } from '../SceneLights';
-import { getPilotedId, getTiltShift, isSteered, pilotBody } from '@/store/pilotStore';
+import { getPilotedId, getTiltShift, isSteered, pilotBody, pilotReadout } from '@/store/pilotStore';
 import type { Terrain } from '../Terrain';
 import type { Particles } from './Particles';
 import type { ParticleType } from './particleLooks';
@@ -40,6 +42,9 @@ const LOOKS: Record<TrailType, TrailLook> = {
   },
 };
 
+const BOOST_PER_SECOND = 26;
+const BOOST_FIRE = new THREE.Color(0xff8a30);
+const BOOST_LIGHT = new THREE.Color(0x48f0dc);
 const MAX_DISTANCE = 110;
 const OWN_JET = 0.5;
 const OWN_DUST = 0.8;
@@ -105,6 +110,13 @@ function getTrackKind(unit: Unit): TrackKind | null {
   return kind;
 }
 
+/** Those who walk only jump aside. */
+function isVehicleBoosted({ unitId, isFlying }: Unit): boolean {
+  const { kind } = getHandling(unitId, isFlying);
+  const age = (performance.now() - pilotReadout.dodgeAt) / 1000;
+  return kind !== 'walk' && age < getDodge(kind).seconds;
+}
+
 /** The faster it is driven, and the more it slides, the more it throws up. */
 function getDrivenAmount(): number {
   if (pilotBody.isAirborne) return 0;
@@ -146,6 +158,28 @@ export class UnitTrails {
     if (Math.random() < 3 * seconds) this.particles.emit('trail', _point, 1, { scale: 1.2 });
   }
 
+  /** Flames out of the back of whoever has a boost. */
+  private boost(unit: Unit, seconds: number): void {
+    if (!isVehicleBoosted(unit) || Math.random() > BOOST_PER_SECOND * seconds) return;
+    const { length, width, height } = getModelSize(getUnitLook(unit).modelId);
+    const isLight = unit.faction === 'synthesis';
+    for (const side of [-1, 1]) {
+      _point.set(-length * 0.48, height * 0.35, side * width * 0.2);
+      _point.applyAxisAngle(Y_AXIS, pilotBody.rotation);
+      _point.x += pilotBody.x;
+      _point.y += pilotBody.height;
+      _point.z += pilotBody.y;
+      _direction.set(-1, 0.12, 0).applyAxisAngle(Y_AXIS, pilotBody.rotation);
+      this.particles.emit(isLight ? 'energy' : 'fire', _point, 2, {
+        direction: _direction,
+        spread: 0.12,
+        scale: Math.min(0.5, 0.14 + width * 0.06),
+        color: isLight ? BOOST_LIGHT : undefined,
+      });
+    }
+    this.lights.flash(_point, isLight ? BOOST_LIGHT : BOOST_FIRE, 14, 6, 0.08);
+  }
+
   /** Leaves a track after every step, or without a gap for what has chains. */
   private track(entity: IEntity, unit: Unit, transform: Transform, camera: THREE.Camera): void {
     const kind = this.tracks && getTrackKind(unit);
@@ -177,6 +211,7 @@ export class UnitTrails {
       const transform = entity.get<Transform>('Transform');
       if (unit && transform && !unit.isFlying) this.track(entity, unit, transform, camera);
       if (unit?.state === 'building' && transform) this.weld(entity, unit, transform, deltaSeconds);
+      if (unit && isSteered(entity.id)) this.boost(unit, deltaSeconds);
       const trails = unit && MODELS[unit.unitId]?.trails;
       if (!trails || !transform || unit.isCloaked) continue;
       // Their engines are off, or belong to another model

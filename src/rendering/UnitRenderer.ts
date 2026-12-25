@@ -70,6 +70,7 @@ const WRECK_SECONDS = 13;
 /** Ships take this long to go under. */
 const FOUNDER_SECONDS = 7;
 const _founder = new THREE.Matrix4();
+const _fling = new THREE.Matrix4();
 const SINK_SECONDS = 1.2;
 const HEALTH_BAR_GAP = 0.35;
 const SHIELD_BAR_GAP = 0.17;
@@ -77,6 +78,20 @@ const SHIELD_BAR_GAP = 0.17;
 /** The bar that shows how long a guest is going to stay. */
 const CREW_COLOR = new THREE.Color(0xdff2ff);
 const TIME_COLOR = new THREE.Color(0xffc23a);
+/** Explosions that throw people around, besides those of shells. */
+const THROWS = new Set([
+  'artillery',
+  'lance',
+  'grenade',
+  'shore_bombardment',
+  'power_cannon',
+  'detonate',
+]);
+/** An explosion counts for those who die this long after it. */
+const BLOW_SECONDS = 0.25;
+const GRAVITY = 17;
+/** Whoever is larger than this stays where they are. In meters. */
+const HEAVIEST = 2.4;
 const COLLAPSE_SECONDS = 0.35;
 const COLLAPSED = 0.4;
 /** Hits light a unit up for this long. */
@@ -90,6 +105,12 @@ const CLIPS = {
   work: ['work', 'attack', 'idle'],
   death: ['death'],
 } as const satisfies Record<string, readonly string[]>;
+
+interface BlastEvent {
+  position: { x: number; y: number };
+  radius?: number;
+  splashRadius?: number;
+}
 
 interface LeapEvent {
   type: string;
@@ -129,7 +150,27 @@ interface UnitView {
   seenAt: number;
 }
 
+/** On its way through the air. */
+interface Fling {
+  velocity: THREE.Vector3;
+  offset: THREE.Vector3;
+  axis: THREE.Vector3;
+  angle: number;
+  /** In radians per second. */
+  spin: number;
+}
+
+/** What has just knocked somebody over, and which way. */
+interface Blow {
+  x: number;
+  y: number;
+  radius: number;
+  force: number;
+  at: number;
+}
+
 interface Wreck {
+  fling: Fling | null;
   entityId: number;
   view: UnitView;
   age: number;
@@ -163,6 +204,8 @@ export class UnitRenderer {
   private readonly wrecks: Wreck[] = [];
   /** Where those in the air jumped off, and how long ago. */
   private readonly leaps = new Map<number, { x: number; y: number; age: number }>();
+  private blows: Blow[] = [];
+  private readonly rammed = new Map<number, number>();
   private readonly culler = new FrustumCuller();
   private readonly lods = new LodSelector();
   private readonly unsubscribe: (() => void)[];
@@ -194,11 +237,25 @@ export class UnitRenderer {
         if (type !== 'jet_pack_end' || !from || casterId === undefined) return;
         this.leaps.set(casterId, { ...from, age: 0 });
       }),
+      eventBus.on<BlastEvent>('projectile:impact', ({ position, splashRadius = 0 }) => {
+        if (splashRadius > 0) this.noteBlow(position, splashRadius, 1);
+      }),
+      eventBus.on<BlastEvent & { type: string }>('ability:effect', ({ type, position, radius }) => {
+        if (THROWS.has(type)) this.noteBlow(position, radius ?? 3, 1.5);
+      }),
+      eventBus.on<{ targetId: number; attackerEntityId?: number; isRammed?: boolean }>(
+        'damage:dealt',
+        ({ targetId, attackerEntityId, isRammed }) => {
+          if (isRammed && attackerEntityId !== undefined) {
+            this.rammed.set(targetId, attackerEntityId);
+          }
+        }
+      ),
       eventBus.on<{ entityId?: number }>('unit:died', ({ entityId }) => {
         const view = entityId === undefined ? undefined : this.views.get(entityId);
         if (!view || entityId === undefined || getModel(view.unitId)?.spec.altitude) return;
         view.player?.play(CLIPS.death, true);
-        this.wrecks.push({ entityId, view, age: 0 });
+        this.wrecks.push({ entityId, view, age: 0, fling: this.getFling(entityId, view) });
         this.views.delete(entityId);
       }),
     ];
@@ -536,6 +593,71 @@ export class UnitRenderer {
     player.update(deltaSeconds, THREE.MathUtils.clamp(pace, 0.4, 2.4), CLIP_FADE_SECONDS);
   }
 
+  private noteBlow({ x, y }: { x: number; y: number }, radius: number, force: number): void {
+    this.blows = this.blows.filter(({ at }) => this.time - at < BLOW_SECONDS);
+    this.blows.push({ x, y, radius, force, at: this.time });
+  }
+
+  /** Those who were run over or blown up do not just lie down. */
+  private getFling(entityId: number, view: UnitView): Fling | null {
+    const rammer = this.views.get(this.rammed.get(entityId) ?? -1);
+    this.rammed.delete(entityId);
+    const { length } = getModelSize(view.unitId);
+    if (length > HEAVIEST) return null;
+    const at = _position.setFromMatrixPosition(view.matrix);
+    const away = new THREE.Vector3();
+    let force = 0;
+    if (rammer) {
+      away.copy(at).sub(_foot.setFromMatrixPosition(rammer.matrix)).setY(0).normalize();
+      away.addScaledVector(_foot.set(Math.cos(rammer.heading), 0, -Math.sin(rammer.heading)), 0.45);
+      force = 0.7 + Math.min(1, rammer.speed / 9);
+    } else {
+      const blow = this.blows.find(
+        ({ x, y, radius, at: when }) =>
+          this.time - when < BLOW_SECONDS && Math.hypot(at.x - x, at.z - y) < radius * 1.2 + 0.5
+      );
+      if (!blow) return null;
+      away.set(at.x - blow.x, 0, at.z - blow.y);
+      if (away.lengthSq() < 0.01) away.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+      force = blow.force;
+    }
+    away.normalize();
+    const light = THREE.MathUtils.clamp(1.6 / length, 0.6, 1.3) * (0.8 + Math.random() * 0.4);
+    return {
+      velocity: away
+        .clone()
+        .multiplyScalar(5 * force * light)
+        .setY(6.6 * force * light),
+      offset: new THREE.Vector3(),
+      axis: new THREE.Vector3(away.z, 0, -away.x),
+      angle: 0,
+      spin: (4 + Math.random() * 5) * force,
+    };
+  }
+
+  /** Up, over and down again. */
+  private flyOn(fling: Fling, matrix: THREE.Matrix4, deltaSeconds: number): void {
+    const { velocity, offset, axis } = fling;
+    const start = _position.setFromMatrixPosition(matrix);
+    const ground = this.terrain.getHeightAt(start.x, start.z);
+    if (velocity.lengthSq() > 0) {
+      velocity.y -= GRAVITY * deltaSeconds;
+      offset.addScaledVector(velocity, deltaSeconds);
+      fling.angle += fling.spin * deltaSeconds;
+    }
+    const below = this.terrain.getHeightAt(start.x + offset.x, start.z + offset.z) - ground;
+    if (offset.y <= below && velocity.y <= 0) {
+      offset.y = below;
+      velocity.set(0, 0, 0);
+      // Lies down flat, whichever way round it came down
+      const flat = Math.round(fling.angle / (Math.PI * 2)) * Math.PI * 2;
+      fling.angle += (flat - fling.angle) * follow(deltaSeconds, 0.08);
+    }
+    _fling.makeRotationAxis(axis, fling.angle);
+    matrix.setPosition(0, 0, 0).premultiply(_fling);
+    matrix.setPosition(start.x + offset.x, start.y + offset.y, start.z + offset.z);
+  }
+
   private drawWrecks(deltaSeconds: number, camera: THREE.Camera): void {
     for (let i = this.wrecks.length - 1; i >= 0; i--) {
       const wreck = this.wrecks[i];
@@ -554,6 +676,11 @@ export class UnitRenderer {
 
       const sunk = Math.max(0, (age - (WRECK_SECONDS - SINK_SECONDS)) / SINK_SECONDS);
       _matrix.copy(view.matrix);
+      const isFlying = wreck.fling !== null && wreck.fling.velocity.lengthSq() > 0;
+      if (wreck.fling) {
+        this.flyOn(wreck.fling, _matrix, deltaSeconds);
+        _position.setFromMatrixPosition(_matrix);
+      }
       if (view.gait) {
         const collapse = Math.min(1, age / COLLAPSE_SECONDS);
         _scale.set(1, 1 - (1 - COLLAPSED) * collapse, 1);
@@ -577,7 +704,7 @@ export class UnitRenderer {
       );
       this.batches.add(`${view.unitId}/${level}`, getModelLevel(view.unitId, level), _matrix, {
         color: view.color,
-        damage: view.player ? 0.3 : view.gait ? 0.6 : 1,
+        damage: isFlying ? 0.1 : view.player ? 0.3 : view.gait ? 0.6 : 1,
         player: view.player ?? view.gait ?? view.machine ?? undefined,
         id: entityId,
       });

@@ -8,6 +8,7 @@ export type PilotAction =
   | 'lead'
   | 'jump'
   | 'dodge'
+  | 'support'
   | 'help'
   | 'slower'
   | 'faster'
@@ -23,6 +24,7 @@ const ACTIONS: Record<string, PilotAction> = {
   KeyF: 'attack',
   KeyG: 'lead',
   KeyH: 'help',
+  KeyX: 'support',
   Minus: 'slower',
   NumpadSubtract: 'slower',
   Equal: 'faster',

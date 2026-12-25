@@ -70,6 +70,8 @@ export interface UnitRenderState {
     focus: number;
     parries: number;
     kills: number;
+    /** How close help from above is, 0-1. */
+    charge: number;
     isBlocking: boolean;
     isDodging: boolean;
   };

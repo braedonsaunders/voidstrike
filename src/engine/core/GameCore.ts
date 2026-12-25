@@ -9,6 +9,7 @@
  * building placement, and command processing stay synchronized.
  */
 
+import { PilotSupport } from '../pilot/support';
 import { getDock, isSea, type BuildingSite } from '@/data/maps/coast';
 import { TerritorySystem } from '../systems/TerritorySystem';
 import { World } from '../ecs/World';
@@ -85,6 +86,7 @@ export abstract class GameCore implements IGameInstance {
   public world: World;
   public eventBus: EventBus;
   public config: GameConfig;
+  public readonly support = new PilotSupport();
 
   // Direct system references - initialized in constructor before initializeSystems()
   public visionSystem: VisionSystem;

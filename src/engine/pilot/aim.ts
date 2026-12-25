@@ -194,6 +194,29 @@ function findGround(
   return most;
 }
 
+/** Crystals and geysers. Workers walk between them, but no hull drives through. In meters. */
+const RESOURCE_RADIUS = 1.15;
+
+/** Leads around resources. Changes `to`, which is where somebody at `from` wants to be. */
+export function keepOffResources(
+  resources: Iterable<{ x: number; y: number }>,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  margin: number
+): void {
+  const reach = RESOURCE_RADIUS + margin;
+  for (const at of resources) {
+    if (Math.abs(to.x - at.x) > reach || Math.abs(to.y - at.y) > reach) continue;
+    const [dx, dy] = [to.x - at.x, to.y - at.y];
+    const away = Math.sqrt(dx * dx + dy * dy);
+    const [bx, by] = [from.x - at.x, from.y - at.y];
+    // Whoever is already in there has to get out again
+    if (away >= reach || away < 0.01 || away * away > bx * bx + by * by) continue;
+    to.x = at.x + (dx / away) * reach;
+    to.y = at.y + (dy / away) * reach;
+  }
+}
+
 /** How far away the ground or the nearest building is that way, or `most`. */
 export function getClearance(
   world: IWorldProvider,

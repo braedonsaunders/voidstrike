@@ -32,6 +32,15 @@ import { UnitVoices, type VoiceAction } from './UnitVoices';
 import { EngineSound, getDodgeSound } from './EngineSound';
 import { WorkSounds } from './WorkSounds';
 
+/** Of help from above, by effect. */
+const SUPPORT_SOUNDS: Record<string, string> = {
+  artillery_launch: 'shell_whistle',
+  artillery: 'explosion_medium',
+  acid_rain: 'hit_acid',
+  lance: 'hit_plasma',
+  brood: 'brood_hatches',
+};
+
 interface Position {
   x: number;
   y: number;
@@ -330,6 +339,12 @@ export class GameAudio {
       AudioManager.play('vehicle_crash', 0.4 + strength * 0.6)
     );
     this.subscribe('pilot:ram', () => AudioManager.play('vehicle_ram'));
+    this.subscribe('pilot:ready', () => AudioManager.play('pilot_support_ready'));
+    this.subscribe('pilot:call', () => AudioManager.play('pilot_support_call'));
+    this.subscribe<{ type: string; position: Position }>('ability:effect', ({ type, position }) => {
+      const sound = SUPPORT_SOUNDS[type];
+      if (sound) this.playAt(sound, position);
+    });
     this.subscribe<{ isWeak?: boolean }>('pilot:hit', ({ isWeak }) =>
       AudioManager.play(isWeak ? 'pilot_weak' : 'pilot_hit')
     );

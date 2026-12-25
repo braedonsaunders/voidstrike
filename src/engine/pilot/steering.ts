@@ -67,6 +67,8 @@ export interface PilotInput {
   isBlocking: boolean;
   /** How often somebody has asked for a dodge. */
   dodges: number;
+  /** The same for help from above. */
+  calls: number;
   /** Counts up, so that the screen knows what the simulation has heard of. */
   sequence: number;
 }
@@ -201,6 +203,7 @@ const limit = (value: number): number => Math.max(-1, Math.min(1, value));
 export function sanitizeInput(input: PilotInput): PilotInput | null {
   const { moveX, moveY, throttle, rudder, facing, aimX, aimY, sequence, targetId } = input;
   const dodges = Number.isSafeInteger(input.dodges) ? input.dodges : 0;
+  const calls = Number.isSafeInteger(input.calls) ? input.calls : 0;
   const numbers = [moveX, moveY, throttle, rudder, facing, aimX, aimY, sequence];
   if (!numbers.every(Number.isFinite)) return null;
   const length = deterministicMagnitude(moveX, moveY);
@@ -219,6 +222,7 @@ export function sanitizeInput(input: PilotInput): PilotInput | null {
     isPrecise: input.isPrecise === true,
     isBlocking: input.isBlocking === true,
     dodges,
+    calls,
     sequence,
   };
 }
