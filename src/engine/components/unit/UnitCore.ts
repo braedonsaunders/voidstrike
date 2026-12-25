@@ -44,6 +44,8 @@ export class UnitCore extends Component {
 
   /** What a player who steers this unit in person wants, or null for all others. */
   public pilot: PilotInput | null = null;
+  /** How fast its hull turns then, in radians per second. */
+  public spin = 0;
   /** What that player has earned with it so far. */
   public skill: PilotSkill | null = null;
 

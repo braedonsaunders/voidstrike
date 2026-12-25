@@ -1,7 +1,7 @@
 import { getModelSize, MODELS } from '@/data/models';
 import { getModel } from '@/rendering/models/ModelLibrary';
 
-/** Where somebody sits on a machine or a creature, in the space of its model. */
+/** Where somebody sits on a creature, in the space of its model. */
 export interface Seat {
   /** Along its hull, which it turns with. */
   pivot: number;
@@ -19,8 +19,6 @@ export interface Outline {
   /** Along the hull, how far ahead of the seat and how far below the eyes, in meters. */
   points: readonly { ahead: number; below: number }[];
   halfWidth: number;
-  /** Points wherever one looks, like a turret. */
-  isAimed: boolean;
 }
 
 const SLICES = 32;
@@ -43,13 +41,10 @@ const FULL_LEAN_PITCH = 0.4;
 const STRETCH = 1.12;
 /** Guns that point at whatever one looks at must not be in the way of it. In meters. */
 const ABOVE_GUNS: Record<string, number> = {
-  devastator: 0.18,
-  devastator_siege: 0.3,
   ravager: 0.45,
   maw: 0.75,
   razorfin: 0.35,
   matriarch: 0.35,
-  skimmer: 0.12,
 };
 
 const profiles = new Map<string, Float32Array>();
@@ -81,8 +76,8 @@ function getProfile(modelId: string): Float32Array | null {
 export function getLean({ outline, scale }: Seat, pitch: number, turn: number): number {
   if (!outline || pitch >= 0) return 0;
   const slope = Math.tan(Math.min(STEEPEST, NOSE_ANGLE - pitch));
-  const along = outline.isAimed ? 1 : Math.cos(turn);
-  const across = outline.isAimed ? 0 : Math.abs(Math.sin(turn)) * outline.halfWidth;
+  const along = Math.cos(turn);
+  const across = Math.abs(Math.sin(turn)) * outline.halfWidth;
   let lean = 0;
   for (const { ahead, below } of outline.points) {
     lean = Math.max(lean, ahead * along + across - below / slope);
@@ -94,7 +89,7 @@ export function getLean({ outline, scale }: Seat, pitch: number, turn: number): 
 
 const seats = new Map<string, Seat>();
 
-/** `ahead` is a share of the length. With a turret, one sits on that. */
+/** `ahead` is a share of the length. */
 export function getSeat(modelId: string, ahead: number, turnsWithHull: boolean): Seat {
   const key = `${modelId} ${ahead} ${turnsWithHull} ${getModel(modelId) !== undefined}`;
   let seat = seats.get(key);
@@ -131,25 +126,23 @@ function canSeeNose(modelId: string, at: number, profile: Float32Array | null): 
 
 function findSeat(modelId: string, ahead: number, turnsWithHull: boolean): Seat {
   const { length, width, height } = getModelSize(modelId);
-  const turret = MODELS[modelId]?.machine?.turret;
   const profile = getProfile(modelId);
-  let at = turret ? turret.pivot[0] : ahead * length;
+  let at = ahead * length;
   // In the air there is nothing else that tells what one is flying
   if (MODELS[modelId]?.altitude !== undefined) {
     while (at > FURTHEST_BACK * length && !canSeeNose(modelId, at, profile)) at -= length / SLICES;
   }
   const eyes = getEyes(modelId, at, profile);
-  const isFixed = turret !== undefined || turnsWithHull;
   const stretch = profile ? 1 : STRETCH;
   const points = Array.from({ length: SLICES }, (_, slice) => ({
     ahead: ((slice + 0.5) / SLICES - 0.5) * length * stretch - at,
     below: Math.max(0.05, eyes - (profile ? profile[slice] : height)),
   }));
   return {
-    pivot: isFixed ? at : 0,
-    ahead: isFixed ? 0 : at,
+    pivot: turnsWithHull ? at : 0,
+    ahead: turnsWithHull ? 0 : at,
     height: eyes,
-    outline: { points, halfWidth: (width / 2) * MIDDLE, isAimed: turret !== undefined },
+    outline: { points, halfWidth: (width / 2) * MIDDLE },
     scale: 1,
   };
 }

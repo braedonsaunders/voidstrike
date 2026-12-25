@@ -437,6 +437,7 @@ export class WorkerGame extends GameCore {
         targetHeight: data.targetHeight,
         isKillingBlow: data.isKillingBlow,
         isCritical: data.isCritical,
+        isRammed: data.isRammed,
         targetIsFlying: data.targetIsFlying,
         targetUnitType: data.targetUnitType,
         targetPlayerId: data.targetPlayerId,

@@ -1,6 +1,7 @@
 # First person
 
-A player can jump into any of their units, see with its eyes and steer it. The unit stays
+A player can jump into any of their units and steer it: soldiers and creatures with their own
+eyes or from behind (V), vehicles, ships and aircraft from behind only. The unit stays
 a unit of the match: the same health, damage and speed, and the opponent notices nothing
 but that it is steered well.
 
@@ -12,7 +13,9 @@ but that it is steered well.
 | `src/pilot/PilotDevice`            | Keyboard and mouse. Comes before all other listeners                    |
 | `src/pilot/PilotCamera`            | Swoops, steps, recoil, shaking, the view from behind                    |
 | `src/pilot/ViewModel`              | The weapon and the hands in view, cut out of the unit's own model       |
-| `src/pilot/seat`                   | Where the eyes of those without hands are: above their own back or nose |
+| `src/pilot/seat`                   | Where the eyes of creatures are: above their own back                   |
+| `src/pilot/VehicleBody`            | How a hull rolls, slides, leaves the ground and comes down              |
+| `src/pilot/Obstacles`              | Rocks and shores, for the prediction and for the camera                 |
 | `src/pilot/Squad`                  | "Follow me" and "attack there"                                          |
 | `src/engine/pilot/skill`           | Weak spots, focus, dodges, blocks and what kills are worth              |
 | `src/engine/pilot/steering`        | How a unit moves by hand. Used by the simulation and by the prediction  |
@@ -40,9 +43,30 @@ answer arrives. Small differences are put right within a blink. Shots are shown 
 at once too, as `pilot:shot`. What the simulation reports later about the same shot is
 left out (`isSteered`), but for the damage it did.
 
+## Driving
+
+Hulls turn below whoever sits on them. With their own eyes, nobody could tell where they are
+going, and the view slid along the hull with every move of the mouse. So vehicles are driven
+like in a racing game, from behind:
+
+- W and S are pedals, A and D the wheel (`throttle` and `rudder` of a `PilotInput`). The mouse
+  only aims. Once it rests, the view swings back behind the hull.
+- `drive` in `steering` knows weight, grip and rudders. The numbers in `piloting` make tracks
+  turn on the spot, wheels drift with the handbrake and keels swing out wide. It always adds up
+  the same small steps, so that screens and the simulation agree whatever their pace.
+- Turrets take their time (`getTurretSpeed`). Shots go where the gun points, which a ring next
+  to the crosshairs shows until it has come around.
+- By hand, everything is faster than from above (`haste`), Shift gives a boost that can be
+  steered, and heavy hulls run over whoever is lighter (`ram`).
+- What is in the way costs speed, but a hull glances off (`driveOn`). Nothing is less fun than
+  to be stuck on a small rock. The screen knows the same obstacles, or it would drive into them
+  and be dragged back.
+- The camera follows a moment late, backs off for nothing but walls, rocks and slopes, and
+  trees turn see-through (`TreeCover`).
+
 ## Seeing past oneself
 
-Those without hands sit on their own back, which must never hide what they aim at.
+Creatures sit on their own back, which must never hide what they aim at.
 
 - Aircraft point up and down with the line of sight (`pilotBody.isTilting`), so the nose
   stays at the lower edge of the view. It turns around the eyes: if they

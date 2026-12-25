@@ -349,6 +349,7 @@ export interface DamageDealtEvent {
   targetHeight?: number;
   isKillingBlow?: boolean;
   isCritical?: boolean;
+  isRammed?: boolean;
   targetIsFlying?: boolean;
   targetUnitType?: string;
   targetPlayerId?: string;

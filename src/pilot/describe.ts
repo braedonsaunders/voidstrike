@@ -1,5 +1,6 @@
 /** What the display of whoever steers a unit tells about it, and about what they look at. */
 
+import { getPilotView } from '@/data/pilotViews';
 import type { Building } from '@/engine/components/Building';
 import type { Health } from '@/engine/components/Health';
 import type { Unit } from '@/engine/components/Unit';
@@ -15,6 +16,7 @@ const round = (share: number): number => Math.round(share * 100) / 100;
 export function describeStatus(entity: IEntity, unit: Unit): PilotStatus {
   const health = entity.get<Health>('Health')!;
   const ability = entity.get<Abilities>('Ability');
+  const { isVehicle } = getPilotView(unit.unitId, unit.unitId, unit.isFlying);
   return {
     name: unit.name,
     unitId: unit.unitId,
@@ -29,6 +31,7 @@ export function describeStatus(entity: IEntity, unit: Unit): PilotStatus {
     range: getReach(unit),
     isMelee: isMelee(unit),
     isFlying: unit.isFlying,
+    isVehicle,
     abilities: describeAbilities(entity),
   };
 }

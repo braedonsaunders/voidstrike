@@ -1,6 +1,6 @@
-import { getHandling } from '@/data/piloting';
+import { getSteering } from '@/data/piloting';
 import { dash } from './skill';
-import { normalizeAngle, steer, type Motion, type PilotInput, type SteeringSpec } from './steering';
+import { bump, normalizeAngle, steer, type Course, type Motion } from './steering';
 
 /** What the simulation has published about the unit. */
 export interface PilotReport {
@@ -55,6 +55,7 @@ export class PilotPrediction {
   private lastTick = -1;
   private steadySince = 0;
   private lastInput = '';
+  private isDriving = false;
   private readonly error = { x: 0, y: 0, rotation: 0 };
 
   constructor(
@@ -66,7 +67,7 @@ export class PilotPrediction {
   ) {
     this.x = x;
     this.y = y;
-    this.motion = { velocityX: 0, velocityY: 0, rotation };
+    this.motion = { velocityX: 0, velocityY: 0, rotation, spin: 0 };
   }
 
   /** How long it takes for an input to show in what the simulation publishes. */
@@ -80,7 +81,7 @@ export class PilotPrediction {
 
   public move(
     unit: { unitId: string; isFlying: boolean; speed: number; acceleration: number },
-    input: Pick<PilotInput, 'moveX' | 'moveY' | 'facing'>,
+    course: Course,
     /** Share of its speed. */
     pace: number,
     canMove: boolean,
@@ -89,24 +90,24 @@ export class PilotPrediction {
     /** Which way it gets out of the way right now. */
     dodge: { x: number; y: number } | null = null
   ): void {
-    const { kind, turnRate, acceleration } = getHandling(unit.unitId, unit.isFlying);
-    const spec: SteeringSpec = {
-      kind,
-      turnRate,
-      acceleration: acceleration ?? unit.acceleration,
-      speed: unit.speed * pace,
-    };
-    const key = `${input.moveX.toFixed(2)} ${input.moveY.toFixed(2)}`;
+    const spec = getSteering(unit.unitId, unit.isFlying, unit.speed * pace, unit.acceleration);
+    this.isDriving = spec.drive !== null;
+    const { moveX, moveY, throttle, rudder } = course;
+    const key = [moveX, moveY, throttle, rudder].map((part) => part.toFixed(2)).join();
     if (key !== this.lastInput) {
       this.lastInput = key;
       this.steadySince = now;
     }
-    if (canMove) steer(this.motion, input, spec, seconds);
-    else this.motion.velocityX = this.motion.velocityY = 0;
-    if (dodge && canMove) dash(this.motion, kind, spec.speed, dodge.x, dodge.y);
+    if (canMove) steer(this.motion, course, spec, seconds);
+    else this.motion.velocityX = this.motion.velocityY = this.motion.spin = 0;
+    if (dodge && canMove) dash(this.motion, spec.kind, spec.speed, dodge.x, dodge.y, seconds);
 
     const step = { x: this.motion.velocityX * seconds, y: this.motion.velocityY * seconds };
+    const wanted = Math.hypot(step.x, step.y);
     this.collide(this.x, this.y, step);
+    if (this.isDriving && wanted > 0) {
+      bump(this.motion, Math.min(1, Math.hypot(step.x, step.y) / wanted));
+    }
     this.steps.push({ at: now, dx: step.x, dy: step.y, rotation: this.motion.rotation });
     while (this.steps.length > 0 && now - this.steps[0].at > HISTORY_MS) this.steps.shift();
 
@@ -118,7 +119,7 @@ export class PilotPrediction {
     this.y += step.y + this.error.y * share;
     this.error.x -= this.error.x * share;
     this.error.y -= this.error.y * share;
-    if (kind === 'drive') {
+    if (this.isDriving) {
       this.motion.rotation += this.error.rotation * share;
       this.error.rotation -= this.error.rotation * share;
     }
@@ -160,6 +161,8 @@ export class PilotPrediction {
         const ticks = this.delay / TICK_MS;
         aheadX = actualX * ticks;
         aheadY = actualY * ticks;
+        // Whoever is stuck has no speed to go on with
+        if (this.isDriving) bump(this.motion, Math.max(0, along));
       }
     }
 

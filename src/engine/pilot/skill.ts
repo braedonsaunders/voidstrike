@@ -5,7 +5,7 @@
  */
 
 import { deterministicAtan2 } from '@/utils/DeterministicMath';
-import { normalizeAngle, type Motion, type SteeringKind } from './steering';
+import { getWay, normalizeAngle, setWay, type Motion, type SteeringKind } from './steering';
 
 /** - head: for whoever aims well. - rear: for whoever gets behind them */
 export type WeakSpot = 'head' | 'rear';
@@ -35,7 +35,8 @@ interface Dodge {
 const DODGES: Record<SteeringKind, Dodge> = {
   walk: { times: 2.6, least: 10, seconds: 0.26, cooldown: 2.4 },
   fly: { times: 2.4, least: 12, seconds: 0.32, cooldown: 2.8 },
-  drive: { times: 2.1, least: 8, seconds: 0.55, cooldown: 4 },
+  // A boost, which lasts and can be steered
+  drive: { times: 1.55, least: 6, seconds: 1.1, cooldown: 4 },
 };
 /** Nothing hits somebody for this long after a dodge has begun. */
 export const EVADE_SECONDS = 0.34;
@@ -67,6 +68,8 @@ export interface PilotSkill {
   /** Blows that came to nothing. */
   parries: number;
   kills: number;
+  /** Who was run over last, and when. */
+  rammed: Map<number, number>;
 }
 
 /** With blades or claws, which can also be held up. */
@@ -85,6 +88,7 @@ export const createSkill = (dodges: number): PilotSkill => ({
   blockSince: null,
   parries: 0,
   kills: 0,
+  rammed: new Map(),
 });
 
 export const getDodge = (kind: SteeringKind): Dodge => DODGES[kind];
@@ -100,16 +104,30 @@ export function getDodgeDirection(
   return { x: input.moveX / length, y: input.moveY / length };
 }
 
-/** Replaces the usual motion. The simulation and the screen both do it this way. */
+/** In meters per second, every second. */
+const BOOST_THRUST = 26;
+
+/**
+ * Replaces the usual motion. The simulation and the screen both do it this way. Hulls get
+ * faster along the way they point.
+ */
 export function dash(
   motion: Motion,
   kind: SteeringKind,
   speed: number,
   x: number,
-  y: number
+  y: number,
+  seconds: number
 ): void {
   const { times, least } = DODGES[kind];
   const pace = Math.max(least, speed * times);
+  if (kind === 'drive') {
+    const { along, aside } = getWay(motion);
+    const isBack = getWay({ ...motion, velocityX: x, velocityY: y }).along < 0;
+    const faster = Math.min(pace, Math.max(0, isBack ? -along : along) + BOOST_THRUST * seconds);
+    setWay(motion, isBack ? -faster : faster, aside);
+    return;
+  }
   motion.velocityX = x * pace;
   motion.velocityY = y * pace;
 }

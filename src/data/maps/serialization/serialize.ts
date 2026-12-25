@@ -100,6 +100,7 @@ export function mapDataToJson(map: MapData): MapJson {
     playerCount: map.playerCount,
     maxPlayers: map.maxPlayers,
     isRanked: map.isRanked,
+    ...(map.isSpecialMode && { isSpecialMode: true }),
     thumbnailUrl: map.thumbnailUrl,
 
     terrain: serializeTerrain(map.terrain),

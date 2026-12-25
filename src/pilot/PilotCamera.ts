@@ -28,7 +28,7 @@ export interface Body {
   /** In meters per second, and how much of that goes to its right. */
   speed: number;
   aside: number;
-  /** Of the fastest it can go. */
+  /** Of the fastest it can go. More than 1 with a boost. */
   share: number;
   isOnFeet: boolean;
   view: PilotView;
@@ -41,6 +41,7 @@ const ZOOMED_FOV = 0.52;
 const SCOPE_FOV = 0.2;
 /** Running opens the view up a little. In degrees. */
 const SPEED_FOV = 5;
+const VEHICLE_SPEED_FOV = 9;
 const OUTSIDE_SECONDS = 0.13;
 const FOLLOW_SECONDS = 0.07;
 const BOB_HEIGHT = 0.034;
@@ -59,7 +60,19 @@ const LOWEST_ABOVE_GROUND = 0.35;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _outside = new THREE.Vector3();
-const _outsideTurn = new THREE.Quaternion();
+/** How late the camera follows a body up and down. */
+const RISE_SECONDS = 0.13;
+/** Further than this in one frame, it has not moved but appeared. In meters. */
+const HOP = 6;
+/** Kept free between the camera and what is behind it. */
+const WALL_GAP = 0.45;
+const CLOSEST = 1.2;
+/** After something was in the way, it goes back slowly. */
+const RETREAT_SECONDS = 0.45;
+/** What an engine does to the picture at full speed, in radians. */
+const RUMBLE = 0.0011;
+
+const _behind = new THREE.Vector3();
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _bezier = new THREE.Vector3();
@@ -92,13 +105,33 @@ export class PilotCamera {
     rush: number;
   } | null = null;
 
-  constructor(private readonly getHeightAt: (x: number, y: number) => number) {}
+  /** What a camera behind it looks past, a moment late. */
+  private readonly anchor = new THREE.Vector3();
+  private hasAnchor = false;
+  private room = Infinity;
+
+  constructor(
+    private readonly getHeightAt: (x: number, y: number) => number,
+    /** How far it is from somewhere to the next wall or slope that way. */
+    private readonly getClearance: (
+      from: THREE.Vector3,
+      direction: THREE.Vector3,
+      most: number
+    ) => number
+  ) {}
 
   /** Forget how the last body moved. */
   public reset(isFromOutside: boolean): void {
     this.jump = this.jumpSpeed = this.bob = this.lean = this.kick = this.kickSpeed = 0;
     this.outside = isFromOutside ? 1 : 0;
     this.openness = 0;
+    this.hasAnchor = false;
+    this.room = Infinity;
+  }
+
+  /** From a camera behind it to what it looks past. */
+  public getDistance(): number {
+    return this.outside > 0.5 ? this.room : 0;
   }
 
   /** From here on, moves from where it is to wherever it should be. */
@@ -150,9 +183,14 @@ export class PilotCamera {
     const shake = this.shake * this.shake;
     const { time } = this;
 
+    const rumble = view.isVehicle ? RUMBLE * Math.min(1.4, body.share) : 0;
     const roll =
       this.lean + this.surgeLean + sway * BOB_ROLL * size + Math.sin(time * 31) * 0.035 * shake;
-    const nod = this.kick + this.landing * 0.05 + Math.sin(time * 37 + 1) * 0.025 * shake;
+    const nod =
+      this.kick +
+      Math.sin(time * 67) * rumble +
+      this.landing * 0.05 +
+      Math.sin(time * 37 + 1) * 0.025 * shake;
     const turn = this.kickAside + Math.sin(time * 29 + 2) * 0.02 * shake;
     // Never upside down, however hard the gun kicks
     const upDown = THREE.MathUtils.clamp(pitch + nod, -1.5, 1.5);
@@ -174,23 +212,41 @@ export class PilotCamera {
     );
 
     if (this.outside > 0.001) {
-      const { back, up, side } = view.chase;
-      _outsideTurn.setFromEuler(_euler.set(upDown * 0.92, heading - Math.PI / 2, roll * 0.5));
-      _forward.set(0, 0, -1).applyQuaternion(_outsideTurn);
-      _right.set(1, 0, 0).applyQuaternion(_outsideTurn);
-      const nearness = 1 - body.zoom * 0.45;
-      _outside
-        .set(body.x, body.height + this.jump + up, body.y)
-        .addScaledVector(_right, side)
-        .addScaledVector(_forward, -back * nearness);
-      const floor = this.getHeightAt(_outside.x, _outside.z) + LOWEST_ABOVE_GROUND;
-      _outside.y = Math.max(_outside.y, floor);
+      this.placeBehind(body, target.quaternion, seconds);
       target.position.lerp(_outside, this.outside);
     }
     const hasScope = view.hands?.hasScope === true && !body.isFromOutside;
-    const open = view.fov + this.openness * SPEED_FOV + this.outside * 2;
+    const speedFov = view.isVehicle ? VEHICLE_SPEED_FOV : SPEED_FOV;
+    const open = view.fov + this.openness * speedFov + this.outside * 2;
     target.fov = open * THREE.MathUtils.lerp(1, hasScope ? SCOPE_FOV : ZOOMED_FOV, body.zoom);
     return target;
+  }
+
+  /** Behind and above it, as far as there is room. */
+  private placeBehind(body: Body, turn: THREE.Quaternion, seconds: number): void {
+    const { back, up, side, lag } = body.view.chase;
+    const { anchor } = this;
+    _behind.set(body.x, body.height + this.jump + up, body.y);
+    if (!this.hasAnchor || anchor.distanceTo(_behind) > HOP) anchor.copy(_behind);
+    this.hasAnchor = true;
+    const share = follow(seconds, lag);
+    anchor.x += (_behind.x - anchor.x) * share;
+    anchor.z += (_behind.z - anchor.z) * share;
+    anchor.y += (_behind.y - anchor.y) * follow(seconds, RISE_SECONDS);
+
+    _forward.set(0, 0, -1).applyQuaternion(turn);
+    _right.set(1, 0, 0).applyQuaternion(turn).setY(0).normalize();
+    _outside.copy(anchor).addScaledVector(_right, side);
+    const wanted = back * (1 - body.zoom * 0.45);
+    _behind.copy(_forward).negate();
+    const free = this.getClearance(_outside, _behind, wanted + WALL_GAP) - WALL_GAP;
+    const room = Math.max(CLOSEST, Math.min(wanted, free));
+    // At once when something comes in between, or it would be seen from the inside
+    if (room < this.room) this.room = room;
+    else this.room += (room - this.room) * follow(seconds, RETREAT_SECONDS);
+    _outside.addScaledVector(_forward, -this.room);
+    const floor = this.getHeightAt(_outside.x, _outside.z) + LOWEST_ABOVE_GROUND;
+    _outside.y = Math.max(_outside.y, floor);
   }
 
   private move(body: Body, seconds: number): void {
@@ -201,7 +257,10 @@ export class PilotCamera {
     this.bob += (walks - this.bob) * follow(seconds, 0.12);
     this.steps += speed * seconds * view.stride * (isOnGround ? 1 : 0);
     this.lean += (-body.aside * LEAN - this.lean) * follow(seconds, 0.12);
-    this.openness += ((share > 0.6 ? share : 0) - this.openness) * follow(seconds, 0.25);
+    // The faster a vehicle, the more its driver sees of what comes
+    const isFast = view.isVehicle || share > 0.6;
+    const open = isFast ? share * (view.isVehicle ? share : 1) : 0;
+    this.openness += (Math.min(2, open) - this.openness) * follow(seconds, 0.25);
     this.outside +=
       ((body.isFromOutside ? 1 : 0) - this.outside) * follow(seconds, OUTSIDE_SECONDS);
 

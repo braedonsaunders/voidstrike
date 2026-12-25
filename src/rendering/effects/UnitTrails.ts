@@ -41,6 +41,8 @@ const LOOKS: Record<TrailType, TrailLook> = {
 };
 
 const MAX_DISTANCE = 110;
+const OWN_JET = 0.5;
+const OWN_DUST = 0.8;
 const CHAINED = new Set(['devastator', 'scorcher']);
 const MOVING_STATES = new Set(['moving', 'attackmoving', 'patrolling', 'gathering']);
 const WELD_COLOR = new THREE.Color(0x9fd4ff);
@@ -101,6 +103,12 @@ function getTrackKind(unit: Unit): TrackKind | null {
   }
   trackKinds.set(unit.unitId, kind);
   return kind;
+}
+
+/** The faster it is driven, and the more it slides, the more it throws up. */
+function getDrivenAmount(): number {
+  if (pilotBody.isAirborne) return 0;
+  return Math.min(2, 0.4 + pilotBody.speed * 0.13) + pilotBody.slip * 3;
 }
 
 /** Dust behind tracks, flames behind jets, foam behind ships. */
@@ -189,8 +197,9 @@ export class UnitTrails {
       for (const { type, points, perSecond, scale, isConstant } of trails) {
         if (!isMoving && !isConstant) continue;
         const { particle, direction, spread, color } = LOOKS[type];
+        const amount = isOurs && !isConstant ? getDrivenAmount() : 1;
         for (const [along, up, across] of points) {
-          if (Math.random() > perSecond * deltaSeconds) continue;
+          if (Math.random() > perSecond * amount * deltaSeconds) continue;
           _point
             .set(along * length, up * height, across * width)
             .applyAxisAngle(Z_AXIS, tilt)
@@ -201,7 +210,8 @@ export class UnitTrails {
           this.particles.emit(particle, _point, 1, {
             direction: _direction,
             spread,
-            scale,
+            // Seen from right behind it, the usual flames would hide all of it
+            scale: isOurs && isConstant ? scale * OWN_JET : isOurs ? scale * OWN_DUST : scale,
             color,
           });
         }

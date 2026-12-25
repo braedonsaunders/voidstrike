@@ -29,6 +29,7 @@ import { Announcer } from './Announcer';
 import { AudioManager } from './AudioManager';
 import { MusicPlayer } from './MusicPlayer';
 import { UnitVoices, type VoiceAction } from './UnitVoices';
+import { EngineSound, getDodgeSound } from './EngineSound';
 import { WorkSounds } from './WorkSounds';
 
 interface Position {
@@ -91,6 +92,7 @@ export class GameAudio {
   private readonly announcer = new Announcer(() => this.players.getRace(this.localPlayerId));
   private readonly voices = new UnitVoices();
   private readonly work = new WorkSounds();
+  private readonly engine = new EngineSound();
   private workTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -153,6 +155,7 @@ export class GameAudio {
     for (const timer of this.timers) clearTimeout(timer);
     for (const unsubscribe of this.subscriptions) unsubscribe();
     this.announcer.stop();
+    this.engine.stop();
     AudioManager.stopAll();
     MusicPlayer.stop();
   }
@@ -315,14 +318,24 @@ export class GameAudio {
     this.subscribe<{ unitId: string; x: number; y: number }>('pilot:step', ({ unitId, x, y }) =>
       this.playAt(getStepSound(unitId), { x, y })
     );
-    this.subscribe<{ unitId: string }>('pilot:enter', ({ unitId }) =>
-      AudioManager.play(`pilot_enter_${UNIT_DEFINITIONS[unitId]?.faction ?? 'dominion'}`)
+    this.subscribe<{ unitId: string }>('pilot:enter', ({ unitId }) => {
+      AudioManager.play(`pilot_enter_${UNIT_DEFINITIONS[unitId]?.faction ?? 'dominion'}`);
+      this.engine.start(unitId);
+    });
+    this.subscribe('pilot:leave', () => {
+      AudioManager.play('pilot_leave');
+      this.engine.stop();
+    });
+    this.subscribe<Position & { strength: number }>('pilot:crash', ({ strength }) =>
+      AudioManager.play('vehicle_crash', 0.4 + strength * 0.6)
     );
-    this.subscribe('pilot:leave', () => AudioManager.play('pilot_leave'));
+    this.subscribe('pilot:ram', () => AudioManager.play('vehicle_ram'));
     this.subscribe<{ isWeak?: boolean }>('pilot:hit', ({ isWeak }) =>
       AudioManager.play(isWeak ? 'pilot_weak' : 'pilot_hit')
     );
-    this.subscribe('pilot:dodge', () => AudioManager.play('pilot_dodge'));
+    this.subscribe<{ unitId: string }>('pilot:dodge', ({ unitId }) =>
+      AudioManager.play(getDodgeSound(unitId))
+    );
     this.subscribe('pilot:parry', () => AudioManager.play('pilot_parry'));
     this.subscribe('pilot:focus', () => AudioManager.play('pilot_focus'));
     this.subscribe<{ streak: number }>('pilot:kill', ({ streak }) => {

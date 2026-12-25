@@ -9,7 +9,7 @@ import type { MapCell } from '../MapTypes';
 import type { NavigationBlocker } from './generateWalkableNavmeshGeometry';
 
 /** Between a rock and the middle of a ship, in meters. */
-const REEF_CLEARANCE = 1.6;
+export const REEF_CLEARANCE = 1.6;
 
 export interface WaterNavmeshGeometryOptions {
   terrain: MapCell[][];

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { pilotBody, usePilotStore } from '@/store/pilotStore';
 import type { MapData } from '@/data/maps';
 import type { GraphicsSettings } from '@/data/graphicsSettings';
 import { BIOMES, type BiomeConfig } from './Biomes';
@@ -59,7 +60,7 @@ export class EnvironmentManager {
   constructor(
     private readonly scene: THREE.Scene,
     private readonly renderer: THREE.WebGPURenderer,
-    private readonly map: MapData,
+    public readonly map: MapData,
     settings: GraphicsSettings,
     /** Another time of day than usual. */
     mood: Partial<Pick<BiomeConfig, 'light' | 'haze' | 'weather'>> = {}
@@ -119,8 +120,11 @@ export class EnvironmentManager {
     this.weather?.update(focus);
     this.groundCover.update(focus);
     this.borderFog.update(gameTime);
-    // Nobody hides behind a tree from somebody who stands next to it
-    const hidden = this.groundView > 0 ? NOBODY : this.unitsOnGround;
+    // Nobody hides behind a tree from somebody who stands next to it. But somebody who is seen
+    // from behind wants to see themselves
+    const { isFromOutside } = usePilotStore.getState();
+    const seen = isFromOutside ? [pilotBody.x, pilotBody.y] : NOBODY;
+    const hidden = this.groundView > 0 ? seen : this.unitsOnGround;
     this.decorations.update(deltaSeconds, camera, this.detailDistance, hidden);
   }
 

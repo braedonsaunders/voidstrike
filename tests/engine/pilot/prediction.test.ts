@@ -1,32 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { PilotPrediction } from '@/engine/pilot/PilotPrediction';
-import { steer, type Motion } from '@/engine/pilot/steering';
+import { getSteering } from '@/data/piloting';
+import { steer, type Course, type Motion } from '@/engine/pilot/steering';
 
 const TICK = 0.05;
 const FRAME = 1 / 60;
 const UNIT = { unitId: 'trooper', isFlying: false, speed: 4, acceleration: 1000 };
-const SPEC = { kind: 'walk', speed: 4, acceleration: 1000, turnRate: Infinity } as const;
-
-interface Wish {
-  moveX: number;
-  moveY: number;
-  facing: number;
-}
+const BUGGY = { unitId: 'scorcher', isFlying: false, speed: 7, acceleration: 800 };
+const REST: Course = {
+  moveX: 0,
+  moveY: 0,
+  throttle: 0,
+  rudder: 0,
+  isBraking: false,
+  facing: 0,
+};
 
 /** A simulation that hears everything late, and tells what it did late as well. */
 function play(options: {
   seconds: number;
   delayTicks: number;
-  wish: (time: number) => Wish;
+  wish: (time: number) => Course;
   /** Where the ground ends, which only the simulation knows. */
   wall?: number;
-}): { largestStep: number; largestError: number; prediction: PilotPrediction; x: number } {
-  const { seconds, delayTicks, wish, wall = Infinity } = options;
+  unit?: typeof UNIT;
+}): {
+  largestStep: number;
+  largestError: number;
+  prediction: PilotPrediction;
+  x: number;
+  y: number;
+  motion: Motion;
+} {
+  const { seconds, delayTicks, wish, wall = Infinity, unit = UNIT } = options;
+  const spec = getSteering(unit.unitId, unit.isFlying, unit.speed, unit.acceleration);
   const prediction = new PilotPrediction(0, 0, 0, () => {});
-  const motion: Motion = { velocityX: 0, velocityY: 0, rotation: 0 };
-  const orders: { tick: number; wish: Wish; sequence: number }[] = [];
+  const motion: Motion = { velocityX: 0, velocityY: 0, rotation: 0, spin: 0 };
+  const orders: { tick: number; wish: Course; sequence: number }[] = [];
   let real = { x: 0, y: 0 };
-  let current: { wish: Wish; sequence: number } | null = null;
+  let current: { wish: Course; sequence: number } | null = null;
   let tick = 0;
   let sequence = 0;
   let last = '';
@@ -44,7 +56,7 @@ function play(options: {
       tick++;
       while (orders.length > 0 && orders[0].tick <= tick) current = orders.shift()!;
       const before = { ...real };
-      if (current) steer(motion, current.wish, SPEC, TICK);
+      if (current) steer(motion, current.wish, spec, TICK);
       real = {
         x: Math.min(wall, real.x + motion.velocityX * TICK),
         y: real.y + motion.velocityY * TICK,
@@ -62,16 +74,16 @@ function play(options: {
       );
     }
     const from = { x: prediction.x, y: prediction.y };
-    prediction.move(UNIT, wanted, 1, true, now, FRAME);
+    prediction.move(unit, wanted, 1, true, now, FRAME);
     const step = Math.hypot(prediction.x - from.x, prediction.y - from.y);
     if (time > 0.6) largestStep = Math.max(largestStep, step);
     largestError = Math.max(largestError, Math.abs(prediction.x - real.x));
   }
-  return { largestStep, largestError, prediction, x: real.x };
+  return { largestStep, largestError, prediction, ...real, motion };
 }
 
-const AHEAD: Wish = { moveX: 1, moveY: 0, facing: 0 };
-const STOP: Wish = { moveX: 0, moveY: 0, facing: 0 };
+const AHEAD: Course = { ...REST, moveX: 1 };
+const STOP = REST;
 
 describe('showing a steered unit before the simulation has moved it', () => {
   it('answers at once and stays ahead by as long as the simulation takes', () => {
@@ -82,7 +94,7 @@ describe('showing a steered unit before the simulation has moved it', () => {
   });
 
   it('never jerks while somebody runs back and forth, not even with a slow connection', () => {
-    const wish = (time: number): Wish => ({ ...AHEAD, moveX: Math.floor(time * 2) % 2 ? -1 : 1 });
+    const wish = (time: number): Course => ({ ...AHEAD, moveX: Math.floor(time * 2) % 2 ? -1 : 1 });
     for (const delayTicks of [2, 6]) {
       const { largestStep } = play({ seconds: 6, delayTicks, wish });
       expect(largestStep).toBeLessThan(UNIT.speed * FRAME * 2.4);
@@ -103,6 +115,21 @@ describe('showing a steered unit before the simulation has moved it', () => {
     expect(prediction.x).toBeLessThan(5.8);
   });
 
+  it('drives a slalom without a jerk, and ends up where the simulation says', () => {
+    const wish = (time: number): Course => ({
+      ...REST,
+      throttle: time < 5 ? 1 : 0,
+      rudder: time < 5 ? [1, -1, 0][Math.floor(time * 1.4) % 3] : 0,
+      isBraking: time > 2 && time < 2.6,
+    });
+    const result = play({ seconds: 8, delayTicks: 4, wish, unit: BUGGY });
+    const { prediction, x, y, motion, largestStep } = result;
+    expect(largestStep).toBeLessThan(BUGGY.speed * 1.8 * FRAME * 1.6);
+    expect(prediction.x).toBeCloseTo(x, 1);
+    expect(prediction.y).toBeCloseTo(y, 1);
+    expect(prediction.motion.rotation).toBeCloseTo(motion.rotation, 1);
+  });
+
   it('follows a jump at once', () => {
     const prediction = new PilotPrediction(0, 0, 0, () => {});
     const place = { prevX: 8, prevY: 3, rotation: 0, sequence: null };
@@ -112,7 +139,7 @@ describe('showing a steered unit before the simulation has moved it', () => {
 
   it('catches up smoothly when news has been late', () => {
     const prediction = new PilotPrediction(0, 0, 0, () => {});
-    const wish = { moveX: 1, moveY: 0, facing: 0 };
+    const wish = AHEAD;
     prediction.recordInput(1, 0);
     let largest = 0;
     for (let frame = 0; frame < 120; frame++) {

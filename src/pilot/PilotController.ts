@@ -1,7 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { getUnitLook } from '@/data/looks';
 import { getModelRadius, getModelSize, MODELS } from '@/data/models';
-import { FIRING_SECONDS, FIRING_SPEED, getPilotFire, getHandling } from '@/data/piloting';
+import {
+  FIRING_SECONDS,
+  FIRING_SPEED,
+  getHandling,
+  getPilotFire,
+  getSteering,
+  getTurretSpeed,
+} from '@/data/piloting';
 import { getPilotAltitude, getPilotView, type PilotView } from '@/data/pilotViews';
 import { sortByLeadership } from '@/data/selectionLeader';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
@@ -10,7 +17,14 @@ import type { Selectable } from '@/engine/components/Selectable';
 import type { Transform } from '@/engine/components/Transform';
 import type { Unit } from '@/engine/components/Unit';
 import type { IEntity } from '@/engine/ecs/IWorldProvider';
-import { aim, getHead, getShape, slideAlong, type AimResult } from '@/engine/pilot/aim';
+import {
+  aim,
+  getClearance,
+  getHead,
+  getShape,
+  slideAlong,
+  type AimResult,
+} from '@/engine/pilot/aim';
 import { PilotPrediction } from '@/engine/pilot/PilotPrediction';
 import {
   BLOCK_SPEED,
@@ -19,7 +33,13 @@ import {
   getWeakSpot,
   isBehind,
 } from '@/engine/pilot/skill';
-import { normalizeAngle, type PilotInput } from '@/engine/pilot/steering';
+import {
+  getWay,
+  normalizeAngle,
+  type Course,
+  type PilotInput,
+  type SteeringKind,
+} from '@/engine/pilot/steering';
 import type { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import type { WorkerBridge } from '@/engine/workers/WorkerBridge';
 import type { CameraDriver, CameraFocus, RTSCamera } from '@/rendering/Camera';
@@ -48,6 +68,7 @@ import { CAMERA } from '@/data/rendering.config';
 import { useUIStore } from '@/store/uiStore';
 import { castAbility, getUse, type Order } from './pilotActions';
 import { createPose, PilotCamera, type Body, type Pose } from './PilotCamera';
+import { Obstacles } from './Obstacles';
 import { PilotDevice, type PilotAction } from './PilotDevice';
 import { describeStatus, describeTarget } from './describe';
 import { GraveCamera } from './GraveCamera';
@@ -62,6 +83,7 @@ import {
 } from './pilotEntities';
 import { Squad } from './Squad';
 import { getSeat, type Seat } from './seat';
+import { VehicleBody } from './VehicleBody';
 import { ViewModel } from './ViewModel';
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -85,6 +107,8 @@ const HOP_SECONDS = 0.8;
 /** Opens up the view on the way down. In degrees. */
 const RUSH = 16;
 
+const REST = { moveX: 0, moveY: 0, throttle: 0, rudder: 0, isBraking: false };
+
 const SEND_INTERVAL_MS = 50;
 /** Smaller turns than this wait for the next message. In radians. */
 const SMALLEST_TURN = 0.004;
@@ -103,6 +127,20 @@ const STROKE_SECONDS = 0.85;
 
 /** Kills in a row, as long as there is no longer pause between them. */
 const STREAK_MS = 4500;
+/** Behind the wheel, the view goes back to where it is headed once the mouse has rested. */
+const RESTING_SECONDS = 0.8;
+const RETURN_SECONDS = 0.42;
+/** Slightly down, on the ground ahead. In radians. */
+const RESTING_PITCH = -0.13;
+const DRIVING_SPEED = 1.3;
+/** Guns that are further off than this have still to come around. In radians. */
+const GUN_TOLERANCE = 0.025;
+/** Losing this much speed from one moment to the next is a crash. In meters per second. */
+const CRASH = 1.6;
+/** What flies follows the view a moment later, and leans into it. */
+const AIRFRAME_SECONDS = 0.13;
+const FLYING_ROLL = 0.3;
+const FLYING_DIVE = 0.1;
 const DRIFT_SECONDS = 0.16;
 const MISSING_SECONDS = 0.3;
 const EARLIEST_HOP_SECONDS = 0.7;
@@ -112,6 +150,7 @@ interface DamageEvent {
   attackerEntityId?: number;
   targetId: number;
   damage: number;
+  isRammed?: boolean;
 }
 
 interface Point {
@@ -141,6 +180,17 @@ export class PilotController implements CameraDriver {
   private heading = 0;
   private pitch = 0;
   private height = 0;
+  /** Where its gun points, and the hull of what flies. */
+  private gun = 0;
+  private airframe = 0;
+  private airframePitch = 0;
+  private readonly vehicle = new VehicleBody();
+  private readonly obstacles: Obstacles;
+  /** For how long nobody has touched the mouse, in seconds. */
+  private restedFor = 0;
+  private lastSpeed = 0;
+  /** What somebody likes better who has a choice: with a weapon in their hands, and without. */
+  private readonly preference = { armed: false, unarmed: true };
   /** Follows the unit it only rides on until somebody looks around. */
   private hasLooked = false;
   private body: Body | null = null;
@@ -191,7 +241,14 @@ export class PilotController implements CameraDriver {
     scene: THREE.Scene
   ) {
     this.hands = new ViewModel(scene);
-    this.view = new PilotCamera((x, y) => this.getGround(x, y));
+    const getGround = (x: number, y: number): number => this.getGround(x, y);
+    this.obstacles = new Obstacles(environment.map, getGround);
+    this.view = new PilotCamera(getGround, (from, direction, most) =>
+      Math.min(
+        getClearance(world, from, direction, getGround, most),
+        this.obstacles.getClearance(from, direction, most)
+      )
+    );
     this.device = new PilotDevice(container, {
       act: (action) => this.act(action),
       leave: () => this.leave(),
@@ -273,10 +330,16 @@ export class PilotController implements CameraDriver {
     this.prediction = null;
     this.drift.set(0, 0);
     this.heading = rotation;
-    this.pitch = unit.isFlying ? -0.28 : 0;
+    const view = this.getView(entity);
+    const isFromOutside = this.wantsOutside(view);
+    this.gun = this.airframe = rotation;
+    this.airframePitch = 0;
+    this.restedFor = this.lastSpeed = 0;
+    this.pitch = unit.isFlying ? -0.28 : isFromOutside ? RESTING_PITCH : 0;
     this.lift = USUAL_LIFT;
     this.climb = 0;
     this.height = this.getHeight(entity, x, y);
+    this.vehicle.reset(this.height);
     this.hasLooked = false;
     this.lastShotAt = -Infinity;
     this.lastSent = null;
@@ -292,7 +355,7 @@ export class PilotController implements CameraDriver {
     this.seenKills = this.seenParries = 0;
     this.hands.hide();
     pilotBody.isInside = false;
-    this.view.reset(usePilotStore.getState().isFromOutside);
+    this.view.reset(isFromOutside);
 
     // Whoever stands around waits for orders. Whoever is busy goes on until somebody takes over
     const isBusy = unit.state !== 'idle';
@@ -300,6 +363,7 @@ export class PilotController implements CameraDriver {
       phase: 'entering',
       entityId: entity.id,
       isRiding: isBusy || isSpectatorMode(),
+      isFromOutside,
       isLeading: false,
       followers: 0,
       target: null,
@@ -366,6 +430,19 @@ export class PilotController implements CameraDriver {
     this.squad.dismiss();
   }
 
+  private wantsOutside({ isVehicle, hands }: PilotView): boolean {
+    return isVehicle || (hands ? this.preference.armed : this.preference.unarmed);
+  }
+
+  private changeView(): void {
+    const entity = this.getSelf();
+    const view = entity && this.getView(entity);
+    if (!view || view.isVehicle) return;
+    const isFromOutside = !usePilotStore.getState().isFromOutside;
+    this.preference[view.hands ? 'armed' : 'unarmed'] = isFromOutside;
+    usePilotStore.setState({ isFromOutside });
+  }
+
   /** From now on, somebody at this screen decides where it goes. */
   private takeOver(): void {
     const entity = this.getSelf();
@@ -374,6 +451,8 @@ export class PilotController implements CameraDriver {
     const latest = getLatest(entity);
     const radius = getShape(entity, (a, b) => this.getGround(a, b))?.radius ?? 0.5;
     const unit = entity.get<Unit>('Unit')!;
+    const { movementDomain } = UNIT_DEFINITIONS[unit.unitId] ?? {};
+    const domain = movementDomain ?? (unit.isNaval ? 'water' : 'ground');
     this.prediction = new PilotPrediction(
       x + this.drift.x,
       y + this.drift.y,
@@ -381,6 +460,7 @@ export class PilotController implements CameraDriver {
       (px, py, step) => {
         if (unit.isFlying) return;
         slideAlong(this.world, (a, b) => this.getGround(a, b), radius * 0.8, px, py, step);
+        this.obstacles.slideAround(px, py, step, domain);
       }
     );
     this.drift.set(0, 0);
@@ -446,6 +526,7 @@ export class PilotController implements CameraDriver {
     }
 
     this.aimed = this.findAim(entity, unit, body);
+    this.showGun(camera);
     this.noticeSkill(entity);
     this.showWeakSpot(unit, camera);
     this.operate(entity, unit, body, now);
@@ -513,12 +594,14 @@ export class PilotController implements CameraDriver {
     const zoomedLook = hasScope ? SCOPED_LOOK : ZOOMED_LOOK;
     const speed = LOOK_SPEED * pilotSensitivity * THREE.MathUtils.lerp(1, zoomedLook, this.zoom);
     if (x !== 0 || y !== 0) this.hasLooked = true;
+    this.restedFor = x !== 0 || y !== 0 || this.device.isBusy() ? 0 : this.restedFor + seconds;
     if (isRiding && !this.hasLooked) {
       const { rotation } = entity.get<Transform>('Transform')!;
       this.heading += normalizeAngle(rotation - this.heading) * follow(seconds, 0.25);
     }
     this.heading = normalizeAngle(this.heading - x * speed);
-    const lowest = isFromOutside ? Math.max(-0.9, view.lowest) : view.lowest;
+    if (!isRiding && isFromOutside) this.lookAhead(seconds);
+    const lowest = isFromOutside && !view.isVehicle ? Math.max(-0.9, view.lowest) : view.lowest;
     this.pitch = THREE.MathUtils.clamp(this.pitch - y * speed, lowest, view.highest);
     const isFencer = isMelee(entity.get<Unit>('Unit')!);
     const wantsZoom = this.device.isZooming() && !isFencer ? 1 : 0;
@@ -532,6 +615,29 @@ export class PilotController implements CameraDriver {
     pilotReadout.heading = this.heading;
   }
 
+  /** Both hands on the wheel: the view swings back behind the hull. */
+  private lookAhead(seconds: number): void {
+    const { prediction } = this;
+    if (!prediction || this.body?.isOnFeet !== false || this.body.isTilting) return;
+    if (this.restedFor < RESTING_SECONDS) return;
+    if (getWay(prediction.motion).along < DRIVING_SPEED) return;
+    const share = Math.min(1, (this.restedFor - RESTING_SECONDS) / 0.7);
+    const off = normalizeAngle(prediction.motion.rotation - this.heading);
+    this.heading = normalizeAngle(this.heading + off * follow(seconds, RETURN_SECONDS / share));
+    this.pitch += (RESTING_PITCH - this.pitch) * follow(seconds, (RETURN_SECONDS * 2) / share);
+  }
+
+  /** What the keys mean for whoever walks or flies, and for whoever sits behind a wheel. */
+  private getCourse(kind: SteeringKind): Course {
+    const { throttle, rudder, isBraking } = this.device.getDrive();
+    const facing = this.gun;
+    if (kind === 'drive') return { moveX: 0, moveY: 0, throttle, rudder, isBraking, facing };
+    const { ahead, right } = this.device.getMove();
+    const [fx, fy] = [Math.cos(this.heading), -Math.sin(this.heading)];
+    const [moveX, moveY] = [fx * ahead - fy * right, fy * ahead + fx * right];
+    return { moveX, moveY, throttle: 0, rudder: 0, isBraking: false, facing };
+  }
+
   /** Moves the unit on, or finds out where it is by itself. */
   private steer(entity: IEntity, unit: Unit, seconds: number, now: number): Body {
     const { isRiding, isFromOutside, phase } = usePilotStore.getState();
@@ -543,6 +649,10 @@ export class PilotController implements CameraDriver {
 
     const [fx, fy] = [Math.cos(this.heading), -Math.sin(this.heading)];
     const { kind } = getHandling(unit.unitId, unit.isFlying);
+    const { modelId } = getUnitLook(unit);
+    const swing = getTurretSpeed(modelId) * seconds;
+    const offGun = normalizeAngle(this.heading - this.gun);
+    this.gun = normalizeAngle(this.gun + THREE.MathUtils.clamp(offGun, -swing, swing));
     const definition = UNIT_DEFINITIONS[unit.unitId];
     const { prediction } = this;
     let { x, y } = entity.get<Transform>('Transform')!;
@@ -573,13 +683,9 @@ export class PilotController implements CameraDriver {
           speed: unit.speed,
           acceleration: definition?.acceleration ?? 1000,
         },
-        {
-          moveX: fx * move.ahead - fy * move.right,
-          moveY: fy * move.ahead + fx * move.right,
-          facing: this.heading,
-        },
+        this.getCourse(kind),
         (isSlowed ? FIRING_SPEED : 1) * (this.isBlocking ? BLOCK_SPEED : 1),
-        unit.state !== 'transforming' && !(unit as unknown as { isDisabled: boolean }).isDisabled,
+        this.canMove(unit),
         now,
         seconds,
         now < this.dodgeUntil ? this.dodgeWay : null
@@ -597,21 +703,37 @@ export class PilotController implements CameraDriver {
 
     this.fly(unit, seconds);
     const wanted = this.getHeight(entity, x, y);
-    this.height += (wanted - this.height) * follow(seconds, unit.isFlying ? 0.35 : 0.055);
     const speed = Math.hypot(velocityX, velocityY);
+    const top = getSteering(unit.unitId, unit.isFlying, Math.max(1, unit.speed), 1).speed;
+    const way = getWay({ velocityX, velocityY, rotation, spin: 0 });
+    if (kind === 'drive') {
+      const spin = prediction?.motion.spin ?? 0;
+      const impact = this.vehicle.update(wanted, { ...way, spin, isAfloat: unit.isNaval }, seconds);
+      this.height = this.vehicle.height;
+      this.feelImpact(unit, impact, Math.abs(way.along));
+    } else {
+      this.height += (wanted - this.height) * follow(seconds, unit.isFlying ? 0.35 : 0.055);
+    }
 
     // Whoever is only along for the ride can look anywhere
     const isTilting = unit.isFlying && !isRiding;
     const seat = this.getSeat(entity);
     // Seen from behind, it turns around its middle
     const outside = this.view.getOutside();
-    const middle = getModelSize(getUnitLook(unit).modelId).height / 2;
+    const middle = getModelSize(modelId).height / 2;
+    const aside = (velocityX * -fy + velocityY * fx) / top;
+    if (unit.isFlying) this.turnAirframe((velocityX * fx + velocityY * fy) / top, seconds);
     Object.assign(pilotBody, {
       x,
       y,
-      rotation: kind === 'drive' || !prediction ? rotation : this.heading,
-      facing: this.heading,
-      pitch: this.pitch,
+      rotation:
+        kind === 'drive' || !prediction ? rotation : unit.isFlying ? this.airframe : this.heading,
+      facing: this.gun,
+      pitch: isFromOutside ? this.airframePitch : this.pitch,
+      roll:
+        kind === 'drive' ? this.vehicle.roll : unit.isFlying ? aside * FLYING_ROLL * outside : 0,
+      slip: kind === 'drive' ? this.vehicle.slip : 0,
+      isAirborne: kind === 'drive' && this.vehicle.isAirborne,
       height: this.height + this.view.jump,
       isTilting,
       pivotAhead: seat.ahead * (1 - outside),
@@ -625,6 +747,11 @@ export class PilotController implements CameraDriver {
     }
     this.lastStep = steps;
     pilotReadout.steps = this.view.steps;
+    pilotReadout.speed = way.along < -0.1 ? -speed : speed;
+    pilotReadout.share = speed / top;
+    const isPushing = kind === 'drive' ? this.device.getDrive().throttle !== 0 : isMoving;
+    pilotReadout.throttle = isPushing && !isRiding ? 1 : 0;
+    pilotReadout.hull = normalizeAngle(this.heading - pilotBody.rotation);
 
     return {
       x,
@@ -633,8 +760,8 @@ export class PilotController implements CameraDriver {
       heading: this.heading,
       pitch: this.pitch,
       speed,
-      aside: (velocityX * -fy + velocityY * fx) / Math.max(1, unit.speed),
-      share: speed / Math.max(1, unit.speed),
+      aside,
+      share: speed / top,
       isOnFeet: kind === 'walk',
       hull: pilotBody.rotation,
       seat,
@@ -643,6 +770,33 @@ export class PilotController implements CameraDriver {
       isFromOutside,
       zoom: this.zoom,
     };
+  }
+
+  /** Whether its engine and its mode let it go anywhere, as the simulation sees it. */
+  private canMove(unit: Unit): boolean {
+    const { isDisabled, speed } = unit as unknown as { isDisabled: boolean; speed: number };
+    return unit.state !== 'transforming' && !isDisabled && speed > 0;
+  }
+
+  /** Coming down after a jump, and running into something. */
+  private feelImpact(unit: Unit, landing: number, speed: number): void {
+    const lost = this.lastSpeed - speed;
+    this.lastSpeed = speed;
+    const crash = lost > CRASH ? Math.min(1, lost / 7) : 0;
+    const strength = Math.max(crash, landing > 0.12 ? landing : 0);
+    if (strength === 0) return;
+    this.view.addShake(0.2 + strength * 0.5);
+    const { x, y } = pilotBody;
+    this.bridge.eventBus.emit('pilot:crash', { unitId: unit.unitId, x, y, strength });
+  }
+
+  /** The nose follows the view, and dips when it gets faster. */
+  private turnAirframe(ahead: number, seconds: number): void {
+    const share = follow(seconds, AIRFRAME_SECONDS);
+    this.airframe += normalizeAngle(this.heading - this.airframe) * share;
+    this.airframe = normalizeAngle(this.airframe);
+    const pitch = this.pitch * 0.75 - ahead * FLYING_DIVE;
+    this.airframePitch += (pitch - this.airframePitch) * share;
   }
 
   /** Those with hands see only these. All others see past themselves when they aim. */
@@ -668,8 +822,15 @@ export class PilotController implements CameraDriver {
     const { position, quaternion } = this.pose;
     const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion);
     // From behind, what is between the camera and the unit is not meant
-    const skipped = body.isFromOutside ? body.view.chase.back * (1 - body.zoom * 0.45) : 0;
-    const from = position.clone().addScaledVector(direction, skipped);
+    const from = position.clone().addScaledVector(direction, this.view.getDistance());
+    const off = normalizeAngle(this.gun - this.heading);
+    const isComing = Math.abs(off) > GUN_TOLERANCE;
+    if (isComing) {
+      // Shots go where the gun points, and not yet where somebody looks
+      const middle = new THREE.Vector3(body.x, 0, body.y);
+      from.sub(middle).applyAxisAngle(Y_AXIS, off).add(middle);
+      direction.applyAxisAngle(Y_AXIS, off);
+    }
     const reach = getReach(unit) + getModelRadius(unit.unitId) + 0.3;
     return aim(this.world, from, direction, (x, y) => this.getGround(x, y), {
       ownId: entity.id,
@@ -680,6 +841,18 @@ export class PilotController implements CameraDriver {
       isHidden: (other) => other.get<Unit>('Unit')?.state === 'loaded',
       meleeReach: isMelee(unit) ? Math.max(1.6, reach) : null,
     });
+  }
+
+  /** Tells the display where the shots go while the gun is still coming around. */
+  private showGun(camera: THREE.PerspectiveCamera): void {
+    pilotReadout.gun = null;
+    const isComing = Math.abs(normalizeAngle(this.gun - this.heading)) > GUN_TOLERANCE;
+    if (!isComing || !this.aimed) return;
+    const { x, y, z } = this.aimed.point;
+    const at = new THREE.Vector3(x, y, z).project(camera);
+    if (at.z > 1) return;
+    const halfHeight = window.innerHeight / 2;
+    pilotReadout.gun = { x: at.x * halfHeight * camera.aspect, y: -at.y * halfHeight };
   }
 
   // ==================== SHOOTING AND ORDERS ====================
@@ -718,12 +891,10 @@ export class PilotController implements CameraDriver {
       if (!isSuicidal || isInReach) this.shoot(entity, unit, body, isInReach, now);
     }
 
-    const move = this.device.getMove();
-    const [fx, fy] = [Math.cos(this.heading), -Math.sin(this.heading)];
+    const { kind } = getHandling(unit.unitId, unit.isFlying);
+    const course = this.getCourse(kind);
     const input: PilotInput = {
-      moveX: phase === 'steering' ? fx * move.ahead - fy * move.right : 0,
-      moveY: phase === 'steering' ? fy * move.ahead + fx * move.right : 0,
-      facing: this.heading,
+      ...(phase === 'steering' ? course : { ...REST, facing: course.facing }),
       isFiring,
       targetId: isEnemy ? target!.id : null,
       aimX: this.aimed.ground.x,
@@ -758,26 +929,22 @@ export class PilotController implements CameraDriver {
     if (now < this.dodgeReadyAt) return;
     const { kind } = getHandling(unit.unitId, unit.isFlying);
     const { seconds, cooldown } = getDodge(kind);
-    const move = this.device.getMove();
     const [fx, fy] = [Math.cos(this.heading), -Math.sin(this.heading)];
-    const wanted = {
-      moveX: fx * move.ahead - fy * move.right,
-      moveY: fy * move.ahead + fx * move.right,
-    };
+    const course = this.getCourse(kind);
     const hull = kind === 'drive' ? pilotBody.rotation : this.heading;
     const [ax, ay] = [Math.cos(hull), -Math.sin(hull)];
-    const isBack = wanted.moveX * ax + wanted.moveY * ay < -0.1;
+    const isBack = course.throttle < 0;
     this.dodgeWay =
       kind === 'drive'
         ? { x: isBack ? -ax : ax, y: isBack ? -ay : ay }
-        : getDodgeDirection(wanted, ax, ay);
+        : getDodgeDirection(course, ax, ay);
     this.dodges++;
     this.dodgeUntil = now + seconds * 1000;
     this.dodgeReadyAt = now + cooldown * 1000;
     pilotReadout.dodgeAt = now;
     pilotReadout.dodgeReadyAt = this.dodgeReadyAt;
     pilotReadout.dodgeSeconds = cooldown;
-    const aside = this.dodgeWay.x * -fy + this.dodgeWay.y * fx;
+    const aside = kind === 'drive' ? 0 : this.dodgeWay.x * -fy + this.dodgeWay.y * fx;
     this.view.surge(aside);
     this.hands.surge(aside);
     const { x, y } = pilotBody;
@@ -811,7 +978,8 @@ export class PilotController implements CameraDriver {
     if (!last) return true;
     if (input.isFiring !== last.isFiring || input.targetId !== last.targetId) return true;
     if (input.isPrecise !== last.isPrecise || input.isBlocking !== last.isBlocking) return true;
-    if (input.dodges !== last.dodges) return true;
+    if (input.dodges !== last.dodges || input.isBraking !== last.isBraking) return true;
+    if (input.throttle !== last.throttle || input.rudder !== last.rudder) return true;
     if (Math.hypot(input.moveX - last.moveX, input.moveY - last.moveY) > 0.004) return true;
     if (Math.abs(normalizeAngle(input.facing - last.facing)) > SMALLEST_TURN) return true;
     return input.isFiring && Math.hypot(input.aimX - last.aimX, input.aimY - last.aimY) > 0.15;
@@ -904,9 +1072,9 @@ export class PilotController implements CameraDriver {
     const lift = unit.isFlying ? 0 : (MODELS[unit.unitId]?.hover ?? 0);
     const shift = getTiltShift();
     return new THREE.Vector3(size.length * 0.46, size.height * 0.62, 0)
-      .applyAxisAngle(Z_AXIS, body.isTilting ? body.pitch : 0)
+      .applyAxisAngle(Z_AXIS, body.isTilting ? pilotBody.pitch : 0)
       .add(new THREE.Vector3(shift.ahead, shift.up, 0))
-      .applyAxisAngle(Y_AXIS, this.heading)
+      .applyAxisAngle(Y_AXIS, this.gun)
       .add(new THREE.Vector3(body.x, this.height + lift, body.y));
   }
 
@@ -928,7 +1096,7 @@ export class PilotController implements CameraDriver {
     if (state.phase !== 'steering') return;
     if (action === 'next') this.goToNext();
     else if (action === 'dodge') this.dodge();
-    else if (action === 'view') usePilotStore.setState({ isFromOutside: !state.isFromOutside });
+    else if (action === 'view') this.changeView();
     else if (action === 'help') {
       usePilotStore.setState({ showsHelp: !state.showsHelp });
       if (state.showsHelp) rememberHelp();
@@ -1030,7 +1198,7 @@ export class PilotController implements CameraDriver {
 
   // ==================== WHAT HAPPENS TO IT ====================
 
-  private noticeDamage({ attackerEntityId, targetId, damage }: DamageEvent): void {
+  private noticeDamage({ attackerEntityId, targetId, damage, isRammed }: DamageEvent): void {
     const self = getPilotedId();
     if (self === null || !isPiloting()) return;
     const now = performance.now();
@@ -1038,6 +1206,11 @@ export class PilotController implements CameraDriver {
       pilotReadout.hitAt = now;
       if (this.wasWeak) pilotReadout.weakAt = now;
       this.victims.set(targetId, now);
+      if (isRammed) {
+        this.view.addShake(0.3);
+        this.bridge.eventBus.emit('pilot:ram', {});
+        return;
+      }
       this.bridge.eventBus.emit('pilot:hit', { isWeak: this.wasWeak });
     }
     if (targetId !== self) return;

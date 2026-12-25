@@ -146,6 +146,16 @@ export class PilotDevice {
     return { ahead: ahead * share, right: right * share };
   }
 
+  /** The same for a wheel and two pedals, which can all be used at once. */
+  public getDrive(): { throttle: number; rudder: number; isBraking: boolean } {
+    const isHeld = (codes: string[]): number => (codes.some((code) => this.keys.has(code)) ? 1 : 0);
+    return {
+      throttle: isHeld(FORWARD) - isHeld(BACK),
+      rudder: isHeld(RIGHT) - isHeld(LEFT),
+      isBraking: this.keys.has('Space'),
+    };
+  }
+
   /** For aircraft: 1 to climb, -1 to go down. */
   public getClimb(): number {
     const isHeld = (...codes: string[]): boolean => codes.some((code) => this.keys.has(code));
@@ -161,6 +171,11 @@ export class PilotDevice {
     const { clicks } = this;
     this.clicks = 0;
     return clicks;
+  }
+
+  /** Whether somebody aims or shoots, even with the mouse at rest. */
+  public isBusy(): boolean {
+    return this.buttons.size > 0;
   }
 
   public isZooming(): boolean {

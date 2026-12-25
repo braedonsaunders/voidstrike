@@ -3,7 +3,7 @@ import { Health } from '@/engine/components/Health';
 import { Transform } from '@/engine/components/Transform';
 import { Unit } from '@/engine/components/Unit';
 import type { Entity } from '@/engine/ecs/Entity';
-import { steer, type PilotInput } from '@/engine/pilot/steering';
+import type { PilotInput } from '@/engine/pilot/steering';
 import type { UnitRenderState } from '@/engine/workers/types';
 import { createSandbox, type Sandbox } from './headlessMatch';
 
@@ -27,6 +27,9 @@ function pilot(entity: Entity, input: Partial<PilotInput> | null, playerId = ME)
     pilot: input && {
       moveX: 0,
       moveY: 0,
+      throttle: 0,
+      rudder: 0,
+      isBraking: false,
       facing: 0,
       isFiring: false,
       targetId: null,
@@ -219,47 +222,76 @@ describe('steering a unit in person', () => {
     box.seconds(5);
     expect(unit(tank).canMoveInCurrentMode()).toBe(false);
     const { x, y } = place(tank);
-    pilot(tank, { moveX: 1, facing: 2 });
+    const { rotation } = place(tank);
+    pilot(tank, { throttle: 1, rudder: 1, facing: 2 });
     box.seconds(2);
     expect(place(tank).x).toBeCloseTo(x);
     expect(place(tank).y).toBeCloseTo(y);
-    expect(place(tank).rotation).toBeCloseTo(2);
+    expect(place(tank).rotation).toBeCloseTo(rotation);
   });
 });
 
-describe('vehicles', () => {
-  const spec = { kind: 'drive', speed: 4, acceleration: 8, turnRate: 2 } as const;
-  const run = (
-    motion: Parameters<typeof steer>[0],
-    moveX: number,
-    moveY: number,
-    seconds: number
-  ) => {
-    const at = { x: 0, y: 0 };
-    for (let t = 0; t < seconds; t += 0.05) {
-      steer(motion, { moveX, moveY, facing: 0 }, spec, 0.05);
-      at.x += motion.velocityX * 0.05;
-      at.y += motion.velocityY * 0.05;
+describe('driving in person', () => {
+  it('goes faster than from above, but not without end', () => {
+    const buggy = box.spawnUnit('scorcher', ME);
+    place(buggy).rotation = 0;
+    const { x } = place(buggy);
+    pilot(buggy, { throttle: 1 });
+    box.seconds(1.5);
+    const from = place(buggy).x;
+    box.seconds(0.5);
+    expect(from - x).toBeGreaterThan(unit(buggy).speed * 1.1);
+    expect((place(buggy).x - from) * 2).toBeLessThan(unit(buggy).speed * 2);
+  });
+
+  it('runs over whoever is lighter, and nobody else', () => {
+    const tank = box.spawnUnit('devastator', ME);
+    place(tank).rotation = 0;
+    const soldiers = [5, 6.5].map((x) => box.spawnUnit('trooper', ENEMY, x));
+    const friend = box.spawnUnit('trooper', ME, 5.8);
+    const beast = box.spawnUnit('behemoth', ENEMY, 9);
+    for (const entity of [...soldiers, beast]) {
+      unit(entity).attackDamage = 0;
+      unit(entity).isHoldingPosition = true;
     }
-    return at;
-  };
-
-  it('turn their hull before they get anywhere', () => {
-    const motion = { velocityX: 0, velocityY: 0, rotation: 0 };
-    const early = run(motion, 0, 1, 0.4);
-    expect(Math.hypot(early.x, early.y)).toBeLessThan(1);
-    run(motion, 0, 1, 2);
-    expect(motion.rotation).toBeCloseTo(-Math.PI / 2, 1);
-    expect(motion.velocityY).toBeCloseTo(4, 0);
+    // Those who die are gone, but not what is known about them
+    const [victims, spared] = [soldiers.map(health), [friend, beast].map(health)];
+    pilot(tank, { throttle: 1 });
+    box.seconds(1);
+    pilot(tank, { throttle: 1, dodges: 1 });
+    box.seconds(1.4);
+    for (const { max, current } of victims) expect(max - current).toBeGreaterThan(20);
+    // The beast still scratches at the other one
+    for (const { max, current } of spared) expect(max - current).toBeLessThan(8);
   });
 
-  it('back up instead of turning around', () => {
-    const motion = { velocityX: 0, velocityY: 0, rotation: 0 };
-    const at = run(motion, -1, 0, 2);
-    expect(at.x).toBeLessThan(-2);
-    expect(Math.abs(motion.rotation)).toBeLessThan(0.1);
+  it('does nothing to anybody by rolling up to them slowly', () => {
+    const tank = box.spawnUnit('devastator', ME);
+    place(tank).rotation = 0;
+    const soldier = box.spawnUnit('trooper', ENEMY, 3);
+    unit(soldier).attackDamage = 0;
+    pilot(tank, { throttle: 0.3 });
+    box.seconds(2);
+    expect(health(soldier).current).toBe(health(soldier).max);
   });
 
+  it('loses speed at a wall, and gets past whatever it does not hit in the middle', () => {
+    for (let i = -6; i <= 6; i++) box.spawnBuilding('supply_cache', ME, 9, i * 2);
+    const buggy = box.spawnUnit('scorcher', ME);
+    place(buggy).rotation = 0;
+    pilot(buggy, { throttle: 1 });
+    let slowest = Infinity;
+    for (let i = 0; i < 30; i++) {
+      box.seconds(0.1);
+      if (i > 5) slowest = Math.min(slowest, unit(buggy).currentSpeed);
+      expect(place(buggy).x).toBeLessThan(box.arena.x + 8.5);
+    }
+    expect(slowest).toBeLessThan(6);
+    expect(Math.abs(place(buggy).y - box.arena.y)).toBeGreaterThan(2);
+  });
+});
+
+describe('skill', () => {
   const isGone = (entity: Entity): boolean => health(entity)?.isDead() ?? true;
   const remove = (...entities: Entity[]): void => {
     for (const entity of entities) if (health(entity)) health(entity).current = 0;

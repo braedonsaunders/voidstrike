@@ -6,7 +6,6 @@
  */
 
 import {
-  deterministicAtan2,
   deterministicCos,
   deterministicMagnitude,
   deterministicSin,
@@ -14,25 +13,46 @@ import {
 
 /**
  * - walk: goes in any direction and looks where it aims
- * - drive: has to turn its hull first, and backs up rather than turning around
+ * - drive: has a throttle and a rudder, weight and grip, and aims somewhere else
  * - fly: the same as walking, but takes time to get going and to stop
  */
 export type SteeringKind = 'walk' | 'drive' | 'fly';
+
+/** What makes a tank feel different from a buggy, and both from a ship. */
+export interface Drive {
+  /** In radians per second, and how quickly it gets there. */
+  turnRate: number;
+  turnThrust: number;
+  /** Share of the turn rate without moving: 1 for tracks, 0 for wheels. */
+  pivot: number;
+  /** How fast sliding sideways ends, per second, and the same with the handbrake on. */
+  grip: number;
+  slide: number;
+  /** In meters per second, every second. */
+  brakes: number;
+  /** Backs up at this share of its speed. */
+  reverse: number;
+  /** Going backwards, the wheel turns it the other way. */
+  hasWheels: boolean;
+}
 
 export interface SteeringSpec {
   kind: SteeringKind;
   /** In meters per second. */
   speed: number;
   acceleration: number;
-  /** In radians per second, for those that drive. */
-  turnRate: number;
+  drive: Drive | null;
 }
 
 /** What whoever steers wants. */
 export interface PilotInput {
-  /** Where to go, as a direction on the ground no longer than 1. */
+  /** Where to go, as a direction on the ground no longer than 1. Not for those that drive. */
   moveX: number;
   moveY: number;
+  /** For those that drive: -1 to 1, with 1 for ahead and for right. */
+  throttle: number;
+  rudder: number;
+  isBraking: boolean;
   /** Where to look and aim, as an angle like `Transform.rotation`. */
   facing: number;
   isFiring: boolean;
@@ -51,18 +71,38 @@ export interface PilotInput {
   sequence: number;
 }
 
+/** The part of it that moves somebody. */
+export type Course = Pick<
+  PilotInput,
+  'moveX' | 'moveY' | 'facing' | 'throttle' | 'rudder' | 'isBraking'
+>;
+
 export interface Motion {
   velocityX: number;
   velocityY: number;
   rotation: number;
+  /** How fast the hull turns, in radians per second. */
+  spin: number;
 }
 
 /** Aircraft that are steered in person answer faster than those sent across the map. */
 const PILOT_THRUST = 2.4;
-/** Below this share of a full turn away from it, driving ahead is quicker than backing up. */
-const REVERSE_FROM = Math.PI * 0.62;
-/** Backing up is slower. */
-const REVERSE_SPEED = 0.6;
+/** Engines pull this much harder from a standstill, and less and less towards full speed. */
+const LAUNCH = { first: 1.5, last: 0.7 };
+/** Share of the acceleration that slows down whoever takes their foot off. */
+const COASTING = 0.42;
+/** What the handbrake does to the speed, as a share of the brakes. Less with a foot down. */
+const HANDBRAKE = 0.35;
+const HANDBRAKE_DRIFT = 0.1;
+/** Turns are tighter with it, and wider at full speed. */
+const HANDBRAKE_TURN = 1.35;
+const FAST_TURN = 0.68;
+/** Share of the speed from which on a rudder works as it should. */
+const FULL_RUDDER = 0.3;
+/** Of what sliding takes away, this much goes on ahead. */
+const CARRIED = 0.92;
+/** The simulation takes larger steps than screens. Both add up the same small ones. */
+const DRIVE_STEP = 1 / 60;
 
 export function normalizeAngle(angle: number): number {
   let result = angle;
@@ -82,51 +122,95 @@ function approach(motion: Motion, x: number, y: number, most: number): void {
 }
 
 /** Moves on by one step. Where that leads to is up to whoever asks. */
-export function steer(
-  motion: Motion,
-  input: Pick<PilotInput, 'moveX' | 'moveY' | 'facing'>,
-  spec: SteeringSpec,
-  seconds: number
-): void {
-  const { moveX, moveY } = input;
-  if (spec.kind !== 'drive') {
-    const thrust = spec.kind === 'fly' ? PILOT_THRUST : 1;
-    approach(motion, moveX * spec.speed, moveY * spec.speed, spec.acceleration * thrust * seconds);
-    motion.rotation = input.facing;
+export function steer(motion: Motion, course: Course, spec: SteeringSpec, seconds: number): void {
+  if (spec.drive) {
+    const steps = Math.max(1, Math.round(seconds / DRIVE_STEP));
+    for (let i = 0; i < steps; i++) drive(motion, course, spec, spec.drive, seconds / steps);
     return;
   }
-
-  const wanted = deterministicMagnitude(moveX, moveY);
-  let speed = 0;
-  if (wanted > 0.01) {
-    let off = normalizeAngle(deterministicAtan2(-moveY, moveX) - motion.rotation);
-    const isReversing = Math.abs(off) > REVERSE_FROM;
-    if (isReversing) off = normalizeAngle(off + Math.PI);
-    const turn = Math.min(Math.abs(off), spec.turnRate * seconds);
-    motion.rotation = normalizeAngle(motion.rotation + (off < 0 ? -turn : turn));
-    const grip = Math.max(0, deterministicCos(Math.abs(off) - turn));
-    speed = spec.speed * wanted * grip * (isReversing ? -REVERSE_SPEED : 1);
-  }
-  // Tracks and keels do not slide sideways
-  const forwardX = deterministicCos(motion.rotation);
-  const forwardY = -deterministicSin(motion.rotation);
-  const current = motion.velocityX * forwardX + motion.velocityY * forwardY;
-  const most = spec.acceleration * seconds;
-  const change = Math.max(-most, Math.min(most, speed - current));
-  motion.velocityX = forwardX * (current + change);
-  motion.velocityY = forwardY * (current + change);
+  const most = spec.acceleration * (spec.kind === 'fly' ? PILOT_THRUST : 1) * seconds;
+  approach(motion, course.moveX * spec.speed, course.moveY * spec.speed, most);
+  motion.rotation = course.facing;
 }
+
+/** Speed along a hull and to its right. */
+export function getWay({ velocityX, velocityY, rotation }: Motion): {
+  along: number;
+  aside: number;
+} {
+  const [x, y] = [deterministicCos(rotation), -deterministicSin(rotation)];
+  return { along: velocityX * x + velocityY * y, aside: velocityY * x - velocityX * y };
+}
+
+export function setWay(motion: Motion, along: number, aside: number): void {
+  const [x, y] = [deterministicCos(motion.rotation), -deterministicSin(motion.rotation)];
+  motion.velocityX = x * along - y * aside;
+  motion.velocityY = y * along + x * aside;
+}
+
+function drive(
+  motion: Motion,
+  { throttle, rudder, isBraking }: Course,
+  { speed, acceleration }: SteeringSpec,
+  hull: Drive,
+  seconds: number
+): void {
+  let { along, aside } = getWay(motion);
+  const before = deterministicMagnitude(along, aside);
+  const share = Math.min(1, Math.abs(along) / Math.max(0.1, speed));
+
+  const wanted = throttle * speed * (throttle < 0 ? hull.reverse : 1);
+  let push = acceleration * COASTING;
+  if (isBraking) push = hull.brakes * (wanted * along > 0 ? HANDBRAKE_DRIFT : HANDBRAKE);
+  else if (wanted * along < 0) push = hull.brakes;
+  else if (Math.abs(wanted) > Math.abs(along)) {
+    push = acceleration * (LAUNCH.first + (LAUNCH.last - LAUNCH.first) * share);
+  }
+  const change = (isBraking ? 0 : wanted) - along;
+  along += Math.max(-push * seconds, Math.min(push * seconds, change));
+
+  // Tires bite and turn the way it slides into the way it points
+  const pace = deterministicMagnitude(along, aside);
+  aside /= 1 + (isBraking ? hull.slide : hull.grip) * seconds;
+  const straight = Math.sqrt(Math.max(0, pace * pace - aside * aside));
+  const kept = Math.abs(along) + (straight - Math.abs(along)) * CARRIED;
+  if (Math.abs(along) > 0.3) along = along < 0 ? -kept : kept;
+  // Corners must not make anybody faster
+  const [now, most] = [deterministicMagnitude(along, aside), Math.max(speed, before)];
+  if (now > most) [along, aside] = [(along * most) / now, (aside * most) / now];
+  setWay(motion, along, aside);
+
+  const way = hull.pivot + (1 - hull.pivot) * Math.min(1, share / FULL_RUDDER);
+  const haste = 1 + (FAST_TURN - 1) * share;
+  const side = hull.hasWheels && along < -0.2 ? 1 : -1;
+  const turn = rudder * side * hull.turnRate * way * haste * (isBraking ? HANDBRAKE_TURN : 1);
+  const twist = hull.turnThrust * seconds;
+  motion.spin += Math.max(-twist, Math.min(twist, turn - motion.spin));
+  motion.rotation = normalizeAngle(motion.rotation + motion.spin * seconds);
+}
+
+/** Something was in the way: only this share of the last step was possible. */
+export function bump(motion: Motion, share: number): void {
+  motion.velocityX *= share;
+  motion.velocityY *= share;
+}
+
+const limit = (value: number): number => Math.max(-1, Math.min(1, value));
 
 /** Other players could send anything. Null if it makes no sense. */
 export function sanitizeInput(input: PilotInput): PilotInput | null {
-  const { moveX, moveY, facing, aimX, aimY, sequence, targetId } = input;
+  const { moveX, moveY, throttle, rudder, facing, aimX, aimY, sequence, targetId } = input;
   const dodges = Number.isSafeInteger(input.dodges) ? input.dodges : 0;
-  if (![moveX, moveY, facing, aimX, aimY, sequence].every(Number.isFinite)) return null;
+  const numbers = [moveX, moveY, throttle, rudder, facing, aimX, aimY, sequence];
+  if (!numbers.every(Number.isFinite)) return null;
   const length = deterministicMagnitude(moveX, moveY);
   const share = length > 1 ? 1 / length : 1;
   return {
     moveX: moveX * share,
     moveY: moveY * share,
+    throttle: limit(throttle),
+    rudder: limit(rudder),
+    isBraking: input.isBraking === true,
     facing: normalizeAngle(facing % (Math.PI * 2)),
     isFiring: input.isFiring === true,
     targetId: Number.isInteger(targetId) ? targetId : null,
