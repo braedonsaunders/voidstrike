@@ -31,11 +31,34 @@ export function getBorderColor(haze: number): THREE.Color {
   return new THREE.Color(haze).multiplyScalar(DARKNESS);
 }
 
+/** Billows reach this much further in than the fog as a whole. */
+const BILLOWS = 15;
+
+/** Flat, with a hole where the fog cannot be seen: it would cost as much as everything else. */
+function createFrame(width: number, height: number): THREE.BufferGeometry {
+  const inside = INSIDE + BILLOWS + 1;
+  const columns = [-OUTSIDE, inside, width - inside, width + OUTSIDE];
+  const rows = [-OUTSIDE, inside, height - inside, height + OUTSIDE];
+  const positions = rows.flatMap((z) => columns.flatMap((x) => [x, 0, z]));
+  const indices: number[] = [];
+  for (let row = 0; row < 3; row++) {
+    for (let column = 0; column < 3; column++) {
+      if (row === 1 && column === 1) continue;
+      const corner = row * 4 + column;
+      indices.push(corner, corner + 4, corner + 1, corner + 1, corner + 4, corner + 5);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
 /** Banks of drifting fog that hide where the map ends. */
 export class TSLMapBorderFog {
   public readonly mesh = new THREE.Group();
   private readonly uTime = uniform(0);
-  private readonly geometry: THREE.PlaneGeometry;
+  private readonly geometry: THREE.BufferGeometry;
   private readonly materials: THREE.Material[] = [];
 
   constructor(
@@ -43,14 +66,13 @@ export class TSLMapBorderFog {
     haze: number,
     glow: { color: number; brightness: number }
   ) {
-    this.geometry = new THREE.PlaneGeometry(width + OUTSIDE * 2, height + OUTSIDE * 2);
-    this.geometry.rotateX(-Math.PI / 2);
+    this.geometry = createFrame(width, height);
     const light = new THREE.Color(glow.color).multiplyScalar(glow.brightness * GLOW);
     const color = getBorderColor(haze).add(light);
     for (let sheet = 0; sheet < SHEETS; sheet++) {
       const material = this.createMaterial(width, height, color, sheet);
       const plane = new THREE.Mesh(this.geometry, material);
-      plane.position.set(width / 2, LOWEST_SHEET + sheet * SHEET_DISTANCE, height / 2);
+      plane.position.y = LOWEST_SHEET + sheet * SHEET_DISTANCE;
       plane.renderOrder = 100 + sheet;
       this.materials.push(material);
       this.mesh.add(plane);

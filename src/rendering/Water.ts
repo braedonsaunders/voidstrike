@@ -5,7 +5,6 @@ import {
   cameraViewMatrix,
   float,
   mix,
-  mx_fractal_noise_float,
   mx_worley_noise_float,
   normalize,
   positionWorld,
@@ -20,6 +19,7 @@ import {
 import type { MapData } from '@/data/maps';
 import { elevationToHeight } from '@/data/pathfinding.config';
 import type { BiomeConfig } from './Biomes';
+import { getNoiseTexture } from './effects/noiseTexture';
 import { getEdgeDistances } from './edgeDistances';
 
 /** How far the surface lies above the ground it covers. */
@@ -35,6 +35,10 @@ const CORNERS = [
   [1, 0],
   [1, 1],
 ] as const;
+
+/** Soft noise between about -0.8 and 0.8. */
+const getSwirl = (at: THREE.Node<'vec2'>): THREE.Node<'float'> =>
+  texture(getNoiseTexture(), at).g.sub(0.5).mul(1.6);
 
 const toVec3 = ({ r, g, b }: THREE.Color): THREE.Node<'vec3'> => vec3(r, g, b);
 
@@ -87,7 +91,7 @@ function createWaterMaterial(normals: THREE.Texture, biome: BiomeConfig): THREE.
 
   /** Bands of foam that roll onto the shore and break up on the way. */
   const foam = Fn(() => {
-    const broken = mx_fractal_noise_float(ground.mul(0.9).add(time.mul(0.12)), 3);
+    const broken = getSwirl(ground.div(9).add(time.mul(0.013)));
     const wash = shore.mul(2.6).add(time.mul(0.9)).add(broken.mul(1.8)).sin();
     const band = smoothstep(0.55, 0.95, wash).mul(smoothstep(3.2, 0.6, shore));
     const edge = smoothstep(0.75, 0.1, shore.add(broken.mul(0.5)));
@@ -126,7 +130,7 @@ function createGlowingMaterial(biome: BiomeConfig): THREE.Material {
 
   const heat = Fn(() => {
     const flow = positionWorld.xz.div(isLava ? 5 : 8).add(vec2(time.mul(0.02), time.mul(0.013)));
-    const swirl = mx_fractal_noise_float(flow.mul(0.6).sub(time.mul(0.015)), 3);
+    const swirl = getSwirl(flow.mul(0.075).sub(time.mul(0.002)));
     const cracks = mx_worley_noise_float(flow.add(swirl.mul(0.7)));
     const glow = isLava
       ? smoothstep(0.35, 0.75, cracks).add(smoothstep(0.15, 0.6, swirl).mul(0.8))

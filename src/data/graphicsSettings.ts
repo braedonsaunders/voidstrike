@@ -7,16 +7,17 @@
 
 export type GraphicsPresetName = 'low' | 'medium' | 'high' | 'ultra';
 export type GraphicsQuality = 'off' | 'low' | 'medium' | 'high' | 'ultra';
+/** Temporal builds a sharp image from several frames. Fast only smooths the one it has. */
+export type AntiAliasing = 'off' | 'fast' | 'temporal';
 
 export interface GraphicsSettings {
   /** Share of the width and height that is drawn. Temporal upscaling rebuilds the rest. */
   renderScale: number;
   /** Upper limit for the pixel density of the screen. */
   maxPixelRatio: number;
-  /** Frames per second, or 0 for no limit. */
+  /** Frames per second, 0 for no limit, or `AUTOMATIC_FPS`. */
   maxFPS: number;
-  /** Temporal anti-aliasing and upscaling. */
-  antiAliasing: boolean;
+  antiAliasing: AntiAliasing;
   sharpness: number;
 
   shadows: GraphicsQuality;
@@ -32,6 +33,8 @@ export interface GraphicsSettings {
   /** Distance haze. */
   haze: number;
 
+  /** Fine structure of the ground and what the sky reflects in things. */
+  surfaceDetail: boolean;
   /** Scales the distances at which models switch to simpler versions. */
   detailDistance: number;
   /** Grass and pebbles on the ground, 0-1. */
@@ -45,8 +48,11 @@ export interface GraphicsSettings {
   vignette: number;
 }
 
+/** As many as the machine draws without getting hot. */
+export const AUTOMATIC_FPS = -1;
+
 const COMMON = {
-  maxFPS: 0,
+  maxFPS: AUTOMATIC_FPS,
   exposure: 1,
   saturation: 1,
   contrast: 1,
@@ -55,9 +61,9 @@ const COMMON = {
 export const GRAPHICS_PRESETS: Record<GraphicsPresetName, GraphicsSettings> = {
   low: {
     ...COMMON,
-    renderScale: 0.6,
+    renderScale: 0.62,
     maxPixelRatio: 1,
-    antiAliasing: true,
+    antiAliasing: 'fast',
     sharpness: 0.4,
     shadows: 'low',
     ambientOcclusion: false,
@@ -66,6 +72,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetName, GraphicsSettings> = {
     dynamicLights: 0,
     bloom: 0,
     haze: 1,
+    surfaceDetail: false,
     detailDistance: 0.5,
     groundCover: 0,
     particles: 0.5,
@@ -75,15 +82,16 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetName, GraphicsSettings> = {
     ...COMMON,
     renderScale: 0.67,
     maxPixelRatio: 1.5,
-    antiAliasing: true,
+    antiAliasing: 'temporal',
     sharpness: 0.35,
-    shadows: 'high',
+    shadows: 'medium',
     ambientOcclusion: true,
     globalIllumination: false,
     reflections: false,
-    dynamicLights: 24,
+    dynamicLights: 16,
     bloom: 0.3,
     haze: 1,
+    surfaceDetail: true,
     detailDistance: 1,
     groundCover: 0.75,
     particles: 1,
@@ -93,7 +101,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetName, GraphicsSettings> = {
     ...COMMON,
     renderScale: 0.85,
     maxPixelRatio: 2,
-    antiAliasing: true,
+    antiAliasing: 'temporal',
     sharpness: 0.3,
     shadows: 'ultra',
     ambientOcclusion: true,
@@ -102,6 +110,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetName, GraphicsSettings> = {
     dynamicLights: 48,
     bloom: 0.3,
     haze: 1,
+    surfaceDetail: true,
     detailDistance: 1.6,
     groundCover: 1,
     particles: 1.2,
@@ -111,7 +120,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetName, GraphicsSettings> = {
     ...COMMON,
     renderScale: 1,
     maxPixelRatio: 2,
-    antiAliasing: true,
+    antiAliasing: 'temporal',
     sharpness: 0.25,
     shadows: 'ultra',
     ambientOcclusion: true,
@@ -120,6 +129,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetName, GraphicsSettings> = {
     dynamicLights: 64,
     bloom: 0.35,
     haze: 1,
+    surfaceDetail: true,
     detailDistance: 2,
     groundCover: 1,
     particles: 1.5,
@@ -128,8 +138,8 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetName, GraphicsSettings> = {
 };
 
 export const PRESET_DESCRIPTIONS: Record<GraphicsPresetName, string> = {
-  low: 'For older laptops and phones',
-  medium: 'For most laptops',
+  low: 'For office laptops, stays cool',
+  medium: 'For newer laptops',
   high: 'Light that bounces, for gaming computers and newer Macs',
   ultra: 'Adds reflections and full resolution, for fast graphics cards',
 };

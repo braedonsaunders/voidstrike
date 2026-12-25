@@ -72,7 +72,8 @@ export class ModelBatch {
   constructor(
     private readonly scene: THREE.Object3D,
     private readonly level: ModelLevel,
-    private readonly renderOrder: number
+    private readonly renderOrder: number,
+    private readonly castsShadow = true
   ) {
     this.allocate(START_CAPACITY);
   }
@@ -174,7 +175,7 @@ export class ModelBatch {
   public end(): void {
     for (const mesh of [this.mesh, this.shadow]) {
       mesh.geometry.instanceCount = this.count;
-      mesh.visible = this.count > 0;
+      mesh.visible = this.count > 0 && (mesh === this.mesh || this.castsShadow);
     }
     if (this.motions.size > this.count * 2 + START_CAPACITY) this.forgetAbsent();
     if (this.count === 0) return;

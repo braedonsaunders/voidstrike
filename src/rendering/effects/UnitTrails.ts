@@ -6,6 +6,7 @@ import type { Unit } from '@/engine/components/Unit';
 import type { Velocity } from '@/engine/components/Velocity';
 import type { IEntity, IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import type { SceneLights } from '../SceneLights';
+import { getPilotedId, isSteered, pilotBody } from '@/store/pilotStore';
 import type { Terrain } from '../Terrain';
 import type { Particles } from './Particles';
 import type { ParticleType } from './particleLooks';
@@ -90,12 +91,15 @@ export class UnitTrails {
       if (!trails || !transform || unit.isCloaked) continue;
       // Their engines are off, or belong to another model
       if (getUnitLook(unit).id !== unit.unitId) continue;
-      const { x, y, rotation } = transform;
-      const base = this.terrain.getHeightAt(x, y) + (unit.isFlying ? getAltitude(unit.unitId) : 0);
+      if (pilotBody.isInside && entity.id === getPilotedId()) continue;
+      const isOurs = isSteered(entity.id);
+      const { x, y, rotation } = isOurs ? pilotBody : transform;
+      const altitude = unit.isFlying ? getAltitude(unit.unitId) : 0;
+      const base = this.terrain.getHeightAt(x, y) + altitude + (isOurs ? pilotBody.jump : 0);
       if (camera.position.distanceTo(_point.set(x, base, y)) > MAX_DISTANCE) continue;
 
       const { length, width, height } = getModelSize(unit.unitId);
-      const isMoving = MOVING_STATES.has(unit.state);
+      const isMoving = isOurs ? pilotBody.speed > 0.4 : MOVING_STATES.has(unit.state);
       for (const { type, points, perSecond, scale, isConstant } of trails) {
         if (!isMoving && !isConstant) continue;
         const { particle, direction, spread, color } = LOOKS[type];

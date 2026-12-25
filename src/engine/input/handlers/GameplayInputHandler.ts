@@ -18,6 +18,7 @@ import type {
 } from '../types';
 import { MouseButton } from '../types';
 import { InputManager } from '../InputManager';
+import { getPilotController } from '@/pilot/current';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
 import { getNextLeadingKind } from '@/data/selectionLeader';
@@ -98,6 +99,9 @@ export class GameplayInputHandler implements InputHandler {
         setShowTechTree(!showTechTree);
         return true;
       }
+
+      case 'enter':
+        return getPilotController()?.enter() ?? false;
 
       case 'tab':
         return this.handleNextKind(world, state.modifiers.shift ? -1 : 1);

@@ -9,6 +9,9 @@
  *   effects and markers, laid over it
  *     -> bloom, tone mapping, grading
  *
+ * With fast anti-aliasing there is no temporal filter: everything happens in the lower
+ * resolution, and one pass smooths the edges while it fills the screen.
+ *
  * Everything up to the upscaling runs at `renderScale`, which is where the
  * performance comes from. Effects come after it, because smoke and sparks have no
  * motion that the temporal filter could follow.
@@ -27,6 +30,7 @@ import {
   mix,
   mrt,
   normalView,
+  normalViewGeometry,
   output,
   packNormalToRGB,
   pass,
@@ -47,6 +51,7 @@ import {
   velocityViewZ,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { recurrentDenoise } from 'three/addons/tsl/display/RecurrentDenoiseNode.js';
 import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
@@ -83,6 +88,9 @@ const FILM_SATURATION = 1.22;
 const FILM_CONTRAST = 1.32;
 const MIDDLE_GRAY = 0.42;
 
+/** With air and a sky in it, the picture would be paler than the one from above. */
+const GROUND_GRADE = { exposure: 0.92, saturation: 1.06, contrast: 1.1 };
+
 /** In meters. Reaches from a soldier's boots to the gaps between buildings. */
 const OCCLUSION_RADIUS = 1.6;
 const GLOBAL_ILLUMINATION_RADIUS = 10;
@@ -113,6 +121,7 @@ export class GameRenderPipeline {
   /** What goes into the temporal filter, in the resolution of the passes. */
   private filterInput: THREE.RTTNode | null = null;
   private resolutionShare = 1;
+  private groundView = 0;
   private frame = 0;
   private fogOfWar: FogOfWarPass | null = null;
   /** Stays still while the temporal filter shakes the other one by fractions of a pixel. */
@@ -156,8 +165,16 @@ export class GameRenderPipeline {
     this.fogOfWar?.setVisionTexture(vision);
   }
 
+  /** Colors and mist for somebody who stands on the ground, 0-1. */
+  public setGroundView(amount: number, mist: THREE.Color): void {
+    this.fogOfWar?.setGroundView(amount, mist);
+    if (amount === this.groundView) return;
+    this.groundView = amount;
+    this.applyGrade();
+  }
+
   public render(): void {
-    shiftGrain(this.settings.antiAliasing ? this.frame++ : null);
+    shiftGrain(this.settings.antiAliasing === 'temporal' ? this.frame++ : null);
     this.fogOfWar?.updateCamera(this.camera);
     this.camera.updateMatrixWorld();
     this.steadyCamera.copy(this.camera, false);
@@ -183,8 +200,7 @@ export class GameRenderPipeline {
 
   private disposePasses(): void {
     for (const effect of this.effects) effect.dispose();
-    for (const scenePass of this.passes) scenePass.dispose();
-    this.overlayPass?.dispose();
+    for (const scenePass of new Set([...this.passes, this.overlayPass])) scenePass?.dispose();
     this.overlayPass = null;
     this.filterInput?.dispose();
     this.filterInput = null;
@@ -198,11 +214,17 @@ export class GameRenderPipeline {
     const { settings } = this;
     this.uBloom.value = settings.bloom;
     this.uSharpness.value = settings.sharpness;
-    this.uExposure.value = settings.exposure;
-    this.uSaturation.value = settings.saturation;
-    this.uContrast.value = settings.contrast;
     this.uVignette.value = settings.vignette;
+    this.applyGrade();
     this.updateResolution();
+  }
+
+  private applyGrade(): void {
+    const { exposure, saturation: colors, contrast } = this.settings;
+    const share = this.groundView;
+    this.uExposure.value = exposure * THREE.MathUtils.lerp(1, GROUND_GRADE.exposure, share);
+    this.uSaturation.value = colors * THREE.MathUtils.lerp(1, GROUND_GRADE.saturation, share);
+    this.uContrast.value = contrast * THREE.MathUtils.lerp(1, GROUND_GRADE.contrast, share);
   }
 
   /** Screens with large pixels show every one that is missing, and are quick to fill. */
@@ -234,6 +256,7 @@ export class GameRenderPipeline {
 
   private build(): void {
     const { settings, camera } = this;
+    const isTemporal = settings.antiAliasing === 'temporal';
     const needsPrePass =
       settings.ambientOcclusion || settings.globalIllumination || settings.reflections;
 
@@ -244,7 +267,7 @@ export class GameRenderPipeline {
     const prePass = needsPrePass ? this.createPrePass() : null;
     if (prePass) {
       this.addIndirectLight(beauty, prePass);
-    } else if (settings.antiAliasing) {
+    } else if (isTemporal) {
       beauty.setMRT(mrt({ output, velocity }));
       const motion = beauty.getTexture('velocity');
       motion.type = THREE.HalfFloatType;
@@ -262,7 +285,7 @@ export class GameRenderPipeline {
       image = this.fogOfWar.node;
     }
 
-    if (settings.antiAliasing) {
+    if (isTemporal) {
       // The filter looks up depth and motion pixel by pixel. In another resolution they would
       // be those of other places on the screen
       this.filterInput = rtt(image);
@@ -282,6 +305,8 @@ export class GameRenderPipeline {
     setSceneDepth(surfaces.getTexture('depth'));
     const overlay = pass(this.effectsScene, this.steadyCamera, { samples: 0 });
     this.overlayPass = overlay;
+    // Everything in one go at the lower resolution, and smooth edges on the way to the screen
+    if (settings.antiAliasing === 'fast') this.passes.push(overlay);
     // Its colors already have their opacity applied
     const effects = overlay.getTextureNode();
     image = vec4(vec4(image).rgb.mul(effects.a.oneMinus()).add(effects.rgb), 1);
@@ -293,7 +318,14 @@ export class GameRenderPipeline {
       image = vec4(vec4(source).rgb.add(glow.rgb.mul(this.uBloom)), 1);
     }
 
-    this.pipeline.outputNode = this.grade(image);
+    if (settings.antiAliasing === 'fast') {
+      this.filterInput = rtt(this.grade(image), null, null, { type: THREE.UnsignedByteType });
+      const smooth = fxaa(this.filterInput) as unknown as THREE.Node<'vec4'>;
+      this.pipeline.outputNode = vec4(smooth.rgb, 1);
+    } else {
+      this.pipeline.outputNode = this.grade(image);
+    }
+    this.updateResolution();
     this.pipeline.needsUpdate = true;
   }
 
@@ -301,17 +333,23 @@ export class GameRenderPipeline {
   private createPrePass(): THREE.PassNode {
     const prePass = this.createPass();
     prePass.transparent = false;
-    prePass.setMRT(
-      mrt({
-        output: packNormalToRGB(normalView),
-        surface: vec2(metalness, roughness),
-        velocity: vec3(velocity, velocityViewZ),
-      })
-    );
+    const motion = vec3(velocity, velocityViewZ);
+    if (this.settings.reflections) {
+      prePass.setMRT(
+        mrt({
+          output: packNormalToRGB(normalView),
+          surface: vec2(metalness, roughness),
+          velocity: motion,
+        })
+      );
+      const surface = prePass.getTexture('surface');
+      surface.type = THREE.UnsignedByteType;
+      surface.format = THREE.RGFormat;
+    } else {
+      // Bumps are too small to shade each other, and reading them would cost a lot
+      prePass.setMRT(mrt({ output: packNormalToRGB(normalViewGeometry), velocity: motion }));
+    }
     prePass.getTexture('output').type = THREE.UnsignedByteType;
-    const surface = prePass.getTexture('surface');
-    surface.type = THREE.UnsignedByteType;
-    surface.format = THREE.RGFormat;
     prePass.getTexture('velocity').type = THREE.HalfFloatType;
     return prePass;
   }
@@ -347,9 +385,9 @@ export class GameRenderPipeline {
       const occlusion = ao(depth, normal, camera);
       occlusion.radius.value = OCCLUSION_RADIUS;
       occlusion.scale.value = 1.3;
-      occlusion.samples.value = 12;
+      occlusion.samples.value = 8;
       occlusion.resolutionScale = 0.5;
-      occlusion.useTemporalFiltering = settings.antiAliasing;
+      occlusion.useTemporalFiltering = settings.antiAliasing === 'temporal';
       this.effects.push(occlusion);
       light = builtinAOContext(occlusion.getTextureNode().sample(screenUV).r);
     }

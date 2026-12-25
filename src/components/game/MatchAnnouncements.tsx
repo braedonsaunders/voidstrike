@@ -4,6 +4,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { getWorkerBridge } from '@/engine/workers';
 import { isBattleSimulatorMode, isLocalPlayer, isSpectatorMode } from '@/store/gameSetupStore';
+import { isPiloting, usePilotStore } from '@/store/pilotStore';
 
 type Tone = 'danger' | 'warning' | 'success' | 'info';
 
@@ -61,12 +62,13 @@ export const MatchAnnouncements = memo(function MatchAnnouncements() {
       event: string,
       tone: Tone,
       milliseconds: number,
-      describe: (data: T) => string
+      describe: (data: T) => string | null
     ): void => {
       unsubscribers.push(
         eventBus.on<T>(event, (data) => {
           if (isSpectatorMode() || (data?.playerId && !isLocalPlayer(data.playerId))) return;
-          announce(describe(data), tone, milliseconds);
+          const text = describe(data);
+          if (text !== null) announce(text, tone, milliseconds);
         })
       );
     };
@@ -95,7 +97,10 @@ export const MatchAnnouncements = memo(function MatchAnnouncements() {
     on('warning:lowMinerals', 'warning', 1500, () => 'Not enough minerals');
     on('warning:lowPlasma', 'warning', 1500, () => 'Not enough plasma');
     on('warning:supplyBlocked', 'warning', 2000, () => 'Not enough supply');
-    on<PlayerEvent & { message: string }>('ui:error', 'warning', 2000, ({ message }) => message);
+    on<PlayerEvent & { message: string }>('ui:error', 'warning', 2000, ({ message }) =>
+      // Whoever steers a unit reads it on their own display
+      isPiloting() ? null : message
+    );
     unsubscribers.push(
       eventBus.on('ability:nuke_incoming', () =>
         announce('Nuclear launch detected', 'danger', 5000)
@@ -124,9 +129,16 @@ export const MatchAnnouncements = memo(function MatchAnnouncements() {
     };
   }, []);
 
+  const isInPilotView = usePilotStore(({ phase }) => phase !== 'off');
+
   return (
     <div className="pointer-events-none absolute inset-0 z-20">
-      <div role="status" className="absolute inset-x-0 top-16 flex flex-col items-center gap-2">
+      <div
+        role="status"
+        className={`absolute inset-x-0 flex flex-col items-center gap-2 ${
+          isInPilotView ? 'top-32 scale-75' : 'top-16'
+        }`}
+      >
         {announcements.map(({ id, text, tone, milliseconds }) => (
           <p
             key={id}

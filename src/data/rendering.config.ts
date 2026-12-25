@@ -79,7 +79,13 @@ export const RENDER_ORDER = {
   GROUND_EFFECT: 5,
   /** Scorch marks and impacts */
   GROUND_DECAL: 15,
-  UNIT: 50,
+  /**
+   * Solid things are drawn from front to back, so that nothing is lit that ends up covered:
+   * first what somebody holds in front of their eyes, then units, scenery and the ground.
+   */
+  HANDS: -30,
+  UNIT: -20,
+  SCENERY: -10,
   /** Fire, smoke and tracers */
   GLOW: 90,
   /** Health bars and labels */

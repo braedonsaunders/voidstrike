@@ -2,8 +2,10 @@
 const STEPS = [1, 0.88, 0.77, 0.67, 0.59] as const;
 /** Slower than this is visible. */
 const TOO_SLOW_MS = 1000 / 50;
+/** This much longer than asked for is late. */
+const LATE = 1.15;
 /** Loading, compiling shaders and the first look at everything say nothing about later. */
-const WARM_UP_MS = 12_000;
+const WARM_UP_MS = 6000;
 /** After a change of resolution, for the same reason. */
 const SETTLING_MS = 1500;
 /** Time to judge by. */
@@ -35,8 +37,11 @@ export class AdaptiveResolution {
   /** Whether more is being tried out right now. */
   private isTrying = false;
 
-  /** Call once per frame. Returns the new share when it changes, and null otherwise. */
-  public measure(frameMs: number): number | null {
+  /**
+   * Call once per frame. Returns the new share when it changes, and null otherwise. Frames
+   * are not late if nobody has asked for more of them.
+   */
+  public measure(frameMs: number, frameLimit = 0): number | null {
     if (frameMs > LONGEST_FRAME_MS) return null;
     if (this.waiting > 0) {
       this.waiting -= frameMs;
@@ -50,7 +55,8 @@ export class AdaptiveResolution {
     const elapsed = this.sampled;
     this.frames = [];
     this.sampled = 0;
-    return middle > TOO_SLOW_MS ? this.slowDown() : this.recover(elapsed);
+    const wanted = frameLimit > 0 ? (1000 / frameLimit) * LATE : 0;
+    return middle > Math.max(TOO_SLOW_MS, wanted) ? this.slowDown() : this.recover(elapsed);
   }
 
   /** Start over, because something else about the picture has changed. */

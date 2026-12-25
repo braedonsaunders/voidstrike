@@ -22,7 +22,6 @@ export async function loadGroundTextures(biome: BiomeType): Promise<void> {
   const load = async (name: string): Promise<THREE.Texture> => {
     const texture = await loader.loadAsync(`/textures/ground/${biome}_${name}.ktx2`);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = 8;
     return texture;
   };
   const [color, surface] = await Promise.all([load('color'), load('normal')]);
@@ -30,6 +29,16 @@ export async function loadGroundTextures(biome: BiomeType): Promise<void> {
   loaded?.textures.color.dispose();
   loaded?.textures.surface.dispose();
   loaded = { biome, textures: { color, surface } };
+}
+
+/**
+ * How sharp the ground stays towards the horizon. Has to be set before it is drawn for the
+ * first time.
+ */
+export function setGroundSharpness({ color, surface }: GroundTextures, samples: number): void {
+  for (const texture of [color, surface]) {
+    texture.anisotropy = samples;
+  }
 }
 
 export function getGroundTextures(biome: BiomeType): GroundTextures {

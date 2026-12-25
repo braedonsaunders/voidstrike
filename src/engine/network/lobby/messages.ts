@@ -15,6 +15,7 @@ export interface LobbyState {
   startingResources: StartingResources;
   gameSpeed: GameSpeed;
   fogOfWar: boolean;
+  heroes: boolean;
 }
 
 /** Messages the running match cares about. */

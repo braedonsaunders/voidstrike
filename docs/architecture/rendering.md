@@ -18,6 +18,7 @@ the graphics up again when the graphics card stops responding.
 | `effects/`                                             | Shots, explosions, smoke, marks on the ground               |
 | `TerritoryLayer`                                       | Growth of the Swarm and power fields, painted on the ground |
 | `MapOverlay`                                           | Heights, threats and building sites, painted on the map     |
+| `sky/`                                                 | The sky, for those who stand on the ground                  |
 | `DamageNumbers`                                        | A 2D canvas on top, there only while it is needed           |
 | `tsl/GameRenderPipeline`                               | Turns all of it into the final image                        |
 
@@ -39,8 +40,27 @@ Announcements and the countdown are React components (`MatchAnnouncements`).
 The lens is narrow (`CAMERA.FOV`), as in other strategy games: things look closer and
 hardly get distorted at the edges. Distances for levels of detail take that into account.
 
-`src/data/graphicsSettings.ts` has the settings and presets. `AutoQuality` lowers the
-preset for players who never chose one if the game is slow.
+## Fast enough, and cool enough
+
+`src/data/graphicsSettings.ts` has the settings and presets. Players who never chose one
+get what suits their computer:
+
+- `chooseGraphics` starts with a preset for the graphics card, or with what turned out to be
+  right the last time.
+- `AutoQuality` changes the preset by how busy the graphics card is, not only by the frame
+  rate: a laptop that needs all it has for 60 frames gets hot. It goes easier on built-in
+  graphics and on batteries.
+- `AdaptiveResolution` takes away pixels first, because nobody notices that.
+- `FramePacer` keeps to 60 frames per second (120 where that is easy), 30 while another
+  window is in front, and 30 for the title screen of laptops.
+
+The low preset is another path and not only smaller numbers: no pre-pass, no dynamic lights,
+a plain light from the sky (`SkyLight`), FXAA instead of the temporal filter, and ground
+without bumps. Whatever a preset does not use must not cost anything, so `TerrainMaterial`
+only reads the textures of materials that are there.
+
+Measure on the slowest graphics around. Fast ones hide everything: passes overlap, and
+their clocks change with the load.
 
 ## Models
 

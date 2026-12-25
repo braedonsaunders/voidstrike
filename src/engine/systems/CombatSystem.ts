@@ -25,6 +25,9 @@ import { getProjectileType, DEFAULT_PROJECTILE, isInstantProjectile } from '@/da
 import { SpatialEntityData, SpatialUnitState } from '../core/SpatialGrid';
 import { findBestTarget as findBestTargetShared, isEnemy } from '../combat/TargetAcquisition';
 import { canGetInRange } from '../combat/reach';
+import { getPilotReach, getShotStrength, HERO, RANGE_TOLERANCE } from '@/data/piloting';
+import type { Entity } from '../ecs/Entity';
+import type { PilotInput } from '../pilot/steering';
 import { clamp } from '@/utils/math';
 import { ThrottledCache } from '@/utils/ThrottledCache';
 import { validateEntityAlive } from '@/utils/EntityValidator';
@@ -83,6 +86,8 @@ const ALERT = 3;
 /** How long and how strongly Concussive Shells slow a target. */
 const CONCUSSIVE_SLOW_SECONDS = 1.07;
 const CONCUSSIVE_SLOW_RATIO = 0.5;
+
+const isMelee = (unit: Unit): boolean => unit.projectileType === 'instant_melee';
 
 export class CombatSystem extends System {
   public readonly name = 'CombatSystem';
@@ -634,6 +639,7 @@ export class CombatSystem extends System {
         // Remove from combat-active set
         this.combatActiveUnits.delete(entity.id);
       }
+      if (unit.pilot && unit.state !== 'dead') this.firePiloted(entity, unit, gameTime);
     }
 
     // PERF OPTIMIZATION: Second pass - target acquisition for combat-active units only
@@ -646,6 +652,8 @@ export class CombatSystem extends System {
       const health = attacker.get<Health>('Health');
       if (!transform || !unit || !health || health.isDead()) continue;
       if (unit.state === 'loaded' || unit.state === 'transforming' || unit.isDisabled()) continue;
+      // Whoever steers it decides what to shoot at
+      if (unit.pilot) continue;
 
       // Units that cannot move, such as a deployed Devastator, only engage what they can reach
       const isStationary = unit.isHoldingPosition || !unit.canMoveInCurrentMode();
@@ -1337,6 +1345,138 @@ export class CombatSystem extends System {
     return result?.entityId ?? null;
   }
 
+  // ==================== STEERED IN PERSON ====================
+
+  /** The trigger is somebody's mouse button. All else is as for any other unit. */
+  private firePiloted(entity: Entity, unit: Unit, gameTime: number): void {
+    unit.targetEntityId = null;
+    const { pilot } = unit;
+    if (!pilot?.isFiring || unit.attackDamage <= 0 || !unit.canAttack(gameTime)) return;
+    if (unit.state === 'loaded' || unit.state === 'transforming' || unit.isDisabled()) return;
+    const transform = entity.get<Transform>('Transform');
+    if (!transform) return;
+
+    const target =
+      pilot.targetId === null ? null : this.getPilotTarget(entity, unit, transform, pilot.targetId);
+    if (target) {
+      const radii = this.getRadii(unit, target);
+      const away = this.getDistanceTo(transform, target.id) - radii;
+      this.performAttack(
+        entity.id,
+        unit,
+        transform,
+        target.id,
+        target.get<Health>('Health')!,
+        target.get<Transform>('Transform')!,
+        gameTime,
+        getShotStrength(away, unit.attackRange, isMelee(unit)) * this.getHeroStrength()
+      );
+    } else if (!UNIT_DEFINITIONS[unit.unitId]?.isSuicidal) {
+      this.shootAtNothing(entity, unit, transform, pilot, gameTime);
+    }
+  }
+
+  private getHeroStrength(): number {
+    return this.game.config.heroes ? HERO.damage : 1;
+  }
+
+  /** Who is in the crosshairs, if this unit can hit them from where it is. */
+  private getPilotTarget(
+    entity: Entity,
+    unit: Unit,
+    transform: Transform,
+    targetId: number
+  ): Entity | null {
+    const target = this.world.getEntity(targetId);
+    const own = entity.get<Selectable>('Selectable');
+    const other = target?.get<Selectable>('Selectable');
+    const health = target?.get<Health>('Health');
+    if (!target || target.isDestroyed() || !own || !other || !health || health.isDead())
+      return null;
+    if (!isEnemy(own.playerId, own.teamId, other.playerId, other.teamId)) return null;
+
+    const targetUnit = target.get<Unit>('Unit');
+    if (targetUnit) {
+      if (targetUnit.state === 'loaded' || !targetUnit.isVisibleTo(own.playerId)) return null;
+      if (!unit.canAttackTarget(targetUnit.isFlying, targetUnit.isNaval)) return null;
+    } else if (!unit.canAttackGround) {
+      return null;
+    }
+    const reach = getPilotReach(unit.attackRange, isMelee(unit)) + this.getRadii(unit, target);
+    return this.getDistanceTo(transform, targetId) <= reach + RANGE_TOLERANCE ? target : null;
+  }
+
+  /** What of the distance between two is not between them. */
+  private getRadii(unit: Unit, target: Entity): number {
+    const other = target.get<Unit>('Unit');
+    const own = getCombatRadius(unit.collisionRadius);
+    return own + (other ? getCombatRadius(other.collisionRadius) : 0);
+  }
+
+  /** The shot goes where it was aimed. Only what bursts there can still hurt somebody. */
+  private shootAtNothing(
+    entity: Entity,
+    unit: Unit,
+    transform: Transform,
+    { aimX, aimY }: PilotInput,
+    gameTime: number
+  ): void {
+    unit.lastAttackTime = gameTime;
+    const reach =
+      getPilotReach(unit.attackRange, isMelee(unit)) + getCombatRadius(unit.collisionRadius);
+    const dx = aimX - transform.x;
+    const dy = aimY - transform.y;
+    const away = deterministicMagnitude(dx, dy);
+    const share = away > reach ? reach / away : 1;
+    const x = transform.x + dx * share;
+    const y = transform.y + dy * share;
+    const owner = entity.get<Selectable>('Selectable')?.playerId;
+    const isInstant = isInstantProjectile(unit.projectileType);
+
+    if (!isInstant) {
+      this.game.projectileSystem.spawnProjectile({
+        sourceEntityId: entity.id,
+        sourcePlayerId: owner ?? '',
+        sourceFaction: unit.faction || 'dominion',
+        startX: transform.x,
+        startY: transform.y,
+        startZ: transform.z + (unit.isFlying ? getAltitude(unit.unitId) : 0.5),
+        targetEntityId: null,
+        targetX: x,
+        targetY: y,
+        targetZ: this.game.getTerrainHeightAt(x, y) + 0.3,
+        projectileType: getProjectileType(unit.projectileType) ?? DEFAULT_PROJECTILE,
+        damage: 0,
+        rawDamage: unit.getEffectiveDamage() * this.getHeroStrength(),
+        damageType: unit.damageType,
+        splashRadius: unit.splashRadius,
+        splashFalloff: 0.5,
+      });
+    } else if (unit.splashRadius > 0) {
+      this.applySplashDamage(
+        entity.id,
+        unit,
+        transform,
+        new Transform(x, y),
+        unit.getEffectiveDamage() * this.getHeroStrength(),
+        gameTime
+      );
+    }
+    this.game.eventBus.emit('combat:attack', {
+      attackerId: unit.unitId,
+      attackerEntityId: entity.id,
+      attackerPos: { x: transform.x, y: transform.y },
+      targetPos: { x, y },
+      damage: 0,
+      damageType: unit.damageType,
+      attackerIsFlying: unit.isFlying,
+      targetIsFlying: false,
+      attackerFaction: unit.faction || 'dominion',
+      isMiss: true,
+      isInstant,
+    });
+  }
+
   private performAttack(
     attackerId: number,
     attacker: Unit,
@@ -1344,9 +1484,12 @@ export class CombatSystem extends System {
     targetId: number,
     targetHealth: Health,
     targetTransform: Transform,
-    gameTime: number
+    gameTime: number,
+    /** Share of its damage. */
+    strength = 1
   ): void {
     attacker.lastAttackTime = gameTime;
+    const rawDamage = attacker.getEffectiveDamage() * strength;
 
     // Shooting up a cliff can miss. Flyers have no high ground
     const target = this.world.getEntity(targetId)?.get<Unit>('Unit');
@@ -1383,11 +1526,7 @@ export class CombatSystem extends System {
     const armorReduction = attacker.damageType === 'psionic' ? 0 : targetHealth.getArmor();
 
     // Use deterministic damage calculation with quantization
-    const finalDamage = deterministicDamage(
-      attacker.getEffectiveDamage(),
-      multiplier,
-      armorReduction
-    );
+    const finalDamage = deterministicDamage(rawDamage, multiplier, armorReduction);
 
     // Get target info for events and projectile
     const targetEntity = this.world.getEntity(targetId);
@@ -1426,6 +1565,7 @@ export class CombatSystem extends System {
 
       // Emit damage:dealt for the damage numbers
       this.game.eventBus.emit('damage:dealt', {
+        attackerEntityId: attackerId,
         targetId,
         damage: finalDamage,
         targetPos: { x: targetTransform.x, y: targetTransform.y },
@@ -1466,7 +1606,7 @@ export class CombatSystem extends System {
         targetZ: targetTransform.z + targetZ,
         projectileType,
         damage: finalDamage,
-        rawDamage: attacker.getEffectiveDamage(), // Base damage for splash calculations
+        rawDamage, // Base damage for splash calculations
         damageType: attacker.damageType,
         splashRadius: attacker.splashRadius,
         splashFalloff: 0.5,

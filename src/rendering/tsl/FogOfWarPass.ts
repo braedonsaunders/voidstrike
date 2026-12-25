@@ -15,6 +15,7 @@ import {
   max,
   mix,
   smoothstep,
+  step,
   texture,
   uniform,
   uv,
@@ -31,6 +32,13 @@ const EXPLORED_LIGHT = [0.425, 0.45, 0.5] as const;
 const UNEXPLORED_LIGHT = [0.013, 0.0137, 0.0144] as const;
 /** A hint of the terrain shows through, but nothing that would help the player. */
 const UNEXPLORED_OPACITY = 0.985;
+/** The same for somebody on the ground. */
+const EXPLORED_DESATURATION_GROUND = 0.4;
+const EXPLORED_LIGHT_GROUND = 0.72;
+const MIST_LIGHT = 0.42;
+const MIST_OPACITY = 0.93;
+/** Nothing on a map is this high. The sky is. */
+const SKY_HEIGHT = 45;
 const RIM_COLOR = [0.072, 0.096, 0.12] as const;
 /** High ground is a little clearer, which keeps cliffs readable. */
 const HEIGHT_INFLUENCE = 0.25;
@@ -46,6 +54,8 @@ export interface FogOfWarPass {
   /** Red is explored, alpha is visible. Null shows everything, as for spectators. */
   setVisionTexture: (vision: THREE.Texture | null) => void;
   updateCamera: (camera: THREE.PerspectiveCamera) => void;
+  /** For those who look along the ground, 0-1: what they do not know lies in mist, below a sky. */
+  setGroundView: (amount: number, mist: THREE.Color) => void;
   dispose: () => void;
 }
 
@@ -55,6 +65,8 @@ export function createFogOfWarPass(
   map: { width: number; height: number }
 ): FogOfWarPass {
   const uHasVision = uniform(0);
+  const uGround = uniform(0);
+  const uMist = uniform(new THREE.Vector3());
   const uMapSize = uniform(new THREE.Vector2(map.width, map.height));
   const uGridSize = uniform(new THREE.Vector2(128, 128));
   // The camera's own matrices are jittered for anti-aliasing, which would make edges shimmer
@@ -88,13 +100,23 @@ export function createFogOfWarPass(
     // Wide transitions: hard edges turn into jagged teeth where they cross slopes
     const explored = smoothstep(0.15, 0.85, seen.x).toVar();
     const visible = smoothstep(0.15, 0.85, seen.y).toVar();
+    // Beyond the map is scenery that hides nothing
+    const isBeyond = step(1, max(position.x.sub(0.5).abs(), position.y.sub(0.5).abs()).mul(2));
+    const isSky = smoothstep(SKY_HEIGHT * 0.6, SKY_HEIGHT, world.y);
+    visible.assign(max(visible, max(isBeyond, isSky).mul(uGround)));
     const unexplored = float(1).sub(max(visible, explored));
 
     const gray = vec3(dot(color, vec3(0.299, 0.587, 0.114)));
-    const dimmed = mix(color, gray, EXPLORED_DESATURATION).mul(vec3(...EXPLORED_LIGHT));
+    const dimmed = mix(
+      mix(color, gray, EXPLORED_DESATURATION).mul(vec3(...EXPLORED_LIGHT)),
+      mix(color, gray, EXPLORED_DESATURATION_GROUND).mul(EXPLORED_LIGHT_GROUND),
+      uGround
+    );
     const density = float(1).sub(clamp(world.y.div(MAX_HEIGHT), 0, 1).mul(HEIGHT_INFLUENCE));
     const fogged = mix(color, dimmed, explored.mul(float(1).sub(visible)).mul(density)).toVar();
-    fogged.assign(mix(fogged, vec3(...UNEXPLORED_LIGHT), unexplored.mul(UNEXPLORED_OPACITY)));
+    const nothing = mix(vec3(...UNEXPLORED_LIGHT), uMist.mul(MIST_LIGHT), uGround);
+    const opacity = mix(float(UNEXPLORED_OPACITY), float(MIST_OPACITY), uGround);
+    fogged.assign(mix(fogged, nothing, unexplored.mul(opacity)));
 
     // A faint glow where sight ends
     const edge = visible.mul(float(1).sub(visible)).mul(4);
@@ -102,6 +124,7 @@ export function createFogOfWarPass(
       vec3(...RIM_COLOR)
         .mul(edge)
         .mul(visible)
+        .mul(uGround.oneMinus())
     );
 
     return vec4(mix(color, fogged, uHasVision), 1);
@@ -114,6 +137,10 @@ export function createFogOfWarPass(
       uHasVision.value = vision ? 1 : 0;
       const grid = vision?.image as { width: number; height: number } | undefined;
       if (grid) uGridSize.value.set(grid.width, grid.height);
+    },
+    setGroundView: (amount, mist) => {
+      uGround.value = amount;
+      uMist.value.set(mist.r, mist.g, mist.b);
     },
     updateCamera: (camera) => {
       camera.updateMatrixWorld();

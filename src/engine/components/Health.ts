@@ -23,6 +23,8 @@ export class Health extends Component {
   public lastAttacker: string | null = null;
 
   // Debug: invincibility for god mode
+  /** Share of every blow that gets through. */
+  public damageTaken = 1;
   public isInvincible: boolean = false;
 
   constructor(
@@ -82,7 +84,7 @@ export class Health extends Component {
     this.lastDamageTime = gameTime;
     if (attacker !== null) this.lastAttacker = attacker;
 
-    const damage = Math.max(1, amount);
+    const damage = Math.max(1, amount * this.damageTaken);
 
     // Damage shield first
     if (this.shield > 0) {

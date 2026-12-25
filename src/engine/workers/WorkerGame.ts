@@ -410,8 +410,8 @@ export class WorkerGame extends GameCore {
     this.eventBus.on('combat:attack', (data: CombatAttackEventData) => {
       this.pendingEvents.push({
         type: 'combat:attack',
-        attackerId: data.attackerEntityId,
-        attackerType: data.attackerId || 'unknown',
+        attackerId: data.attackerId || 'unknown',
+        attackerEntityId: data.attackerEntityId,
         attackerPos: data.attackerPos,
         targetPos: data.targetPos,
         targetId: data.targetId,
@@ -421,6 +421,8 @@ export class WorkerGame extends GameCore {
         attackerIsFlying: data.attackerIsFlying ?? false,
         targetIsFlying: data.targetIsFlying ?? false,
         attackerFaction: data.attackerFaction ?? 'dominion',
+        isMiss: data.isMiss,
+        isInstant: data.isInstant,
       });
     });
 
@@ -428,6 +430,7 @@ export class WorkerGame extends GameCore {
     this.eventBus.on('damage:dealt', (data: DamageDealtEventData) => {
       this.pendingEvents.push({
         type: 'damage:dealt',
+        attackerEntityId: data.attackerEntityId,
         targetId: data.targetId,
         damage: data.damage,
         targetPos: data.targetPos,
@@ -445,6 +448,7 @@ export class WorkerGame extends GameCore {
       this.pendingEvents.push({
         type: 'projectile:spawned',
         entityId: data.entityId,
+        sourceEntityId: data.sourceEntityId,
         startPos: data.startPos,
         targetPos: data.targetPos,
         projectileType: data.projectileType,
@@ -883,6 +887,9 @@ export class WorkerGame extends GameCore {
         selectionRadius: selectable.selectionRadius,
         buffs: unit.activeBuffs.size > 0 ? [...unit.activeBuffs.keys()] : undefined,
         healTargetId: unit.healTargetId !== null && unit.isHealing ? unit.healTargetId : undefined,
+        pilot: unit.pilot
+          ? { sequence: unit.pilot.sequence, facing: unit.pilot.facing }
+          : undefined,
         repairTargetId: unit.isRepairing ? (unit.repairTargetId ?? undefined) : undefined,
         passengerCount: this.countPassengers(unit.loadedUnits, playerId),
         timeLeft: this.getTimeLeft(unit),

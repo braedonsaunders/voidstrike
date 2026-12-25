@@ -32,6 +32,7 @@ export interface LobbySyncState {
   displayStartingResources: StartingResources;
   displayGameSpeed: GameSpeed;
   displayFogOfWar: boolean;
+  displayHeroes: boolean;
   displayActivePlayerCount: number;
 
   isGuestMode: boolean;
@@ -56,9 +57,9 @@ export interface LobbySyncState {
 
 /** The settings a guest needs to load the same match as the host. */
 export function getLobbyState(): LobbyState {
-  const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar } =
+  const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar, heroes } =
     useGameSetupStore.getState();
-  return { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar };
+  return { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar, heroes };
 }
 
 let customMap: MapJson | null = null;
@@ -77,7 +78,7 @@ function getCustomMap(id: string): MapJson | null {
 export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): LobbySyncState {
   const router = useRouter();
   const setup = useGameSetupStore();
-  const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar } = setup;
+  const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar, heroes } = setup;
   const { fillOpenSlotWithGuest, removeGuest, setPlayerSlotFaction } = setup;
   const { isHost, lobbyStatus, lobbyCode, lobbyError, guests } = useMultiplayerStore();
 
@@ -101,6 +102,7 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
           startingResources: state.startingResources,
           gameSpeed: state.gameSpeed in GAME_SPEED_VALUES ? state.gameSpeed : 'normal',
           fogOfWar: state.fogOfWar,
+          heroes: state.heroes,
         });
         startGame(slotId);
         router.push('/game');
@@ -134,7 +136,16 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
   useEffect(() => {
     if (lobbyStatus === 'hosting')
       lobbySession.sendLobbyState(getLobbyState(), getCustomMap(selectedMapId));
-  }, [lobbyStatus, guests, playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar]);
+  }, [
+    lobbyStatus,
+    guests,
+    playerSlots,
+    selectedMapId,
+    startingResources,
+    gameSpeed,
+    fogOfWar,
+    heroes,
+  ]);
 
   useEffect(() => {
     if (lobbyStatus !== 'hosting') return;
@@ -175,6 +186,7 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
     displayStartingResources: shown.startingResources,
     displayGameSpeed: shown.gameSpeed,
     displayFogOfWar: shown.fogOfWar,
+    displayHeroes: shown.heroes,
     displayActivePlayerCount: shown.playerSlots.filter(
       ({ type }) => type === 'human' || type === 'ai'
     ).length,
@@ -200,6 +212,6 @@ export function useLobbySync({ playerName, isPublicLobby }: UseLobbyOptions): Lo
 }
 
 function getLobbyStateFrom(setup: LobbyState): LobbyState {
-  const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar } = setup;
-  return { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar };
+  const { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar, heroes } = setup;
+  return { playerSlots, selectedMapId, startingResources, gameSpeed, fogOfWar, heroes };
 }

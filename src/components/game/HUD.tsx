@@ -8,6 +8,8 @@ import { useGameSetupStore } from '@/store/gameSetupStore';
 import { useMultiplayerStore } from '@/store/multiplayerStore';
 import { ConnectionIndicator } from './MultiplayerOverlay';
 import { setEdgeScrollEnabled } from '@/store/cameraStore';
+import { usePilotStore } from '@/store/pilotStore';
+import { PilotHUD } from './pilot/PilotHUD';
 import { ResourcePanel } from './ResourcePanel';
 import { GameConsole } from './console/GameConsole';
 import { FirstSteps } from './FirstSteps';
@@ -112,6 +114,7 @@ export const HUD = memo(function HUD() {
   const isFullscreen = useUIStore((state) => state.isFullscreen);
   const toggleFullscreen = useUIStore((state) => state.toggleFullscreen);
   const setFullscreen = useUIStore((state) => state.setFullscreen);
+  const isPiloting = usePilotStore(({ phase }) => phase !== 'off' && phase !== 'leaving');
   const anyMenuOpen = useUIStore(isAnyMenuOpen);
   const isBattleSimulator = useGameSetupStore((state) => state.isBattleSimulator);
   const isMultiplayer = useMultiplayerStore((state) => state.isMultiplayer);
@@ -143,10 +146,13 @@ export const HUD = memo(function HUD() {
 
   return (
     <div className="pointer-events-none absolute inset-0">
-      <GameConsole />
+      {!isPiloting && <GameConsole />}
+      <PilotHUD />
 
       <div className="absolute inset-x-0 top-0 flex items-start justify-between p-2">
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div
+          className={`pointer-events-auto flex items-center gap-2 ${isPiloting ? 'invisible' : ''}`}
+        >
           <button
             onClick={() => setShowOptionsMenu(true)}
             className="menu-button !px-4 !py-1.5 !text-[13px]"
@@ -165,7 +171,11 @@ export const HUD = memo(function HUD() {
           <IdleWorkerButton />
           <ConnectionIndicator />
         </div>
-        {!isBattleSimulator && <ResourcePanel />}
+        {!isBattleSimulator && (
+          <div className={isPiloting ? 'mr-[4%] mt-[1.6%]' : ''}>
+            <ResourcePanel />
+          </div>
+        )}
       </div>
 
       {showPlayerStatus && (
@@ -174,11 +184,16 @@ export const HUD = memo(function HUD() {
         </div>
       )}
       <div className="pointer-events-auto absolute left-2 top-14 flex flex-col items-start gap-2">
-        {showFirstSteps && !isBattleSimulator && <FirstSteps />}
+        {showFirstSteps && !isBattleSimulator && (
+          // Not taken away, or it would forget what has been done
+          <div hidden={isPiloting}>
+            <FirstSteps />
+          </div>
+        )}
         {activeOverlay !== 'none' && <OverlayLegend overlayType={activeOverlay} />}
       </div>
 
-      {isBattleSimulator && <BattleSimulatorPanel />}
+      {isBattleSimulator && !isPiloting && <BattleSimulatorPanel />}
       <GameMenu />
       <TechTreePanel />
       <KeyboardShortcutsPanel />

@@ -129,6 +129,11 @@ export class GaitPlayer {
     if (attacksPerSecond > 0 && this.bite > 1 / (attacksPerSecond * BITE_SECONDS)) this.bite = 0;
   }
 
+  /** Bites at once, for somebody who does not wait for its turn. */
+  public strike(): void {
+    this.bite = 0;
+  }
+
   /** Step, how much it moves its legs, how far it lunges, and breath. */
   public write(target: Float32Array, offset: number): void {
     target[offset] = this.phase;

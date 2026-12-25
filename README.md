@@ -38,12 +38,15 @@ VOIDSTRIKE is a browser-native sci-fi RTS built to feel bigger than the browser 
 ## What is in it
 
 - Seven maps, one of them at sea, from duels to eight players, against friends or four levels of AI
+- Jump into any unit and fight in first person, in the middle of the same match
 - War on land, in the air and at sea, with docks, submarines and landing craft
 - Three races that build, fight and survive in different ways, with 50 units and 42 buildings
 - Research, walls and gates, and aircraft up to flagships
 - Multiplayer with a four-letter code or from the public list
 - A 3D map editor that checks and repairs maps, with an optional AI assistant
 - A battle simulator to try out armies
+
+<img src="docs/screenshot5.webp" alt="A battle through the eyes of a soldier" width="900" />
 
 ## Technical Achievements
 

@@ -39,6 +39,7 @@ import { useRef, useEffect, useMemo } from 'react';
 import { RenderStateWorldAdapter } from '@/engine/workers';
 import { useGameStore, type GameState } from '@/store/gameStore';
 import { getPlayedRaces, useGameSetupStore } from '@/store/gameSetupStore';
+import { isPiloting, usePilotStore } from '@/store/pilotStore';
 import { InputManager, type InputContext } from '@/engine/input';
 import { SelectionBox } from './SelectionBox';
 import { useHover } from './hooks/useHover';
@@ -64,6 +65,7 @@ const QUIET_DOWNLOADS = 2;
 
 /** Which part of the input code is in charge, for what the player is about to do. */
 function getInputContext(state: GameState): InputContext {
+  if (isPiloting()) return 'pilot';
   if (state.isWallPlacementMode) return 'wall';
   if (state.isLandingMode) return 'landing';
   if (state.isBuilding) return 'building';
@@ -249,7 +251,11 @@ export function WebGPUGameCanvas() {
   // Right away and not with the next picture: the click often follows the key within one frame
   useEffect(() => {
     syncInputContext();
-    return useGameStore.subscribe(syncInputContext);
+    const unsubscribe = [
+      useGameStore.subscribe(syncInputContext),
+      usePilotStore.subscribe(syncInputContext),
+    ];
+    return () => unsubscribe.forEach((stop) => stop());
   }, []);
 
   // Placement previews

@@ -556,7 +556,8 @@ export class InputManager {
    * frame, so that blueprints stay under it.
    */
   public followView(): void {
-    if (!this.camera) return;
+    const handler = this.handlers.get(this.currentContext);
+    if (!this.camera || !handler?.onMouseMove) return;
     const view = this.camera.camera.matrixWorld.elements.join();
     if (view === this.viewAtPointer) return;
     this.viewAtPointer = view;
@@ -570,8 +571,7 @@ export class InputManager {
       position: { x, y },
       worldPosition: this.containerToWorld(x, y),
     };
-    const handler = this.handlers.get(this.currentContext);
-    handler?.onMouseMove?.(event, this.getInputState(), this.getDependencies());
+    handler.onMouseMove(event, this.getInputState(), this.getDependencies());
   }
 
   private handleMouseUp(e: MouseEvent): void {

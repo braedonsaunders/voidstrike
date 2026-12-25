@@ -253,6 +253,10 @@ export class AbilitySystem extends System {
       distance(transform.x, transform.y, position.x, position.y) >
         definition.range + RANGE_TOLERANCE + this.getTargetRadius(cast.targetEntityId)
     ) {
+      if (unit?.pilot) {
+        this.reportError(caster, 'Out of range');
+        return;
+      }
       if (!unit || !unit.canMoveInCurrentMode()) return;
       if (!this.pendingCasts.has(caster.id) || unit.state !== 'moving') {
         unit.setMoveTarget(position.x, position.y);
@@ -896,16 +900,17 @@ export class AbilitySystem extends System {
       targetIsFlying: target.get<Unit>('Unit')?.isFlying ?? false,
       attackerFaction: unit?.faction ?? 'dominion',
     });
-    this.dealDamage(target, damage, this.getOwner(caster));
+    this.dealDamage(target, damage, this.getOwner(caster), caster.id);
   }
 
-  private dealDamage(target: Entity, amount: number, attacker: string): void {
+  private dealDamage(target: Entity, amount: number, attacker: string, attackerId?: number): void {
     const health = target.get<Health>('Health');
     if (!health || health.isDead()) return;
     health.applyDamageRaw(amount, this.game.getGameTime(), attacker);
 
     const unit = target.get<Unit>('Unit');
     this.game.eventBus.emit('damage:dealt', {
+      attackerEntityId: attackerId,
       targetId: target.id,
       damage: amount,
       targetPos: this.getPosition(target),

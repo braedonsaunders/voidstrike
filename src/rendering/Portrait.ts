@@ -99,7 +99,7 @@ export class Portrait {
       smoothstep(0.05, 0.6, fromCenter)
     );
     this.backdrop = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
-    this.backdrop.renderOrder = -1;
+    this.backdrop.renderOrder = -100;
     this.camera.add(this.backdrop);
     this.scene.add(this.camera);
 

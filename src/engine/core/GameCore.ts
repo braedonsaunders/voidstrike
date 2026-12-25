@@ -50,6 +50,8 @@ export interface GameConfig {
   aiEnabled: boolean;
   aiDifficulty: 'easy' | 'medium' | 'hard' | 'insane';
   fogOfWar: boolean;
+  /** Units that somebody steers in person are stronger than the others. */
+  heroes: boolean;
   /** End the match when one alliance remains. Off for sandbox modes. */
   victoryConditions: boolean;
 }
@@ -63,6 +65,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   aiEnabled: true,
   aiDifficulty: 'medium',
   fogOfWar: true,
+  heroes: false,
   victoryConditions: true,
 };
 

@@ -148,6 +148,7 @@ export function useWorkerBridge({ map }: UseWorkerBridgeProps): UseWorkerBridgeR
           aiEnabled: true,
           aiDifficulty: 'medium',
           fogOfWar: setup.fogOfWar,
+          heroes: setup.heroes,
           victoryConditions: !setup.isBattleSimulator,
         };
         const bridge = WorkerBridge.getInstance({

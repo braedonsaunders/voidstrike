@@ -60,6 +60,50 @@
         "url": "/audio/ui/go.mp3",
         "volume": 0.8,
         "priority": "CRITICAL"
+      },
+      "pilot_enter_dominion": {
+        "url": "/audio/pilot/enter_dominion.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "priority": "CRITICAL"
+      },
+      "pilot_enter_synthesis": {
+        "url": "/audio/pilot/enter_synthesis.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "priority": "CRITICAL"
+      },
+      "pilot_enter_swarm": {
+        "url": "/audio/pilot/enter_swarm.mp3",
+        "race": "swarm",
+        "volume": 0.5,
+        "priority": "CRITICAL"
+      },
+      "pilot_leave": {
+        "url": "/audio/pilot/leave.mp3",
+        "volume": 0.4,
+        "priority": "CRITICAL"
+      },
+      "pilot_hit": {
+        "url": "/audio/pilot/hit.mp3",
+        "volume": 0.32,
+        "cooldown": 45,
+        "maxInstances": 4,
+        "priority": "CRITICAL"
+      },
+      "pilot_kill": {
+        "url": "/audio/pilot/kill.mp3",
+        "volume": 0.55,
+        "cooldown": 60,
+        "maxInstances": 3,
+        "priority": "CRITICAL"
+      },
+      "pilot_streak": {
+        "url": "/audio/pilot/streak.mp3",
+        "volume": 0.5,
+        "cooldown": 300,
+        "maxInstances": 2,
+        "priority": "CRITICAL"
       }
     },
     "alert": {
@@ -1916,6 +1960,107 @@
         "priority": "HIGH",
         "maxDistance": 190,
         "clusterRadius": 10
+      },
+      "pilot_step_boots": {
+        "url": [
+          "/audio/pilot/step_boots1.mp3",
+          "/audio/pilot/step_boots2.mp3",
+          "/audio/pilot/step_boots3.mp3",
+          "/audio/pilot/step_boots4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.3,
+        "pitch": 0.08,
+        "spatial": true,
+        "maxInstances": 4,
+        "cooldown": 90,
+        "priority": "NORMAL",
+        "maxDistance": 60
+      },
+      "pilot_step_synth": {
+        "url": [
+          "/audio/pilot/step_synth1.mp3",
+          "/audio/pilot/step_synth2.mp3",
+          "/audio/pilot/step_synth3.mp3",
+          "/audio/pilot/step_synth4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.26,
+        "pitch": 0.08,
+        "spatial": true,
+        "maxInstances": 4,
+        "cooldown": 90,
+        "priority": "NORMAL",
+        "maxDistance": 60
+      },
+      "pilot_step_claws": {
+        "url": [
+          "/audio/pilot/step_claws1.mp3",
+          "/audio/pilot/step_claws2.mp3",
+          "/audio/pilot/step_claws3.mp3",
+          "/audio/pilot/step_claws4.mp3"
+        ],
+        "race": "swarm",
+        "volume": 0.3,
+        "pitch": 0.08,
+        "spatial": true,
+        "maxInstances": 4,
+        "cooldown": 90,
+        "priority": "NORMAL",
+        "maxDistance": 60
+      },
+      "pilot_step_mech": {
+        "url": [
+          "/audio/pilot/step_mech1.mp3",
+          "/audio/pilot/step_mech2.mp3",
+          "/audio/pilot/step_mech3.mp3"
+        ],
+        "volume": 0.5,
+        "pitch": 0.08,
+        "spatial": true,
+        "maxInstances": 4,
+        "cooldown": 90,
+        "priority": "NORMAL",
+        "maxDistance": 60
+      },
+      "pilot_step_beast": {
+        "url": [
+          "/audio/pilot/step_beast1.mp3",
+          "/audio/pilot/step_beast2.mp3"
+        ],
+        "volume": 0.55,
+        "pitch": 0.08,
+        "spatial": true,
+        "maxInstances": 4,
+        "cooldown": 90,
+        "priority": "NORMAL",
+        "maxDistance": 60
+      },
+      "pilot_swing": {
+        "url": [
+          "/audio/pilot/swing1.mp3",
+          "/audio/pilot/swing2.mp3",
+          "/audio/pilot/swing3.mp3"
+        ],
+        "volume": 0.4,
+        "pitch": 0.08,
+        "spatial": true,
+        "maxInstances": 2,
+        "cooldown": 80,
+        "priority": "HIGH",
+        "maxDistance": 60
+      },
+      "pilot_hurt": {
+        "url": [
+          "/audio/pilot/hurt1.mp3",
+          "/audio/pilot/hurt2.mp3",
+          "/audio/pilot/hurt3.mp3"
+        ],
+        "volume": 0.5,
+        "pitch": 0.06,
+        "maxInstances": 3,
+        "cooldown": 110,
+        "priority": "HIGH"
       }
     },
     "unit": {

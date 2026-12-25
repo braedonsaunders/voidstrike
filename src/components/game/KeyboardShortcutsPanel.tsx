@@ -59,6 +59,19 @@ const SHORTCUTS: ShortcutCategory[] = [
     ],
   },
   {
+    name: 'First person',
+    shortcuts: [
+      { key: 'Enter', description: 'Take control of the selected unit, and leave it again' },
+      { key: 'W A S D, mouse', description: 'Move, look and fire' },
+      { key: 'Right button', description: 'Zoom' },
+      { key: 'Space, Shift', description: 'Jump. Aircraft: up and down' },
+      { key: '1-9', description: 'Abilities, at whatever is in the crosshairs' },
+      { key: 'E', description: 'Gather, repair, build or get in' },
+      { key: 'F / G', description: 'Units nearby attack there, or follow you' },
+      { key: 'V / Tab', description: 'View from behind, next unit' },
+    ],
+  },
+  {
     name: 'Views',
     shortcuts: [
       { key: 'Alt + A', description: 'Hold to see attack ranges' },

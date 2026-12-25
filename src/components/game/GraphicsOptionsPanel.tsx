@@ -4,9 +4,11 @@ import { ChevronRight } from 'lucide-react';
 import React, { memo } from 'react';
 import { useUIStore } from '@/store/uiStore';
 import {
+  AUTOMATIC_FPS,
   findPreset,
   GRAPHICS_PRESETS,
   PRESET_DESCRIPTIONS,
+  type AntiAliasing,
   type GraphicsPresetName,
   type GraphicsQuality,
   type GraphicsSettings,
@@ -29,10 +31,17 @@ const SHADOW_OPTIONS: { value: GraphicsQuality; label: string }[] = [
 ];
 
 const FRAME_RATE_OPTIONS = [
-  { value: 0, label: 'No limit' },
+  { value: AUTOMATIC_FPS, label: 'Auto' },
+  { value: 30, label: '30' },
   { value: 60, label: '60' },
   { value: 120, label: '120' },
-  { value: 144, label: '144' },
+  { value: 0, label: 'No limit' },
+];
+
+const EDGE_OPTIONS: { value: AntiAliasing; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'fast', label: 'Fast' },
+  { value: 'temporal', label: 'Best' },
 ];
 
 function Choice<T extends string | number>({
@@ -198,10 +207,11 @@ export const GraphicsOptionsPanel = memo(function GraphicsOptionsPanel() {
           step={0.25}
           format={(value) => `${value}x`}
         />
-        <Toggle
-          setting="antiAliasing"
-          label="Smooth edges and upscaling"
-          hint="Rebuilds a full-size image from the last few frames"
+        <Choice
+          label="Smooth edges"
+          options={EDGE_OPTIONS}
+          value={settings.antiAliasing}
+          onChange={(antiAliasing) => setGraphicsSettings({ antiAliasing })}
         />
         <Slider setting="sharpness" label="Sharpness" min={0} max={1} />
         <Choice
@@ -239,6 +249,7 @@ export const GraphicsOptionsPanel = memo(function GraphicsOptionsPanel() {
       </Section>
 
       <Section title="Detail">
+        <Toggle setting="surfaceDetail" label="Fine ground and sky light" />
         <Slider setting="detailDistance" label="Model detail" min={0.25} max={3} step={0.25} />
         <Slider setting="groundCover" label="Grass and pebbles" min={0} max={1} />
         <Slider setting="particles" label="Smoke, sparks and weather" min={0} max={2} step={0.1} />

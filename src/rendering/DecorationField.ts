@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { MapData } from '@/data/maps';
 import { getModelSize, MODELS } from '@/data/models';
+import { RENDER_ORDER } from '@/data/rendering.config';
 import { getMagnification } from './models/LodSelector';
 import { getModel, type DetailLevel, type ModelLevel } from './models/ModelLibrary';
 import { FADE_ATTRIBUTE } from './models/ModelMaterial';
@@ -12,6 +13,8 @@ import { TreeCover, type GroundPoints } from './TreeCover';
 const CHUNK_SIZE = 32;
 /** Distances from the camera up to which the two better versions are used. */
 const DETAIL_LIMITS = [14, 55] as const;
+/** From here on it does not matter what is drawn first. In meters. */
+const FARTHEST = 400;
 /** The map's edge is densely overgrown, far away and always in the dark. */
 const BORDER_MARGIN = 15;
 
@@ -123,8 +126,14 @@ export class DecorationField {
       const level: DetailLevel =
         distance > DETAIL_LIMITS[1] ? 2 : chunk.isBorder || distance > DETAIL_LIMITS[0] ? 1 : 0;
       chunk.levels[level] ??= this.createMeshes(chunk, level);
-      chunk.levels.forEach((mesh, index) => {
-        if (mesh) mesh.visible = index === level;
+      chunk.levels.forEach((group, index) => {
+        if (!group) return;
+        group.visible = index === level;
+        // They all sit at the same place for the renderer, which could not sort them by itself
+        if (group.visible) {
+          const order = RENDER_ORDER.SCENERY + Math.min(1, distance / FARTHEST);
+          for (const mesh of group.children) mesh.renderOrder = order;
+        }
       });
     }
   }

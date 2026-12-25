@@ -1,4 +1,5 @@
 import type { NavPoint } from '../../pathfinding/NavMeshSurface';
+import type { PilotInput } from '../../pilot/steering';
 /* eslint-disable react/no-direct-mutation-state -- this.state is game state (UnitState), not React state */
 /**
  * Unit Core
@@ -39,6 +40,9 @@ export class UnitCore extends Component {
    * buildings until it reaches this point.
    */
   public escapePoint: { x: number; y: number } | null = null;
+
+  /** What a player who steers this unit in person wants, or null for all others. */
+  public pilot: PilotInput | null = null;
 
   // Collision
   public collisionRadius: number;

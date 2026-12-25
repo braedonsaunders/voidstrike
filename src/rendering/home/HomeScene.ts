@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import type { GraphicsSettings } from '@/data/graphicsSettings';
 import { EventBus } from '@/engine/core/EventBus';
+import { isOnBattery } from '../battery';
+import { FramePacer } from '../FramePacer';
 import { AdaptiveResolution } from '../AdaptiveResolution';
 import { BuildingRenderer } from '../BuildingRenderer';
 import { CombatEffects } from '../effects/CombatEffects';
@@ -12,9 +14,11 @@ import { EnvironmentManager } from '../EnvironmentManager';
 import { updateModelTime } from '../models/ModelMaterial';
 import { GameRenderPipeline } from '../tsl/GameRenderPipeline';
 import { createWebGPURenderer } from '../tsl/WebGPURenderer';
+import { SkyPicture } from '../sky/SkyPicture';
 import { UnitRenderer } from '../UnitRenderer';
-import { createSky } from './createSky';
+
 import { createHomeMap, RIDGE_Y } from './homeMap';
+import { paintDusk } from './paintDusk';
 import { Stage } from './Stage';
 
 export const HOME_BIOME = 'volcanic';
@@ -35,8 +39,14 @@ const DRIFT = 1.1;
 const PARALLAX = 1.5;
 const MOUSE_SECONDS = 0.9;
 const MAX_FPS = 60;
+/** Where the menu should not be what makes a laptop warm. */
+const CALM_FPS = 30;
 /** Behind a menu, more than this is not worth the electricity. */
 const MAX_PIXEL_RATIO = 1.5;
+
+/** What can be seen of the sky on the widest screens, and how finely it is painted. */
+const SKY_WINDOW = { aside: 0.95, facing: 0.27, lowest: -0.08, highest: 0.62 };
+const SKY_SIZE = [2560, 940] as const;
 
 const HAZE = 0xa04a26;
 const SUN: [number, number, number] = [-0.75, 0.24, -0.62];
@@ -51,7 +61,9 @@ export class HomeScene {
   private readonly lag = new THREE.Vector2();
   private readonly focus = new THREE.Vector3();
   private readonly resolution = new AdaptiveResolution();
+  private readonly pacer = new FramePacer();
   private readonly stage: Stage;
+  private readonly sky: SkyPicture;
   private readonly parts: {
     environment: EnvironmentManager;
     units: UnitRenderer;
@@ -72,14 +84,19 @@ export class HomeScene {
     canvas: HTMLCanvasElement,
     settings: GraphicsSettings
   ): Promise<HomeScene> {
-    const { renderer } = await createWebGPURenderer({ canvas, onDeviceLost: () => undefined });
-    return new HomeScene(canvas, renderer, settings);
+    const { renderer, gpuInfo } = await createWebGPURenderer({
+      canvas,
+      hasDynamicLights: settings.dynamicLights > 0,
+      onDeviceLost: () => undefined,
+    });
+    return new HomeScene(canvas, renderer, settings, gpuInfo.isIntegrated);
   }
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly renderer: THREE.WebGPURenderer,
-    private readonly settings: GraphicsSettings
+    private readonly settings: GraphicsSettings,
+    private readonly isFrugal: boolean
   ) {
     const { scene, eventBus } = this;
     // Pebbles are made to be seen from above
@@ -122,7 +139,15 @@ export class HomeScene {
     environment.removeBorder();
     const haze = new THREE.Color(HAZE);
     scene.background = haze;
-    scene.add(createSky(new THREE.Vector3(...SUN).normalize(), haze));
+    const sun = new THREE.Vector3(...SUN).normalize();
+    this.sky = new SkyPicture(
+      renderer,
+      (direction) => paintDusk(direction, sun, haze),
+      SKY_SIZE,
+      SKY_WINDOW
+    );
+    this.sky.render();
+    scene.add(this.sky.mesh);
     this.focus.copy(FOCUS).setY(getHeightAt(FOCUS.x, FOCUS.z) + 2.6);
 
     this.resize();
@@ -169,8 +194,10 @@ export class HomeScene {
   private readonly draw = (now: number): void => {
     this.frameId = requestAnimationFrame(this.draw);
     // A menu does not need more, and the fans will be grateful
-    if (now - this.lastFrame < 1000 / MAX_FPS - 1) return;
-    const share = this.resolution.measure(now - this.lastFrame);
+    const isCalm = this.isFrugal || isOnBattery() || !document.hasFocus();
+    const limit = isCalm ? CALM_FPS : MAX_FPS;
+    if (!this.pacer.isDue(now, limit)) return;
+    const share = this.resolution.measure(now - this.lastFrame, limit);
     if (share !== null) this.parts.pipeline.setResolutionShare(share);
     const deltaSeconds = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
@@ -213,6 +240,7 @@ export class HomeScene {
     document.removeEventListener('visibilitychange', this.handleVisibility);
     const { environment, ...others } = this.parts;
     for (const part of Object.values(others)) if ('dispose' in part) part.dispose();
+    this.sky.dispose();
     environment.dispose();
     this.renderer.dispose();
     this.canvas.width = this.canvas.height = 1;

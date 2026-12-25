@@ -14,6 +14,9 @@ import {
 } from 'three/tsl';
 import type { BiomeLight } from './Biomes';
 
+const SIMPLE_GRAY = 0.6;
+const SIMPLE_STRENGTH = 1.75;
+
 const toVec3 = ({ r, g, b }: THREE.Color): THREE.Node<'vec3'> => vec3(r, g, b);
 
 /**
@@ -24,8 +27,14 @@ const toVec3 = ({ r, g, b }: THREE.Color): THREE.Node<'vec3'> => vec3(r, g, b);
  */
 export class SkyLight {
   private readonly target: THREE.RenderTarget;
+  /** Takes the place of the painted sky where that would cost too much. */
+  private readonly simple: THREE.HemisphereLight;
 
-  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, light: BiomeLight) {
+  constructor(
+    renderer: THREE.WebGPURenderer,
+    private readonly scene: THREE.Scene,
+    light: BiomeLight
+  ) {
     const sunDirection = vec3(...new THREE.Vector3(...light.sunDirection).normalize().toArray());
     const zenith = toVec3(new THREE.Color(light.skyColor));
     const horizon = toVec3(new THREE.Color(light.horizonColor));
@@ -58,11 +67,34 @@ export class SkyLight {
     dome.geometry.dispose();
     material.dispose();
 
-    scene.environment = this.target.texture;
     scene.environmentIntensity = light.skyIntensity;
+    // Measured to look the same on the ground, without anything to be reflected
+    const overhead = new THREE.Color(light.horizonColor).lerp(new THREE.Color(light.skyColor), 0.5);
+    const { r, g, b } = overhead;
+    const gray = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    overhead.lerp(new THREE.Color(gray, gray, gray), SIMPLE_GRAY);
+    this.simple = new THREE.HemisphereLight(
+      overhead,
+      light.groundColor,
+      light.skyIntensity * SIMPLE_STRENGTH
+    );
+    this.setDetail(true);
+  }
+
+  public setDetail(isFull: boolean): void {
+    this.scene.environment = isFull ? this.target.texture : null;
+    if (isFull) this.simple.removeFromParent();
+    else this.scene.add(this.simple);
+  }
+
+  /** For what is drawn somewhere else in the same light. */
+  public get texture(): THREE.Texture {
+    return this.target.texture;
   }
 
   public dispose(): void {
+    this.simple.removeFromParent();
+    this.simple.dispose();
     this.target.dispose();
   }
 }

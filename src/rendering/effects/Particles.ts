@@ -218,6 +218,9 @@ export class Particles {
   }
 }
 
+/** Size of a particle as a share of how far away it is. */
+const LARGEST = 0.42;
+
 function createMaterial(buffer: RingBuffer, sunDirection: THREE.Vector3): THREE.Material {
   const [birth, motion, body, start, end, extra] = buffer.slots;
   const age = buffer.uTime.sub(birth.w).toVar();
@@ -244,6 +247,9 @@ function createMaterial(buffer: RingBuffer, sunDirection: THREE.Vector3): THREE.
 
     // Quick at first, like anything that expands into air
     const size = mix(body.x, body.y, sqrt(progress.clamp(0, 1))).toVar();
+    // For those who stand next to it, no single spark may fill the view
+    const away = cameraPosition.sub(center).length();
+    size.assign(size.min(away.mul(LARGEST)));
     const corner = positionGeometry.xy;
 
     const angle = end.w

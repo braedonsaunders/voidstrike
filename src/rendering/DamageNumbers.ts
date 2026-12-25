@@ -1,6 +1,7 @@
 import { DEFAULT_ALTITUDE, getAltitude, getModelSize } from '@/data/models';
 import type { EventBus } from '@/engine/core/EventBus';
 import { getPlayerColor } from '@/store/gameSetupStore';
+import { getPilotedId, isPiloting } from '@/store/pilotStore';
 import { getDisplayFont } from '@/utils/fonts';
 import type { RTSCamera } from './Camera';
 
@@ -30,6 +31,7 @@ interface FloatingText {
 }
 
 interface DamageEvent {
+  attackerEntityId?: number;
   targetId: number;
   damage: number;
   targetPos: { x: number; y: number };
@@ -76,6 +78,8 @@ export class DamageNumbers {
   }
 
   private addDamage(event: DamageEvent): void {
+    // In the middle of a battle, everybody else's would be in the way
+    if (isPiloting() && event.attackerEntityId !== getPilotedId()) return;
     const { targetId, targetPos, targetUnitType, targetPlayerId = 'unknown' } = event;
     const previous = this.texts.get(targetId);
     const isSameFight = previous !== undefined && previous.age < MERGE_SECONDS;

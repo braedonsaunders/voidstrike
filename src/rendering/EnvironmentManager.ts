@@ -4,13 +4,28 @@ import type { GraphicsSettings } from '@/data/graphicsSettings';
 import { BIOMES, type BiomeConfig } from './Biomes';
 import { DecorationField } from './DecorationField';
 import { GroundCover } from './GroundCover';
+import { getGroundTextures, setGroundSharpness } from './groundTextures';
 import { SceneLights } from './SceneLights';
+import { paintSky } from './sky/paintSky';
+import { SKIES } from './sky/skyLooks';
+import { SkyPicture } from './sky/SkyPicture';
 import { SkyLight } from './SkyLight';
 import { Sun, type ViewBounds } from './Sun';
 import { Terrain } from './Terrain';
 import { getBorderColor, TSLMapBorderFog } from './tsl/MapBorderFog';
 import { Water } from './Water';
 import { Weather } from './Weather';
+
+const SKY_SIZE = [4096, 1024] as const;
+/** In meters. Whoever stands on the ground sees much further than from above. */
+const GROUND_HAZE = { near: 55, far: 460 };
+/** How many times as far as usual one can see where there is no haze. */
+const CLEAR_AIR = 6;
+/** The dark around the map goes away at this share of the way down. */
+const BORDER_UNTIL = 0.35;
+
+const NOBODY: readonly number[] = [];
+const _haze = new THREE.Color();
 
 /** Draw commands that use a resource can still be on their way when it is removed. */
 const DISPOSE_DELAY_MS = 100;
@@ -33,10 +48,16 @@ export class EnvironmentManager {
   private readonly groundCover: GroundCover;
   private readonly borderFog: TSLMapBorderFog;
   private detailDistance = 1;
+  /** Only for those who stand on the ground. Nobody else ever sees it. */
+  private skyPicture: SkyPicture | null = null;
+  private groundView = 0;
+  private hazeAmount = 1;
+  /** Always the same one, because every material is made for the one it has seen. */
+  private readonly fog = new THREE.Fog(0xffffff);
 
   constructor(
     private readonly scene: THREE.Scene,
-    renderer: THREE.WebGPURenderer,
+    private readonly renderer: THREE.WebGPURenderer,
     private readonly map: MapData,
     settings: GraphicsSettings,
     /** Another time of day than usual. */
@@ -50,6 +71,7 @@ export class EnvironmentManager {
     this.sky = new SkyLight(renderer, scene, this.biome.light);
     this.lights = new SceneLights(scene, settings.dynamicLights);
 
+    setGroundSharpness(getGroundTextures(map.biome ?? 'grassland'), settings.surfaceDetail ? 8 : 2);
     this.terrain = new Terrain({ mapData: map });
     this.water = new Water(map, this.biome);
     this.groundCover = new GroundCover(scene, map, this.terrain);
@@ -70,6 +92,8 @@ export class EnvironmentManager {
 
   public applySettings(settings: GraphicsSettings): void {
     this.sun.setShadowQuality(settings.shadows);
+    this.sky.setDetail(settings.surfaceDetail);
+    this.terrain.setDetail(settings.surfaceDetail);
     this.lights.setMaxLights(settings.dynamicLights);
     this.weather?.setAmount(settings.particles);
     this.groundCover.setAmount(settings.groundCover);
@@ -90,7 +114,9 @@ export class EnvironmentManager {
     this.weather?.update(focus);
     this.groundCover.update(focus);
     this.borderFog.update(gameTime);
-    this.decorations.update(deltaSeconds, camera, this.detailDistance, this.unitsOnGround);
+    // Nobody hides behind a tree from somebody who stands next to it
+    const hidden = this.groundView > 0 ? NOBODY : this.unitsOnGround;
+    this.decorations.update(deltaSeconds, camera, this.detailDistance, hidden);
   }
 
   /** Trees fade in front of these, given as x and y of one after the other. */
@@ -103,21 +129,73 @@ export class EnvironmentManager {
     this.borderFog.mesh.removeFromParent();
   }
 
+  /** Everything around that metal reflects. */
+  public getSkyTexture(): THREE.Texture {
+    return this.sky.texture;
+  }
+
   public getSunDirection(): THREE.Vector3 {
     return this.sun.getDirection();
   }
 
-  private setHaze(amount: number): void {
-    if (amount === 0) {
-      this.scene.fog = null;
-      return;
+  /**
+   * How far down somebody looks along the ground instead of down on it, 0-1. That takes a
+   * sky and other air.
+   */
+  public setGroundView(amount: number): void {
+    if (amount === this.groundView) return;
+    const wasOnGround = this.groundView > 0;
+    this.groundView = amount;
+    const isOnGround = amount > 0;
+    if (isOnGround !== wasOnGround) this.showSky(isOnGround);
+    // By then it is out of sight, either way
+    this.borderFog.mesh.visible = amount < BORDER_UNTIL;
+    this.setHaze(this.hazeAmount);
+  }
+
+  public getGroundView(): number {
+    return this.groundView;
+  }
+
+  /** Of the air close to the ground. */
+  public getHazeColor(): THREE.Color {
+    const { haze, brightness } = SKIES[this.map.biome ?? 'grassland'];
+    return _haze.set(haze).multiplyScalar(brightness);
+  }
+
+  private showSky(isVisible: boolean): void {
+    const look = SKIES[this.map.biome ?? 'grassland'];
+    if (isVisible && !this.skyPicture) {
+      this.skyPicture = new SkyPicture(
+        this.renderer,
+        (direction) => paintSky(look, direction),
+        SKY_SIZE
+      );
+      this.skyPicture.render();
     }
+    if (isVisible) this.scene.add(this.skyPicture!.mesh);
+    else this.skyPicture?.mesh.removeFromParent();
+    this.scene.background = isVisible
+      ? new THREE.Color(look.haze)
+      : getBorderColor(this.biome.haze.color);
+  }
+
+  private setHaze(amount: number): void {
+    this.hazeAmount = amount;
+    const { fog, groundView } = this;
     const { color, near, far } = this.biome.haze;
-    this.scene.fog = new THREE.Fog(
-      color,
-      (this.map.fogNear ?? near) / amount,
-      (this.map.fogFar ?? far) / amount
-    );
+    // Without any haze from above, it comes up from far away
+    const from = amount > 0 ? 1 / amount : CLEAR_AIR;
+    fog.color.set(color);
+    fog.near = (this.map.fogNear ?? near) * from;
+    fog.far = (this.map.fogFar ?? far) * from;
+    if (groundView > 0) {
+      // The ground has to end in the same color as the sky begins with
+      fog.color.lerp(this.getHazeColor(), groundView);
+      fog.near = THREE.MathUtils.lerp(fog.near, GROUND_HAZE.near, groundView);
+      fog.far = THREE.MathUtils.lerp(fog.far, GROUND_HAZE.far, groundView);
+    }
+    this.scene.fog = groundView > 0 || amount > 0 ? fog : null;
   }
 
   /** How deep within living growth, in red, and within a power field, in green. */
@@ -143,6 +221,7 @@ export class EnvironmentManager {
       this.borderFog.dispose();
       this.decorations.dispose();
       this.sky.dispose();
+      this.skyPicture?.dispose();
     }, DISPOSE_DELAY_MS);
   }
 }

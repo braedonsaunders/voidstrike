@@ -20,7 +20,7 @@ describe('AdaptiveResolution', () => {
 
   it('does not judge by how a match starts', () => {
     const resolution = new AdaptiveResolution();
-    expect(run(resolution, 60, 11)).toEqual([]);
+    expect(run(resolution, 60, 5)).toEqual([]);
     expect(run(resolution, FAST, 60)).toEqual([]);
   });
 

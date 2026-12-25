@@ -15,6 +15,7 @@ const progress = (counts: Record<string, number>, hasAttacked = false): Progress
   counts: new Map(Object.entries(counts)),
   startingWorkers: 12,
   hasAttacked,
+  hasTakenControl: hasAttacked,
 });
 
 describe.each(RACES.map(({ id }) => id))('first steps of the %s', (race) => {

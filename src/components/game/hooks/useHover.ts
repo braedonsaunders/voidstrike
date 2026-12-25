@@ -7,6 +7,7 @@ import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import type { RTSCamera } from '@/rendering/Camera';
 import { setHovered } from '@/rendering/hover';
 import { isHostilePlayer, isLocalPlayer } from '@/store/gameSetupStore';
+import { isPiloting } from '@/store/pilotStore';
 import { useGameStore } from '@/store/gameStore';
 
 /** Units move below a mouse that stands still, so this does not wait for it to move. */
@@ -48,8 +49,9 @@ export function useHover(
     };
     const refresh = (): void => {
       const world = RenderStateWorldAdapter.getInstance();
-      const entity =
-        mouse && findEntityAtScreenPosition(world, mouse.x, mouse.y, cameraRef.current);
+      const entity = isPiloting()
+        ? null
+        : mouse && findEntityAtScreenPosition(world, mouse.x, mouse.y, cameraRef.current);
       const isAlive = (entity?.get<Health>('Health')?.current ?? 1) > 0;
       setHovered(entity && isAlive ? entity.id : null);
       container.dataset.cursor = getCursor(isAlive ? entity : null);

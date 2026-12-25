@@ -15,6 +15,7 @@
 
 import type { Entity } from '../../ecs/Entity';
 import { Transform } from '../../components/Transform';
+import { Health } from '../../components/Health';
 import { Unit } from '../../components/Unit';
 import { Velocity } from '../../components/Velocity';
 import { Selectable } from '../../components/Selectable';
@@ -49,10 +50,21 @@ const VELOCITY_DEADZONE = 0.05;
 const ATTACK_REPATH_DISTANCE = 2;
 /** Distance at which a unit counts as landed on the other side of a shore */
 const LANDING_THRESHOLD = 0.3;
+/** What a unit can do without being let go by whoever steers it. */
+const PILOT_ACTIONS: ReadonlySet<GameCommandType> = new Set([
+  'ABILITY',
+  'TRANSFORM',
+  'CLOAK',
+  'UNLOAD',
+  'SET_AUTOCAST',
+]);
 /** How many times faster than usual units accelerate during a speed boost */
 const BOOST_THRUST = 3;
 import { validateEntityAlive } from '@/utils/EntityValidator';
 
+import { FIRING_SECONDS, FIRING_SPEED, getHandling, HERO } from '@/data/piloting';
+import type { GameCommand, GameCommandType } from '../../core/GameCommand';
+import { sanitizeInput, steer, type PilotInput } from '../../pilot/steering';
 import { FlockingBehavior, FlockingEntityCache, FlockingSpatialGrid } from './FlockingBehavior';
 import { PathfindingMovement } from './PathfindingMovement';
 import { FormationMovement, PathRequestCallback } from './FormationMovement';
@@ -140,6 +152,8 @@ export class MovementOrchestrator {
   public setupEventListeners(): void {
     this.game.eventBus.on('command:move', this.formation.handleMoveCommand.bind(this.formation));
     this.game.eventBus.on('command:attackMove', this.handleAttackMoveCommand.bind(this));
+    this.game.eventBus.on('command:pilot', this.handlePilotCommand.bind(this));
+    this.game.eventBus.on('command:received', this.releasePilot.bind(this));
     this.game.eventBus.on('command:patrol', this.handlePatrolCommand.bind(this));
     this.game.eventBus.on(
       'command:formation',
@@ -274,6 +288,98 @@ export class MovementOrchestrator {
           validatedTarget.x - transform.x
         );
       }
+    }
+  }
+
+  // ==================== STEERED IN PERSON ====================
+
+  private handlePilotCommand({ entityIds, pilot }: GameCommand): void {
+    // One at a time, whatever the other side sends
+    const entity = this.world.getEntity(entityIds[0]);
+    const unit = entity?.get<Unit>('Unit');
+    if (!unit || unit.state === 'dead') return;
+    if (!pilot) {
+      if (unit.pilot) this.letGo(entity!, unit);
+      return;
+    }
+    const input = sanitizeInput(pilot);
+    if (!input || unit.state === 'loaded') return;
+    if (!unit.pilot) {
+      if (unit.isWorker) unit.leaveConstruction();
+      unit.clearRepairTarget();
+      unit.clearHealTarget();
+      unit.boardingTargetId = null;
+      unit.gatherTargetId = null;
+      if (unit.state === 'transforming') unit.clearPath();
+      else unit.stop();
+    }
+    unit.pilot = input;
+    if (this.game.config.heroes) entity!.get<Health>('Health')!.damageTaken = HERO.damageTaken;
+  }
+
+  /** Any order hands the unit back, except for what a pilot does as well. */
+  private releasePilot({ type, entityIds }: GameCommand): void {
+    if (PILOT_ACTIONS.has(type)) return;
+    for (const id of entityIds) {
+      const entity = this.world.getEntity(id);
+      const unit = entity?.get<Unit>('Unit');
+      if (entity && unit?.pilot) this.letGo(entity, unit);
+    }
+  }
+
+  private letGo(entity: Entity, unit: Unit): void {
+    unit.pilot = null;
+    entity.get<Health>('Health')!.damageTaken = 1;
+    if (unit.state !== 'transforming' && unit.state !== 'loaded') unit.stop();
+  }
+
+  /** Goes where somebody steers it, as far as the ground allows. */
+  private processPilotedUnit(
+    entityId: number,
+    transform: Transform,
+    unit: Unit,
+    velocity: Velocity,
+    pilot: PilotInput,
+    dt: number
+  ): void {
+    const { kind, turnRate, acceleration } = getHandling(unit.unitId, unit.isFlying);
+    const sinceShot = this.game.getGameTime() - unit.lastAttackTime;
+    const isShooting = unit.lastAttackTime > 0 && sinceShot < FIRING_SECONDS;
+    const isSlowed = isShooting && kind === 'walk' && !unit.canAttackWhileMoving;
+    const speed =
+      unit.getEffectiveSpeedForDomain() *
+      this.pathfinding.getTerrainSpeedModifier(transform.x, transform.y, unit) *
+      (isSlowed ? FIRING_SPEED : 1);
+    const motion = {
+      velocityX: velocity.x,
+      velocityY: velocity.y,
+      rotation: transform.rotation,
+    };
+    steer(
+      motion,
+      pilot,
+      { kind, turnRate, speed, acceleration: acceleration ?? unit.acceleration },
+      dt
+    );
+    velocity.x = motion.velocityX;
+    velocity.y = motion.velocityY;
+    transform.rotation = motion.rotation;
+
+    unit.path = [];
+    unit.pathIndex = 0;
+    unit.targetX = null;
+    unit.targetY = null;
+    const pace = deterministicMagnitude(velocity.x, velocity.y);
+    unit.currentSpeed = pace;
+    if (pace > VELOCITY_DEADZONE) {
+      unit.state = 'moving';
+      this.pathfinding.applyMovement(transform, unit, velocity.x * dt, velocity.y * dt);
+      this.unitMovedThisTick.add(entityId);
+      this.trulyIdleTicks.set(entityId, 0);
+    } else {
+      velocity.zero();
+      unit.state = isShooting ? 'attacking' : 'idle';
+      transform.syncPrevious();
     }
   }
 
@@ -418,6 +524,12 @@ export class MovementOrchestrator {
 
     if (unit.state === 'transforming' || unit.isDisabled() || !unit.canMoveInCurrentMode()) {
       this.holdInPlace(transform, unit, velocity);
+      if (unit.pilot && !unit.isDisabled()) transform.rotation = unit.pilot.facing;
+      return;
+    }
+
+    if (unit.pilot) {
+      this.processPilotedUnit(entity.id, transform, unit, velocity, unit.pilot, dt);
       return;
     }
 

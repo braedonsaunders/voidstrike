@@ -23,6 +23,7 @@ import type {
 import type { WorkerBridge } from '@/engine/workers/WorkerBridge';
 import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import { useGameStore } from '@/store/gameStore';
+import { isSteered, type PilotShot } from '@/store/pilotStore';
 import { useUIStore } from '@/store/uiStore';
 import { Announcer } from './Announcer';
 import { AudioManager } from './AudioManager';
@@ -101,6 +102,7 @@ export class GameAudio {
     this.subscribeToBase();
     this.subscribeToMatch();
     this.subscribeToOrders();
+    this.subscribeToPilot();
   }
 
   /** Changes when a player who lost goes on as a spectator. */
@@ -157,12 +159,13 @@ export class GameAudio {
 
   private subscribeToBattle(): void {
     this.subscribe<CombatAttackEvent>('combat:attack', (attack) => {
-      const { attackerType, attackerPos, targetUnitType, targetPos } = attack;
+      const { attackerId, attackerPos, targetUnitType, targetPos } = attack;
       const sound =
-        UNIT_DEFINITIONS[attackerType]?.audio?.weaponSound ??
-        BUILDING_DEFINITIONS[attackerType]?.weaponSound ??
+        UNIT_DEFINITIONS[attackerId]?.audio?.weaponSound ??
+        BUILDING_DEFINITIONS[attackerId]?.weaponSound ??
         DEFAULT_WEAPON_SOUND;
-      this.playAt(sound, attackerPos);
+      // What somebody fires by hand is heard at once, and not when the simulation knows of it
+      if (!isSteered(attack.attackerEntityId)) this.playAt(sound, attackerPos);
       // Projectiles are heard when they arrive
       if (attack.damage > 0) this.playAt(getHitSound(targetUnitType), targetPos);
     });
@@ -302,6 +305,28 @@ export class GameAudio {
     );
   }
 
+  /** For whoever looks through the eyes of one of their units. */
+  private subscribeToPilot(): void {
+    this.subscribe<PilotShot>('pilot:shot', ({ unitId, from, isMelee, hasTarget }) => {
+      const weapon = UNIT_DEFINITIONS[unitId]?.audio?.weaponSound ?? DEFAULT_WEAPON_SOUND;
+      const sound = isMelee && !hasTarget ? 'pilot_swing' : weapon;
+      AudioManager.playAt(sound, this.position.set(from.x, from.y, from.z));
+    });
+    this.subscribe<{ unitId: string; x: number; y: number }>('pilot:step', ({ unitId, x, y }) =>
+      this.playAt(getStepSound(unitId), { x, y })
+    );
+    this.subscribe<{ unitId: string }>('pilot:enter', ({ unitId }) =>
+      AudioManager.play(`pilot_enter_${UNIT_DEFINITIONS[unitId]?.faction ?? 'dominion'}`)
+    );
+    this.subscribe('pilot:leave', () => AudioManager.play('pilot_leave'));
+    this.subscribe('pilot:hit', () => AudioManager.play('pilot_hit'));
+    this.subscribe<{ streak: number }>('pilot:kill', ({ streak }) => {
+      AudioManager.play('pilot_kill');
+      if (streak > 1) AudioManager.play('pilot_streak');
+    });
+    this.subscribe('pilot:hurt', () => AudioManager.play('pilot_hurt'));
+  }
+
   private subscribe<T>(event: string, handler: (data: T) => void): void {
     this.subscriptions.push(this.bridge.eventBus.on<T>(event, handler));
   }
@@ -365,6 +390,20 @@ export class GameAudio {
 
 const getBuildingRace = (buildingType: string): string =>
   BUILDING_DEFINITIONS[buildingType]?.faction ?? 'dominion';
+
+/** Large enough to shake the ground. */
+const GIANTS: Record<string, string> = {
+  colossus: 'step_mech',
+  aegis: 'step_mech',
+  monolith: 'step_mech',
+  behemoth: 'step_beast',
+  ravager: 'step_beast',
+  matriarch: 'step_beast',
+};
+const STEPS: Record<string, string> = { synthesis: 'step_synth', swarm: 'step_claws' };
+
+const getStepSound = (unitId: string): string =>
+  `pilot_${GIANTS[unitId] ?? STEPS[UNIT_DEFINITIONS[unitId]?.faction ?? ''] ?? 'step_boots'}`;
 
 /** What it sounds like to be hit, which depends on what somebody is made of. */
 function getHitSound(targetType: string | undefined): string {

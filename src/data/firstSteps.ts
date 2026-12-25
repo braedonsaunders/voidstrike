@@ -48,6 +48,8 @@ export interface Progress {
   counts: ReadonlyMap<string, number>;
   startingWorkers: number;
   hasAttacked: boolean;
+  /** Whether they have been in one of their units. */
+  hasTakenControl: boolean;
 }
 
 export interface FirstStep {
@@ -98,6 +100,11 @@ export function getFirstSteps(race: string, getName: (id: string) => string): Fi
       title: 'Attack',
       how: `Draw a box around your army, press A and click where the enemy is. They fight whoever they meet on the way.`,
       isDone: ({ hasAttacked }) => hasAttacked,
+    },
+    {
+      title: 'Fight in person',
+      how: `Select any unit and press Enter to see with its eyes. W A S D moves, the mouse aims and fires, and Esc brings you back up.`,
+      isDone: ({ hasTakenControl }) => hasTakenControl,
     },
   ];
 }
