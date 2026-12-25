@@ -428,18 +428,18 @@ export class CombatEffects {
       return;
     }
     // Up close even a small flash fills half of the view
-    const size = shot.isFromOutside ? 0.9 : nature === 'machine' && !isSoldier(unitId) ? 0.3 : 0.12;
+    const size = shot.isFromOutside ? 0.7 : nature === 'machine' && !isSoldier(unitId) ? 0.3 : 0.12;
     if (FLAMETHROWERS.has(unitId)) {
       // The fire would hide everything if it began right in front of the eyes
-      const isClose = !shot.isFromOutside;
-      if (isClose) _from.addScaledVector(_direction, 1.7);
+      _from.addScaledVector(_direction, 0.9);
       const reach = _from.distanceTo(_to);
-      this.particles.emit('fire', _from, isClose ? 6 : 16, {
+      this.particles.emit('fire', _from, 5, {
         direction: _direction,
-        spread: 0.12,
-        scale: isClose ? 0.34 + Math.min(6, reach) * 0.09 : 0.55 + Math.min(6, reach) * 0.3,
+        spread: 0.1,
+        scale: 0.3 + Math.min(6, reach) * 0.085,
       });
-      this.lights.flash(_from, 0xff7a20, 60, 8, 0.4);
+      // Out in front, or it would burn out one's own hull
+      this.lights.flash(_ahead.copy(_from).addScaledVector(_direction, 2), 0xff7a20, 16, 8, 0.25);
       return;
     }
     const color =
@@ -456,16 +456,14 @@ export class CombatEffects {
       if (!shot.isFromOutside && isSoldier(unitId)) this.eject();
       this.particles.emit('spark', _from, 3, { direction: _direction, spread: 0.3, scale: size });
     }
-    // Right at the muzzle it would burn out one's own hull
-    if (shot.isFromOutside) this.lights.flash(_from, color, 45, 9, 0.09);
-    else
-      this.lights.flash(
-        _ahead.copy(_from).addScaledVector(_direction, 1.6),
-        color,
-        nature === 'light' ? 6 : 14,
-        9,
-        0.09
-      );
+    // Right at the muzzle it would burn out one's own hull, and whoever holds the weapon
+    this.lights.flash(
+      _ahead.copy(_from).addScaledVector(_direction, 1.6),
+      color,
+      nature === 'light' ? 6 : 14,
+      9,
+      0.09
+    );
     if (isInstantProjectile(projectileType)) {
       this.shootInstantly(nature === 'light' ? 'psionic' : damageType);
       if (hasTarget && shot.isFlesh) this.bleed(_to);

@@ -48,6 +48,8 @@ const LEAN_SECONDS = 0.18;
 const MAX_BANK = 0.55;
 /** Springs of vehicles, for how far they tip when their speed changes or they shoot. */
 const PITCH_PER_SPEED = 0.12;
+/** From right behind it, somebody wants to see what they do to it. */
+const DRIVEN_PITCH = 3;
 const RECOIL_PITCH = 0.09;
 const STIFFNESS = 90;
 const DAMPING = 9;
@@ -325,7 +327,7 @@ export class UnitRenderer {
       this.lean(view, unit, x, y, size.length, turnRate, deltaSeconds);
     }
     if (view.player) this.animate(view, unit, legs?.modelId ?? modelId, speed, deltaSeconds);
-    if (view.machine) this.rock(view, view.machine, speed, deltaSeconds);
+    if (view.machine) this.rock(view, view.machine, speed, isOurs, deltaSeconds);
     view.gait?.update(
       deltaSeconds,
       speed,
@@ -359,7 +361,7 @@ export class UnitRenderer {
     }
     _facing.setFromAxisAngle(Y_AXIS, view.heading);
     _lean.setFromUnitVectors(Y_AXIS, view.up);
-    _roll.setFromAxisAngle(X_AXIS, view.bank);
+    _roll.setFromAxisAngle(X_AXIS, view.bank + (isOurs ? pilotBody.roll : 0));
     _pitch.setFromAxisAngle(
       Z_AXIS,
       view.pitch + look.pitch + (isOurs && pilotBody.isTilting ? pilotBody.pitch : 0)
@@ -492,10 +494,16 @@ export class UnitRenderer {
   }
 
   /** Machines have weight: they dip when they brake, and shots push them back. */
-  private rock(view: UnitView, machine: MachinePlayer, speed: number, deltaSeconds: number): void {
+  private rock(
+    view: UnitView,
+    machine: MachinePlayer,
+    speed: number,
+    isOurs: boolean,
+    deltaSeconds: number
+  ): void {
     machine.update(deltaSeconds, view.heading, speed);
     const step = Math.min(deltaSeconds, 0.05);
-    view.pitchSpeed += (speed - view.speed) * PITCH_PER_SPEED;
+    view.pitchSpeed += (speed - view.speed) * PITCH_PER_SPEED * (isOurs ? DRIVEN_PITCH : 1);
     view.speed = speed;
     const recoil = machine.recoil * RECOIL_PITCH;
     view.pitchSpeed += ((recoil - view.pitch) * STIFFNESS - view.pitchSpeed * DAMPING) * step;

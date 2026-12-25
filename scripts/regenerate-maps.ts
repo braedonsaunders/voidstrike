@@ -7,6 +7,7 @@
 import { generateMap } from '../src/data/maps/core/ElevationMapGenerator';
 import { mapDataToJson } from '../src/data/maps/serialization/serialize';
 import type { MapBlueprint } from '../src/data/maps/core/ElevationMap';
+import { battleArena } from './maps/battleArena';
 import { tidefall } from './maps/tidefall';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -600,9 +601,19 @@ const titansColosseum: MapBlueprint = {
 // GENERATE ALL MAPS
 // ============================================================================
 
+const BATTLE_ARENA_RULES = {
+  isSpecialMode: true,
+  isRanked: false,
+  spawns: [
+    { playerSlot: 1, x: 76, y: 60, rotation: 0 },
+    { playerSlot: 2, x: 148, y: 60, rotation: Math.PI },
+  ],
+};
+
 // All of them, or those named on the command line
 const wanted = process.argv.slice(2);
 for (const blueprint of [
+  battleArena,
   tidefall,
   crystalCaverns,
   voidAssault,
@@ -611,6 +622,8 @@ for (const blueprint of [
   titansColosseum,
 ].filter(({ meta }) => wanted.length === 0 || wanted.includes(meta.id))) {
   const mapData = generateMap(blueprint);
+  // Nobody has a base there, and it cannot be picked for a match
+  if (blueprint === battleArena) Object.assign(mapData, BATTLE_ARENA_RULES);
   const file = path.join(OUTPUT_DIR, `${blueprint.meta.id}.json`);
   fs.writeFileSync(file, `${JSON.stringify(mapDataToJson(mapData))}\n`);
   console.log(

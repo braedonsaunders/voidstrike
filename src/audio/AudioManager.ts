@@ -749,6 +749,19 @@ class AudioManagerClass {
     }
   }
 
+  /** Keeps a loop going, at this volume and pitch. Starts it if it does not play yet. */
+  public sustain(soundId: string, volumeMultiplier: number, rate: number): void {
+    const config = this.soundConfigs.get(soundId);
+    const isLoaded = config && this.loadedBuffers.has(config.urls[0]);
+    if (this.muted || !isLoaded) return;
+    if (!this.activeInstances.get(soundId)?.length) this.play(soundId, volumeMultiplier);
+    for (const { audio } of this.activeInstances.get(soundId) ?? []) {
+      if (!(audio instanceof THREE.Audio)) continue;
+      audio.setVolume(this.getEffectiveVolume(config) * volumeMultiplier);
+      audio.setPlaybackRate(rate);
+    }
+  }
+
   public stop(soundId: string): void {
     const instances = this.activeInstances.get(soundId) || [];
     for (const instance of instances) {

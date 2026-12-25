@@ -63,6 +63,8 @@ export interface DamageDealtEventData {
   isKillingBlow: boolean;
   /** Whether this was a critical hit */
   isCritical?: boolean;
+  /** Run over, not shot */
+  isRammed?: boolean;
   /** Whether target is flying */
   targetIsFlying: boolean;
   /** Target unit type ID */

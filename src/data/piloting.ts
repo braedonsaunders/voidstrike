@@ -1,37 +1,110 @@
 /** How units handle for whoever takes control of one. The simulation reads this too. */
 
-import type { SteeringKind } from '@/engine/pilot/steering';
+import type { Drive, SteeringKind, SteeringSpec } from '@/engine/pilot/steering';
 
 interface Handling {
   kind: SteeringKind;
-  /** In radians per second. */
-  turnRate: number;
-  /** Hulls do not jump to full speed. In meters per second, every second. */
-  acceleration?: number;
+  /**
+   * How many times as fast as usual somebody drives it. From above, units have to stay
+   * together. Behind the wheel, the same speed is no fun.
+   */
+  haste: number;
+  /** In meters per second, every second. Null for that of the unit. */
+  acceleration: number | null;
+  drive: Drive | null;
 }
 
-const HANDLING: Record<string, Handling> = {
-  scorcher: { kind: 'drive', turnRate: 3.4, acceleration: 14 },
-  devastator: { kind: 'drive', turnRate: 1.9, acceleration: 7 },
-  lancer: { kind: 'drive', turnRate: 2.8, acceleration: 9 },
-  monolith: { kind: 'drive', turnRate: 1.4, acceleration: 4 },
+const vehicle = (haste: number, acceleration: number, drive: Drive): Handling => ({
+  kind: 'drive',
+  haste,
+  acceleration,
+  drive,
+});
 
-  mariner: { kind: 'drive', turnRate: 2.2, acceleration: 5 },
-  stingray: { kind: 'drive', turnRate: 2.2, acceleration: 7 },
-  corsair: { kind: 'drive', turnRate: 1.5, acceleration: 4 },
-  leviathan: { kind: 'drive', turnRate: 0.9, acceleration: 2 },
-  hunter: { kind: 'drive', turnRate: 1.5, acceleration: 3.5 },
-  kraken: { kind: 'drive', turnRate: 1.7, acceleration: 5 },
-  skimmer: { kind: 'drive', turnRate: 2.6, acceleration: 8 },
-  prism: { kind: 'drive', turnRate: 1.5, acceleration: 4 },
-  citadel: { kind: 'drive', turnRate: 0.9, acceleration: 2 },
-  snapper: { kind: 'drive', turnRate: 2.8, acceleration: 9 },
-  razorfin: { kind: 'drive', turnRate: 1.9, acceleration: 6 },
-  maw: { kind: 'drive', turnRate: 1.1, acceleration: 2.5 },
+/** Turn on the spot and never slide. */
+const tracks = (turnRate: number): Drive => ({
+  turnRate,
+  turnThrust: turnRate * 5,
+  pivot: 0.9,
+  grip: 11,
+  slide: 3.5,
+  brakes: 17,
+  reverse: 0.6,
+  hasWheels: false,
+});
+/** Have to roll to turn, and drift around corners. */
+const wheels = (turnRate: number): Drive => ({
+  turnRate,
+  turnThrust: turnRate * 7,
+  pivot: 0,
+  grip: 6,
+  slide: 1.9,
+  brakes: 28,
+  reverse: 0.5,
+  hasWheels: true,
+});
+/** Float above the ground, and swing out wide. */
+const cushion = (turnRate: number): Drive => ({
+  turnRate,
+  turnThrust: turnRate * 5,
+  pivot: 0.8,
+  grip: 3.2,
+  slide: 1.2,
+  brakes: 15,
+  reverse: 0.7,
+  hasWheels: false,
+});
+/** Need speed to turn, and take their time with everything. */
+const keel = (turnRate: number, brakes: number): Drive => ({
+  turnRate,
+  turnThrust: turnRate * 2.6,
+  pivot: 0.4,
+  grip: 2.4,
+  slide: 1,
+  brakes,
+  reverse: 0.5,
+  hasWheels: false,
+});
+
+const HANDLING: Record<string, Handling> = {
+  scorcher: vehicle(1.8, 13, wheels(2.7)),
+  devastator: vehicle(1.7, 5.5, tracks(1.6)),
+  lancer: vehicle(1.8, 9, cushion(2.3)),
+  monolith: vehicle(1.7, 3.6, cushion(1.3)),
+
+  mariner: vehicle(1.5, 5, keel(1.9, 7)),
+  stingray: vehicle(1.5, 8, keel(1.9, 9)),
+  corsair: vehicle(1.6, 4.2, keel(1.2, 5)),
+  leviathan: vehicle(1.6, 2, keel(0.7, 2.6)),
+  hunter: vehicle(1.6, 3.6, keel(1.2, 4.5)),
+  kraken: vehicle(1.6, 5, keel(1.4, 6)),
+  skimmer: vehicle(1.55, 9.5, cushion(2.2)),
+  prism: vehicle(1.6, 4.2, keel(1.2, 5)),
+  citadel: vehicle(1.6, 2, keel(0.7, 2.6)),
+  snapper: vehicle(1.5, 10, keel(2.5, 12)),
+  razorfin: vehicle(1.6, 6, keel(1.6, 7)),
+  maw: vehicle(1.6, 2.6, keel(0.9, 3.2)),
 };
 
-const WALKING: Handling = { kind: 'walk', turnRate: Infinity };
-const FLYING: Handling = { kind: 'fly', turnRate: Infinity };
+const WALKING: Handling = { kind: 'walk', haste: 1, acceleration: null, drive: null };
+const FLYING: Handling = { kind: 'fly', haste: 2, acceleration: null, drive: null };
+
+/**
+ * Turrets take their time to come around, in radians per second. All others shoot wherever
+ * somebody looks.
+ */
+const TURRETS: Record<string, number> = { scorcher: 7, devastator: 2.3, devastator_siege: 1.7 };
+
+/** By model, since a turret can change with the mode. Infinity if nothing has to turn. */
+export const getTurretSpeed = (modelId: string): number => TURRETS[modelId] ?? Infinity;
+
+/**
+ * How hard something hits those it runs over, for every meter per second. Everybody lighter
+ * than a machine should better get out of the way.
+ */
+const RAMS: Record<string, number> = { scorcher: 3.4, devastator: 13, lancer: 5, monolith: 15 };
+export const RAM = { slowest: 2.6, keeps: 0.93, pauseSeconds: 0.7 };
+export const getRamForce = (unitId: string): number => RAMS[unitId] ?? 0;
 
 /** Those on foot cannot run while they shoot. */
 export const FIRING_SPEED = 0.7;
@@ -112,4 +185,20 @@ export function getPilotFire(
 
 export function getHandling(unitId: string, isFlying: boolean): Handling {
   return HANDLING[unitId] ?? (isFlying ? FLYING : WALKING);
+}
+
+/** How a unit moves by hand, that would usually go this fast. */
+export function getSteering(
+  unitId: string,
+  isFlying: boolean,
+  speed: number,
+  acceleration: number
+): SteeringSpec {
+  const handling = getHandling(unitId, isFlying);
+  return {
+    kind: handling.kind,
+    speed: speed * handling.haste,
+    acceleration: handling.acceleration ?? acceleration * handling.haste,
+    drive: handling.drive,
+  };
 }

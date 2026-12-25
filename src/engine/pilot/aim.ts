@@ -194,6 +194,27 @@ function findGround(
   return most;
 }
 
+/** How far away the ground or the nearest building is that way, or `most`. */
+export function getClearance(
+  world: IWorldProvider,
+  from: Vector,
+  /** Has to have a length of 1. */
+  to: Vector,
+  getHeightAt: (x: number, y: number) => number,
+  most: number
+): number {
+  let room = findGround(from, to, getHeightAt, most);
+  for (const entity of world.getEntitiesWith('Building')) {
+    const at = entity.get<Transform>('Transform');
+    if (!at || Math.hypot(at.x - from.x, at.y - from.z) > most + 8) continue;
+    const shape = getShape(entity, getHeightAt);
+    const hit = shape && hitBox(from, to, shape);
+    // Whoever is inside, like a garrison, has to look out
+    if (hit) room = Math.min(room, hit);
+  }
+  return room;
+}
+
 export function aim(
   world: IWorldProvider,
   from: Vector,

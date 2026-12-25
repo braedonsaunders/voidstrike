@@ -2095,6 +2095,107 @@
         "maxInstances": 3,
         "cooldown": 110,
         "priority": "HIGH"
+      },
+      "engine_tank": {
+        "url": "/audio/vehicle/engine_tank.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_buggy": {
+        "url": "/audio/vehicle/engine_buggy.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_hover": {
+        "url": "/audio/vehicle/engine_hover.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_boat": {
+        "url": "/audio/vehicle/engine_boat.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_jet": {
+        "url": "/audio/vehicle/engine_jet.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_capital": {
+        "url": "/audio/vehicle/engine_capital.mp3",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "vehicle_skid": {
+        "url": "/audio/vehicle/skid.mp3",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "vehicle_crash": {
+        "url": [
+          "/audio/vehicle/crash1.mp3",
+          "/audio/vehicle/crash2.mp3"
+        ],
+        "volume": 0.7,
+        "pitch": 0.08,
+        "cooldown": 250,
+        "maxInstances": 2,
+        "priority": "CRITICAL"
+      },
+      "vehicle_ram": {
+        "url": [
+          "/audio/vehicle/roadkill1.mp3",
+          "/audio/vehicle/roadkill2.mp3",
+          "/audio/vehicle/roadkill3.mp3"
+        ],
+        "volume": 0.7,
+        "pitch": 0.1,
+        "cooldown": 90,
+        "maxInstances": 3,
+        "priority": "CRITICAL"
+      },
+      "vehicle_boost_dominion": {
+        "url": [
+          "/audio/vehicle/boost_dominion1.mp3",
+          "/audio/vehicle/boost_dominion2.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.6,
+        "pitch": 0.05,
+        "cooldown": 300,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "vehicle_boost_synthesis": {
+        "url": [
+          "/audio/vehicle/boost_synthesis1.mp3",
+          "/audio/vehicle/boost_synthesis2.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.6,
+        "pitch": 0.05,
+        "cooldown": 300,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
       }
     },
     "unit": {

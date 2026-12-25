@@ -26,6 +26,15 @@ const UNIT_HEIGHT = 1.2;
 /** Leaves are sparse at the outer edge of a crown. */
 const DENSE = 0.8;
 const NEARLY = 0.004;
+/** Leaves closer to the camera than this cover half of the picture. In meters. */
+const CROWN_GAP = 0.8;
+
+/** Whether leaves would hang right in front of the camera. */
+function isInCrown({ x, y, ground, height, radius }: Tree, camera: THREE.Vector3): boolean {
+  return (
+    camera.y < ground + height + 1 && Math.hypot(x - camera.x, y - camera.z) < radius + CROWN_GAP
+  );
+}
 
 const getCell = (x: number, y: number): number =>
   Math.floor(x / CELL) * 65536 + Math.floor(y / CELL);
@@ -52,7 +61,8 @@ export class TreeCover {
       this.cells.clear();
       for (let i = 0; i < units.length; i += 2) this.cells.add(getCell(units[i], units[i + 1]));
       this.trees.forEach((tree, i) => {
-        this.targets[i] = this.isHiding(tree, camera) ? 1 : 0;
+        this.targets[i] =
+          units.length > 0 && (isInCrown(tree, camera) || this.isHiding(tree, camera)) ? 1 : 0;
       });
     }
 

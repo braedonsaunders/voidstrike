@@ -13,6 +13,7 @@ import {
   type PilotTarget,
 } from '@/store/pilotStore';
 import { Minimap } from '../Minimap';
+import { Dashboard } from './Dashboard';
 import { PilotCompass } from './PilotCompass';
 import { PilotReticle } from './PilotReticle';
 import { VisorFrame } from './VisorFrame';
@@ -101,9 +102,10 @@ function AbilitySlot({
 }
 
 function Weapon({ status }: { status: PilotStatus }) {
-  const { abilities, damage, range, isMelee, energy } = status;
+  const { abilities, damage, range, isMelee, energy, isVehicle, faction } = status;
   return (
     <div className="pilot-panel pilot-right flex flex-col items-end gap-2">
+      {isVehicle && <Dashboard race={faction} />}
       {abilities.length > 0 && (
         <div className="flex gap-2">
           {abilities.map((ability, index) => (
@@ -152,30 +154,56 @@ function TargetName({ target }: { target: PilotTarget }) {
   );
 }
 
-const CONTROLS: readonly (readonly [string, string])[] = [
-  ['W A S D', 'Move'],
+type Line = readonly [string, string];
+
+const AIMING: readonly Line[] = [
   ['Mouse', 'Look and aim'],
   ['Left button', 'Fire'],
-  ['Right button', 'Zoom, or block with blades and claws'],
-  ['Shift', 'Dodge: nothing hits you'],
-  ['Space', 'Jump, or climb'],
-  ['C', 'Fly lower'],
+];
+const ANYBODY: readonly Line[] = [
   ['1 – 9', 'Abilities'],
   ['E', 'Use: gather, repair, get in'],
   ['F', 'Units nearby attack there'],
   ['G', 'Units nearby follow you'],
-  ['V', 'View from behind'],
   ['Tab', 'Next unit'],
   ['– / +', 'Mouse speed'],
   ['Esc', 'Back to command'],
 ];
+const WALKING: readonly Line[] = [
+  ['W A S D', 'Move'],
+  ...AIMING,
+  ['Right button', 'Zoom, or block with blades and claws'],
+  ['Shift', 'Dodge: nothing hits you'],
+  ['Space', 'Jump'],
+  ['V', 'Own eyes, or from behind'],
+  ...ANYBODY,
+];
+const FLYING: readonly Line[] = [
+  ['W A S D', 'Fly'],
+  ...AIMING,
+  ['Right button', 'Zoom'],
+  ['Shift', 'Dodge: nothing hits you'],
+  ['Space / C', 'Climb, or go down'],
+  ...ANYBODY,
+];
+const DRIVING: readonly Line[] = [
+  ['W / S', 'Drive, brake and back up'],
+  ['A / D', 'Steer'],
+  ...AIMING,
+  ['Right button', 'Zoom'],
+  ['Shift', 'Boost: nothing hits you at first'],
+  ['Space', 'Handbrake, to slide around corners'],
+  ...ANYBODY,
+];
 
-function Controls() {
+function Controls({ status }: { status: PilotStatus | null }) {
+  const isDriving = status !== null && !status.isFlying && status.isVehicle;
+  const lines = isDriving ? DRIVING : status?.isFlying ? FLYING : WALKING;
   return (
     <div className="pilot-help">
       <div className="pilot-label mb-2">Controls</div>
       <dl>
-        {CONTROLS.map(([key, what]) => (
+        {lines.map(([key, what]) => (
           <div key={key}>
             <dt>{key}</dt>
             <dd>{what}</dd>
@@ -186,7 +214,11 @@ function Controls() {
       <ul className="pilot-tips">
         <li>Aim at heads, and get behind machines and ships: twice the damage.</li>
         <li>Every hit in a row builds focus, up to 60% more damage. Misses cost it.</li>
-        <li>Block at the last moment and nothing gets through.</li>
+        {isDriving ? (
+          <li>At full speed, run over whoever is smaller.</li>
+        ) : (
+          <li>Block at the last moment and nothing gets through.</li>
+        )}
         <li>Kills heal you and give you the next dodge.</li>
       </ul>
       <p className="pilot-dim mt-3 text-xs">
@@ -341,7 +373,7 @@ export const PilotHUD = memo(function PilotHUD() {
             </div>
             {status && <Vitals status={status} />}
             {status && <Weapon status={status} />}
-            {showsHelp && <Controls />}
+            {showsHelp && <Controls status={status} />}
             <Streak />
             <Message />
             <div className="pilot-foot">
@@ -369,10 +401,12 @@ export const PilotHUD = memo(function PilotHUD() {
                   </span>
                 </>
               )}
-              <span>
-                <Eye className="h-3.5 w-3.5" />
-                <Key>V</Key> {isFromOutside ? 'Own eyes' : 'From behind'}
-              </span>
+              {!status?.isVehicle && (
+                <span>
+                  <Eye className="h-3.5 w-3.5" />
+                  <Key>V</Key> {isFromOutside ? 'Own eyes' : 'From behind'}
+                </span>
+              )}
               {!showsHelp && (
                 <span>
                   <Key>H</Key> Controls

@@ -39,6 +39,8 @@ export interface PilotStatus {
   /** In meters. */
   range: number;
   isFlying: boolean;
+  /** Has a throttle, and is only seen from outside. */
+  isVehicle: boolean;
   isMelee: boolean;
   abilities: readonly PilotAbility[];
 }
@@ -123,6 +125,10 @@ export const pilotBody = {
   pivotAhead: 0,
   pivotUp: 0,
   speed: 0,
+  /** To its right, in radians, and how much it slides, 0-1. */
+  roll: 0,
+  slip: 0,
+  isAirborne: false,
   /** Nobody sees their own head. */
   isInside: false,
 };
@@ -161,6 +167,15 @@ export const pilotReadout = {
   heading: 0,
   /** 0 right after a shot, 1 when the next one is ready. */
   reload: 1,
+  /** Where its gun points, in pixels from the middle, while it is still coming around. */
+  gun: null as { x: number; y: number } | null,
+  /** In meters per second, below 0 for backwards, and of the fastest it can go. */
+  speed: 0,
+  share: 0,
+  /** How much its engine has to do, 0-1. */
+  throttle: 0,
+  /** From where one looks to where the hull points. */
+  hull: 0,
   /** How far apart the crosshairs are, 0-1. */
   spread: 0,
   /** When something was last hit and killed, by `performance.now()`. */

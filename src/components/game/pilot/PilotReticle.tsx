@@ -115,6 +115,28 @@ function drawScope(context: CanvasRenderingContext2D, reload: number, isOnTarget
   context.globalAlpha = 1;
 }
 
+/** Where a turret points that has still to come around to the crosshairs. */
+function drawGun(context: CanvasRenderingContext2D, reload: number): void {
+  const { gun } = pilotReadout;
+  if (!gun) return;
+  const away = Math.hypot(gun.x, gun.y);
+  // At the edge of the picture, it tells at least which side it is on
+  const share = Math.min(1, (SIZE / 2 - 16) / Math.max(1, away));
+  const [x, y] = [gun.x * share, gun.y * share];
+  context.globalAlpha = Math.min(0.95, away / 14);
+  for (const [width, color] of [
+    [4, 'rgba(0, 0, 0, 0.5)'],
+    [2, reload < 1 ? '#ffb45c' : '#ffffff'],
+  ] as const) {
+    context.lineWidth = width;
+    context.strokeStyle = color;
+    context.beginPath();
+    context.arc(x, y, 11, 0, Math.PI * 2);
+    context.stroke();
+  }
+  context.globalAlpha = 1;
+}
+
 /** Weak spots, focus, dodges and blocks. */
 function drawSkill(
   context: CanvasRenderingContext2D,
@@ -166,8 +188,9 @@ function drawSkill(
     }
   }
 
+  // Vehicles have it on their dashboard
   const left = pilotReadout.dodgeReadyAt - now;
-  if (left > -260) {
+  if (left > -260 && !usePilotStore.getState().status?.isVehicle) {
     const share = Math.min(1, 1 - left / (pilotReadout.dodgeSeconds * 1000));
     const width = 34;
     context.globalAlpha = left > 0 ? 0.7 : 1 + left / 260;
@@ -277,6 +300,7 @@ function draw(
     context.stroke();
   }
 
+  if (!isRiding) drawGun(context, reload);
   if (!isRiding) drawSkill(context, now, accent, isInScope);
 
   const isWeakHit = now - pilotReadout.weakAt < WEAK_MS && pilotReadout.weakAt >= hitAt - 30;

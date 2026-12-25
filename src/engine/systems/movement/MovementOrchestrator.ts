@@ -62,9 +62,26 @@ const PILOT_ACTIONS: ReadonlySet<GameCommandType> = new Set([
 ]);
 /** How many times faster than usual units accelerate during a speed boost */
 const BOOST_THRUST = 3;
+/** Whoever drives into something and gets less far than this looks for a way past it. */
+const STUCK = 0.55;
+/** Which ways they try, in radians to the left, and what it does to their speed and hull. */
+const GLANCES = [0.5, -0.5, 1, -1, 1.45, -1.45];
+/** They stay with the side they are already turning to, or they would go back and forth. */
+const SAME_SIDE = 0.35;
+const GLANCE_KEEPS = 0.94;
+const GLANCE_TURN = 0.22;
+import { isEnemy } from '../../combat/TargetAcquisition';
 import { validateEntityAlive } from '@/utils/EntityValidator';
 
-import { FIRING_SECONDS, FIRING_SPEED, getHandling, HERO } from '@/data/piloting';
+import {
+  FIRING_SECONDS,
+  FIRING_SPEED,
+  getHandling,
+  getRamForce,
+  getSteering,
+  HERO,
+  RAM,
+} from '@/data/piloting';
 import type { GameCommand, GameCommandType } from '../../core/GameCommand';
 import {
   BLOCK_DAMAGE,
@@ -79,7 +96,15 @@ import {
   noteParry,
   PARRY_SECONDS,
 } from '../../pilot/skill';
-import { sanitizeInput, steer, type PilotInput } from '../../pilot/steering';
+import {
+  bump,
+  getWay,
+  normalizeAngle,
+  sanitizeInput,
+  steer,
+  type Motion,
+  type PilotInput,
+} from '../../pilot/steering';
 import { FlockingBehavior, FlockingEntityCache, FlockingSpatialGrid } from './FlockingBehavior';
 import { PathfindingMovement } from './PathfindingMovement';
 import { FormationMovement, PathRequestCallback } from './FormationMovement';
@@ -345,6 +370,7 @@ export class MovementOrchestrator {
   private letGo(entity: Entity, unit: Unit): void {
     unit.pilot = null;
     unit.skill = null;
+    unit.spin = 0;
     const health = entity.get<Health>('Health')!;
     health.damageTaken = 1;
     health.isEvading = false;
@@ -372,7 +398,7 @@ export class MovementOrchestrator {
       const ahead = kind === 'drive' ? transform.rotation : pilot.facing;
       const [x, y] = [deterministicCos(ahead), -deterministicSin(ahead)];
       // Hulls only go where they point
-      const isBack = pilot.moveX * x + pilot.moveY * y < -0.1;
+      const isBack = pilot.throttle < 0;
       const way =
         kind === 'drive'
           ? { x: isBack ? -x : x, y: isBack ? -y : y }
@@ -410,7 +436,7 @@ export class MovementOrchestrator {
     this.exercise(entityId, transform, unit, pilot, dt);
     const { skill } = unit;
     const isBlocking = skill !== null && skill.blockSince !== null;
-    const { kind, turnRate, acceleration } = getHandling(unit.unitId, unit.isFlying);
+    const { kind } = getHandling(unit.unitId, unit.isFlying);
     const sinceShot = this.game.getGameTime() - unit.lastAttackTime;
     const isShooting = unit.lastAttackTime > 0 && sinceShot < FIRING_SECONDS;
     const isSlowed = isShooting && kind === 'walk' && !unit.canAttackWhileMoving;
@@ -423,19 +449,17 @@ export class MovementOrchestrator {
       velocityX: velocity.x,
       velocityY: velocity.y,
       rotation: transform.rotation,
+      spin: unit.spin,
     };
-    steer(
-      motion,
-      pilot,
-      { kind, turnRate, speed, acceleration: acceleration ?? unit.acceleration },
-      dt
-    );
+    const spec = getSteering(unit.unitId, unit.isFlying, speed, unit.acceleration);
+    steer(motion, pilot, spec, dt);
     if (skill && this.game.getGameTime() < skill.dodgeUntil) {
-      dash(motion, kind, speed, skill.dodgeX, skill.dodgeY);
+      dash(motion, kind, spec.speed, skill.dodgeX, skill.dodgeY, dt);
     }
     velocity.x = motion.velocityX;
     velocity.y = motion.velocityY;
     transform.rotation = motion.rotation;
+    unit.spin = motion.spin;
 
     unit.path = [];
     unit.pathIndex = 0;
@@ -445,13 +469,103 @@ export class MovementOrchestrator {
     unit.currentSpeed = pace;
     if (pace > VELOCITY_DEADZONE) {
       unit.state = 'moving';
-      this.pathfinding.applyMovement(transform, unit, velocity.x * dt, velocity.y * dt);
+      if (kind === 'drive') {
+        this.driveOn(transform, unit, motion, dt);
+        unit.spin = motion.spin;
+        this.ram(entityId, transform, unit, motion, pace);
+        velocity.x = motion.velocityX;
+        velocity.y = motion.velocityY;
+      } else {
+        this.pathfinding.applyMovement(transform, unit, velocity.x * dt, velocity.y * dt);
+      }
       this.unitMovedThisTick.add(entityId);
       this.trulyIdleTicks.set(entityId, 0);
     } else {
       velocity.zero();
       unit.state = isShooting ? 'attacking' : 'idle';
       transform.syncPrevious();
+    }
+  }
+
+  /** Moves a hull on. What is in its way costs speed, but it glances off and does not stick. */
+  private driveOn(transform: Transform, unit: Unit, motion: Motion, dt: number): void {
+    const { x, y } = transform;
+    const { velocityX, velocityY } = motion;
+    const wanted = deterministicMagnitude(velocityX, velocityY) * dt;
+    const go = (vx: number, vy: number): number => {
+      transform.x = x;
+      transform.y = y;
+      this.pathfinding.applyMovement(transform, unit, vx * dt, vy * dt);
+      return deterministicMagnitude(transform.x - x, transform.y - y) / wanted;
+    };
+    const share = go(velocityX, velocityY);
+    // Rounding is not a wall
+    if (share > 0.9) return;
+    if (share > STUCK) {
+      bump(motion, share);
+      return;
+    }
+    let best = { share, turn: 0, score: share + 0.05 };
+    for (const turn of GLANCES) {
+      const [cos, sin] = [deterministicCos(turn), deterministicSin(turn)];
+      const reached = go(velocityX * cos + velocityY * sin, velocityY * cos - velocityX * sin);
+      const score = reached + (turn * motion.spin > 0 ? SAME_SIDE : 0);
+      if (reached > share && score > best.score) best = { share: reached, turn, score };
+    }
+    const [cos, sin] = [deterministicCos(best.turn), deterministicSin(best.turn)];
+    motion.velocityX = velocityX * cos + velocityY * sin;
+    motion.velocityY = velocityY * cos - velocityX * sin;
+    go(motion.velocityX, motion.velocityY);
+    bump(motion, best.share * (best.turn === 0 ? 1 : GLANCE_KEEPS));
+    const isBack = getWay({ ...motion, velocityX, velocityY }).along < 0;
+    if (isBack || best.turn === 0) return;
+    transform.rotation = normalizeAngle(transform.rotation + best.turn * GLANCE_TURN);
+    motion.spin = best.turn;
+  }
+
+  /** Runs over whoever is lighter and does not get out of the way. */
+  private ram(
+    entityId: number,
+    transform: Transform,
+    unit: Unit,
+    motion: Motion,
+    pace: number
+  ): void {
+    const force = getRamForce(unit.unitId);
+    const own = this.world.getEntity(entityId)?.get<Selectable>('Selectable');
+    if (force === 0 || pace < RAM.slowest || !own || !unit.skill) return;
+    const now = this.game.getGameTime();
+    const reach = unit.collisionRadius + 0.4;
+    const close = this.world.unitGrid.queryRadius(transform.x, transform.y, reach);
+    // The grid keeps no order that all players share
+    for (const id of [...close].sort((a, b) => a - b)) {
+      const victim = this.world.getEntity(id);
+      const other = victim?.get<Unit>('Unit');
+      const at = victim?.get<Transform>('Transform');
+      const health = victim?.get<Health>('Health');
+      const owner = victim?.get<Selectable>('Selectable');
+      if (!other || !at || !health || !owner || health.isDead() || other.isFlying) continue;
+      if (!isEnemy(own.playerId, own.teamId, owner.playerId, owner.teamId)) continue;
+      if (other.state === 'loaded' || other.collisionRadius >= unit.collisionRadius * 0.8) continue;
+      // Those behind it have been missed already
+      const ahead =
+        (at.x - transform.x) * motion.velocityX + (at.y - transform.y) * motion.velocityY;
+      if (ahead < 0 || now - (unit.skill.rammed.get(id) ?? -Infinity) < RAM.pauseSeconds) continue;
+      unit.skill.rammed.set(id, now);
+      const damage = Math.round(force * pace * (this.game.config.heroes ? HERO.damage : 1));
+      health.takeDamage(damage, now, own.playerId, entityId);
+      bump(motion, RAM.keeps);
+      this.game.eventBus.emit('damage:dealt', {
+        attackerEntityId: entityId,
+        targetId: id,
+        damage,
+        targetPos: { x: at.x, y: at.y },
+        targetIsFlying: false,
+        targetUnitType: other.unitId,
+        targetPlayerId: owner.playerId,
+        isKillingBlow: health.isDead(),
+        isRammed: true,
+      });
     }
   }
 
@@ -596,7 +710,9 @@ export class MovementOrchestrator {
 
     if (unit.state === 'transforming' || unit.isDisabled() || !unit.canMoveInCurrentMode()) {
       this.holdInPlace(transform, unit, velocity);
-      if (unit.pilot && !unit.isDisabled()) transform.rotation = unit.pilot.facing;
+      // Hulls stay as they are while their gun turns
+      const isHull = getHandling(unit.unitId, unit.isFlying).kind === 'drive';
+      if (unit.pilot && !unit.isDisabled() && !isHull) transform.rotation = unit.pilot.facing;
       return;
     }
 
