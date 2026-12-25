@@ -15,6 +15,7 @@ import { GroundMarks } from './effects/GroundMarks';
 import { Particles } from './effects/Particles';
 import { MilestoneEffects } from './effects/MilestoneEffects';
 import { StatusEffects } from './effects/StatusEffects';
+import { Tracks } from './effects/Tracks';
 import { UnitTrails } from './effects/UnitTrails';
 import { EntityOverlays } from './EntityOverlays';
 import type { EnvironmentManager } from './EnvironmentManager';
@@ -50,6 +51,7 @@ export class EntityRenderer {
   private readonly status: StatusEffects;
   private readonly milestones: MilestoneEffects;
   private readonly trails: UnitTrails;
+  private readonly tracks: Tracks;
   private readonly orders: OrderPaths;
   private readonly orderMarkers: OrderMarkers;
   private readonly ranges: RangeRings;
@@ -123,7 +125,8 @@ export class EntityRenderer {
       lights,
       getHeightAt
     );
-    this.trails = new UnitTrails(world, terrain, this.particles, lights);
+    this.tracks = new Tracks(effectsScene, getHeightAt);
+    this.trails = new UnitTrails(world, terrain, this.particles, lights, this.tracks);
     this.orders = new OrderPaths(eventBus, world, this.overlays, getHeightAt);
     this.orderMarkers = new OrderMarkers(eventBus, world, this.marks);
     this.ranges = new RangeRings(world, this.overlays, getHeightAt);
@@ -213,5 +216,6 @@ export class EntityRenderer {
     this.overlays.dispose();
     this.particles.dispose();
     this.marks.dispose();
+    this.tracks.dispose();
   }
 }

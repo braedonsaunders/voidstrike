@@ -286,7 +286,15 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
     light = light.mul(mix(float(1), float(DIMMED), isClose));
 
     // White paint in bright sun burns out too, once it fills half of the view
-    color = color.mul(mix(float(1), float(0.62), smoothstep(2.4, 0.5, away).mul(uGroundView)));
+    color = color.mul(
+      mix(
+        float(1),
+        float(0.62),
+        smoothstep(2.4, 0.5, away)
+          .mul(uGroundView)
+          .mul(smoothstep(0.3, 0.75, luminance(color)))
+      )
+    );
 
     this.colorNode = color;
     this.emissiveNode = light;

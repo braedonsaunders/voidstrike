@@ -319,7 +319,12 @@ export class GameAudio {
       AudioManager.play(`pilot_enter_${UNIT_DEFINITIONS[unitId]?.faction ?? 'dominion'}`)
     );
     this.subscribe('pilot:leave', () => AudioManager.play('pilot_leave'));
-    this.subscribe('pilot:hit', () => AudioManager.play('pilot_hit'));
+    this.subscribe<{ isWeak?: boolean }>('pilot:hit', ({ isWeak }) =>
+      AudioManager.play(isWeak ? 'pilot_weak' : 'pilot_hit')
+    );
+    this.subscribe('pilot:dodge', () => AudioManager.play('pilot_dodge'));
+    this.subscribe('pilot:parry', () => AudioManager.play('pilot_parry'));
+    this.subscribe('pilot:focus', () => AudioManager.play('pilot_focus'));
     this.subscribe<{ streak: number }>('pilot:kill', ({ streak }) => {
       AudioManager.play('pilot_kill');
       if (streak > 1) AudioManager.play('pilot_streak');

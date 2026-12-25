@@ -157,6 +157,18 @@ export const PARTICLE_LOOKS = {
     start: new Color(0x3a332c),
     end: new Color(0x221e1a),
   },
+  /** Empty cartridges. */
+  casing: {
+    ...BASE,
+    shape: SHAPE.chunk,
+    lifetime: [0.55, 0.85],
+    speed: [1.5, 2.3],
+    size: [0.028, 0.036],
+    gravity: -9.8,
+    drag: 0.3,
+    start: new Color(0xd9a441),
+    end: new Color(0xa87420),
+  },
   /** Acid and blood. */
   drop: {
     ...BASE,

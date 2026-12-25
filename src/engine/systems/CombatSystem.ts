@@ -25,8 +25,24 @@ import { getProjectileType, DEFAULT_PROJECTILE, isInstantProjectile } from '@/da
 import { SpatialEntityData, SpatialUnitState } from '../core/SpatialGrid';
 import { findBestTarget as findBestTargetShared, isEnemy } from '../combat/TargetAcquisition';
 import { canGetInRange } from '../combat/reach';
-import { getPilotReach, getShotStrength, HERO, RANGE_TOLERANCE } from '@/data/piloting';
+import {
+  getPilotFire,
+  getPilotReach,
+  getShotStrength,
+  HERO,
+  RANGE_TOLERANCE,
+} from '@/data/piloting';
 import type { Entity } from '../ecs/Entity';
+import {
+  FOCUS_DAMAGE,
+  getWeakSpot,
+  isBehind,
+  KILL_HEAL,
+  noteKill,
+  noteShot,
+  PRECISE_DAMAGE,
+  REAR_DAMAGE,
+} from '../pilot/skill';
 import type { PilotInput } from '../pilot/steering';
 import { clamp } from '@/utils/math';
 import { ThrottledCache } from '@/utils/ThrottledCache';
@@ -625,6 +641,7 @@ export class CombatSystem extends System {
         unit.state = 'dead';
         const transform = entity.get<Transform>('Transform');
         const selectable = entity.get<Selectable>('Selectable');
+        this.rewardKill(health, gameTime);
         if (transform) {
           this.game.eventBus.emit('unit:died', {
             entityId: entity.id,
@@ -1351,7 +1368,11 @@ export class CombatSystem extends System {
   private firePiloted(entity: Entity, unit: Unit, gameTime: number): void {
     unit.targetEntityId = null;
     const { pilot } = unit;
-    if (!pilot?.isFiring || unit.attackDamage <= 0 || !unit.canAttack(gameTime)) return;
+    if (!pilot?.isFiring || unit.attackDamage <= 0) return;
+    const speed = unit.getEffectiveAttackSpeed();
+    const { interval, share } = getPilotFire(unit.unitId, speed, isMelee(unit));
+    if (unit.lastAttackTime > 0 && gameTime - unit.lastAttackTime < interval - 0.001) return;
+    if (pilot.isBlocking && isMelee(unit)) return;
     if (unit.state === 'loaded' || unit.state === 'transforming' || unit.isDisabled()) return;
     const transform = entity.get<Transform>('Transform');
     if (!transform) return;
@@ -1361,6 +1382,12 @@ export class CombatSystem extends System {
     if (target) {
       const radii = this.getRadii(unit, target);
       const away = this.getDistanceTo(transform, target.id) - radii;
+      const { skill } = unit;
+      const weakness = this.getWeakness(unit, transform, target, pilot);
+      const skilled = (1 + FOCUS_DAMAGE * (skill?.focus ?? 0)) * weakness;
+      if (skill) {
+        noteShot(skill, weakness > 1 ? 'weak' : 'hit', interval, gameTime);
+      }
       this.performAttack(
         entity.id,
         unit,
@@ -1369,11 +1396,44 @@ export class CombatSystem extends System {
         target.get<Health>('Health')!,
         target.get<Transform>('Transform')!,
         gameTime,
-        getShotStrength(away, unit.attackRange, isMelee(unit)) * this.getHeroStrength()
+        getShotStrength(away, unit.attackRange, isMelee(unit)) * this.getHeroStrength() * skilled,
+        share
       );
     } else if (!UNIT_DEFINITIONS[unit.unitId]?.isSuicidal) {
-      this.shootAtNothing(entity, unit, transform, pilot, gameTime);
+      this.shootAtNothing(entity, unit, transform, pilot, gameTime, interval, share);
     }
+  }
+
+  /** How much more a hit does because of where it lands. */
+  private getWeakness(
+    unit: Unit,
+    transform: Transform,
+    target: Entity,
+    { isPrecise }: PilotInput
+  ): number {
+    const other = target.get<Unit>('Unit');
+    const at = target.get<Transform>('Transform');
+    if (!other || !at) return 1;
+    const isRear = isBehind(transform, at);
+    if (getWeakSpot(other.unitId, other.isBiological) === 'head') {
+      if (isPrecise) return PRECISE_DAMAGE;
+      // Nobody aims a claw at a head, but everybody can come from behind
+      return isMelee(unit) && isRear ? REAR_DAMAGE : 1;
+    }
+    return isRear ? REAR_DAMAGE : 1;
+  }
+
+  /** Whoever steers a unit well gets to stay in the fight. */
+  private rewardKill({ lastAttackerId }: Health, gameTime: number): void {
+    if (lastAttackerId === null) return;
+    const killer = this.world.getEntity(lastAttackerId);
+    const skill = killer?.get<Unit>('Unit')?.skill;
+    const health = killer?.get<Health>('Health');
+    if (!skill || !health || health.isDead()) return;
+    noteKill(skill, gameTime);
+    const share = health.max * KILL_HEAL;
+    const healed = health.heal(share);
+    health.shield = Math.min(health.maxShield, health.shield + share - healed);
   }
 
   private getHeroStrength(): number {
@@ -1419,17 +1479,20 @@ export class CombatSystem extends System {
     unit: Unit,
     transform: Transform,
     { aimX, aimY }: PilotInput,
-    gameTime: number
+    gameTime: number,
+    interval: number,
+    share: number
   ): void {
     unit.lastAttackTime = gameTime;
+    if (unit.skill) noteShot(unit.skill, 'miss', interval, gameTime);
     const reach =
       getPilotReach(unit.attackRange, isMelee(unit)) + getCombatRadius(unit.collisionRadius);
     const dx = aimX - transform.x;
     const dy = aimY - transform.y;
     const away = deterministicMagnitude(dx, dy);
-    const share = away > reach ? reach / away : 1;
-    const x = transform.x + dx * share;
-    const y = transform.y + dy * share;
+    const part = away > reach ? reach / away : 1;
+    const x = transform.x + dx * part;
+    const y = transform.y + dy * part;
     const owner = entity.get<Selectable>('Selectable')?.playerId;
     const isInstant = isInstantProjectile(unit.projectileType);
 
@@ -1447,7 +1510,7 @@ export class CombatSystem extends System {
         targetZ: this.game.getTerrainHeightAt(x, y) + 0.3,
         projectileType: getProjectileType(unit.projectileType) ?? DEFAULT_PROJECTILE,
         damage: 0,
-        rawDamage: unit.getEffectiveDamage() * this.getHeroStrength(),
+        rawDamage: unit.getEffectiveDamage() * this.getHeroStrength() * share,
         damageType: unit.damageType,
         splashRadius: unit.splashRadius,
         splashFalloff: 0.5,
@@ -1458,7 +1521,7 @@ export class CombatSystem extends System {
         unit,
         transform,
         new Transform(x, y),
-        unit.getEffectiveDamage() * this.getHeroStrength(),
+        unit.getEffectiveDamage() * this.getHeroStrength() * share,
         gameTime
       );
     }
@@ -1485,8 +1548,10 @@ export class CombatSystem extends System {
     targetHealth: Health,
     targetTransform: Transform,
     gameTime: number,
-    /** Share of its damage. */
-    strength = 1
+    /** Times its damage. */
+    strength = 1,
+    /** The same, but armor is no better against many small hits than against one. */
+    share = 1
   ): void {
     attacker.lastAttackTime = gameTime;
     const rawDamage = attacker.getEffectiveDamage() * strength;
@@ -1526,7 +1591,7 @@ export class CombatSystem extends System {
     const armorReduction = attacker.damageType === 'psionic' ? 0 : targetHealth.getArmor();
 
     // Use deterministic damage calculation with quantization
-    const finalDamage = deterministicDamage(rawDamage, multiplier, armorReduction);
+    const finalDamage = deterministicDamage(rawDamage, multiplier, armorReduction) * share;
 
     // Get target info for events and projectile
     const targetEntity = this.world.getEntity(targetId);
@@ -1543,7 +1608,7 @@ export class CombatSystem extends System {
     // Check if this is an instant weapon (melee, beam) or projectile-based
     if (isInstantProjectile(projectileTypeId)) {
       // INSTANT DAMAGE: Apply damage immediately (melee, beams, etc.)
-      targetHealth.applyDamageRaw(finalDamage, gameTime, attackerSelectable?.playerId);
+      targetHealth.applyDamageRaw(finalDamage, gameTime, attackerSelectable?.playerId, attackerId);
 
       // Emit attack event with full damage info
       attackEventPayload.attackerId = attacker.unitId;
@@ -1606,7 +1671,7 @@ export class CombatSystem extends System {
         targetZ: targetTransform.z + targetZ,
         projectileType,
         damage: finalDamage,
-        rawDamage, // Base damage for splash calculations
+        rawDamage: rawDamage * share, // Base damage for splash calculations
         damageType: attacker.damageType,
         splashRadius: attacker.splashRadius,
         splashFalloff: 0.5,
@@ -1723,7 +1788,7 @@ export class CombatSystem extends System {
           Math.floor((qBaseDamage * qFalloff) / (QUANT_DAMAGE * QUANT_DAMAGE))
         );
 
-        health.takeDamage(splashDamage, gameTime, attackerSelectable.playerId);
+        health.takeDamage(splashDamage, gameTime, attackerSelectable.playerId, attackerId);
 
         // Emit splash damage event - PERF: Use pooled payload
         splashEventPayload.position.x = transform.x;
@@ -1779,7 +1844,7 @@ export class CombatSystem extends System {
         const falloff = 1 - (distance / attacker.splashRadius) * 0.5;
         const splashDamage = Math.max(1, Math.floor(baseDamage * falloff));
 
-        health.takeDamage(splashDamage, gameTime, attackerSelectable.playerId);
+        health.takeDamage(splashDamage, gameTime, attackerSelectable.playerId, attackerId);
 
         // PERF: Use pooled payload
         splashEventPayload.position.x = transform.x;

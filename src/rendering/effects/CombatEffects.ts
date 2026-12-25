@@ -428,7 +428,7 @@ export class CombatEffects {
       return;
     }
     // Up close even a small flash fills half of the view
-    const size = shot.isFromOutside ? 0.9 : nature === 'machine' ? 0.32 : 0.12;
+    const size = shot.isFromOutside ? 0.9 : nature === 'machine' && !isSoldier(unitId) ? 0.3 : 0.12;
     if (FLAMETHROWERS.has(unitId)) {
       // The fire would hide everything if it began right in front of the eyes
       const isClose = !shot.isFromOutside;
@@ -453,6 +453,7 @@ export class CombatEffects {
       nature === 'light' && !shot.isFromOutside ? _color.set(color).multiplyScalar(0.3) : color;
     this.particles.emit('flash', _from, 1, { scale: size, color: flash });
     if (nature === 'machine') {
+      if (!shot.isFromOutside && isSoldier(unitId)) this.eject();
       this.particles.emit('spark', _from, 3, { direction: _direction, spread: 0.3, scale: size });
     }
     // Right at the muzzle it would burn out one's own hull
@@ -467,6 +468,7 @@ export class CombatEffects {
       );
     if (isInstantProjectile(projectileType)) {
       this.shootInstantly(nature === 'light' ? 'psionic' : damageType);
+      if (hasTarget && shot.isFlesh) this.bleed(_to);
       return;
     }
     const trailType = getProjectileType(projectileType)?.trailType ?? 'bullet';
@@ -474,6 +476,30 @@ export class CombatEffects {
     if (TRAILS[trailType]) return;
     this.launch(-1, trailType, nature, !shot.isFromOutside);
     if (hasTarget) this.showHit(_to);
+    if (hasTarget && shot.isFlesh) this.bleed(_to);
+  }
+
+  /** Out of the wound, back to where the shot came from. */
+  private bleed(position: THREE.Vector3): void {
+    const direction = _ahead.copy(_direction).multiplyScalar(-0.7).addScaledVector(UP, 0.5);
+    this.particles.emit('drop', position, 5, {
+      direction,
+      spread: 0.55,
+      scale: 0.75,
+      color: ICHOR_COLOR,
+    });
+    this.particles.emit('trail', position, 2, { scale: 1.1, color: ICHOR_COLOR });
+  }
+
+  /** An empty cartridge flies out to the right, and a little smoke hangs at the barrel. */
+  private eject(): void {
+    const right = _ahead.crossVectors(_direction, UP).normalize();
+    _point.copy(_from).addScaledVector(_direction, -0.42).addScaledVector(right, 0.03);
+    this.particles.emit('casing', _point, 1, {
+      direction: right.addScaledVector(UP, 0.75).addScaledVector(_direction, -0.15),
+      spread: 0.16,
+    });
+    this.particles.emit('trail', _from, 1, { direction: UP, spread: 0.4, scale: 0.35 });
   }
 
   /** Big guns that sit somewhere else than in the middle. Tells whether there are any. */

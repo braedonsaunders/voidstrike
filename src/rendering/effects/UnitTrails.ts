@@ -10,6 +10,7 @@ import { getPilotedId, getTiltShift, isSteered, pilotBody } from '@/store/pilotS
 import type { Terrain } from '../Terrain';
 import type { Particles } from './Particles';
 import type { ParticleType } from './particleLooks';
+import { TRACK, type Tracks } from './Tracks';
 
 interface TrailLook {
   particle: ParticleType;
@@ -40,6 +41,7 @@ const LOOKS: Record<TrailType, TrailLook> = {
 };
 
 const MAX_DISTANCE = 110;
+const CHAINED = new Set(['devastator', 'scorcher']);
 const MOVING_STATES = new Set(['moving', 'attackmoving', 'patrolling', 'gathering']);
 const WELD_COLOR = new THREE.Color(0x9fd4ff);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -48,15 +50,72 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const _point = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 
+interface TrackKind {
+  shape: number;
+  /** From one to the next, in meters. */
+  stride: number;
+  length: number;
+  width: number;
+  /** How far left and right feet are from the middle. */
+  apart: number;
+  strength: number;
+  isSmall: boolean;
+}
+
+const trackKinds = new Map<string, TrackKind | null>();
+
+/** What a unit leaves in the ground, from how it moves and how large it is. */
+function getTrackKind(unit: Unit): TrackKind | null {
+  const known = trackKinds.get(unit.unitId);
+  if (known !== undefined) return known;
+  const { length, width, height } = getModelSize(unit.unitId);
+  const model = MODELS[unit.unitId];
+  let kind: TrackKind | null = null;
+  if (unit.isNaval || unit.isFlying || (model?.hover ?? 0) > 0) kind = null;
+  else if (CHAINED.has(unit.unitId)) {
+    const [stride, strength] = [0.55, 0.5];
+    const shape = TRACK.chain;
+    kind = { shape, stride, length: 0.75, width, apart: 0, strength, isSmall: false };
+  } else if (model?.gait) {
+    const size = Math.min(0.95, width * 0.24);
+    kind = {
+      shape: TRACK.claw,
+      stride: Math.max(0.55, length * 0.42),
+      length: size,
+      width: size,
+      apart: width * 0.32,
+      strength: 0.42,
+      isSmall: length < 2.6,
+    };
+  } else {
+    const size = height * 0.2;
+    kind = {
+      shape: TRACK.foot,
+      stride: height * 0.55,
+      length: size,
+      width: size * 0.46,
+      apart: height * 0.07,
+      strength: 0.42,
+      isSmall: height < 2,
+    };
+  }
+  trackKinds.set(unit.unitId, kind);
+  return kind;
+}
+
 /** Dust behind tracks, flames behind jets, foam behind ships. */
 export class UnitTrails {
   private time = 0;
+  /** Where everybody has left their last track, and with which foot. */
+  private readonly steps = new Map<number, { x: number; y: number; side: number }>();
 
   constructor(
     private readonly world: IWorldProvider,
     private readonly terrain: Terrain,
     private readonly particles: Particles,
-    private readonly lights: SceneLights
+    private readonly lights: SceneLights,
+    /** Nobody looks down closely enough on the title screen. */
+    private readonly tracks: Tracks | null = null
   ) {}
 
   /** Sparks where a worker stands and builds. */
@@ -79,10 +138,36 @@ export class UnitTrails {
     if (Math.random() < 3 * seconds) this.particles.emit('trail', _point, 1, { scale: 1.2 });
   }
 
+  /** Leaves a track after every step, or without a gap for what has chains. */
+  private track(entity: IEntity, unit: Unit, transform: Transform, camera: THREE.Camera): void {
+    const kind = this.tracks && getTrackKind(unit);
+    if (!kind) return;
+    const { x, y, rotation } = isSteered(entity.id) ? pilotBody : transform;
+    const { shape, stride, length, width, strength, isSmall } = kind;
+    let last = this.steps.get(entity.id);
+    if (!last) this.steps.set(entity.id, (last = { x, y, side: 1 }));
+    const moved = Math.hypot(x - last.x, y - last.y);
+    if (moved < stride) return;
+    last.x = x;
+    last.y = y;
+    last.side *= -1;
+    // Somebody who appears somewhere else has not walked there
+    if (moved > stride * 3) return;
+    const away = camera.position.distanceTo(_point.set(x, camera.position.y, y));
+    if (away > (isSmall ? MAX_DISTANCE * 0.45 : MAX_DISTANCE)) return;
+    if (this.terrain.water?.isWater(x, y)) return;
+    const aside = shape === TRACK.chain ? 0 : last.side * kind.apart;
+    const [ax, ay] = [Math.sin(rotation) * aside, Math.cos(rotation) * aside];
+    this.tracks?.add(x + ax, y + ay, rotation, shape, length, width, strength);
+  }
+
   public update(deltaSeconds: number, camera: THREE.Camera): void {
+    this.tracks?.update(deltaSeconds);
+    if (this.steps.size > 3000) this.steps.clear();
     for (const entity of this.world.getEntitiesWith('Transform', 'Unit')) {
       const unit = entity.get<Unit>('Unit');
       const transform = entity.get<Transform>('Transform');
+      if (unit && transform && !unit.isFlying) this.track(entity, unit, transform, camera);
       if (unit?.state === 'building' && transform) this.weld(entity, unit, transform, deltaSeconds);
       const trails = unit && MODELS[unit.unitId]?.trails;
       if (!trails || !transform || unit.isCloaked) continue;

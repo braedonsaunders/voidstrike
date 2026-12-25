@@ -63,7 +63,16 @@ export interface UnitRenderState {
   /** Whom it is healing right now. */
   healTargetId?: number;
   /** What the simulation has heard from whoever steers it, and where they aim. */
-  pilot?: { sequence: number; facing: number };
+  pilot?: {
+    sequence: number;
+    facing: number;
+    /** What its pilot has earned: 0-1, and how many blows were stopped. */
+    focus: number;
+    parries: number;
+    kills: number;
+    isBlocking: boolean;
+    isDodging: boolean;
+  };
   /** What it is repairing right now. */
   repairTargetId?: number;
   /** How many are inside, only while there is somebody and only for the player's own side. */

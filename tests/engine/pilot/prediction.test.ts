@@ -62,7 +62,7 @@ function play(options: {
       );
     }
     const from = { x: prediction.x, y: prediction.y };
-    prediction.move(UNIT, wanted, false, true, now, FRAME);
+    prediction.move(UNIT, wanted, 1, true, now, FRAME);
     const step = Math.hypot(prediction.x - from.x, prediction.y - from.y);
     if (time > 0.6) largestStep = Math.max(largestStep, step);
     largestError = Math.max(largestError, Math.abs(prediction.x - real.x));

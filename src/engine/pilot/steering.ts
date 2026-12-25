@@ -41,6 +41,12 @@ export interface PilotInput {
   /** The place in the crosshairs. */
   aimX: number;
   aimY: number;
+  /** Whether the crosshairs are on its head. */
+  isPrecise: boolean;
+  /** Holds up blades or claws. */
+  isBlocking: boolean;
+  /** How often somebody has asked for a dodge. */
+  dodges: number;
   /** Counts up, so that the screen knows what the simulation has heard of. */
   sequence: number;
 }
@@ -114,6 +120,7 @@ export function steer(
 /** Other players could send anything. Null if it makes no sense. */
 export function sanitizeInput(input: PilotInput): PilotInput | null {
   const { moveX, moveY, facing, aimX, aimY, sequence, targetId } = input;
+  const dodges = Number.isSafeInteger(input.dodges) ? input.dodges : 0;
   if (![moveX, moveY, facing, aimX, aimY, sequence].every(Number.isFinite)) return null;
   const length = deterministicMagnitude(moveX, moveY);
   const share = length > 1 ? 1 / length : 1;
@@ -125,6 +132,9 @@ export function sanitizeInput(input: PilotInput): PilotInput | null {
     targetId: Number.isInteger(targetId) ? targetId : null,
     aimX,
     aimY,
+    isPrecise: input.isPrecise === true,
+    isBlocking: input.isBlocking === true,
+    dodges,
     sequence,
   };
 }

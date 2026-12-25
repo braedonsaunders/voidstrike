@@ -151,6 +151,8 @@ export interface PilotShot {
   isFromOutside: boolean;
   /** Whether it is likely to hit somebody. */
   hasTarget: boolean;
+  /** Something that bleeds. */
+  isFlesh: boolean;
 }
 
 /** Changes with every frame, which would be too much for React. The display reads it itself. */
@@ -164,6 +166,21 @@ export const pilotReadout = {
   /** When something was last hit and killed, by `performance.now()`. */
   hitAt: -Infinity,
   killAt: -Infinity,
+  /** A hit where it hurts most, and a blow that was stopped in time. */
+  weakAt: -Infinity,
+  parryAt: -Infinity,
+  /** How well it goes, 0-1. */
+  focus: 0,
+  /** Where the head of whoever is aimed at is on the screen, in pixels from the middle. */
+  head: null as { x: number; y: number; radius: number } | null,
+  /** Whether a shot would hit where it hurts most. */
+  isOnWeakSpot: false,
+  isBlocking: false,
+  blockAt: -Infinity,
+  dodgeAt: -Infinity,
+  dodgeReadyAt: -Infinity,
+  /** How long it takes to get ready for the next one. */
+  dodgeSeconds: 1,
   /** Where the last blows came from, as angles to the right of where one looks. */
   blows: [] as { angle: number; at: number; strength: number }[],
   zoom: 0,

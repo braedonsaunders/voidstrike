@@ -64,7 +64,10 @@ const CRYSTAL_SCALE = 0.2;
 const CANISTER_SCALE = 0.3;
 const PLASMA_COLOR = new THREE.Color(0.25, 1.6, 0.3);
 
-const WRECK_SECONDS = 4;
+const WRECK_SECONDS = 13;
+/** Ships take this long to go under. */
+const FOUNDER_SECONDS = 7;
+const _founder = new THREE.Matrix4();
 const SINK_SECONDS = 1.2;
 const HEALTH_BAR_GAP = 0.35;
 const SHIELD_BAR_GAP = 0.17;
@@ -331,8 +334,13 @@ export class UnitRenderer {
 
     const share = health ? health.current / health.max : 1;
     const shield = health?.maxShield ? health.shield / health.maxShield : 0;
-    if (share < view.health - 0.0001) view.flash = 1;
-    else if (shield < view.shield - 0.0001) view.flash = -1;
+    // Many small hits must not turn anybody into a ghost
+    const lost = view.health - share;
+    const lostShield = view.shield - shield;
+    if (lost > 0.0001) view.flash = Math.max(view.flash, Math.min(1, 0.22 + lost * 9));
+    else if (lostShield > 0.0001) {
+      view.flash = Math.min(view.flash, -Math.min(1, 0.3 + lostShield * 9));
+    }
     view.health = share;
     view.shield = shield;
     view.flash -=
@@ -544,7 +552,13 @@ export class UnitRenderer {
         _matrix.scale(_scale);
         _scale.setScalar(1);
       }
-      _matrix.elements[13] -= sunk * sunk * getModelSize(view.unitId).height;
+      const { height } = getModelSize(view.unitId);
+      if (this.terrain.water?.isWater(_position.x, _position.z)) {
+        // Goes down by the stern
+        const share = Math.min(1, age / FOUNDER_SECONDS);
+        _matrix.multiply(_founder.makeRotationZ(share * 0.55));
+        _matrix.elements[13] -= share * share * height * 2;
+      } else _matrix.elements[13] -= sunk * sunk * height;
       const level = this.lods.select(
         camera,
         entityId,

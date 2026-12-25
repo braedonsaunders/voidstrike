@@ -36,6 +36,7 @@ import {
 } from '@/rendering/tsl';
 
 import { AudioManager } from '@/audio/AudioManager';
+import { pilotReadout } from '@/store/pilotStore';
 import { loadGraphicsSettings, useUIStore } from '@/store/uiStore';
 import { DEFAULT_PRESET, findPreset } from '@/data/graphicsSettings';
 import { useGameStore } from '@/store/gameStore';
@@ -343,11 +344,19 @@ export function useWebGPURenderer({
               camera: RTSCamera;
               environment: EnvironmentManager;
               pilot: PilotController | null;
+              readout: typeof pilotReadout;
             };
           };
         };
         debugWindow.VOIDSTRIKE = {
-          view: { renderer, scene, camera, environment, pilot: pilotRef.current },
+          view: {
+            renderer,
+            scene,
+            camera,
+            environment,
+            pilot: pilotRef.current,
+            readout: pilotReadout,
+          },
         };
 
         if (fogOfWarEnabled && !isSpectatorMode()) {

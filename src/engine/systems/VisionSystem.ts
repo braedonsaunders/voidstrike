@@ -166,9 +166,7 @@ export class VisionSystem extends System {
     const viewerCell =
       Math.min(gridHeight - 1, Math.max(0, Math.round(centerY))) * gridWidth +
       Math.min(gridWidth - 1, Math.max(0, Math.round(centerX)));
-    const maxHeight = seesHighGround
-      ? Infinity
-      : groundHeights[viewerCell] + MAX_HEIGHT_ADVANTAGE;
+    const maxHeight = seesHighGround ? Infinity : groundHeights[viewerCell] + MAX_HEIGHT_ADVANTAGE;
 
     const top = Math.max(0, Math.ceil(centerY - radius));
     const bottom = Math.min(gridHeight - 1, Math.floor(centerY + radius));

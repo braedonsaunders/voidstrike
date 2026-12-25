@@ -279,11 +279,7 @@ export class GameStateSystem extends System {
     this.checkVictoryConditions();
   }
 
-  private declareVictory(
-    winner: string,
-    loser: string,
-    reason: GameEndReason
-  ): void {
+  private declareVictory(winner: string, loser: string, reason: GameEndReason): void {
     if (this.isGameOver) return;
 
     this.isGameOver = true;

@@ -4,7 +4,9 @@ import type { Building } from '../components/Building';
 import type { Health } from '../components/Health';
 import type { Selectable } from '../components/Selectable';
 import type { Transform } from '../components/Transform';
+import type { Unit } from '../components/Unit';
 import type { IEntity, IWorldProvider } from '../ecs/IWorldProvider';
+import { getWeakSpot } from './skill';
 import { getUnitLook } from '@/data/looks';
 import { getAltitude, getModelSize, MODELS } from '@/data/models';
 
@@ -21,6 +23,8 @@ export interface AimResult {
   /** Where the line of sight ends, with y as the height. */
   point: Vector;
   distance: number;
+  /** Whether it is the head of somebody who has one. */
+  isHead: boolean;
 }
 
 /** Further away, nobody can tell things apart anyway. In meters. */
@@ -32,6 +36,9 @@ const GROUND_STEP = 0.6;
 const ASSIST = 0.022;
 /** For those who have to get up close, and swing instead of aiming. */
 const MELEE_CONE = 0.75;
+
+/** Heads are small, but nobody should have to count pixels. Next to the line of sight. */
+const HEAD_ASSIST = 0.007;
 
 interface Shape {
   x: number;
@@ -95,6 +102,38 @@ export function getShape(
     halfWidth: 0,
     halfDepth: 0,
   };
+}
+
+/** Where the head of a unit is, and how large, or null for those without one. */
+export function getHead(
+  entity: IEntity,
+  getHeightAt: (x: number, y: number) => number
+): (Vector & { radius: number }) | null {
+  const at = entity.get<Transform>('Transform');
+  const unit = entity.get<Unit>('Unit');
+  const shape = unit && getShape(entity, getHeightAt);
+  if (!at || !unit || !shape) return null;
+  if (getWeakSpot(unit.unitId, unit.isBiological) !== 'head') return null;
+  const { modelId, scale } = getUnitLook(unit);
+  const { length } = getModelSize(modelId);
+  const height = shape.top - shape.bottom;
+  // Creatures carry it in front of them, and everybody on two legs on top
+  const isUpright = MODELS[modelId]?.gait === undefined;
+  const ahead = isUpright ? length * scale * 0.06 : length * scale * 0.36;
+  return {
+    x: at.x + Math.cos(at.rotation) * ahead,
+    y: shape.bottom + height * (isUpright ? 0.89 : 0.62),
+    z: at.y - Math.sin(at.rotation) * ahead,
+    radius: height * (isUpright ? 0.12 : 0.24),
+  };
+}
+
+function looksAt(from: Vector, to: Vector, head: Vector & { radius: number }): boolean {
+  const [dx, dy, dz] = [head.x - from.x, head.y - from.y, head.z - from.z];
+  const along = dx * to.x + dy * to.y + dz * to.z;
+  if (along <= 0) return false;
+  const miss = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along));
+  return miss <= head.radius + along * HEAD_ASSIST;
 }
 
 /** How far along the line of sight it hits an upright box, or null. */
@@ -241,7 +280,9 @@ export function aim(
     end = friend.at;
   }
   const point = { x: from.x + to.x * end, y: from.y + to.y * end, z: from.z + to.z * end };
-  return { entity: hit, ground: { x: point.x, y: point.z }, point, distance: end };
+  const head = hit && options.isHostile(hit) ? getHead(hit, getHeightAt) : null;
+  const isHead = head !== null && looksAt(from, to, head);
+  return { entity: hit, ground: { x: point.x, y: point.z }, point, distance: end, isHead };
 }
 
 /** Buildings and cliffs that somebody walks into. Takes away the part of a step that leads there. */

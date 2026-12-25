@@ -1,4 +1,5 @@
-import { FIRING_SPEED, getHandling } from '@/data/piloting';
+import { getHandling } from '@/data/piloting';
+import { dash } from './skill';
 import { normalizeAngle, steer, type Motion, type PilotInput, type SteeringSpec } from './steering';
 
 /** What the simulation has published about the unit. */
@@ -75,17 +76,20 @@ export class PilotPrediction {
   public move(
     unit: { unitId: string; isFlying: boolean; speed: number; acceleration: number },
     input: Pick<PilotInput, 'moveX' | 'moveY' | 'facing'>,
-    isSlowed: boolean,
+    /** Share of its speed. */
+    pace: number,
     canMove: boolean,
     now: number,
-    seconds: number
+    seconds: number,
+    /** Which way it gets out of the way right now. */
+    dodge: { x: number; y: number } | null = null
   ): void {
     const { kind, turnRate, acceleration } = getHandling(unit.unitId, unit.isFlying);
     const spec: SteeringSpec = {
       kind,
       turnRate,
       acceleration: acceleration ?? unit.acceleration,
-      speed: unit.speed * (isSlowed ? FIRING_SPEED : 1),
+      speed: unit.speed * pace,
     };
     const key = `${input.moveX.toFixed(2)} ${input.moveY.toFixed(2)}`;
     if (key !== this.lastInput) {
@@ -94,6 +98,7 @@ export class PilotPrediction {
     }
     if (canMove) steer(this.motion, input, spec, seconds);
     else this.motion.velocityX = this.motion.velocityY = 0;
+    if (dodge && canMove) dash(this.motion, kind, spec.speed, dodge.x, dodge.y);
 
     const step = { x: this.motion.velocityX * seconds, y: this.motion.velocityY * seconds };
     this.collide(this.x, this.y, step);

@@ -26,6 +26,12 @@ export class Health extends Component {
   /** Share of every blow that gets through. */
   public damageTaken = 1;
   public isInvincible: boolean = false;
+  /** Whoever steers it is just getting out of the way. */
+  public isEvading = false;
+  /** Blows that have come to nothing because of that. */
+  public evaded = 0;
+  /** Who dealt the most recent damage, if it was a unit. */
+  public lastAttackerId: number | null = null;
 
   constructor(
     max: number,
@@ -69,22 +75,43 @@ export class Health extends Component {
     return Math.max(0, this.armor + this.armorModifier);
   }
 
-  public takeDamage(amount: number, gameTime: number, attacker: string | null = null): number {
-    return this.applyDamageRaw(amount - this.getArmor(), gameTime, attacker);
+  public takeDamage(
+    amount: number,
+    gameTime: number,
+    attacker: string | null = null,
+    attackerId: number | null = null
+  ): number {
+    return this.applyDamageRaw(
+      Math.max(1, amount - this.getArmor()),
+      gameTime,
+      attacker,
+      attackerId
+    );
   }
 
   /**
    * Apply damage directly without armor reduction.
    * Used when damage has already been calculated with armor factored in (e.g., projectile impacts).
    */
-  public applyDamageRaw(amount: number, gameTime: number, attacker: string | null = null): number {
+  public applyDamageRaw(
+    amount: number,
+    gameTime: number,
+    attacker: string | null = null,
+    attackerId: number | null = null
+  ): number {
     // God mode - no damage
     if (this.isInvincible) return 0;
+    if (this.isEvading && amount !== Infinity) {
+      this.evaded++;
+      return 0;
+    }
 
     this.lastDamageTime = gameTime;
     if (attacker !== null) this.lastAttacker = attacker;
+    this.lastAttackerId = attackerId;
 
-    const damage = Math.max(1, amount * this.damageTaken);
+    // Shots by hand come in fractions of the usual ones
+    const damage = Math.max(Math.min(1, amount), amount * this.damageTaken, 0.1);
 
     // Damage shield first
     if (this.shield > 0) {

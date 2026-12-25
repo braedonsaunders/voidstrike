@@ -1,18 +1,22 @@
 import * as THREE from 'three/webgpu';
-import { color as colorNode, float, uniform } from 'three/tsl';
+import { Fn, color as colorNode, mix, uniform, uv, vec3 } from 'three/tsl';
 import type { HandsView } from '@/data/pilotViews';
 import { RENDER_ORDER } from '@/data/rendering.config';
 import { ClipPlayer, type BakedAnimation } from '@/rendering/models/BakedAnimation';
 import { ModelBatch } from '@/rendering/models/ModelBatch';
 import { getModel, type Model, type ModelLevel } from '@/rendering/models/ModelLibrary';
+import { BladeTrail } from './BladeTrail';
+import { Spring } from './Spring';
 
 /** Close to the eyes, so that it does not stick in walls. Looks the same from there. */
 const CLOSENESS = 0.42;
 const SWAY = 0.00011;
 const MOST_SWAY = 0.055;
 const SWAY_SECONDS = 0.07;
-const KICK_SECONDS = 0.075;
-const RAISE_SECONDS = 0.12;
+/** Whoever has just fired keeps the weapon up, in seconds. */
+const READY_SECONDS = 0.45;
+const RUN_SECONDS = 0.13;
+const FLASH_SECONDS = 0.05;
 const STRIKE_SECONDS = 0.36;
 /** Vertices that mostly move with the arms belong to them. */
 const MOSTLY = 0.4;
@@ -24,6 +28,7 @@ const HELD_UP = 'shoot';
 const RELAXED = 'idle';
 
 const MODEL_TO_VIEW = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const _place = new THREE.Matrix4();
 const _hold = new THREE.Matrix4();
 const _turn = new THREE.Quaternion();
@@ -40,6 +45,8 @@ interface Piece {
   /** Where shots leave it, and the height of what one aims with, in its own space. */
   muzzle: THREE.Vector3;
   sights: number;
+  /** How far to the side of its middle that is. */
+  sightsAside: number;
   /** 1 on the right, -1 on the left, or 0 in the middle. */
   side: number;
 }
@@ -56,6 +63,7 @@ export interface HandsState {
   damage: number;
   /** Height of a jump, in meters. */
   jump: number;
+  isBlocking: boolean;
 }
 
 /**
@@ -67,16 +75,33 @@ export interface HandsState {
 export class ViewModel {
   private readonly cuts = new Map<string, Piece[]>();
   private readonly blades = [createBlade(), createBlade()];
+  private readonly trails: BladeTrail[];
   private readonly uBlade = uniform(new THREE.Color());
   private shown: { piece: Piece; batch: ModelBatch }[] = [];
   private player: ClipPlayer | null = null;
   private hands: HandsView | null = null;
   private modelId = '';
-  private kick = 0;
+  /** Back towards the shoulder, up, and to the sides. */
+  private readonly back = new Spring(420, 0.62);
+  private readonly climb = new Spring(300, 0.55);
+  private readonly twist = new Spring(260, 0.45);
+  private readonly drift = new Spring(260, 0.5);
+  /** Hangs behind how one turns and lands. */
+  private readonly drop = new Spring(150, 0.62);
+  private readonly tilt = new Spring(120, 0.6);
+  private run = 0;
+  /** Up in front of the face, 0-1. */
+  private readonly guard = new Spring(520, 0.7);
+  private time = 0;
+  private lastJump = 0;
+  private readonly flash = createFlash();
+  private flashAge = Infinity;
+  private flashSize = 1;
+  private flashRoll = 0;
+  private readonly uFlash = uniform(new THREE.Color());
   /** Seconds since the last blow, and with which hand. */
   private strike = Infinity;
   private striking = 1;
-  private raise = 0;
   private readonly sway = new THREE.Vector2();
   /** Of the barrels, in the world. */
   private readonly ends: THREE.Vector3[] = [];
@@ -84,12 +109,15 @@ export class ViewModel {
 
   constructor(private readonly scene: THREE.Scene) {
     const light = new THREE.MeshBasicNodeMaterial();
-    light.colorNode = colorNode(this.uBlade).mul(float(5));
+    light.colorNode = colorNode(this.uBlade).mul(5);
+    this.trails = this.blades.map(() => new BladeTrail(scene, this.uBlade));
     for (const blade of this.blades) {
       blade.material = light;
       blade.visible = false;
       scene.add(blade);
     }
+    this.flash.material = createFlashMaterial(this.uFlash);
+    scene.add(this.flash);
   }
 
   /** Take what this one holds into view, or put everything away with null. */
@@ -112,22 +140,49 @@ export class ViewModel {
       batch: new ModelBatch(this.scene, piece.level, RENDER_ORDER.HANDS, false),
     }));
     if (hands.blade !== undefined) this.uBlade.value.set(hands.blade);
-    this.raise = 1;
+    // Comes up from below, and settles
+    this.drop.set(-0.42);
+    this.climb.set(-0.85);
+    this.tilt.set(0.3);
+    for (const spring of [this.back, this.twist, this.drift]) spring.set(0);
+    this.run = 0;
+    this.strike = this.flashAge = Infinity;
   }
 
   public hide(): void {
     for (const { batch } of this.shown) batch.dispose();
     for (const blade of this.blades) blade.visible = false;
+    for (const trail of this.trails) trail.hide();
+    this.flash.visible = false;
     this.shown = [];
     this.modelId = '';
   }
 
-  /** `strength` is 1 for a rifle. */
-  public shoot(strength: number): void {
-    this.kick = Math.min(2.2, this.kick + strength);
+  /** `strength` is 1 for a rifle. Whatever has a barrel flashes in a color. */
+  public shoot(strength: number, flash: THREE.ColorRepresentation | null = null): void {
+    const aside = Math.random() - 0.5;
+    if (this.hands?.kind !== 'fists') {
+      this.back.push(2.1 * strength);
+      this.climb.push(1.7 * strength);
+      this.twist.push(aside * 3.2 * strength);
+      this.drift.push((aside * 0.7 + 0.12) * 0.9 * strength);
+    }
+    if (flash !== null) {
+      this.uFlash.value.set(flash);
+      this.flashAge = 0;
+      this.flashSize = (0.8 + Math.random() * 0.45) * Math.min(1.5, 0.75 + strength * 0.3);
+      this.flashRoll = Math.random() * Math.PI * 2;
+    }
     this.strike = 0;
     this.striking *= -1;
     this.shots++;
+  }
+
+  /** Follows a dodge a little late. */
+  public surge(aside: number): void {
+    this.drift.push(-aside * 1.7);
+    this.tilt.push(aside * 2.2);
+    this.drop.push(-0.5);
   }
 
   public update(camera: THREE.Camera, state: HandsState, seconds: number): void {
@@ -138,9 +193,21 @@ export class ViewModel {
     const calm = 1 - state.zoom * 0.8;
     this.sway.x += (limit(state.turnX * SWAY) * calm - this.sway.x) * follow;
     this.sway.y += (limit(state.turnY * SWAY) * calm - this.sway.y) * follow;
-    this.kick *= Math.exp(-seconds / KICK_SECONDS);
-    this.raise *= Math.exp(-seconds / RAISE_SECONDS);
+    this.time += seconds;
     this.strike += seconds;
+    this.flashAge += seconds;
+    // Landing pushes everything down
+    if (this.lastJump > 0 && state.jump <= 0) this.drop.push(-0.9);
+    this.lastJump = state.jump;
+    this.back.update(seconds);
+    this.climb.update(seconds);
+    this.twist.update(seconds);
+    this.drift.update(seconds);
+    this.drop.update(seconds);
+    this.tilt.update(seconds, limit(state.turnX * SWAY) * 1.6 * calm);
+    const isRunning = state.share > 0.55 && state.zoom < 0.2 && this.strike > READY_SECONDS;
+    this.guard.update(seconds, state.isBlocking ? 1 : 0);
+    this.run += ((isRunning ? 1 : 0) - this.run) * (1 - Math.exp(-seconds / RUN_SECONDS));
 
     const isThroughScope = hands.hasScope === true && state.zoom > 0.5;
     this.shown.forEach(({ piece, batch }, index) => {
@@ -151,10 +218,7 @@ export class ViewModel {
         .multiply(_hold)
         .multiply(MODEL_TO_VIEW);
       (this.ends[index] ??= new THREE.Vector3()).copy(piece.muzzle).applyMatrix4(_place);
-      const blade = this.blades[index];
-      blade.visible = hands.blade !== undefined;
-      blade.matrix.copy(_place);
-      blade.matrixWorldNeedsUpdate = true;
+      if (hands.blade !== undefined) this.drawBlade(index);
       batch.begin();
       if (!isThroughScope) {
         const { color, damage } = state;
@@ -162,6 +226,35 @@ export class ViewModel {
       }
       batch.end();
     });
+    this.drawFlash(camera, isThroughScope);
+  }
+
+  /** A blade of light, and for a moment also the air it has cut through. */
+  private drawBlade(index: number): void {
+    const blade = this.blades[index];
+    blade.visible = true;
+    blade.matrix.copy(_place);
+    blade.matrixWorldNeedsUpdate = true;
+    // Only the hand that strikes, and most of it halfway through
+    const share = this.strike / STRIKE_SECONDS;
+    const isStriking = share < 1 && this.shown[index].piece.side === this.striking;
+    this.trails[index].follow(
+      _place,
+      isStriking ? Math.sin(Math.min(1, share * 1.2) * Math.PI) : 0
+    );
+  }
+
+  private drawFlash(camera: THREE.Camera, isThroughScope: boolean): void {
+    const { flash, flashAge } = this;
+    flash.visible = flashAge < FLASH_SECONDS && !isThroughScope && this.shown.length > 0;
+    if (!flash.visible) return;
+    const end = this.ends[this.shots % this.shown.length];
+    const share = 1 - flashAge / FLASH_SECONDS;
+    flash.position.copy(end);
+    flash.quaternion
+      .copy(camera.quaternion)
+      .multiply(_turn.setFromAxisAngle(Z_AXIS, this.flashRoll));
+    flash.scale.setScalar(CLOSENESS * 0.34 * this.flashSize * (0.65 + share * 0.5));
   }
 
   /** Where a piece is, in front of the eyes. */
@@ -173,26 +266,57 @@ export class ViewModel {
     const swing = Math.sin(step);
     const walk = state.share * calm;
     const [right, up, ahead] = hands.offset;
-    const sights = hands.kind === 'rifle' ? piece.sights : 0;
+    const isRifle = hands.kind === 'rifle';
+    const sights = isRifle ? piece.sights : 0;
+    const aside = isRifle ? piece.sightsAside : 0;
+    // Two steps are one swing to the side and two down
+    const sink = Math.cos(step * 2);
+    const run = isFist ? 0 : this.run * (isRifle ? 1 : 0.35);
+    const breath = Math.sin(this.time * 1.25) * calm;
     _offset.set(
-      THREE.MathUtils.lerp(right, hands.aimed[0], aimed) * (side || 1) +
-        swing * 0.012 * walk -
-        this.sway.x * 0.7,
+      THREE.MathUtils.lerp(right, isRifle ? -aside : hands.aimed[0], aimed) * (side || 1) +
+        swing * 0.017 * walk -
+        this.sway.x * 0.7 +
+        this.drift.value * 0.05 -
+        run * 0.035,
       THREE.MathUtils.lerp(up, hands.aimed[1] - sights, aimed) -
-        Math.abs(swing) * 0.014 * walk +
-        this.sway.y * 0.6 -
-        this.raise * 0.5 -
+        (0.5 + 0.5 * sink) * 0.017 * walk +
+        this.sway.y * 0.6 +
+        this.drop.value +
+        breath * 0.0022 -
+        run * 0.03 -
         state.jump * 0.05,
       -THREE.MathUtils.lerp(ahead, hands.aimed[2], aimed) +
-        (isFist ? swing * 0.05 * walk : this.kick * 0.045)
+        (isFist ? swing * 0.05 * walk : this.back.value * (1 - aimed * 0.35) + run * 0.03)
     );
     _euler.set(
-      (isFist ? 0.3 : 0.02 * (1 - aimed) + this.kick * 0.035) -
-        this.sway.y * 0.9 -
-        this.raise * 0.7,
-      (isFist ? 0.28 * side : 0.05 * (1 - aimed)) - this.sway.x * 1.1,
-      -this.sway.x * 1.4 + swing * 0.012 * walk
+      (isFist ? 0.3 + Math.min(0, this.climb.value) : 0.035 * (1 - aimed)) +
+        (isFist ? 0 : this.climb.value * (1 - aimed * 0.55)) -
+        this.sway.y * 0.9 +
+        breath * 0.004 +
+        sink * 0.008 * walk -
+        run * 0.09,
+      (isFist ? 0.28 * side : 0.085 * (1 - aimed)) -
+        this.sway.x * 1.1 +
+        this.drift.value * 0.5 * (1 - aimed * 0.6) +
+        run * 0.3 +
+        swing * 0.012 * walk,
+      -this.tilt.value +
+        this.twist.value * 0.4 +
+        swing * 0.02 * walk +
+        run * 0.16 +
+        (isRifle ? 0.13 * (1 - aimed) : 0)
     );
+    if (isFist && this.guard.value > 0.001) {
+      // One across the other
+      const guard = this.guard.value;
+      _offset.x -= side * 0.13 * guard;
+      _offset.y += (0.15 + side * 0.025) * guard;
+      _offset.z -= 0.05 * guard;
+      _euler.x += 0.5 * guard;
+      _euler.y += side * 0.95 * guard;
+      _euler.z += side * 0.25 * guard;
+    }
     const blow = this.strike / STRIKE_SECONDS;
     if (isFist && blow < 1 && side === this.striking) {
       const reach = Math.sin(Math.min(1, blow * 1.15) * Math.PI);
@@ -224,10 +348,12 @@ export class ViewModel {
 
   public dispose(): void {
     this.hide();
-    for (const blade of this.blades) {
-      blade.removeFromParent();
-      blade.geometry.dispose();
+    for (const mesh of [...this.blades, this.flash]) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
     }
+    (this.flash.material as THREE.Material).dispose();
+    for (const trail of this.trails) trail.dispose();
     for (const pieces of this.cuts.values()) {
       for (const { level } of pieces) level.geometry.dispose();
     }
@@ -248,9 +374,40 @@ function createBlade(): THREE.Mesh {
     positions.setY(i, positions.getY(i) + x * x * 0.14);
   }
   const blade = new THREE.Mesh(geometry);
+  blade.renderOrder = RENDER_ORDER.HANDS + 1;
   blade.matrixAutoUpdate = false;
   blade.frustumCulled = false;
   return blade;
+}
+
+function createFlash(): THREE.Mesh {
+  const flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+  flash.frustumCulled = false;
+  flash.visible = false;
+  flash.renderOrder = RENDER_ORDER.HANDS + 2;
+  return flash;
+}
+
+/** Burning powder: a white middle with flames that reach out to the sides. */
+function createFlashMaterial(color: THREE.UniformNode<'color', THREE.Color>): THREE.Material {
+  const material = new THREE.MeshBasicNodeMaterial();
+  material.transparent = true;
+  material.depthWrite = false;
+  material.blending = THREE.AdditiveBlending;
+  material.colorNode = Fn(() => {
+    const at = uv().sub(0.5).mul(2);
+    const out = at.length();
+    const angle = at.y.atan(at.x);
+    const flames = angle.mul(5).cos().mul(0.5).add(0.5).pow(2.5).mul(0.6);
+    const tongues = angle.mul(3).add(1.3).sin().mul(0.5).add(0.5).pow(3).mul(0.3);
+    const reach = flames.add(tongues).add(0.24);
+    const heat = out.div(reach).oneMinus().saturate();
+    const middle = out.mul(2.7).oneMinus().saturate();
+    return mix(colorNode(color), vec3(1, 0.97, 0.88), middle).mul(
+      heat.pow(1.6).mul(5).add(middle.pow(2).mul(9))
+    );
+  }, 'vec3')();
+  return material;
 }
 
 /** Everything of a model that is in view of its own eyes. */
@@ -374,8 +531,10 @@ function createPiece(
   const points = weapon.map(({ point }) => point.clone().applyMatrix4(place));
   // The barrel ends where the weapon reaches furthest ahead
   const muzzle = points.reduce((a, b) => (b.x > a.x ? b : a), new THREE.Vector3(-Infinity, 0, 0));
-  const sights = Math.max(0, ...points.map(({ y }) => y));
-  return { level, place, muzzle, sights, side };
+  const sights = points.reduce((most, { y }) => Math.max(most, y), 0);
+  const tops = points.filter(({ y }) => y > sights - 0.012);
+  const sightsAside = tops.reduce((sum, { z }) => sum + z, 0) / Math.max(1, tops.length);
+  return { level, place, muzzle, sights, sightsAside, side };
 }
 
 /** Moves `origin` to the middle and turns `along` to x, with `up` as far up as possible. */
