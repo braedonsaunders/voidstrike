@@ -88,6 +88,7 @@ const STROKE_SECONDS = 0.85;
 
 /** Kills in a row, as long as there is no longer pause between them. */
 const STREAK_MS = 4500;
+const DRIFT_SECONDS = 0.16;
 const MISSING_SECONDS = 0.3;
 const EARLIEST_HOP_SECONDS = 0.7;
 const DEATH_SECONDS = 7;
@@ -141,6 +142,8 @@ export class PilotController implements CameraDriver {
   private lastShotAt = -Infinity;
   private statusAt = -Infinity;
   private statusKey = '';
+  /** What is left of the difference between where it was steered to and where it is seen. */
+  private readonly drift = new THREE.Vector2();
   private sinceStroke = 0;
   private phaseSeconds = 0;
   private lastStep = 0;
@@ -237,6 +240,7 @@ export class PilotController implements CameraDriver {
     const unit = entity.get<Unit>('Unit')!;
     const { x, y, rotation } = entity.get<Transform>('Transform')!;
     this.prediction = null;
+    this.drift.set(0, 0);
     this.heading = rotation;
     this.pitch = unit.isFlying ? -0.28 : 0;
     this.lift = USUAL_LIFT;
@@ -334,10 +338,16 @@ export class PilotController implements CameraDriver {
     const latest = getLatest(entity);
     const radius = getShape(entity, (a, b) => this.getGround(a, b))?.radius ?? 0.5;
     const unit = entity.get<Unit>('Unit')!;
-    this.prediction = new PilotPrediction(x, y, latest?.rotation ?? rotation, (px, py, step) => {
-      if (unit.isFlying) return;
-      slideAlong(this.world, (a, b) => this.getGround(a, b), radius * 0.8, px, py, step);
-    });
+    this.prediction = new PilotPrediction(
+      x + this.drift.x,
+      y + this.drift.y,
+      latest?.rotation ?? rotation,
+      (px, py, step) => {
+        if (unit.isFlying) return;
+        slideAlong(this.world, (a, b) => this.getGround(a, b), radius * 0.8, px, py, step);
+      }
+    );
+    this.drift.set(0, 0);
     this.steeringSince = performance.now();
     this.lastSent = null;
     usePilotStore.setState({ isRiding: false });
@@ -509,9 +519,7 @@ export class PilotController implements CameraDriver {
           !latest.pilot && now - this.steeringSince > PATIENCE_MS + prediction.getDelay();
         // Somebody gave it another order, for example from the minimap
         if (isIgnored && this.lastSent) {
-          this.prediction = null;
-          this.lastSent = null;
-          usePilotStore.setState({ isRiding: true });
+          this.handOver(entity);
         }
       }
       const isSlowed =
@@ -541,6 +549,9 @@ export class PilotController implements CameraDriver {
     } else {
       const velocity = entity.get<{ x: number; y: number }>('Velocity');
       if (velocity) [velocityX, velocityY] = [velocity.x, velocity.y];
+      this.drift.multiplyScalar(Math.exp(-seconds / DRIFT_SECONDS));
+      x += this.drift.x;
+      y += this.drift.y;
     }
 
     this.fly(unit, seconds);
@@ -797,9 +808,16 @@ export class PilotController implements CameraDriver {
     this.order(use.order);
     const isPickingUp = !use.order.entityIds.includes(entity.id);
     if (isPickingUp) return;
+    this.handOver(entity);
+    this.hasLooked = false;
+  }
+
+  /** It goes on by itself, and is seen a moment later than while it was steered. */
+  private handOver(entity: IEntity): void {
+    const { x, y } = entity.get<Transform>('Transform')!;
+    this.drift.set(pilotBody.x - x, pilotBody.y - y);
     this.prediction = null;
     this.lastSent = null;
-    this.hasLooked = false;
     usePilotStore.setState({ isRiding: true });
   }
 
