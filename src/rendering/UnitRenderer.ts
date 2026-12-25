@@ -39,6 +39,7 @@ import { LodSelector } from './models/LodSelector';
 import { ModelBatches } from './models/ModelBatch';
 import { getBoxLevel, getModel, getModelLevel } from './models/ModelLibrary';
 import type { Terrain } from './Terrain';
+import { getHover } from './water/hover';
 
 /** Turning covers most of the way to the new direction in this time. */
 const TURN_SECONDS = 0.1;
@@ -63,7 +64,10 @@ const CRYSTAL_SCALE = 0.2;
 const CANISTER_SCALE = 0.3;
 const PLASMA_COLOR = new THREE.Color(0.25, 1.6, 0.3);
 
-const WRECK_SECONDS = 4;
+const WRECK_SECONDS = 13;
+/** Ships take this long to go under. */
+const FOUNDER_SECONDS = 7;
+const _founder = new THREE.Matrix4();
 const SINK_SECONDS = 1.2;
 const HEALTH_BAR_GAP = 0.35;
 const SHIELD_BAR_GAP = 0.17;
@@ -275,7 +279,7 @@ export class UnitRenderer {
     let { x, y, rotation } = transform;
     const isOurs = isSteered(entityId);
     if (isOurs) ({ x, y, rotation } = pilotBody);
-    let altitude = unit.isFlying ? getAltitude(modelId) : (MODELS[modelId]?.hover ?? 0);
+    let altitude = unit.isFlying ? getAltitude(modelId) : getHover(this.terrain, modelId, x, y);
     altitude += look.raise;
     const leap = this.leaps.get(entityId);
     if (leap) {
@@ -287,7 +291,8 @@ export class UnitRenderer {
       altitude += Math.sin(progress * Math.PI) * LEAP_HEIGHT;
     }
     const ground = this.terrain.getHeightAt(x, y);
-    let height = ground + altitude;
+    const swell = unit.isNaval ? this.terrain.water?.getSwell(x, y) : undefined;
+    let height = ground + altitude + (swell?.height ?? 0);
     // The same as for the eyes on it, or they would sink into it on every slope
     if (isOurs && !leap) height = pilotBody.height + (unit.isFlying ? 0 : altitude - look.raise);
     const size = getModelSize(modelId);
@@ -310,7 +315,15 @@ export class UnitRenderer {
       : (unit as unknown as { latest?: Readonly<UnitRenderState> }).latest?.pilot?.facing;
     if (facing !== undefined) view.machine?.aimAt(facing);
     const speed = isOurs ? pilotBody.speed : velocity ? Math.hypot(velocity.x, velocity.y) : 0;
-    this.lean(view, unit, x, y, size.length, turn / Math.max(deltaSeconds, 0.001), deltaSeconds);
+    if (swell && this.terrain.water?.isWater(x, y)) {
+      // Long hulls lie more quietly than short ones
+      const share = THREE.MathUtils.clamp(3.2 / size.length, 0.4, 1) * 1.6;
+      _normal.set(-swell.slopeX * share, 1, -swell.slopeY * share).normalize();
+      view.up.lerp(_normal, follow(deltaSeconds, 0.18)).normalize();
+    } else {
+      const turnRate = turn / Math.max(deltaSeconds, 0.001);
+      this.lean(view, unit, x, y, size.length, turnRate, deltaSeconds);
+    }
     if (view.player) this.animate(view, unit, legs?.modelId ?? modelId, speed, deltaSeconds);
     if (view.machine) this.rock(view, view.machine, speed, deltaSeconds);
     view.gait?.update(
@@ -321,8 +334,13 @@ export class UnitRenderer {
 
     const share = health ? health.current / health.max : 1;
     const shield = health?.maxShield ? health.shield / health.maxShield : 0;
-    if (share < view.health - 0.0001) view.flash = 1;
-    else if (shield < view.shield - 0.0001) view.flash = -1;
+    // Many small hits must not turn anybody into a ghost
+    const lost = view.health - share;
+    const lostShield = view.shield - shield;
+    if (lost > 0.0001) view.flash = Math.max(view.flash, Math.min(1, 0.22 + lost * 9));
+    else if (lostShield > 0.0001) {
+      view.flash = Math.min(view.flash, -Math.min(1, 0.3 + lostShield * 9));
+    }
     view.health = share;
     view.shield = shield;
     view.flash -=
@@ -534,7 +552,13 @@ export class UnitRenderer {
         _matrix.scale(_scale);
         _scale.setScalar(1);
       }
-      _matrix.elements[13] -= sunk * sunk * getModelSize(view.unitId).height;
+      const { height } = getModelSize(view.unitId);
+      if (this.terrain.water?.isWater(_position.x, _position.z)) {
+        // Goes down by the stern
+        const share = Math.min(1, age / FOUNDER_SECONDS);
+        _matrix.multiply(_founder.makeRotationZ(share * 0.55));
+        _matrix.elements[13] -= share * share * height * 2;
+      } else _matrix.elements[13] -= sunk * sunk * height;
       const level = this.lods.select(
         camera,
         entityId,

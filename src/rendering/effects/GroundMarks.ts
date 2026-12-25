@@ -45,6 +45,8 @@ export interface RingOptions {
   isWarning?: boolean;
   /** Dashed, for the places units are sent to. */
   isTarget?: boolean;
+  /** Of an explosion. On water, there are real ones. */
+  isWave?: boolean;
 }
 
 /**
@@ -57,7 +59,9 @@ export class GroundMarks {
 
   constructor(
     private readonly scene: THREE.Scene,
-    private readonly getHeightAt: (x: number, y: number) => number
+    private readonly getHeightAt: (x: number, y: number) => number,
+    /** Nothing stays on water. Tells whether there is any, and makes it splash. */
+    private readonly splash: (x: number, y: number, radius: number) => boolean = () => false
   ) {
     this.buffer = new RingBuffer(new THREE.PlaneGeometry(2, 2), CAPACITY, SLOTS);
     this.mesh = new THREE.Mesh(this.buffer.geometry, createMaterial(this.buffer));
@@ -68,7 +72,8 @@ export class GroundMarks {
 
   /** `height` lifts the ring off the ground, for flying units. */
   public addRing(x: number, y: number, options: RingOptions, height = 0): void {
-    const { color, from, to, seconds, isWarning, isTarget } = options;
+    const { color, from, to, seconds, isWarning, isTarget, isWave } = options;
+    if (isWave && height === 0 && this.splash(x, y, 0)) return;
     const shape = isTarget ? SHAPE.target : SHAPE.ring;
     this.add(x, y, height, seconds, from, to, shape, isWarning ? 1 : 0, color);
   }
@@ -81,11 +86,13 @@ export class GroundMarks {
     seconds: number,
     glow: THREE.Color = EMBERS
   ): void {
+    if (this.splash(x, y, radius)) return;
     this.add(x, y, 0, seconds, radius, radius, SHAPE.scorch, 0, glow);
   }
 
   /** What is left of a creature. */
   public addBlood(x: number, y: number, radius: number, seconds: number): void {
+    if (this.splash(x, y, radius)) return;
     this.add(x, y, 0, seconds, radius, radius, SHAPE.scorch, 0, NO_GLOW, 1);
   }
 

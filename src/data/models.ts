@@ -139,7 +139,7 @@ export const MODELS: Record<string, ModelSpec> = {
     kind: 'units',
     machine: { turret: { above: 0.5, pivot: [-0.62, 0.05], barrelFrom: 1 } },
   },
-  kraken: { kind: 'units', trails: wake(1.2) },
+  kraken: { kind: 'units', hover: -0.32, trails: wake(1.2) },
   valkyrie: { kind: 'units', altitude: 4, trails: jet(both(-0.46, 0.5, 0.12), 0.7) },
   lifter: {
     kind: 'units',
@@ -161,10 +161,11 @@ export const MODELS: Record<string, ModelSpec> = {
     altitude: 5,
     trails: jet([...both(-0.48, 0.45, 0.28), ...both(-0.48, 0.45, 0.1)], 1),
   },
-  mariner: { kind: 'units', trails: wake(0.8) },
-  stingray: { kind: 'units', trails: wake(1) },
+  mariner: { kind: 'units', hover: -0.2, trails: wake(0.8) },
+  stingray: { kind: 'units', hover: -0.22, trails: wake(1) },
   corsair: {
     kind: 'units',
+    hover: -0.38,
     trails: [
       ...wake(1.2),
       { type: 'exhaust', points: [[-0.1, 0.95, 0]], perSecond: 3, scale: 0.8 },
@@ -172,10 +173,12 @@ export const MODELS: Record<string, ModelSpec> = {
   },
   leviathan: {
     kind: 'units',
+    hover: -0.55,
     trails: [...wake(1.7), { type: 'exhaust', points: [[-0.1, 0.9, 0]], perSecond: 4, scale: 1.2 }],
   },
   hunter: {
     kind: 'units',
+    hover: -0.75,
     trails: [{ type: 'bubbles', points: [[-0.48, 0.3, 0]], perSecond: 10, scale: 0.7 }],
   },
 
@@ -195,9 +198,9 @@ export const MODELS: Record<string, ModelSpec> = {
   },
   monolith: { kind: 'units', hover: 0.5, pulse: { amount: 0.35, speed: 0.4 } },
   wisp: { kind: 'units', altitude: 2.6, pulse: { amount: 0.4, speed: 0.6 } },
-  skimmer: { kind: 'units', hover: 0.15, trails: wake(0.9) },
-  prism: { kind: 'units', pulse: { amount: 0.4, speed: 0.5 }, trails: wake(1.3) },
-  citadel: { kind: 'units', pulse: { amount: 0.2, speed: 0.3 }, trails: wake(1.9) },
+  skimmer: { kind: 'units', hover: 0.05, trails: wake(0.9) },
+  prism: { kind: 'units', hover: -0.22, pulse: { amount: 0.4, speed: 0.5 }, trails: wake(1.3) },
+  citadel: { kind: 'units', hover: -0.45, pulse: { amount: 0.2, speed: 0.3 }, trails: wake(1.9) },
   seraph: { kind: 'units', altitude: 4, trails: jet(both(-0.44, 0.6, 0.08), 0.6) },
   eclipse: {
     kind: 'units',

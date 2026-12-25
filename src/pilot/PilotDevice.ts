@@ -7,6 +7,7 @@ export type PilotAction =
   | 'attack'
   | 'lead'
   | 'jump'
+  | 'dodge'
   | 'help'
   | 'slower'
   | 'faster'
@@ -27,6 +28,8 @@ const ACTIONS: Record<string, PilotAction> = {
   Equal: 'faster',
   NumpadAdd: 'faster',
   Space: 'jump',
+  ShiftLeft: 'dodge',
+  ShiftRight: 'dodge',
   KeyQ: { ability: 0 },
 };
 for (let i = 0; i < 9; i++) ACTIONS[`Digit${i + 1}`] = { ability: i };
@@ -146,7 +149,7 @@ export class PilotDevice {
   /** For aircraft: 1 to climb, -1 to go down. */
   public getClimb(): number {
     const isHeld = (...codes: string[]): boolean => codes.some((code) => this.keys.has(code));
-    return (isHeld('Space') ? 1 : 0) - (isHeld('ShiftLeft', 'ShiftRight', 'KeyC') ? 1 : 0);
+    return (isHeld('Space') ? 1 : 0) - (isHeld('KeyC') ? 1 : 0);
   }
 
   public isFiring(now: number): boolean {

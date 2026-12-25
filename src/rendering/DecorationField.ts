@@ -24,6 +24,9 @@ const MAX_BORDER_SCALE = 1.35;
 /** Only what is taller than this can hide somebody. */
 const LOWEST_COVER = 2.5;
 
+/** Most of a rock in the water still has to be seen, as a share of its height. */
+const MOST_SUNK = 0.42;
+
 const TOWER_MODEL = 'alien_tower';
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
@@ -56,7 +59,12 @@ export class DecorationField {
   private readonly chunks = new Map<string, Chunk>();
   private readonly cover = new TreeCover();
 
-  constructor(map: MapData, getHeightAt: (x: number, y: number) => number, lights: SceneLights) {
+  constructor(
+    map: MapData,
+    getHeightAt: (x: number, y: number) => number,
+    getWaterDepth: (x: number, y: number) => number,
+    lights: SceneLights
+  ) {
     for (const placement of getPlacements(map)) {
       const { type, x, y, scale, rotation } = placement;
       if (!getModel(type)) continue;
@@ -66,6 +74,7 @@ export class DecorationField {
       const key = `${type}/${isBorder}/${column}/${row}`;
       let chunk = this.chunks.get(key);
       const ground = getHeightAt(x, y);
+      const sunk = Math.min(getWaterDepth(x, y), getModelSize(type).height * scale * MOST_SUNK);
       if (!chunk) {
         const center = new THREE.Vector3(
           (column + 0.5) * CHUNK_SIZE,
@@ -77,7 +86,7 @@ export class DecorationField {
       }
       chunk.matrices.push(
         new THREE.Matrix4().compose(
-          new THREE.Vector3(x, ground - 0.05, y),
+          new THREE.Vector3(x, ground - 0.05 - sunk, y),
           new THREE.Quaternion().setFromAxisAngle(Y_AXIS, rotation),
           new THREE.Vector3().setScalar(isBorder ? Math.min(scale, MAX_BORDER_SCALE) : scale)
         )

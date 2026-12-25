@@ -64,6 +64,52 @@ export function getShotStrength(away: number, attackRange: number, isMelee: bool
   return 1 - Math.min(1, beyond / most) * (1 - LONG_SHOT.damage);
 }
 
+/**
+ * How many times as often a weapon fires in somebody's hands, each time with as much less
+ * force. From above, one shot a second looks right. Behind a rifle it is no fun, and there
+ * would be nothing to follow a target with.
+ */
+const RATES: Record<string, number> = {
+  fabricator: 2,
+  trooper: 6,
+  vanguard: 6,
+  breacher: 2.5,
+  scorcher: 5,
+  colossus: 4,
+  valkyrie: 2,
+  specter: 5,
+  stingray: 5,
+  spitter: 2.5,
+  stalker: 2,
+  gnat: 3,
+  hivelord: 2,
+  snapper: 2.5,
+  sentinel: 3,
+  arbiter: 2,
+  aegis: 3,
+  seraph: 5,
+  halo: 3,
+  eclipse: 2,
+  skimmer: 5,
+};
+const MELEE_RATE = 2.4;
+/** The simulation cannot do anything more often. In seconds. */
+const SHORTEST_INTERVAL = 0.15;
+
+/** Seconds between two shots by hand, and the share of the usual damage that each one does. */
+export function getPilotFire(
+  unitId: string,
+  attackSpeed: number,
+  isMelee: boolean
+): { interval: number; share: number } {
+  const usual = 1 / Math.max(0.1, attackSpeed);
+  const rate = RATES[unitId] ?? (isMelee ? MELEE_RATE : 1);
+  // On the beat of the simulation, or it would sometimes wait for the next one
+  const wanted = Math.max(Math.min(SHORTEST_INTERVAL, usual), usual / rate);
+  const interval = Math.max(1, Math.round(wanted * 20)) / 20;
+  return { interval, share: interval / usual };
+}
+
 export function getHandling(unitId: string, isFlying: boolean): Handling {
   return HANDLING[unitId] ?? (isFlying ? FLYING : WALKING);
 }

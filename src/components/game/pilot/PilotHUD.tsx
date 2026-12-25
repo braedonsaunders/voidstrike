@@ -156,9 +156,10 @@ const CONTROLS: readonly (readonly [string, string])[] = [
   ['W A S D', 'Move'],
   ['Mouse', 'Look and aim'],
   ['Left button', 'Fire'],
-  ['Right button', 'Zoom'],
+  ['Right button', 'Zoom, or block with blades and claws'],
+  ['Shift', 'Dodge: nothing hits you'],
   ['Space', 'Jump, or climb'],
-  ['Shift', 'Fly lower'],
+  ['C', 'Fly lower'],
   ['1 – 9', 'Abilities'],
   ['E', 'Use: gather, repair, get in'],
   ['F', 'Units nearby attack there'],
@@ -181,6 +182,13 @@ function Controls() {
           </div>
         ))}
       </dl>
+      <div className="pilot-label mb-2 mt-4">What good pilots do</div>
+      <ul className="pilot-tips">
+        <li>Aim at heads, and get behind machines and ships: twice the damage.</li>
+        <li>Every hit in a row builds focus, up to 60% more damage. Misses cost it.</li>
+        <li>Block at the last moment and nothing gets through.</li>
+        <li>Kills heal you and give you the next dodge.</li>
+      </ul>
       <p className="pilot-dim mt-3 text-xs">
         <Key>H</Key> closes this
       </p>

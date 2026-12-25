@@ -19,6 +19,7 @@ import {
   texture,
   uv,
   varying,
+  varyingProperty,
   vec2,
   vec3,
   vec4,
@@ -220,6 +221,8 @@ export class Particles {
 
 /** Size of a particle as a share of how far away it is. */
 const LARGEST = 0.42;
+/** Fades towards the eyes between these distances, in meters. Never in the view from above. */
+const CLOSE_UP = [0.4, 3.2] as const;
 
 function createMaterial(buffer: RingBuffer, sunDirection: THREE.Vector3): THREE.Material {
   const [birth, motion, body, start, end, extra] = buffer.slots;
@@ -250,6 +253,7 @@ function createMaterial(buffer: RingBuffer, sunDirection: THREE.Vector3): THREE.
     // For those who stand next to it, no single spark may fill the view
     const away = cameraPosition.sub(center).length();
     size.assign(size.min(away.mul(LARGEST)));
+    varyingProperty('float', 'vParticleDistance').assign(away);
     const corner = positionGeometry.xy;
 
     const angle = end.w
@@ -280,6 +284,7 @@ function createMaterial(buffer: RingBuffer, sunDirection: THREE.Vector3): THREE.
   const vStart = varying(start);
   const vEnd = varying(end);
   const vExtra = varying(extra);
+  const vAway = varyingProperty('float', 'vParticleDistance');
   const noise = getNoiseTexture();
   const sun = vec3(...sunDirection.toArray());
 
@@ -327,7 +332,10 @@ function createMaterial(buffer: RingBuffer, sunDirection: THREE.Vector3): THREE.
     // Clouds sink into what they touch instead of being cut off by it
     const softness = select(isCloud, float(0.9), float(0.12));
     const soft = alpha.mul(smoothstep(0, softness, getRoom().add(softness.mul(0.25))));
-    return vec4(color.mul(soft), soft.mul(vExtra.z.oneMinus()));
+    // Right in front of the eyes, light would leave nothing else to be seen
+    const near = smoothstep(CLOSE_UP[0], CLOSE_UP[1], vAway);
+    const dimmed = mix(float(1), near.mul(0.88).add(0.12), vExtra.z).mul(near.mul(0.5).add(0.5));
+    return vec4(color.mul(soft), soft.mul(vExtra.z.oneMinus())).mul(dimmed);
   }, 'vec4')();
   return material;
 }

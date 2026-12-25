@@ -160,7 +160,8 @@ export class CombatEffects {
     private readonly getHeightAt: (x: number, y: number) => number,
     private readonly getProjectilePosition: (entityId: number) => MapPosition | null,
     /** The title screen has no units with modes. */
-    private readonly world?: IWorldProvider
+    private readonly world?: IWorldProvider,
+    private readonly isWater: (position: THREE.Vector3) => boolean = () => false
   ) {
     this.unsubscribe = [
       eventBus.on<AttackEvent>('combat:attack', (event) => {
@@ -273,9 +274,12 @@ export class CombatEffects {
     if (!hasGround) return;
 
     particles.emit('debris', position, 9 * root, { scale: root });
-    particles.emit('dust', position, 6 * root, { scale: size, direction: UP, spread: 2 });
+    if (!this.isWater(position)) {
+      particles.emit('dust', position, 6 * root, { scale: size, direction: UP, spread: 2 });
+    }
     this.marks.addScorch(position.x, position.z, 1.3 * size, 14 + 6 * size);
     this.marks.addRing(position.x, position.z, {
+      isWave: true,
       color: SHOCKWAVE_COLOR,
       from: 0.3 * size,
       to: 3.2 * size,
@@ -314,6 +318,7 @@ export class CombatEffects {
     particles.emit('steam', position, 5 * size, { scale: size, color: ACID_COLOR, radius });
     this.marks.addScorch(position.x, position.z, radius, 6, ACID_COLOR);
     this.marks.addRing(position.x, position.z, {
+      isWave: true,
       color: ACID_COLOR,
       from: 0.2 * radius,
       to: radius,
@@ -347,6 +352,7 @@ export class CombatEffects {
     this.lights.flash(position, LIGHT_COLOR, 140 * size, 7 + 4 * size, 0.4);
     if (!hasGround) return;
     this.marks.addRing(position.x, position.z, {
+      isWave: true,
       color: LIGHT_COLOR,
       from: 0.3 * size,
       to: 2.8 * size,
@@ -422,7 +428,7 @@ export class CombatEffects {
       return;
     }
     // Up close even a small flash fills half of the view
-    const size = shot.isFromOutside ? 0.9 : nature === 'machine' ? 0.32 : 0.12;
+    const size = shot.isFromOutside ? 0.9 : nature === 'machine' && !isSoldier(unitId) ? 0.3 : 0.12;
     if (FLAMETHROWERS.has(unitId)) {
       // The fire would hide everything if it began right in front of the eyes
       const isClose = !shot.isFromOutside;
@@ -447,6 +453,7 @@ export class CombatEffects {
       nature === 'light' && !shot.isFromOutside ? _color.set(color).multiplyScalar(0.3) : color;
     this.particles.emit('flash', _from, 1, { scale: size, color: flash });
     if (nature === 'machine') {
+      if (!shot.isFromOutside && isSoldier(unitId)) this.eject();
       this.particles.emit('spark', _from, 3, { direction: _direction, spread: 0.3, scale: size });
     }
     // Right at the muzzle it would burn out one's own hull
@@ -461,6 +468,7 @@ export class CombatEffects {
       );
     if (isInstantProjectile(projectileType)) {
       this.shootInstantly(nature === 'light' ? 'psionic' : damageType);
+      if (hasTarget && shot.isFlesh) this.bleed(_to);
       return;
     }
     const trailType = getProjectileType(projectileType)?.trailType ?? 'bullet';
@@ -468,6 +476,30 @@ export class CombatEffects {
     if (TRAILS[trailType]) return;
     this.launch(-1, trailType, nature, !shot.isFromOutside);
     if (hasTarget) this.showHit(_to);
+    if (hasTarget && shot.isFlesh) this.bleed(_to);
+  }
+
+  /** Out of the wound, back to where the shot came from. */
+  private bleed(position: THREE.Vector3): void {
+    const direction = _ahead.copy(_direction).multiplyScalar(-0.7).addScaledVector(UP, 0.5);
+    this.particles.emit('drop', position, 5, {
+      direction,
+      spread: 0.55,
+      scale: 0.75,
+      color: ICHOR_COLOR,
+    });
+    this.particles.emit('trail', position, 2, { scale: 1.1, color: ICHOR_COLOR });
+  }
+
+  /** An empty cartridge flies out to the right, and a little smoke hangs at the barrel. */
+  private eject(): void {
+    const right = _ahead.crossVectors(_direction, UP).normalize();
+    _point.copy(_from).addScaledVector(_direction, -0.42).addScaledVector(right, 0.03);
+    this.particles.emit('casing', _point, 1, {
+      direction: right.addScaledVector(UP, 0.75).addScaledVector(_direction, -0.15),
+      spread: 0.16,
+    });
+    this.particles.emit('trail', _from, 1, { direction: UP, spread: 0.4, scale: 0.35 });
   }
 
   /** Big guns that sit somewhere else than in the middle. Tells whether there are any. */
@@ -533,7 +565,8 @@ export class CombatEffects {
   private showHit(position: THREE.Vector3): void {
     this.particles.emit('flash', position, 1, { scale: 0.45 });
     this.particles.emit('spark', position, 5, { direction: UP, spread: 0.9, scale: 0.75 });
-    this.particles.emit('dust', position, 1, { scale: 0.5 });
+    const kicked = this.isWater(position) ? 'spray' : 'dust';
+    this.particles.emit(kicked, position, kicked === 'spray' ? 5 : 1, { scale: 0.5 });
   }
 
   /** Where a unit is hit: the middle of its body. */

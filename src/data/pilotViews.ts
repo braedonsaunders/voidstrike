@@ -44,7 +44,7 @@ const WIDE = 66;
 const rifle = (offset: HandsView['offset'], more: Partial<HandsView> = {}): HandsView => ({
   kind: 'rifle',
   offset,
-  aimed: [0.045, -0.045, offset[2] + 0.04],
+  aimed: [0, -0.016, offset[2] - 0.1],
   ...more,
 });
 const fists = (more: Partial<HandsView>): HandsView => {
@@ -55,10 +55,10 @@ const CANNONS: HandsView = { kind: 'arms', offset: [0, 0.2, 0.1], aimed: [0, 0.1
 
 /** Those with hands. Everybody else sees their own back or nose instead. */
 const HANDS: Record<string, HandsView> = {
-  trooper: rifle([0.17, -0.17, 0.42]),
-  breacher: rifle([0.2, -0.235, 0.42]),
-  vanguard: rifle([0.17, -0.17, 0.42]),
-  operative: rifle([0.18, -0.215, 0.42], { hasScope: true }),
+  trooper: rifle([0.14, -0.155, 0.56]),
+  breacher: rifle([0.18, -0.25, 0.62], { aimed: [0.02, -0.07, 0.56] }),
+  vanguard: rifle([0.14, -0.155, 0.56]),
+  operative: rifle([0.15, -0.21, 0.6], { hasScope: true }),
   colossus: CANNONS,
   aegis: CANNONS,
   fabricator: fists({ strike: 'thrust' }),

@@ -1,4 +1,5 @@
 import { getEdgeDistances } from './edgeDistances';
+import type { WaterSurface } from './water/WaterSurface';
 import * as THREE from 'three/webgpu';
 import { MapData, MapCell, TerrainFeature, TERRAIN_FEATURE_CONFIG } from '@/data/maps';
 import { BiomeConfig, BIOMES } from './Biomes';
@@ -40,6 +41,10 @@ const CLIFF_RISE = 0.7;
 /** In meters: how deep chasms are, and how far from the edge they reach that depth. */
 const CHASM_DEPTH = 17;
 const CHASM_SLOPE = 4;
+/** How deep water is that one can wade through, how deep the sea is, and how steep its floor. */
+const WADING_DEPTH = 0.45;
+const SEA_DEPTH = 3.2;
+const SEA_SLOPE = 0.42;
 /** How far ground may reach into a chasm. */
 const CHASM_LEDGE = 5;
 
@@ -198,6 +203,10 @@ export class Terrain {
   private shifts!: Float32Array;
   /** How deep in a chasm each grid point is, 0-1. */
   private chasmDepths!: Float32Array;
+  /** How far the ground lies below the height that ships and swimmers are at, in meters. */
+  private waterDepths!: Float32Array;
+  /** How the water moves. Null where there is none. */
+  public water: WaterSurface | null = null;
   private gridWidth: number;
   private gridHeight: number;
 
@@ -276,6 +285,7 @@ export class Terrain {
 
     // Apply smoothing
     this.smoothHeightMap(2);
+    this.digSea();
     this.digChasms();
     this.smoothOutlines();
 
@@ -309,6 +319,33 @@ export class Terrain {
     }
   }
 
+  /** The floor of the sea falls away from the shore, only for the eye. */
+  private digSea(): void {
+    const { width, height, terrain } = this.mapData;
+    const isDeep = (x: number, y: number): boolean => terrain[y][x].feature === 'water_deep';
+    const isWater = (x: number, y: number): boolean =>
+      isDeep(x, y) || terrain[y][x].feature === 'water_shallow';
+    if (this.biome.liquid !== 'water') {
+      this.waterDepths = new Float32Array(this.gridWidth * this.gridHeight);
+      return;
+    }
+    const shore = getEdgeDistances(width, height, isWater);
+    const deep = getEdgeDistances(width, height, isDeep);
+    this.waterDepths = shore.map((distance, index) => {
+      if (distance === 0) return 0;
+      const x = index % this.gridWidth;
+      const y = (index - x) / this.gridWidth;
+      const uneven = 1 + perlinNoise(x * 0.09, y * 0.09) * 0.5;
+      const wading = Math.min(WADING_DEPTH, distance * 0.3);
+      return wading + Math.min(SEA_DEPTH, deep[index] * SEA_SLOPE) * uneven;
+    });
+  }
+
+  /** In meters, at the closest corner of the grid. */
+  public getWaterDepth(x: number, y: number): number {
+    return this.waterDepths[Math.round(y) * this.gridWidth + Math.round(x)] ?? 0;
+  }
+
   /** Ground marked as void drops away into the mist. */
   private digChasms(): void {
     const { width, height, terrain } = this.mapData;
@@ -323,7 +360,7 @@ export class Terrain {
       return 1 - (1 - Math.min(1, beyond / CHASM_SLOPE)) ** 2;
     });
     this.shownHeights = this.heightMap.map(
-      (value, index) => value - this.chasmDepths[index] * CHASM_DEPTH
+      (value, index) => value - this.chasmDepths[index] * CHASM_DEPTH - this.waterDepths[index]
     );
   }
 

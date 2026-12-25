@@ -233,7 +233,11 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
       const hologram = team.rgb.mul(rim.mul(2.4).add(scan.mul(0.25)).add(0.12));
       color = mix(color, vec3(0.01), isGhost);
       const shield = SHIELD_COLOR.mul(rim.mul(5).add(0.5)).mul(state.w.negate().max(0));
-      const flash = state.w.max(0).mul(isGhost.oneMinus()).mul(0.16);
+      // From above it says who is hit. Up close it would make a ghost of them
+      const flash = state.w
+        .max(0)
+        .mul(isGhost.oneMinus())
+        .mul(mix(float(0.16), float(0.045), uGroundView));
       light = mix(light, hologram, isGhost).add(flash).add(shield);
 
       // Steel bars in the shape of what is going to be built
@@ -286,7 +290,15 @@ export class ModelMaterial extends THREE.MeshStandardNodeMaterial {
     light = light.mul(mix(float(1), float(DIMMED), isClose));
 
     // White paint in bright sun burns out too, once it fills half of the view
-    color = color.mul(mix(float(1), float(0.62), smoothstep(2.4, 0.5, away).mul(uGroundView)));
+    color = color.mul(
+      mix(
+        float(1),
+        float(0.62),
+        smoothstep(2.4, 0.5, away)
+          .mul(uGroundView)
+          .mul(smoothstep(0.3, 0.75, luminance(color)))
+      )
+    );
 
     this.colorNode = color;
     this.emissiveNode = light;

@@ -25,9 +25,11 @@ import { PooledVector2 } from '@/utils/VectorPool';
 import { getRecastNavigation, type RecastNavigation } from '../../pathfinding/RecastNavigation';
 import { debugPerformance, debugResources } from '@/utils/debugLogger';
 import {
+  deterministicAtan2,
+  deterministicCos,
   deterministicMagnitude,
   deterministicNormalizeWithMagnitude,
-  deterministicAtan2,
+  deterministicSin,
 } from '@/utils/DeterministicMath';
 import { stateToEnum } from '../../core/SpatialGrid';
 import { collisionConfig } from '@/data/collisionConfig';
@@ -64,6 +66,19 @@ import { validateEntityAlive } from '@/utils/EntityValidator';
 
 import { FIRING_SECONDS, FIRING_SPEED, getHandling, HERO } from '@/data/piloting';
 import type { GameCommand, GameCommandType } from '../../core/GameCommand';
+import {
+  BLOCK_DAMAGE,
+  BLOCK_SPEED,
+  createSkill,
+  dash,
+  EVADE_SECONDS,
+  fadeFocus,
+  getDodge,
+  getDodgeDirection,
+  isMelee,
+  noteParry,
+  PARRY_SECONDS,
+} from '../../pilot/skill';
 import { sanitizeInput, steer, type PilotInput } from '../../pilot/steering';
 import { FlockingBehavior, FlockingEntityCache, FlockingSpatialGrid } from './FlockingBehavior';
 import { PathfindingMovement } from './PathfindingMovement';
@@ -312,9 +327,9 @@ export class MovementOrchestrator {
       unit.gatherTargetId = null;
       if (unit.state === 'transforming') unit.clearPath();
       else unit.stop();
+      unit.skill = createSkill(input.dodges);
     }
     unit.pilot = input;
-    if (this.game.config.heroes) entity!.get<Health>('Health')!.damageTaken = HERO.damageTaken;
   }
 
   /** Any order hands the unit back, except for what a pilot does as well. */
@@ -329,8 +344,58 @@ export class MovementOrchestrator {
 
   private letGo(entity: Entity, unit: Unit): void {
     unit.pilot = null;
-    entity.get<Health>('Health')!.damageTaken = 1;
+    unit.skill = null;
+    const health = entity.get<Health>('Health')!;
+    health.damageTaken = 1;
+    health.isEvading = false;
+    health.evaded = 0;
     if (unit.state !== 'transforming' && unit.state !== 'loaded') unit.stop();
+  }
+
+  /** Dodges and blocks, and how much of a blow gets through. */
+  private exercise(
+    entityId: number,
+    transform: Transform,
+    unit: Unit,
+    pilot: PilotInput,
+    dt: number
+  ): void {
+    const { skill } = unit;
+    const health = this.world.getEntity(entityId)?.get<Health>('Health');
+    if (!skill || !health) return;
+    const now = this.game.getGameTime();
+    fadeFocus(skill, now, dt);
+
+    if (pilot.dodges > skill.dodges && now >= skill.dodgeReadyAt && !unit.isDisabled()) {
+      const { kind } = getHandling(unit.unitId, unit.isFlying);
+      const { seconds, cooldown } = getDodge(kind);
+      const ahead = kind === 'drive' ? transform.rotation : pilot.facing;
+      const [x, y] = [deterministicCos(ahead), -deterministicSin(ahead)];
+      // Hulls only go where they point
+      const isBack = pilot.moveX * x + pilot.moveY * y < -0.1;
+      const way =
+        kind === 'drive'
+          ? { x: isBack ? -x : x, y: isBack ? -y : y }
+          : getDodgeDirection(pilot, x, y);
+      skill.dodgeX = way.x;
+      skill.dodgeY = way.y;
+      skill.dodgeUntil = now + seconds;
+      skill.evadeUntil = now + EVADE_SECONDS;
+      skill.dodgeReadyAt = now + cooldown;
+    }
+    skill.dodges = pilot.dodges;
+
+    const isBlocking = pilot.isBlocking && isMelee(unit);
+    if (!isBlocking) skill.blockSince = null;
+    else skill.blockSince ??= now;
+    const isParrying = skill.blockSince !== null && now - skill.blockSince < PARRY_SECONDS;
+    if (health.evaded > 0) {
+      if (isParrying) noteParry(skill, health.evaded, now);
+      health.evaded = 0;
+    }
+    health.isEvading = now < skill.evadeUntil || isParrying;
+    health.damageTaken =
+      (this.game.config.heroes ? HERO.damageTaken : 1) * (isBlocking ? BLOCK_DAMAGE : 1);
   }
 
   /** Goes where somebody steers it, as far as the ground allows. */
@@ -342,6 +407,9 @@ export class MovementOrchestrator {
     pilot: PilotInput,
     dt: number
   ): void {
+    this.exercise(entityId, transform, unit, pilot, dt);
+    const { skill } = unit;
+    const isBlocking = skill !== null && skill.blockSince !== null;
     const { kind, turnRate, acceleration } = getHandling(unit.unitId, unit.isFlying);
     const sinceShot = this.game.getGameTime() - unit.lastAttackTime;
     const isShooting = unit.lastAttackTime > 0 && sinceShot < FIRING_SECONDS;
@@ -349,7 +417,8 @@ export class MovementOrchestrator {
     const speed =
       unit.getEffectiveSpeedForDomain() *
       this.pathfinding.getTerrainSpeedModifier(transform.x, transform.y, unit) *
-      (isSlowed ? FIRING_SPEED : 1);
+      (isSlowed ? FIRING_SPEED : 1) *
+      (isBlocking ? BLOCK_SPEED : 1);
     const motion = {
       velocityX: velocity.x,
       velocityY: velocity.y,
@@ -361,6 +430,9 @@ export class MovementOrchestrator {
       { kind, turnRate, speed, acceleration: acceleration ?? unit.acceleration },
       dt
     );
+    if (skill && this.game.getGameTime() < skill.dodgeUntil) {
+      dash(motion, kind, speed, skill.dodgeX, skill.dodgeY);
+    }
     velocity.x = motion.velocityX;
     velocity.y = motion.velocityY;
     transform.rotation = motion.rotation;

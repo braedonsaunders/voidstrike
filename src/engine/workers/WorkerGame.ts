@@ -888,7 +888,15 @@ export class WorkerGame extends GameCore {
         buffs: unit.activeBuffs.size > 0 ? [...unit.activeBuffs.keys()] : undefined,
         healTargetId: unit.healTargetId !== null && unit.isHealing ? unit.healTargetId : undefined,
         pilot: unit.pilot
-          ? { sequence: unit.pilot.sequence, facing: unit.pilot.facing }
+          ? {
+              sequence: unit.pilot.sequence,
+              facing: unit.pilot.facing,
+              focus: unit.skill?.focus ?? 0,
+              parries: unit.skill?.parries ?? 0,
+              kills: unit.skill?.kills ?? 0,
+              isBlocking: unit.skill !== null && unit.skill.blockSince !== null,
+              isDodging: health.isEvading,
+            }
           : undefined,
         repairTargetId: unit.isRepairing ? (unit.repairTargetId ?? undefined) : undefined,
         passengerCount: this.countPassengers(unit.loadedUnits, playerId),

@@ -482,6 +482,14 @@
   dd {
     opacity: 0.85;
   }
+
+  .pilot-tips {
+    max-width: 290px;
+    padding-left: 14px;
+    line-height: 1.45;
+    list-style: disc;
+    opacity: 0.9;
+  }
 }
 
 .pilot-death {

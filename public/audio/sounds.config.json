@@ -91,6 +91,40 @@
         "maxInstances": 4,
         "priority": "CRITICAL"
       },
+      "pilot_weak": {
+        "url": "/audio/pilot/weak.mp3",
+        "volume": 0.42,
+        "cooldown": 70,
+        "maxInstances": 3,
+        "priority": "CRITICAL"
+      },
+      "pilot_parry": {
+        "url": [
+          "/audio/pilot/parry1.mp3",
+          "/audio/pilot/parry2.mp3"
+        ],
+        "volume": 0.6,
+        "cooldown": 120,
+        "maxInstances": 2,
+        "priority": "CRITICAL"
+      },
+      "pilot_dodge": {
+        "url": [
+          "/audio/pilot/dodge1.mp3",
+          "/audio/pilot/dodge2.mp3"
+        ],
+        "volume": 0.5,
+        "cooldown": 120,
+        "maxInstances": 2,
+        "priority": "CRITICAL"
+      },
+      "pilot_focus": {
+        "url": "/audio/pilot/focus.mp3",
+        "volume": 0.4,
+        "cooldown": 1500,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
       "pilot_kill": {
         "url": "/audio/pilot/kill.mp3",
         "volume": 0.55,

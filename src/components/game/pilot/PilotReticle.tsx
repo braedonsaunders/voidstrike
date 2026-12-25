@@ -13,6 +13,30 @@ const SWING_MS = 260;
 const ENEMY = '#ff4d3d';
 const FAR = '#ffb45c';
 const FRIEND = '#5dff9b';
+const GOLD = '#ffd24a';
+const WEAK_MS = 420;
+const PARRY_MS = 480;
+/** Middle of the arc that shows how well it goes. */
+const FOCUS_RADIUS = 46;
+
+/**
+ * The path again, wide and faint. Never use `shadowBlur` here: with every frame, it makes the
+ * whole picture come up to a second late, because the browser blurs on the graphics card, too.
+ */
+function strokeGlow(context: CanvasRenderingContext2D, width: number, strength: number): void {
+  const { globalAlpha, lineWidth } = context;
+  for (const [reach, share] of [
+    [1, 0.1],
+    [0.55, 0.16],
+    [0.25, 0.24],
+  ]) {
+    context.lineWidth = lineWidth + width * reach;
+    context.globalAlpha = globalAlpha * share * strength;
+    context.stroke();
+  }
+  context.globalAlpha = globalAlpha;
+  context.lineWidth = lineWidth;
+}
 
 function line(
   context: CanvasRenderingContext2D,
@@ -51,8 +75,9 @@ function drawClaws(context: CanvasRenderingContext2D, since: number, isMirrored:
     for (const [x, y] of edge.reverse()) context.lineTo(x, y);
     context.closePath();
     context.fillStyle = 'rgba(255, 236, 214, 0.92)';
-    context.shadowColor = '#ff3a20';
-    context.shadowBlur = 16;
+    context.strokeStyle = '#ff3a20';
+    context.lineWidth = 1;
+    strokeGlow(context, 22, 1);
     context.fill();
   }
   context.restore();
@@ -85,6 +110,83 @@ function drawScope(context: CanvasRenderingContext2D, reload: number, isOnTarget
     context.lineWidth = 2.5;
     context.beginPath();
     context.arc(0, 0, 60, -Math.PI / 2, -Math.PI / 2 + reload * Math.PI * 2);
+    context.stroke();
+  }
+  context.globalAlpha = 1;
+}
+
+/** Weak spots, focus, dodges and blocks. */
+function drawSkill(
+  context: CanvasRenderingContext2D,
+  now: number,
+  accent: string,
+  isInScope: boolean
+): void {
+  const { head, isOnWeakSpot, focus, isBlocking, blockAt, parryAt } = pilotReadout;
+  if (head && Math.hypot(head.x, head.y) < SIZE / 2 - 20) {
+    // Corners around the head, that close in once it is in the crosshairs
+    const size = Math.max(5, head.radius * 1.15) + (isOnWeakSpot ? 0 : 3);
+    context.save();
+    context.translate(head.x, head.y);
+    context.rotate(Math.PI / 4);
+    context.globalAlpha = isOnWeakSpot ? 1 : 0.5;
+    context.strokeStyle = isOnWeakSpot ? GOLD : '#ffffff';
+    context.lineWidth = isOnWeakSpot ? 2.4 : 1.4;
+    for (const [x, y] of [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ]) {
+      line(context, [x * size, y * size], [x * size * 0.45, y * size]);
+      line(context, [x * size, y * size], [x * size, y * size * 0.45]);
+    }
+    context.restore();
+  } else if (isOnWeakSpot) {
+    context.globalAlpha = 0.95;
+    context.fillStyle = GOLD;
+    context.font = '600 11px Orbitron, sans-serif';
+    context.textAlign = 'center';
+    context.fillText('WEAK SPOT', 0, -30);
+  }
+
+  // Grows from both ends of a line, and glows when it is full
+  if (focus > 0.02 && !isInScope) {
+    const reach = focus * Math.PI * 0.36;
+    const isFull = focus > 0.97;
+    context.globalAlpha = 0.35 + focus * 0.6;
+    context.strokeStyle = isFull ? GOLD : accent;
+    context.lineWidth = 2 + focus * 1.8;
+    const glow = isFull ? 16 + Math.sin(now / 90) * 6 : focus * 9;
+    for (const side of [0, Math.PI]) {
+      context.beginPath();
+      context.arc(0, 0, FOCUS_RADIUS, side - reach, side + reach);
+      strokeGlow(context, glow, 1);
+      context.stroke();
+    }
+  }
+
+  const left = pilotReadout.dodgeReadyAt - now;
+  if (left > -260) {
+    const share = Math.min(1, 1 - left / (pilotReadout.dodgeSeconds * 1000));
+    const width = 34;
+    context.globalAlpha = left > 0 ? 0.7 : 1 + left / 260;
+    context.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    context.fillRect(-width / 2, 58, width, 4);
+    context.fillStyle = left > 0 ? accent : '#ffffff';
+    context.fillRect(-width / 2, 58, width * share, 4);
+  }
+
+  const parry = 1 - (now - parryAt) / PARRY_MS;
+  if (isBlocking || parry > 0) {
+    const fresh = Math.max(0, 1 - (now - blockAt) / 280);
+    context.strokeStyle = parry > 0 ? GOLD : accent;
+    context.globalAlpha = Math.max(parry, 0.45 + fresh * 0.5);
+    context.lineWidth = 3 + fresh * 4 + Math.max(0, parry) * 5;
+    const radius = 92 + (parry > 0 ? (1 - parry) * 40 : 0);
+    context.beginPath();
+    context.arc(0, 0, radius, -Math.PI * 0.82, -Math.PI * 0.18);
+    strokeGlow(context, 18, 1);
     context.stroke();
   }
   context.globalAlpha = 1;
@@ -175,14 +277,17 @@ function draw(
     context.stroke();
   }
 
-  const hit = 1 - (now - hitAt) / HIT_MS;
+  if (!isRiding) drawSkill(context, now, accent, isInScope);
+
+  const isWeakHit = now - pilotReadout.weakAt < WEAK_MS && pilotReadout.weakAt >= hitAt - 30;
+  const hit = 1 - (now - hitAt) / (isWeakHit ? WEAK_MS : HIT_MS);
   const kill = 1 - (now - killAt) / KILL_MS;
   if (hit > 0 || kill > 0) {
     const isKill = kill > 0;
     const share = Math.max(hit, kill);
     context.globalAlpha = Math.min(1, share * 1.6);
-    context.strokeStyle = isKill ? ENEMY : '#ffffff';
-    context.lineWidth = isKill ? 3.2 : 2.2;
+    context.strokeStyle = isKill ? ENEMY : isWeakHit ? GOLD : '#ffffff';
+    context.lineWidth = isKill || isWeakHit ? 3.2 : 2.2;
     const inner = 8 + (1 - share) * (isKill ? 10 : 3);
     const outer = inner + (isKill ? 11 : 7);
     for (const [x, y] of [
@@ -192,6 +297,7 @@ function draw(
       [-1, -1],
     ]) {
       line(context, [x * inner, y * inner], [x * outer, y * outer]);
+      if (isWeakHit) strokeGlow(context, 14, share);
     }
     if (isKill) {
       context.lineWidth = 1.5;

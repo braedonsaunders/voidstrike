@@ -282,10 +282,15 @@ export class ProjectileSystem extends System {
 
         if (targetHealth && !targetHealth.isDead()) {
           // Apply pre-calculated damage directly (no armor - already factored in)
-          const finalDamage = Math.max(1, projectile.damage);
+          const finalDamage = projectile.damage;
 
           // Use applyDamageRaw to bypass Health's armor reduction (already applied)
-          targetHealth.applyDamageRaw(finalDamage, gameTime, projectile.sourcePlayerId);
+          targetHealth.applyDamageRaw(
+            finalDamage,
+            gameTime,
+            projectile.sourcePlayerId,
+            projectile.sourceEntityId
+          );
 
           const isKillingBlow = targetHealth.isDead();
           const targetIsFlying = targetUnit?.isFlying ?? false;
@@ -390,7 +395,12 @@ export class ProjectileSystem extends System {
       const damageWithMultiplier = Math.max(1, Math.floor(baseSplashDamage * multiplier));
 
       // takeDamage will apply this target's armor reduction
-      health.takeDamage(damageWithMultiplier, gameTime, projectile.sourcePlayerId);
+      health.takeDamage(
+        damageWithMultiplier,
+        gameTime,
+        projectile.sourcePlayerId,
+        projectile.sourceEntityId
+      );
 
       const isKillingBlow = health.isDead();
       const targetIsFlying = unit?.isFlying ?? false;
@@ -450,7 +460,12 @@ export class ProjectileSystem extends System {
       const damageWithMultiplier = Math.max(1, Math.floor(baseSplashDamage * multiplier));
 
       // takeDamage will apply building's armor reduction
-      health.takeDamage(damageWithMultiplier, gameTime, projectile.sourcePlayerId);
+      health.takeDamage(
+        damageWithMultiplier,
+        gameTime,
+        projectile.sourcePlayerId,
+        projectile.sourceEntityId
+      );
 
       const isKillingBlow = health.isDead();
 

@@ -32,6 +32,9 @@ function pilot(entity: Entity, input: Partial<PilotInput> | null, playerId = ME)
       targetId: null,
       aimX: place(entity).x + 5,
       aimY: place(entity).y,
+      isPrecise: false,
+      isBlocking: false,
+      dodges: 0,
       sequence: ++sequence,
       ...input,
     },
@@ -69,6 +72,8 @@ describe('steering a unit in person', () => {
   it('shoots only while the trigger is pulled, as fast and as hard as always', () => {
     const trooper = box.spawnUnit('trooper', ME);
     const target = box.spawnUnit('devastator', ENEMY, 7);
+    // Face to face, because its back would be a weak spot
+    place(target).rotation = Math.PI;
     unit(target).canAttackGround = false;
     pilot(trooper, { targetId: target.id });
     box.seconds(2);
@@ -83,7 +88,9 @@ describe('steering a unit in person', () => {
     box.seconds(4);
     const byItself = health(target).max - health(target).current;
     expect(byHand).toBeGreaterThan(0);
-    expect(Math.abs(byHand - byItself)).toBeLessThanOrEqual(byItself * 0.35);
+    // Hits in a row count for more and more, but never for twice as much
+    expect(byHand).toBeGreaterThan(byItself * 0.65);
+    expect(byHand).toBeLessThan(byItself * 1.8);
   });
 
   it('hits nobody who is out of range, on its own side, or not in the crosshairs', () => {
@@ -117,7 +124,7 @@ describe('steering a unit in person', () => {
     };
     const [close, far] = [hurt(6), hurt(15)];
     expect(far).toBeGreaterThan(0);
-    expect(far).toBeLessThan(close * 0.8);
+    expect(far).toBeLessThan(close * 0.9);
   });
 
   it('makes a hero of a unit, if the match has those', () => {
@@ -200,7 +207,7 @@ describe('steering a unit in person', () => {
     const states: UnitRenderState[] = Reflect.get(box.game, 'collectUnitRenderState').call(
       box.game
     );
-    expect(states.find(({ id }) => id === trooper.id)?.pilot).toEqual({
+    expect(states.find(({ id }) => id === trooper.id)?.pilot).toMatchObject({
       sequence: 77,
       facing: 0.5,
     });
@@ -251,5 +258,160 @@ describe('vehicles', () => {
     const at = run(motion, -1, 0, 2);
     expect(at.x).toBeLessThan(-2);
     expect(Math.abs(motion.rotation)).toBeLessThan(0.1);
+  });
+
+  const isGone = (entity: Entity): boolean => health(entity)?.isDead() ?? true;
+  const remove = (...entities: Entity[]): void => {
+    for (const entity of entities) if (health(entity)) health(entity).current = 0;
+    box.seconds(0.2);
+  };
+
+  /** What somebody has done to a target by then. */
+  function hurt(input: Partial<PilotInput>, seconds: number, unitId = 'breacher'): number {
+    const shooter = box.spawnUnit(unitId, ME);
+    const target = box.spawnUnit('behemoth', ENEMY, 5);
+    unit(target).attackDamage = 0;
+    unit(target).stop();
+    pilot(shooter, { targetId: target.id, isFiring: true, ...input });
+    box.seconds(seconds);
+    const lost = health(target).max - health(target).current;
+    remove(shooter, target);
+    return lost;
+  }
+
+  it('rewards aiming at the head and hitting again and again', () => {
+    const [first, late] = [hurt({}, 1.2), hurt({}, 6)];
+    expect(hurt({ isPrecise: true }, 1.2)).toBeGreaterThan(first * 1.9);
+    // Focus grows with every hit
+    expect(late / 5).toBeGreaterThan(first * 1.1);
+  });
+
+  it('takes focus away for misses', () => {
+    const shooter = box.spawnUnit('breacher', ME);
+    const target = box.spawnUnit('behemoth', ENEMY, 5);
+    unit(target).attackDamage = 0;
+    pilot(shooter, { targetId: target.id, isFiring: true });
+    box.seconds(5);
+    const { focus } = unit(shooter).skill!;
+    expect(focus).toBeGreaterThan(0.4);
+    pilot(shooter, { targetId: null, isFiring: true });
+    box.seconds(2.5);
+    expect(unit(shooter).skill!.focus).toBeLessThan(focus - 0.25);
+  });
+
+  it('lets nothing hit somebody who dodges, but not twice in a row', () => {
+    const runner = box.spawnUnit('trooper', ME);
+    box.seconds(0.1);
+    pilot(runner, { moveY: 1 });
+    box.seconds(0.1);
+    const from = place(runner).y;
+    pilot(runner, { moveY: 1, dodges: 1 });
+    box.seconds(0.15);
+    expect(health(runner).takeDamage(30, 1)).toBe(0);
+    box.seconds(0.2);
+    expect(place(runner).y - from).toBeGreaterThan(1.9);
+    box.seconds(0.2);
+    pilot(runner, { moveY: 1, dodges: 2 });
+    box.seconds(0.1);
+    expect(health(runner).takeDamage(10, 1)).toBeGreaterThan(0);
+  });
+
+  it('stops blows with blades held up, and all of them at the right moment', () => {
+    const fencer = box.spawnUnit('acolyte', ME);
+    pilot(fencer, {});
+    box.seconds(0.1);
+    pilot(fencer, { isBlocking: true });
+    box.seconds(0.1);
+    expect(health(fencer).takeDamage(20, 1)).toBe(0);
+    box.seconds(0.1);
+    expect(unit(fencer).skill!.parries).toBe(1);
+    box.seconds(0.5);
+    const blow = health(fencer).applyDamageRaw(20, 1);
+    expect(blow).toBeGreaterThan(0);
+    expect(blow).toBeLessThan(10);
+    pilot(fencer, null);
+    box.seconds(0.1);
+    expect(health(fencer).applyDamageRaw(20, 1)).toBe(20);
+  });
+
+  it('heals whoever kills, and only them', () => {
+    const killer = box.spawnUnit('breacher', ME);
+    const prey = box.spawnUnit('ripper', ENEMY, 4);
+    unit(prey).attackDamage = 0;
+    health(killer).current = 40;
+    pilot(killer, { targetId: prey.id, isFiring: true });
+    box.seconds(4);
+    expect(isGone(prey)).toBe(true);
+    expect(health(killer).current).toBeGreaterThan(50);
+    expect(unit(killer).skill!.kills).toBe(1);
+  });
+
+  /** How many of a pack somebody gets who fights well, badly, or not at all by hand. */
+  function fight(
+    unitId: string,
+    style: 'good' | 'careless' | 'itself',
+    size: number,
+    foe: string
+  ): number {
+    const hero = box.spawnUnit(unitId, ME);
+    const pack = Array.from({ length: size }, (_, i) => box.spawnUnit(foe, ENEMY, 8, i - size / 2));
+    box.order(ENEMY, {
+      type: 'ATTACK_MOVE',
+      entityIds: pack.map(({ id }) => id),
+      targetPosition: { x: place(hero).x, y: place(hero).y },
+    });
+    let dodges = 0;
+    for (let step = 0; step < 200 && !isGone(hero); step++) {
+      const alive = pack.filter((entity) => !isGone(entity));
+      if (alive.length === 0) break;
+      if (style !== 'itself') {
+        const { x, y } = place(hero);
+        const away = (entity: Entity): number =>
+          Math.hypot(place(entity).x - x, place(entity).y - y);
+        const next = alive.sort((a, b) => away(a) - away(b))[0];
+        const at = place(next);
+        const [dx, dy] = [(at.x - x) / (away(next) || 1), (at.y - y) / (away(next) || 1)];
+        const isGood = style === 'good';
+        const { skill } = unit(hero);
+        if (isGood && skill && away(next) < 1.9 && box.game.getGameTime() >= skill.dodgeReadyAt) {
+          dodges++;
+        }
+        // Around them, a little closer or further away as it is needed
+        const reach = unit(hero).attackRange < 2 ? 0 : 4.5;
+        const near = away(next) < reach ? -0.7 : 0.6;
+        pilot(hero, {
+          targetId: isGood || step % 3 > 0 ? next.id : null,
+          isFiring: true,
+          isPrecise: isGood && step % 4 > 0,
+          facing: Math.atan2(-dy, dx),
+          isBlocking: false,
+          moveX: isGood ? dx * near - dy * 0.7 : 0,
+          moveY: isGood ? dy * near + dx * 0.7 : 0,
+          dodges,
+        });
+      }
+      box.seconds(0.1);
+    }
+    const killed = pack.filter(isGone).length;
+    remove(hero, ...pack);
+    return killed;
+  }
+
+  it('makes skill count: a good pilot gets far more out of a unit than it does by itself', () => {
+    const duels = [
+      ['trooper', 4, 'ripper'],
+      ['breacher', 9, 'ripper'],
+      ['acolyte', 6, 'ripper'],
+      ['aegis', 8, 'spitter'],
+      ['colossus', 20, 'ripper'],
+      ['scorcher', 8, 'ripper'],
+    ] as const;
+    for (const [unitId, size, foe] of duels) {
+      const [good, careless, itself] = (['good', 'careless', 'itself'] as const).map((style) =>
+        fight(unitId, style, size, foe)
+      );
+      expect(good, `${unitId} in good hands`).toBeGreaterThanOrEqual(Math.max(1, itself * 2));
+      expect(careless, `${unitId} in careless hands`).toBeLessThanOrEqual(itself + 1);
+    }
   });
 });

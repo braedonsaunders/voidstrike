@@ -1,5 +1,6 @@
 import type { NavPoint } from '../../pathfinding/NavMeshSurface';
 import type { PilotInput } from '../../pilot/steering';
+import type { PilotSkill } from '../../pilot/skill';
 /* eslint-disable react/no-direct-mutation-state -- this.state is game state (UnitState), not React state */
 /**
  * Unit Core
@@ -43,6 +44,8 @@ export class UnitCore extends Component {
 
   /** What a player who steers this unit in person wants, or null for all others. */
   public pilot: PilotInput | null = null;
+  /** What that player has earned with it so far. */
+  public skill: PilotSkill | null = null;
 
   // Collision
   public collisionRadius: number;

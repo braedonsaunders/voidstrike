@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { getUnitLook } from '@/data/looks';
 import { getModelRadius, getModelSize, MODELS } from '@/data/models';
-import { FIRING_SECONDS, getHandling } from '@/data/piloting';
+import { FIRING_SECONDS, FIRING_SPEED, getPilotFire, getHandling } from '@/data/piloting';
 import { getPilotAltitude, getPilotView, type PilotView } from '@/data/pilotViews';
 import { sortByLeadership } from '@/data/selectionLeader';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
@@ -10,8 +10,15 @@ import type { Selectable } from '@/engine/components/Selectable';
 import type { Transform } from '@/engine/components/Transform';
 import type { Unit } from '@/engine/components/Unit';
 import type { IEntity } from '@/engine/ecs/IWorldProvider';
-import { aim, getShape, slideAlong, type AimResult } from '@/engine/pilot/aim';
+import { aim, getHead, getShape, slideAlong, type AimResult } from '@/engine/pilot/aim';
 import { PilotPrediction } from '@/engine/pilot/PilotPrediction';
+import {
+  BLOCK_SPEED,
+  getDodge,
+  getDodgeDirection,
+  getWeakSpot,
+  isBehind,
+} from '@/engine/pilot/skill';
 import { normalizeAngle, type PilotInput } from '@/engine/pilot/steering';
 import type { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import type { WorkerBridge } from '@/engine/workers/WorkerBridge';
@@ -56,6 +63,8 @@ import { getSeat, type Seat } from './seat';
 import { ViewModel } from './ViewModel';
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+/** Of what comes out of a barrel. */
+const FLASHES: Record<string, number> = { dominion: 0xff9a3c, synthesis: 0x3cf0d8 };
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /** In radians per pixel, for a sensitivity of 1. */
 const LOOK_SPEED = 0.0021;
@@ -63,7 +72,8 @@ const LOOK_SPEED = 0.0021;
 const ZOOMED_LOOK = 0.55;
 const SCOPED_LOOK = 0.24;
 const ZOOM_SECONDS = 0.07;
-const NEAR_PLANE = 0.06;
+/** Weapons reach past the eyes, and would be cut open where the view begins. */
+const NEAR_PLANE = 0.035;
 /** The sky is painted on a dome of 900 meters. */
 const FAR_PLANE = 1500;
 
@@ -139,6 +149,14 @@ export class PilotController implements CameraDriver {
   private zoom = 0;
 
   private sequence = 0;
+  private dodges = 0;
+  private dodgeUntil = -Infinity;
+  private dodgeReadyAt = -Infinity;
+  private dodgeWay = { x: 0, y: 0 };
+  private isBlocking = false;
+  private wasWeak = false;
+  private seenKills = 0;
+  private seenParries = 0;
   private lastSent: PilotInput | null = null;
   private lastSentAt = -Infinity;
   private steeringSince = 0;
@@ -256,7 +274,12 @@ export class PilotController implements CameraDriver {
     this.zoom = 0;
     pilotReadout.reload = 1;
     pilotReadout.blows.length = 0;
-    pilotReadout.hitAt = pilotReadout.killAt = -Infinity;
+    pilotReadout.hitAt = pilotReadout.killAt = pilotReadout.weakAt = -Infinity;
+    pilotReadout.dodgeAt = pilotReadout.parryAt = pilotReadout.dodgeReadyAt = -Infinity;
+    pilotReadout.focus = 0;
+    pilotReadout.isBlocking = this.isBlocking = this.wasWeak = false;
+    this.dodgeUntil = this.dodgeReadyAt = -Infinity;
+    this.seenKills = this.seenParries = 0;
     this.hands.hide();
     pilotBody.isInside = false;
     this.view.reset(usePilotStore.getState().isFromOutside);
@@ -413,6 +436,8 @@ export class PilotController implements CameraDriver {
     }
 
     this.aimed = this.findAim(entity, unit, body);
+    this.noticeSkill(entity);
+    this.showWeakSpot(unit, camera);
     this.operate(entity, unit, body, now);
     this.publish(entity, unit, now);
     this.squad.update(this.heading, now);
@@ -450,6 +475,7 @@ export class PilotController implements CameraDriver {
         zoom: this.zoom,
         damage: Math.max(0, 0.6 - health.current / health.max),
         jump: this.view.jump,
+        isBlocking: this.isBlocking,
       },
       seconds
     );
@@ -484,7 +510,8 @@ export class PilotController implements CameraDriver {
     this.heading = normalizeAngle(this.heading - x * speed);
     const lowest = isFromOutside ? Math.max(-0.9, view.lowest) : view.lowest;
     this.pitch = THREE.MathUtils.clamp(this.pitch - y * speed, lowest, view.highest);
-    const wantsZoom = this.device.isZooming() ? 1 : 0;
+    const isFencer = isMelee(entity.get<Unit>('Unit')!);
+    const wantsZoom = this.device.isZooming() && !isFencer ? 1 : 0;
     this.zoom += (wantsZoom - this.zoom) * follow(seconds, ZOOM_SECONDS);
     if (Math.abs(wantsZoom - this.zoom) < 0.002) this.zoom = wantsZoom;
     pilotReadout.zoom = this.zoom;
@@ -541,10 +568,11 @@ export class PilotController implements CameraDriver {
           moveY: fy * move.ahead + fx * move.right,
           facing: this.heading,
         },
-        isSlowed,
+        (isSlowed ? FIRING_SPEED : 1) * (this.isBlocking ? BLOCK_SPEED : 1),
         unit.state !== 'transforming' && !(unit as unknown as { isDisabled: boolean }).isDisabled,
         now,
-        seconds
+        seconds,
+        now < this.dodgeUntil ? this.dodgeWay : null
       );
       ({ x, y } = prediction);
       ({ rotation } = prediction.motion);
@@ -649,9 +677,8 @@ export class PilotController implements CameraDriver {
   /** The trigger, and telling the simulation what is wanted. */
   private operate(entity: IEntity, unit: Unit, body: Body, now: number): void {
     const { isRiding, phase } = usePilotStore.getState();
-    const attackSpeed = unit.attackSpeed || 1;
-    // The simulation only shoots on its beat
-    const interval = (Math.ceil((1 / attackSpeed) * 20 - 0.001) / 20) * 1000;
+    const { interval: beat } = getPilotFire(unit.unitId, unit.attackSpeed || 1, isMelee(unit));
+    const interval = beat * 1000;
     pilotReadout.reload = THREE.MathUtils.clamp((now - this.lastShotAt) / interval, 0, 1);
     const sinceShot = (now - this.lastShotAt) / 1000;
     pilotReadout.spread = Math.min(
@@ -672,6 +699,8 @@ export class PilotController implements CameraDriver {
       return;
     }
     if (unit.state === 'transforming') isFiring = false;
+    this.block(isMelee(unit) && phase === 'steering' && this.device.isZooming(), now);
+    if (this.isBlocking) isFiring = false;
 
     const isInReach = isEnemy && target !== null && this.canReach(entity, target);
     if (isFiring && now - this.lastShotAt >= interval) {
@@ -689,6 +718,9 @@ export class PilotController implements CameraDriver {
       targetId: isEnemy ? target!.id : null,
       aimX: this.aimed.ground.x,
       aimY: this.aimed.ground.y,
+      isPrecise: isEnemy && this.aimed.isHead,
+      isBlocking: this.isBlocking,
+      dodges: this.dodges,
       sequence: this.sequence + 1,
     };
     if (now - this.lastSentAt < SEND_INTERVAL_MS || !this.isNews(input)) return;
@@ -699,10 +731,77 @@ export class PilotController implements CameraDriver {
     this.send({ type: 'PILOT', entityIds: [entity.id], pilot: input });
   }
 
+  private block(isBlocking: boolean, now: number): void {
+    if (isBlocking === this.isBlocking) return;
+    this.isBlocking = isBlocking;
+    pilotReadout.isBlocking = isBlocking;
+    if (isBlocking) pilotReadout.blockAt = now;
+  }
+
+  /** Out of the way, for the blink of an eye. The simulation goes by the same rules. */
+  private dodge(): void {
+    const entity = this.getSelf();
+    const unit = entity?.get<Unit>('Unit');
+    const { isRiding, phase } = usePilotStore.getState();
+    const now = performance.now();
+    if (!unit || isRiding || !this.prediction || phase !== 'steering') return;
+    if (now < this.dodgeReadyAt) return;
+    const { kind } = getHandling(unit.unitId, unit.isFlying);
+    const { seconds, cooldown } = getDodge(kind);
+    const move = this.device.getMove();
+    const [fx, fy] = [Math.cos(this.heading), -Math.sin(this.heading)];
+    const wanted = {
+      moveX: fx * move.ahead - fy * move.right,
+      moveY: fy * move.ahead + fx * move.right,
+    };
+    const hull = kind === 'drive' ? pilotBody.rotation : this.heading;
+    const [ax, ay] = [Math.cos(hull), -Math.sin(hull)];
+    const isBack = wanted.moveX * ax + wanted.moveY * ay < -0.1;
+    this.dodgeWay =
+      kind === 'drive'
+        ? { x: isBack ? -ax : ax, y: isBack ? -ay : ay }
+        : getDodgeDirection(wanted, ax, ay);
+    this.dodges++;
+    this.dodgeUntil = now + seconds * 1000;
+    this.dodgeReadyAt = now + cooldown * 1000;
+    pilotReadout.dodgeAt = now;
+    pilotReadout.dodgeReadyAt = this.dodgeReadyAt;
+    pilotReadout.dodgeSeconds = cooldown;
+    const aside = this.dodgeWay.x * -fy + this.dodgeWay.y * fx;
+    this.view.surge(aside);
+    this.hands.surge(aside);
+    const { x, y } = pilotBody;
+    this.bridge.eventBus.emit('pilot:dodge', { unitId: unit.unitId, x, y, way: this.dodgeWay });
+  }
+
+  /** What the simulation says about how well it goes. */
+  private noticeSkill(entity: IEntity): void {
+    const report = getLatest(entity)?.pilot;
+    if (!report) return;
+    if (report.focus >= 0.995 && pilotReadout.focus < 0.995) {
+      this.bridge.eventBus.emit('pilot:focus', {});
+    }
+    pilotReadout.focus = report.focus;
+    if (report.kills > this.seenKills) {
+      // A kill gives the dodge back
+      this.dodgeReadyAt = Math.min(this.dodgeReadyAt, performance.now());
+      pilotReadout.dodgeReadyAt = this.dodgeReadyAt;
+    }
+    if (report.parries > this.seenParries) {
+      pilotReadout.parryAt = performance.now();
+      this.view.addShake(0.22);
+      this.bridge.eventBus.emit('pilot:parry', {});
+    }
+    this.seenKills = report.kills;
+    this.seenParries = report.parries;
+  }
+
   private isNews(input: PilotInput): boolean {
     const last = this.lastSent;
     if (!last) return true;
     if (input.isFiring !== last.isFiring || input.targetId !== last.targetId) return true;
+    if (input.isPrecise !== last.isPrecise || input.isBlocking !== last.isBlocking) return true;
+    if (input.dodges !== last.dodges) return true;
     if (Math.hypot(input.moveX - last.moveX, input.moveY - last.moveY) > 0.004) return true;
     if (Math.abs(normalizeAngle(input.facing - last.facing)) > SMALLEST_TURN) return true;
     return input.isFiring && Math.hypot(input.aimX - last.aimX, input.aimY - last.aimY) > 0.15;
@@ -710,6 +809,7 @@ export class PilotController implements CameraDriver {
 
   private shoot(entity: IEntity, unit: Unit, body: Body, hasTarget: boolean, now: number): void {
     this.lastShotAt = now;
+    this.wasWeak = hasTarget && this.isWeakSpot(unit);
     const definition = UNIT_DEFINITIONS[unit.unitId];
     const projectileType = definition?.projectileType ?? 'bullet_rifle';
     const isBlow = isMelee(unit);
@@ -734,15 +834,52 @@ export class PilotController implements CameraDriver {
       isMelee: isBlow,
       isFromOutside: body.isFromOutside,
       hasTarget,
+      isFlesh: this.aimed!.entity?.get<Unit>('Unit')?.isBiological === true,
     };
     this.bridge.eventBus.emit('pilot:shot', shot);
     if (isBlow) pilotReadout.swingAt = now;
-    this.hands.shoot(isBlow ? 0.3 : THREE.MathUtils.clamp(unit.attackDamage / 12, 0.5, 2));
+    const { share } = getPilotFire(unit.unitId, unit.attackSpeed || 1, isBlow);
+    const strength = isBlow ? 0.3 : THREE.MathUtils.clamp((unit.attackDamage * share) / 5, 0.42, 2);
+    const flash = FLASHES[definition?.faction ?? ''] ?? null;
+    this.hands.shoot(strength, isBlow || definition?.isWorker ? null : flash);
     if (isBlow && !hasTarget) return;
-    const force = THREE.MathUtils.clamp(0.005 + unit.attackDamage * 0.00055, 0.006, 0.045);
+    const force = THREE.MathUtils.clamp(0.0045 + unit.attackDamage * share * 0.0008, 0.0055, 0.045);
     const calm = body.isFromOutside ? 0.35 : 1 - this.zoom * 0.35;
     if (!isBlow) this.view.recoil(force * calm, (Math.random() - 0.5) * force * 0.45 * calm);
     if (unit.attackDamage > 30) this.view.addShake(Math.min(0.5, unit.attackDamage * 0.006));
+  }
+
+  /** Tells the display where to point out a head. */
+  private showWeakSpot(unit: Unit, camera: THREE.PerspectiveCamera): void {
+    pilotReadout.head = null;
+    const target = this.aimed?.entity;
+    const owner = getOwner(target ?? null);
+    pilotReadout.isOnWeakSpot = this.isWeakSpot(unit);
+    if (!target || owner === undefined || !isHostilePlayer(owner) || isMelee(unit)) return;
+    const head = getHead(target, (x, y) => this.getGround(x, y));
+    if (!head) return;
+    const at = new THREE.Vector3(head.x, head.y, head.z);
+    const away = at.distanceTo(camera.position);
+    at.project(camera);
+    if (at.z > 1) return;
+    const halfHeight = window.innerHeight / 2;
+    const scale = halfHeight / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    pilotReadout.head = {
+      x: at.x * halfHeight * camera.aspect,
+      y: -at.y * halfHeight,
+      radius: (head.radius / away) * scale,
+    };
+  }
+
+  /** Whether a hit would hurt more than usual, as the simulation will see it. */
+  private isWeakSpot(unit: Unit): boolean {
+    const target = this.aimed?.entity;
+    const other = target?.get<Unit>('Unit');
+    const at = target?.get<Transform>('Transform');
+    if (!other || !at || !this.aimed) return false;
+    const isRear = isBehind(pilotBody, at);
+    if (getWeakSpot(other.unitId, other.isBiological) === 'rear') return isRear;
+    return this.aimed.isHead || (isMelee(unit) && isRear);
   }
 
   private getMuzzle(unit: Unit, body: Body): THREE.Vector3 {
@@ -780,6 +917,7 @@ export class PilotController implements CameraDriver {
     if (action === 'leave') this.leave();
     if (state.phase !== 'steering') return;
     if (action === 'next') this.goToNext();
+    else if (action === 'dodge') this.dodge();
     else if (action === 'view') usePilotStore.setState({ isFromOutside: !state.isFromOutside });
     else if (action === 'help') {
       usePilotStore.setState({ showsHelp: !state.showsHelp });
@@ -888,8 +1026,9 @@ export class PilotController implements CameraDriver {
     const now = performance.now();
     if (attackerEntityId === self && targetId !== self) {
       pilotReadout.hitAt = now;
+      if (this.wasWeak) pilotReadout.weakAt = now;
       this.victims.set(targetId, now);
-      this.bridge.eventBus.emit('pilot:hit', {});
+      this.bridge.eventBus.emit('pilot:hit', { isWeak: this.wasWeak });
     }
     if (targetId !== self) return;
     const health = this.getSelf()?.get<Health>('Health');
@@ -1038,7 +1177,9 @@ export class PilotController implements CameraDriver {
     const unit = entity.get<Unit>('Unit')!;
     const { modelId, raise } = getUnitLook(unit);
     const altitude = getPilotAltitude(modelId, unit.isFlying) + (unit.isFlying ? this.lift : 0);
-    return this.getGround(x, y) + raise + altitude;
+    const { water } = this.environment.terrain;
+    const swell = unit.isNaval ? (water?.getSwell(x, y).height ?? 0) : 0;
+    return this.getGround(x, y) + raise + altitude + swell;
   }
 
   private getGround(x: number, y: number): number {

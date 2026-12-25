@@ -74,6 +74,7 @@ export class PilotCamera {
   private jumpSpeed = 0;
   private bob = 0;
   private lean = 0;
+  private surgeLean = 0;
   private outside = 0;
   private openness = 0;
   private kick = 0;
@@ -122,6 +123,13 @@ export class PilotCamera {
     return true;
   }
 
+  /** Something quick: the view opens up and leans into it. `aside` is 1 to the right. */
+  public surge(aside: number): void {
+    this.openness = Math.max(this.openness, 1.9);
+    this.surgeLean = -aside * 0.075;
+    this.landing = Math.min(this.landing, -0.35);
+  }
+
   /** `up` and `aside` are in radians. */
   public recoil(up: number, aside: number): void {
     this.kickSpeed += up * 24;
@@ -142,7 +150,8 @@ export class PilotCamera {
     const shake = this.shake * this.shake;
     const { time } = this;
 
-    const roll = this.lean + sway * BOB_ROLL * size + Math.sin(time * 31) * 0.035 * shake;
+    const roll =
+      this.lean + this.surgeLean + sway * BOB_ROLL * size + Math.sin(time * 31) * 0.035 * shake;
     const nod = this.kick + this.landing * 0.05 + Math.sin(time * 37 + 1) * 0.025 * shake;
     const turn = this.kickAside + Math.sin(time * 29 + 2) * 0.02 * shake;
     // Never upside down, however hard the gun kicks
@@ -206,6 +215,7 @@ export class PilotCamera {
       }
     }
     this.landing *= Math.exp(-seconds / 0.09);
+    this.surgeLean *= Math.exp(-seconds / 0.13);
 
     // A spring that is quicker than frames can be
     for (let left = seconds; left > 0; left -= 0.008) {

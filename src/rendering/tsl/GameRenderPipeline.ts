@@ -63,6 +63,7 @@ import { temporalReproject } from 'three/addons/tsl/display/TemporalReprojectNod
 import type { GraphicsSettings } from '@/data/graphicsSettings';
 import { shiftGrain } from '../models/ModelMaterial';
 import { setSceneDepth } from '../effects/sceneDepth';
+import { setMirrorSource } from '../water/mirror';
 import { COVER_LAYER } from '../layers';
 import { createFogOfWarPass, type FogOfWarPass } from './FogOfWarPass';
 
@@ -199,6 +200,7 @@ export class GameRenderPipeline {
   }
 
   private disposePasses(): void {
+    setMirrorSource(null);
     for (const effect of this.effects) effect.dispose();
     for (const scenePass of new Set([...this.passes, this.overlayPass])) scenePass?.dispose();
     this.overlayPass = null;
@@ -273,6 +275,8 @@ export class GameRenderPipeline {
       motion.type = THREE.HalfFloatType;
       motion.format = THREE.RGFormat;
     }
+
+    if (!prePass) setMirrorSource(null);
 
     const surfaces = prePass ?? beauty;
     let image: THREE.Node<'vec4'> = beauty.getTextureNode() as unknown as THREE.Node<'vec4'>;
@@ -399,6 +403,12 @@ export class GameRenderPipeline {
       );
     }
     beauty.contextNode = light;
+    setMirrorSource(
+      previousImage && {
+        depth: prePass.getTexture('depth'),
+        picture: previousImage.value,
+      }
+    );
   }
 
   private createReflections(

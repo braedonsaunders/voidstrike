@@ -89,6 +89,35 @@ export const PARTICLE_LOOKS = {
     start: new Color(0xd8dde2),
     end: new Color(0xb0b8c0),
   },
+  /** Water that is thrown up. */
+  spray: {
+    ...BASE,
+    shape: SHAPE.spot,
+    lifetime: [0.4, 0.95],
+    speed: [2.5, 6.5],
+    size: [0.07, 0.2],
+    growth: 1.6,
+    gravity: -12,
+    drag: 0.9,
+    opacity: 0.6,
+    stretch: 1.7,
+    start: new Color(0xf2f8fa),
+    end: new Color(0xc4dbe2),
+  },
+  /** The mist that hangs over it for a moment. */
+  mist: {
+    ...BASE,
+    shape: SHAPE.cloud,
+    lifetime: [0.35, 0.9],
+    speed: [0.5, 1.9],
+    size: [0.3, 0.6],
+    growth: 2.2,
+    gravity: -1.2,
+    drag: 2,
+    opacity: 0.3,
+    start: new Color(0xeaf3f6),
+    end: new Color(0xcfe2e8),
+  },
   dust: {
     ...BASE,
     shape: SHAPE.cloud,
@@ -127,6 +156,18 @@ export const PARTICLE_LOOKS = {
     drag: 0.4,
     start: new Color(0x3a332c),
     end: new Color(0x221e1a),
+  },
+  /** Empty cartridges. */
+  casing: {
+    ...BASE,
+    shape: SHAPE.chunk,
+    lifetime: [0.55, 0.85],
+    speed: [1.5, 2.3],
+    size: [0.028, 0.036],
+    gravity: -9.8,
+    drag: 0.3,
+    start: new Color(0xd9a441),
+    end: new Color(0xa87420),
   },
   /** Acid and blood. */
   drop: {

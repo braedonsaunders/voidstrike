@@ -1,4 +1,5 @@
-import { FIRING_SPEED, getHandling } from '@/data/piloting';
+import { getHandling } from '@/data/piloting';
+import { dash } from './skill';
 import { normalizeAngle, steer, type Motion, type PilotInput, type SteeringSpec } from './steering';
 
 /** What the simulation has published about the unit. */
@@ -26,6 +27,11 @@ const USUAL_DELAY_MS = 110;
 const MOST_DELAY_MS = 1200;
 /** How quickly differences are put right. Slower is smoother, but further off. */
 const CORRECTION_SECONDS = 0.11;
+/**
+ * Nor faster than this, in meters per second and as a share of its speed. When news is late,
+ * the view would hop.
+ */
+const CORRECTION_SPEED = { least: 1.2, share: 0.55 };
 /** Further off than this it has jumped, by an ability. */
 const JUMP = 3.5;
 const HISTORY_MS = 1600;
@@ -75,17 +81,20 @@ export class PilotPrediction {
   public move(
     unit: { unitId: string; isFlying: boolean; speed: number; acceleration: number },
     input: Pick<PilotInput, 'moveX' | 'moveY' | 'facing'>,
-    isSlowed: boolean,
+    /** Share of its speed. */
+    pace: number,
     canMove: boolean,
     now: number,
-    seconds: number
+    seconds: number,
+    /** Which way it gets out of the way right now. */
+    dodge: { x: number; y: number } | null = null
   ): void {
     const { kind, turnRate, acceleration } = getHandling(unit.unitId, unit.isFlying);
     const spec: SteeringSpec = {
       kind,
       turnRate,
       acceleration: acceleration ?? unit.acceleration,
-      speed: unit.speed * (isSlowed ? FIRING_SPEED : 1),
+      speed: unit.speed * pace,
     };
     const key = `${input.moveX.toFixed(2)} ${input.moveY.toFixed(2)}`;
     if (key !== this.lastInput) {
@@ -94,13 +103,17 @@ export class PilotPrediction {
     }
     if (canMove) steer(this.motion, input, spec, seconds);
     else this.motion.velocityX = this.motion.velocityY = 0;
+    if (dodge && canMove) dash(this.motion, kind, spec.speed, dodge.x, dodge.y);
 
     const step = { x: this.motion.velocityX * seconds, y: this.motion.velocityY * seconds };
     this.collide(this.x, this.y, step);
     this.steps.push({ at: now, dx: step.x, dy: step.y, rotation: this.motion.rotation });
     while (this.steps.length > 0 && now - this.steps[0].at > HISTORY_MS) this.steps.shift();
 
-    const share = 1 - Math.exp(-seconds / CORRECTION_SECONDS);
+    const off = Math.hypot(this.error.x, this.error.y);
+    const going = Math.hypot(this.motion.velocityX, this.motion.velocityY);
+    const most = (CORRECTION_SPEED.least + going * CORRECTION_SPEED.share + off * 2) * seconds;
+    const share = Math.min(1 - Math.exp(-seconds / CORRECTION_SECONDS), most / Math.max(off, 1e-6));
     this.x += step.x + this.error.x * share;
     this.y += step.y + this.error.y * share;
     this.error.x -= this.error.x * share;

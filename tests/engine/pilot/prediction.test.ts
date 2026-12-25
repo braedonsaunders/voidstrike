@@ -62,7 +62,7 @@ function play(options: {
       );
     }
     const from = { x: prediction.x, y: prediction.y };
-    prediction.move(UNIT, wanted, false, true, now, FRAME);
+    prediction.move(UNIT, wanted, 1, true, now, FRAME);
     const step = Math.hypot(prediction.x - from.x, prediction.y - from.y);
     if (time > 0.6) largestStep = Math.max(largestStep, step);
     largestError = Math.max(largestError, Math.abs(prediction.x - real.x));
@@ -108,5 +108,25 @@ describe('showing a steered unit before the simulation has moved it', () => {
     const place = { prevX: 8, prevY: 3, rotation: 0, sequence: null };
     prediction.learn({ tick: 1, x: 8, y: 3, ...place }, 0);
     expect([prediction.x, prediction.y]).toEqual([8, 3]);
+  });
+
+  it('catches up smoothly when news has been late', () => {
+    const prediction = new PilotPrediction(0, 0, 0, () => {});
+    const wish = { moveX: 1, moveY: 0, facing: 0 };
+    prediction.recordInput(1, 0);
+    let largest = 0;
+    for (let frame = 0; frame < 120; frame++) {
+      const now = frame * FRAME * 1000;
+      const from = prediction.x;
+      prediction.move(UNIT, wish, 1, true, now, FRAME);
+      largest = Math.max(largest, Math.abs(prediction.x - from));
+      // The simulation has stood still for a while, and is half a second behind
+      if (frame === 60) {
+        const x = prediction.x - 1.2;
+        const report = { x, y: 0, prevX: x - 0.2, prevY: 0, rotation: 0, sequence: 1 };
+        prediction.learn({ tick: 20, ...report }, now);
+      }
+    }
+    expect(largest).toBeLessThan(UNIT.speed * FRAME * 2);
   });
 });
