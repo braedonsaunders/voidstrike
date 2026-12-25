@@ -1228,6 +1228,11 @@ export class Terrain {
     this.ground.setTerritory(picture);
   }
 
+  /** Leaves out fine structure, for graphics chips that need it. */
+  public setDetail(isFull: boolean): void {
+    this.ground.setDetail(isFull);
+  }
+
   public dispose(): void {
     // Dispose all chunk geometries
     for (const geometry of this.chunkGeometries) {

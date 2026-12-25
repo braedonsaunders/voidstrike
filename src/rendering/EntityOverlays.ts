@@ -24,6 +24,8 @@ import { getRoom, placeEffect } from './effects/sceneDepth';
 const START_CAPACITY = 128;
 const BAR_HEIGHT = 0.16;
 const FLOATS_PER_SLOT = 4;
+/** Bars closer than this are drawn smaller, in meters. */
+const FULL_SIZE_FROM = 17;
 const PATH_WIDTH = 0.11;
 
 /** Instances that are listed again every frame, with two groups of four values each. */
@@ -235,7 +237,8 @@ function createBarMaterial(): THREE.Material {
   material.fog = false;
   material.vertexNode = Fn(() => {
     const center = cameraViewMatrix.mul(vec4(place.xyz, 1)).toVar();
-    const corner = positionGeometry.xy;
+    // From above, all are further away than this. Up close they would cover half of the view
+    const corner = positionGeometry.xy.mul(center.z.negate().div(FULL_SIZE_FROM).min(1));
     center.x.addAssign(corner.x.mul(place.w));
     center.y.addAssign(corner.y.mul(BAR_HEIGHT));
     return cameraProjectionMatrix.mul(center);

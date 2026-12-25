@@ -19,16 +19,17 @@ import type { IWorldProvider } from '../ecs/IWorldProvider';
  * Only one context is active at a time.
  */
 export type InputContext =
-  | 'gameplay'       // Normal gameplay - selection, movement, commands
-  | 'building'       // Building placement mode
-  | 'wall'           // Wall placement mode
-  | 'ability'        // Ability targeting mode
-  | 'command'        // Command targeting (attack-move, patrol, etc.)
-  | 'rally'          // Rally point setting mode
-  | 'repair'         // Repair mode
-  | 'landing'        // Flying building landing mode
-  | 'menu'           // Menu/UI interaction (input mostly disabled)
-  | 'spectator';     // Spectator mode (limited commands)
+  | 'gameplay' // Normal gameplay - selection, movement, commands
+  | 'building' // Building placement mode
+  | 'wall' // Wall placement mode
+  | 'ability' // Ability targeting mode
+  | 'command' // Command targeting (attack-move, patrol, etc.)
+  | 'rally' // Rally point setting mode
+  | 'repair' // Repair mode
+  | 'landing' // Flying building landing mode
+  | 'menu' // Menu/UI interaction (input mostly disabled)
+  | 'pilot' // Steering a unit in person, which has its own input
+  | 'spectator'; // Spectator mode (limited commands)
 
 // =============================================================================
 // INPUT STATE
@@ -163,8 +164,16 @@ export interface InputHandler {
   onMouseUp?(event: MouseInputEvent, state: InputState, deps: InputHandlerDependencies): boolean;
   onMouseMove?(event: MouseInputEvent, state: InputState, deps: InputHandlerDependencies): boolean;
   onClick?(event: MouseInputEvent, state: InputState, deps: InputHandlerDependencies): boolean;
-  onDoubleClick?(event: MouseInputEvent, state: InputState, deps: InputHandlerDependencies): boolean;
-  onContextMenu?(event: MouseInputEvent, state: InputState, deps: InputHandlerDependencies): boolean;
+  onDoubleClick?(
+    event: MouseInputEvent,
+    state: InputState,
+    deps: InputHandlerDependencies
+  ): boolean;
+  onContextMenu?(
+    event: MouseInputEvent,
+    state: InputState,
+    deps: InputHandlerDependencies
+  ): boolean;
 
   /**
    * Handle wheel events

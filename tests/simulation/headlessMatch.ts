@@ -26,6 +26,7 @@ export interface HeadlessMatchOptions {
   localPlayerId?: string;
   startingResources?: { minerals: number; plasma: number };
   fogOfWar?: boolean;
+  heroes?: boolean;
   victoryConditions?: boolean;
   lockstep?: LockstepConfig;
   onMessage?: (message: WorkerToMainMessage) => void;
@@ -72,6 +73,7 @@ export async function createHeadlessMatch(options: HeadlessMatchOptions): Promis
       aiEnabled: slots.some((slot) => slot.type === 'ai'),
       aiDifficulty: 'medium',
       fogOfWar: options.fogOfWar ?? false,
+      heroes: options.heroes ?? false,
       victoryConditions: options.victoryConditions ?? true,
     },
     (message) => {

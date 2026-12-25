@@ -330,6 +330,11 @@ export class WorkerBridge {
     this.eventBus.emit('command:issued', command);
   }
 
+  /** For what is sent many times per second, and nobody answers with a "Yes, Sir". */
+  public issueQuietly(command: GameCommand): void {
+    this.post({ type: 'command', command });
+  }
+
   /** `isChoice` is false when the player did nothing and some of the selected are gone. */
   public setSelection(entityIds: number[], isChoice: boolean): void {
     this.post({ type: 'setSelection', entityIds });

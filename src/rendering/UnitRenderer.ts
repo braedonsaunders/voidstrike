@@ -17,8 +17,10 @@ import type { Transform } from '@/engine/components/Transform';
 import type { Unit } from '@/engine/components/Unit';
 import type { Velocity } from '@/engine/components/Velocity';
 import type { EventBus } from '@/engine/core/EventBus';
+import type { UnitRenderState } from '@/engine/workers/types';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
-import { getPlayerColor } from '@/store/gameSetupStore';
+import { getPlayerColor, isLocalPlayer } from '@/store/gameSetupStore';
+import { getPilotedId, isPiloting, isSteered, pilotBody, type PilotShot } from '@/store/pilotStore';
 import type { EntityOverlays } from './EntityOverlays';
 import { FrustumCuller } from './FrustumCuller';
 import { dim, getHealthColor, getRingColor, HOLOGRAM_COLOR, SHIELD_COLOR } from './overlayColors';
@@ -165,8 +167,15 @@ export class UnitRenderer {
     this.unsubscribe = [
       eventBus.on<AttackEvent>('combat:attack', ({ attackerEntityId, attackerPos, targetPos }) => {
         if (attackerEntityId === undefined || !attackerPos || !targetPos) return;
+        // Shown already
+        if (isSteered(attackerEntityId)) return;
         const [dx, dy] = [targetPos.x - attackerPos.x, targetPos.y - attackerPos.y];
         this.views.get(attackerEntityId)?.machine?.shootAt(Math.atan2(-dy, dx));
+      }),
+      eventBus.on<PilotShot>('pilot:shot', ({ entityId }) => {
+        const view = this.views.get(entityId);
+        view?.machine?.shootAt(pilotBody.facing);
+        view?.gait?.strike();
       }),
       eventBus.on<LeapEvent>('ability:effect', ({ type, from, casterId }) => {
         if (type !== 'jet_pack_end' || !from || casterId === undefined) return;
@@ -187,6 +196,7 @@ export class UnitRenderer {
     this.time += deltaSeconds;
     this.culler.update(camera);
     this.batches.begin();
+    this.lods.begin();
     this.onGround.length = 0;
     for (const entity of this.world.getEntitiesWith('Transform', 'Unit')) {
       const transform = entity.get<Transform>('Transform');
@@ -255,7 +265,9 @@ export class UnitRenderer {
     const look = getUnitLook(unit);
     const { modelId, legs } = look;
     const view = this.getView(entityId, look, transform.rotation, ownerId);
-    let { x, y } = transform;
+    let { x, y, rotation } = transform;
+    const isOurs = isSteered(entityId);
+    if (isOurs) ({ x, y, rotation } = pilotBody);
     let altitude = unit.isFlying ? getAltitude(modelId) : (MODELS[modelId]?.hover ?? 0);
     altitude += look.raise;
     const leap = this.leaps.get(entityId);
@@ -268,23 +280,35 @@ export class UnitRenderer {
       altitude += Math.sin(progress * Math.PI) * LEAP_HEIGHT;
     }
     const ground = this.terrain.getHeightAt(x, y);
-    const height = ground + altitude;
+    const height = ground + altitude + (isOurs ? pilotBody.jump : 0);
     const size = getModelSize(modelId);
 
     // Units keep moving while they are out of view, but nobody sees them lean
     const turn =
       look.isDugIn === true
         ? 0
-        : getAngleBetween(view.heading, transform.rotation) * follow(deltaSeconds, TURN_SECONDS);
+        : getAngleBetween(view.heading, rotation) *
+          (isOurs ? 1 : follow(deltaSeconds, TURN_SECONDS));
     view.heading += turn;
     if (!this.culler.isVisible(modelId, x, height, y)) return;
     if (!unit.isFlying) this.onGround.push(x, y);
 
-    const speed = velocity ? Math.hypot(velocity.x, velocity.y) : 0;
+    // Nobody sees themselves with their own eyes
+    if (pilotBody.isInside && entityId === getPilotedId()) return;
+
+    const facing = isOurs
+      ? pilotBody.facing
+      : (unit as unknown as { latest?: Readonly<UnitRenderState> }).latest?.pilot?.facing;
+    if (facing !== undefined) view.machine?.aimAt(facing);
+    const speed = isOurs ? pilotBody.speed : velocity ? Math.hypot(velocity.x, velocity.y) : 0;
     this.lean(view, unit, x, y, size.length, turn / Math.max(deltaSeconds, 0.001), deltaSeconds);
     if (view.player) this.animate(view, unit, legs?.modelId ?? modelId, speed, deltaSeconds);
     if (view.machine) this.rock(view, view.machine, speed, deltaSeconds);
-    view.gait?.update(deltaSeconds, speed, unit.state === 'attacking' ? unit.attackSpeed : 0);
+    view.gait?.update(
+      deltaSeconds,
+      speed,
+      unit.state === 'attacking' && !isOurs ? unit.attackSpeed : 0
+    );
 
     const share = health ? health.current / health.max : 1;
     const shield = health?.maxShield ? health.shield / health.maxShield : 0;
@@ -324,6 +348,10 @@ export class UnitRenderer {
 
     if (unit.carryingMinerals > 0 || unit.carryingPlasma > 0) this.drawLoad(view, unit, size);
 
+    // Whoever steers it knows where they are, and how they are
+    if (entityId === getPilotedId()) return;
+    // Among one's own, bars would hang in front of everything
+    if (isPiloting() && isLocalPlayer(ownerId)) return;
     const radius = getModelRadius(modelId) * look.scale;
     const isPointedAt = isHovered(entityId);
     if (selectable?.isSelected || isPointedAt) {

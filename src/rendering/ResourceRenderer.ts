@@ -7,6 +7,7 @@ import type { Unit } from '@/engine/components/Unit';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { MODELS } from '@/data/models';
 import type { Particles } from './effects/Particles';
+import { isPiloting } from '@/store/pilotStore';
 import type { EntityOverlays } from './EntityOverlays';
 import { FrustumCuller } from './FrustumCuller';
 import { LodSelector } from './models/LodSelector';
@@ -153,7 +154,7 @@ export class ResourceRenderer {
     for (const { patches: ids, label } of this.lines) {
       const count = ids.reduce((total, id) => total + (workers.get(id) ?? 0), 0);
       showWorkers(label, count, ids.length * OPTIMAL_WORKERS_PER_PATCH);
-      label.setVisible(count > 0);
+      label.setVisible(count > 0 && !isPiloting());
     }
 
     const covered = new Set<number>();
@@ -167,7 +168,8 @@ export class ResourceRenderer {
         this.geyserLabels.set(id, label);
       }
       showWorkers(label, workers.get(id) ?? 0, OPTIMAL_WORKERS_PER_GEYSER);
-      label.setVisible(true);
+      // Signs for those who look down on a base, not for those who stand in it
+      label.setVisible(!isPiloting());
     }
     for (const [id, label] of this.geyserLabels) {
       if (covered.has(id)) continue;

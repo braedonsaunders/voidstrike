@@ -14,10 +14,15 @@ import { PerformanceMonitor } from '@/engine/core/PerformanceMonitor';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import type { EventBus } from '@/engine/core/EventBus';
 import { RTSCamera } from '@/rendering/Camera';
+import { setPilotController } from '@/pilot/current';
+import { PilotController } from '@/pilot/PilotController';
 import { TerrainGrid } from '@/rendering/Terrain';
 import { EnvironmentManager } from '@/rendering/EnvironmentManager';
 import { AdaptiveResolution } from '@/rendering/AdaptiveResolution';
 import { AutoQuality } from '@/rendering/AutoQuality';
+import { isOnBattery, watchBattery } from '@/rendering/battery';
+import { chooseGraphics, rememberPreset } from '@/rendering/chooseGraphics';
+import { FramePacer, getFrameLimit } from '@/rendering/FramePacer';
 import { EntityRenderer } from '@/rendering/EntityRenderer';
 import { MapOverlay } from '@/rendering/MapOverlay';
 import { BuildingPlacementPreview } from '@/rendering/BuildingPlacementPreview';
@@ -46,6 +51,7 @@ import {
 import { isCovered } from '@/engine/systems/TerritorySystem';
 import { canPlaceBuilding } from '@/engine/workers/placement';
 import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
+import { WorkerBridge } from '@/engine/workers/WorkerBridge';
 import { DamageNumbers } from '@/rendering/DamageNumbers';
 import { setCameraRef } from '@/store/cameraStore';
 import { InputManager } from '@/engine/input';
@@ -57,7 +63,7 @@ import { debugInitialization, debugPerformance } from '@/utils/debugLogger';
 
 const MAX_RECOVERY_ATTEMPTS = 2;
 /** Every so many frames, the graphics card is asked how long it took. */
-const GPU_TIMING_INTERVAL = 15;
+const GPU_TIMING_INTERVAL = 12;
 
 export interface WebGPURendererRefs {
   renderContext: MutableRefObject<RenderContext | null>;
@@ -121,6 +127,7 @@ export function useWebGPURenderer({
   const wallPlacementPreviewRef = useRef<WallPlacementPreview | null>(null);
   const environmentRef = useRef<EnvironmentManager | null>(null);
   const mapOverlayRef = useRef<MapOverlay | null>(null);
+  const pilotRef = useRef<PilotController | null>(null);
   const damageNumbersRef = useRef<DamageNumbers | null>(null);
   const renderPipelineRef = useRef<GameRenderPipeline | null>(null);
 
@@ -167,12 +174,14 @@ export function useWebGPURenderer({
     for (const unsubscribe of eventUnsubscribersRef.current) unsubscribe();
     eventUnsubscribersRef.current = [];
     setCameraRef(null);
+    setPilotController(null);
 
     const disposables: MutableRefObject<{ dispose: () => void } | null>[] = [
       portraitRef,
       renderPipelineRef,
       fogOfWarRef,
       mapOverlayRef,
+      pilotRef,
       damageNumbersRef,
       entityRendererRef,
       placementPreviewRef,
@@ -194,14 +203,14 @@ export function useWebGPURenderer({
   /** The match goes on in its worker, so the picture only has to be set up again. */
   const recoverFromDeviceLoss = async (message: string): Promise<void> => {
     debugInitialization.error('[useWebGPURenderer] Graphics device lost:', message);
-    const { addNotification, lowerGraphics } = useUIStore.getState();
+    const { addNotification, suggestGraphics } = useUIStore.getState();
     const position = cameraRef.current?.getPosition();
     disposeRenderers();
 
     recoveryAttemptsRef.current++;
     const isHopeless = recoveryAttemptsRef.current > MAX_RECOVERY_ATTEMPTS;
     // Ask less of a graphics card that has just given up
-    if (!isHopeless) lowerGraphics('low');
+    if (!isHopeless) suggestGraphics('low');
     if (isHopeless || !(await initializeRendererRef.current?.())) {
       addNotification(
         'error',
@@ -229,6 +238,7 @@ export function useWebGPURenderer({
       const getEventBus = (): EventBus => eventBusRef?.current ?? game.eventBus;
 
       try {
+        await chooseGraphics();
         // Whoever chose their graphics gets exactly what they chose
         const isUndecided = loadGraphicsSettings() === null;
         const preset = findPreset(useUIStore.getState().graphicsSettings) ?? DEFAULT_PRESET;
@@ -237,6 +247,7 @@ export function useWebGPURenderer({
         const { graphicsSettings } = useUIStore.getState();
         const renderContext = await createWebGPURenderer({
           canvas,
+          hasDynamicLights: graphicsSettings.dynamicLights > 0,
           onDeviceLost: (message) => void recoverFromDeviceLoss(message),
         });
 
@@ -267,7 +278,7 @@ export function useWebGPURenderer({
         environmentRef.current = environment;
         const terrain = environment.terrain;
 
-        portraitRef.current = new Portrait(renderer, scene.environment);
+        portraitRef.current = new Portrait(renderer, environment.getSkyTexture());
 
         camera.setTerrainHeightFunction((x, z) => terrain.getHeightAt(x, z));
 
@@ -293,18 +304,6 @@ export function useWebGPURenderer({
 
         const fogOfWarEnabled = useGameSetupStore.getState().fogOfWar;
 
-        if (typeof window !== 'undefined') {
-          const debugWindow = window as Window & {
-            VOIDSTRIKE?: {
-              /** For inspecting a running match from the browser console. */
-              view: { renderer: unknown; scene: THREE.Scene; camera: RTSCamera };
-            };
-          };
-          debugWindow.VOIDSTRIKE = {
-            view: { renderer, scene, camera },
-          };
-        }
-
         const effectsScene = new THREE.Scene();
         entityRendererRef.current = new EntityRenderer(
           scene,
@@ -321,6 +320,35 @@ export function useWebGPURenderer({
           camera,
           (x, y) => terrain.getHeightAt(x, y)
         );
+
+        const bridge = WorkerBridge.getInstanceSync();
+        if (bridge) {
+          pilotRef.current = new PilotController(
+            camera,
+            containerRef.current!,
+            RenderStateWorldAdapter.getInstance(),
+            bridge,
+            environment,
+            scene
+          );
+          setPilotController(pilotRef.current);
+        }
+
+        const debugWindow = window as Window & {
+          VOIDSTRIKE?: {
+            /** For inspecting a running match from the browser console. */
+            view: {
+              renderer: unknown;
+              scene: THREE.Scene;
+              camera: RTSCamera;
+              environment: EnvironmentManager;
+              pilot: PilotController | null;
+            };
+          };
+        };
+        debugWindow.VOIDSTRIKE = {
+          view: { renderer, scene, camera, environment, pilot: pilotRef.current },
+        };
 
         if (fogOfWarEnabled && !isSpectatorMode()) {
           const fogOfWar = new TSLFogOfWar({ mapWidth, mapHeight });
@@ -415,23 +443,21 @@ export function useWebGPURenderer({
       isGameFinishedProp?.() ?? game.gameStateSystem.isGameFinished();
 
     let lastTime = performance.now();
-    let lastRenderTime = 0;
+    const pacer = new FramePacer();
+    let gpuMilliseconds: number | null = null;
     const gpuTimer = new THREE.GPUTimer(renderContext.renderer);
     let timedFrame = 0;
     let frameCount = 0;
     let lastFpsLog = performance.now();
 
     const animate = (currentTime: number) => {
-      // Frame rate limiting
-      const maxFPS = useUIStore.getState().graphicsSettings.maxFPS;
-      if (maxFPS > 0) {
-        const minFrameTime = 1000 / maxFPS;
-        if (currentTime - lastRenderTime < minFrameTime) {
-          animationFrameIdRef.current = requestAnimationFrame(animate);
-          return;
-        }
+      const { maxFPS } = useUIStore.getState().graphicsSettings;
+      const stamina = autoQualityRef.current?.getStamina() ?? 'usual';
+      const frameLimit = getFrameLimit(maxFPS, stamina, document.hasFocus());
+      if (!pacer.isDue(currentTime, frameLimit)) {
+        animationFrameIdRef.current = requestAnimationFrame(animate);
+        return;
       }
-      lastRenderTime = currentTime;
 
       const frameStart = performance.now();
       const deltaTime = currentTime - lastTime;
@@ -476,7 +502,7 @@ export function useWebGPURenderer({
 
       AudioManager.updateListener(threeCamera, camera.target);
 
-      const share = adaptiveResolutionRef.current?.measure(deltaTime) ?? null;
+      const share = adaptiveResolutionRef.current?.measure(deltaTime, frameLimit) ?? null;
       if (share !== null) renderPipelineRef.current?.setResolutionShare(share);
 
       const deltaSeconds = deltaTime / 1000;
@@ -521,6 +547,13 @@ export function useWebGPURenderer({
 
       const isTimed = ++timedFrame % GPU_TIMING_INTERVAL === 0;
       if (isTimed) gpuTimer.begin();
+      const { current: surroundings } = environmentRef;
+      if (surroundings) {
+        renderPipelineRef.current?.setGroundView(
+          surroundings.getGroundView(),
+          surroundings.getHazeColor()
+        );
+      }
       renderPipelineRef.current?.render();
       const portraitWindow = getPortraitRect();
       const portraitSubject = portraitWindow && getPortraitSubject();
@@ -530,6 +563,14 @@ export function useWebGPURenderer({
       if (isTimed) {
         void gpuTimer.end().then((timing) => {
           const milliseconds = timing?.delta ?? 0;
+          // A little calmer than single frames, which can be far off
+          if (milliseconds > 0) {
+            gpuMilliseconds = THREE.MathUtils.lerp(
+              gpuMilliseconds ?? milliseconds,
+              milliseconds,
+              0.3
+            );
+          }
           PerformanceMonitor.updateGPUTiming(milliseconds, milliseconds, timing !== null);
         });
       }
@@ -579,15 +620,21 @@ export function useWebGPURenderer({
         lastMeasureRef.current = currentTime;
         framesSinceMeasureRef.current = 0;
 
-        const { graphicsSettings, lowerGraphics, addNotification } = useUIStore.getState();
-        const lowerPreset = document.hasFocus()
-          ? autoQualityRef.current?.measure(fps, findPreset(graphicsSettings))
+        const { graphicsSettings, suggestGraphics } = useUIStore.getState();
+        const workload = {
+          fps,
+          gpu: gpuMilliseconds === null ? null : (gpuMilliseconds * fps) / 1000,
+          isFrugal: renderContext.gpuInfo.isIntegrated || isOnBattery(),
+        };
+        const nextPreset = document.hasFocus()
+          ? autoQualityRef.current?.measure(workload, findPreset(graphicsSettings))
           : null;
-        if (lowerPreset) {
-          lowerGraphics(lowerPreset);
+        if (nextPreset) {
+          suggestGraphics(nextPreset);
+          rememberPreset(renderContext.gpuInfo.name, nextPreset);
           adaptiveResolutionRef.current?.reset();
           renderPipelineRef.current?.setResolutionShare(1);
-          addNotification('info', `Graphics set to ${lowerPreset} so that the game runs smoothly`);
+          gpuMilliseconds = null;
         }
 
         // Convert accumulated per-second totals to per-frame values
@@ -641,7 +688,10 @@ export function useWebGPURenderer({
     };
   }, [handleResize, containerRef]);
 
-  useEffect(() => disposeRenderers, [disposeRenderers]);
+  useEffect(() => {
+    watchBattery();
+    return disposeRenderers;
+  }, [disposeRenderers]);
 
   return {
     refs: {

@@ -13,6 +13,8 @@
 
 import * as THREE from 'three/webgpu';
 import {
+  Fn,
+  If,
   abs,
   attribute,
   cameraViewMatrix,
@@ -24,6 +26,8 @@ import {
   normalize,
   positionWorld,
   smoothstep,
+  step,
+  struct,
   texture,
   time,
   transformDirection,
@@ -118,6 +122,7 @@ interface Layer {
   tint: Tint;
 }
 
+type FloatNode = THREE.Node<'float'>;
 type Vec2Node = THREE.Node<'vec2'>;
 type Vec3Node = THREE.Node<'vec3'>;
 type Vec4Node = THREE.Node<'vec4'>;
@@ -128,8 +133,32 @@ interface Sample {
   surface: Vec4Node;
 }
 
-const read = (source: THREE.Texture, coordinate: Vec2Node, { index }: Layer): Vec4Node =>
-  texture(source, coordinate).depth(int(index)) as unknown as Vec4Node;
+/**
+ * Where on the ground a pixel is, and how far it is to the next one. The graphics card
+ * cannot work the second part out by itself for textures that only some pixels read.
+ */
+interface Spot {
+  position: Vec3Node;
+  right: Vec3Node;
+  down: Vec3Node;
+  normal: Vec3Node;
+  /** 1 for everything there is, 0 for graphics chips that are short of breath. */
+  detail: FloatNode;
+}
+
+/** Less than this of a material cannot be seen. */
+const TRACE = 0.004;
+
+/** Reads one layer where a projection of the ground onto two axes puts it. */
+const read = (
+  source: THREE.Texture,
+  { position, right, down }: Spot,
+  project: (at: Vec3Node) => Vec2Node,
+  { index }: Layer
+): Vec4Node =>
+  texture(source, project(position))
+    .depth(int(index))
+    .grad(project(right), project(down)) as unknown as Vec4Node;
 
 const unpack = (surface: Vec4Node): Vec3Node => surface.xyz.mul(2).sub(1);
 
@@ -137,79 +166,80 @@ const tinted = (color: Vec4Node, [r, g, b]: Tint): Vec4Node =>
   vec4(color.rgb.mul(vec3(r, g, b)), color.a);
 
 /** Bends the shape of the ground by a normal map that lies on top of it. */
-const bendFromAbove = (bump: Vec3Node): Vec3Node => {
-  const n = normalWorldGeometry;
-  return vec3(n.x.add(bump.x), n.y.mul(bump.z), n.z.sub(bump.y));
-};
+const bendFromAbove = (n: Vec3Node, bump: Vec3Node): Vec3Node =>
+  vec3(n.x.add(bump.x), n.y.mul(bump.z), n.z.sub(bump.y));
 
-function sampleFromAbove(layer: Layer, size: number): Sample {
-  const coordinate = positionWorld.xz.div(size).mul(vec2(1, -1));
-  const surface = read(layer.textures.surface, coordinate, layer);
+function sampleFromAbove(spot: Spot, layer: Layer, size: number): Sample {
+  const project = (at: Vec3Node): Vec2Node => at.xz.div(size).mul(vec2(1, -1));
+  const surface = read(layer.textures.surface, spot, project, layer);
   return {
-    color: tinted(read(layer.textures.color, coordinate, layer), layer.tint),
-    surface: vec4(bendFromAbove(unpack(surface)), surface.a),
+    color: tinted(read(layer.textures.color, spot, project, layer), layer.tint),
+    surface: vec4(bendFromAbove(spot.normal, unpack(surface)), surface.a),
   };
 }
 
 /** The same material twice, the second one larger and turned by about 37 degrees. */
-function sampleGround(layer: Layer, blend: THREE.Node<'float'>): Sample {
-  const { x, z } = positionWorld;
-  const near = vec2(x, z.negate()).div(GROUND_SIZE);
-  const wide = vec2(x.mul(0.8).sub(z.mul(0.6)), x.mul(0.6).add(z.mul(0.8)).negate()).div(
-    WIDE_GROUND_SIZE
-  );
-  const surface = mix(
-    read(layer.textures.surface, near, layer),
-    read(layer.textures.surface, wide, layer),
-    blend
-  );
+function sampleGround(spot: Spot, layer: Layer, blend: FloatNode): Sample {
+  const near = (at: Vec3Node): Vec2Node => vec2(at.x, at.z.negate()).div(GROUND_SIZE);
+  const wide = ({ x, z }: Vec3Node): Vec2Node =>
+    vec2(x.mul(0.8).sub(z.mul(0.6)), x.mul(0.6).add(z.mul(0.8)).negate()).div(WIDE_GROUND_SIZE);
+  const color = read(layer.textures.color, spot, near, layer).toVar();
+  const surface = read(layer.textures.surface, spot, near, layer).toVar();
+  If(blend.mul(spot.detail).greaterThan(0.02), () => {
+    color.assign(mix(color, read(layer.textures.color, spot, wide, layer), blend));
+    surface.assign(mix(surface, read(layer.textures.surface, spot, wide, layer), blend));
+  });
   return {
-    color: tinted(
-      mix(read(layer.textures.color, near, layer), read(layer.textures.color, wide, layer), blend),
-      layer.tint
-    ),
-    surface: vec4(bendFromAbove(unpack(surface)), surface.a),
+    color: tinted(color, layer.tint),
+    surface: vec4(bendFromAbove(spot.normal, unpack(surface)), surface.a),
   };
 }
 
-function sampleFromSides(layer: Layer, size: number): Sample {
-  const n = normalWorldGeometry;
+/** Rock, seen from whichever side it faces, and from above where it is level. */
+function sampleRock(spot: Spot, layer: Layer, size: number): Sample {
+  const { normal: n } = spot;
   const facing = abs(n);
-  const weight = smoothstep(0.35, 0.65, facing.x.div(facing.x.add(facing.z).add(0.001))).toVar();
-  const alongX: Vec2Node = positionWorld.zy.div(size);
-  const alongZ: Vec2Node = positionWorld.xy.div(size);
-  const surfaceX = read(layer.textures.surface, alongX, layer);
-  const surfaceZ = read(layer.textures.surface, alongZ, layer);
-  const bumpX = unpack(surfaceX);
-  const bumpZ = unpack(surfaceZ);
-  const normal = mix(
-    vec3(n.x.add(bumpZ.x), n.y.add(bumpZ.y), n.z.mul(bumpZ.z)),
-    vec3(n.x.mul(bumpX.z), n.y.add(bumpX.y), n.z.add(bumpX.x)),
-    weight
-  );
-  return {
-    color: tinted(
-      mix(
-        read(layer.textures.color, alongZ, layer),
-        read(layer.textures.color, alongX, layer),
-        weight
-      ),
-      layer.tint
-    ),
-    surface: vec4(normal, mix(surfaceZ.a, surfaceX.a, weight)),
+  const alongX = smoothstep(0.35, 0.65, facing.x.div(facing.x.add(facing.z).add(0.001))).toVar();
+  const level = smoothstep(0.55, 0.8, n.y).toVar();
+  const color = vec4(0).toVar();
+  const surface = vec4(0).toVar();
+  const add = (
+    share: FloatNode,
+    project: (at: Vec3Node) => Vec2Node,
+    bend: (bump: Vec3Node) => Vec3Node
+  ): void => {
+    If(share.greaterThan(0.02), () => {
+      const bumps = read(layer.textures.surface, spot, project, layer);
+      color.addAssign(read(layer.textures.color, spot, project, layer).mul(share));
+      surface.addAssign(vec4(bend(unpack(bumps)), bumps.a).mul(share));
+    });
   };
+  const side = level.oneMinus();
+  add(
+    side.mul(alongX.oneMinus()),
+    (at) => at.xy.div(size),
+    (bump) => vec3(n.x.add(bump.x), n.y.add(bump.y), n.z.mul(bump.z))
+  );
+  add(
+    side.mul(alongX),
+    (at) => at.zy.div(size),
+    (bump) => vec3(n.x.mul(bump.z), n.y.add(bump.y), n.z.add(bump.x))
+  );
+  add(
+    level,
+    (at) => at.xz.div(size).mul(vec2(1, -1)),
+    (bump) => bendFromAbove(n, bump)
+  );
+  return { color: tinted(color, layer.tint), surface };
 }
 
-/** Rock from all directions: its level parts would be smeared if seen from the side. */
-function sampleRock(layer: Layer, size: number): Sample {
-  const sides = sampleFromSides(layer, size);
-  const top = sampleFromAbove(layer, size);
-  const isLevel = smoothstep(0.55, 0.8, normalWorldGeometry.y).toVar();
-  return {
-    color: mix(sides.color, top.color, isLevel),
-    surface: mix(sides.surface, top.surface, isLevel),
-  };
-}
+const GroundLook = struct({
+  color: 'vec3',
+  light: 'vec3',
+  normal: 'vec3',
+  roughness: 'float',
+  metalness: 'float',
+});
 
 interface Growth {
   share: THREE.Node<'float'>;
@@ -224,8 +254,10 @@ const POWER_COLOR = vec3(0.08, 0.75, 0.65);
 /** Wet flesh with thick veins, which creeps forward in fingers. */
 function getGrowth(depth: THREE.Node<'float'>): Growth {
   const { xz } = positionWorld;
-  const near = texture(getNoiseTexture(), xz.div(13)).toVar();
-  const wide = texture(getNoiseTexture(), xz.div(29).add(near.ba.mul(0.05))).toVar();
+  const near = texture(getNoiseTexture(), xz.div(13)).level(float(1)).toVar();
+  const wide = texture(getNoiseTexture(), xz.div(29).add(near.ba.mul(0.05)))
+    .level(float(1))
+    .toVar();
   // The finger pattern is strongest at the edge and leaves no holes further in
   const reach = depth.mul(1.7).add(wide.g.sub(0.5).mul(1.1)).add(near.r.sub(0.5).mul(0.45));
   const share = smoothstep(0.3, 0.42, reach)
@@ -270,6 +302,7 @@ export class TSLTerrainMaterial {
   private readonly uOverlayStrength = uniform(0);
   private readonly territory = texture(this.noTerritory);
   private readonly uHasTerritory = uniform(0);
+  private readonly uDetail = uniform(1);
 
   constructor(
     biome: BiomeType,
@@ -289,100 +322,151 @@ export class TSLTerrainMaterial {
 
     const blends = attribute<'vec3'>('aBlend', 'vec3');
     const isPlatform = attribute<'float'>('aPlatform', 'float');
-
-    // Ledges are still rock, though something may lie on them. Ramps never are: they are
-    // trodden paths, so that everyone can see where to go up
-    const steepness = normalWorldGeometry.y.oneMinus().add(blends.y.mul(LEDGE_ROCK)).toVar();
-    const trodden = blends.y.negate().saturate();
-    const variation = texture(getNoiseTexture(), positionWorld.xz.div(VARIATION_SIZE)).toVar();
-    const bare = smoothstep(
-      0.62,
-      0.95,
-      blends.x.mul(0.55).add(variation.r.mul(0.5)).add(trodden.mul(0.55))
-    );
-    // Where people and machines come and go, no grass is left
-    this.territory.uvNode = positionWorld.xz.div(vec2(mapWidth, mapHeight));
-    const worn = this.territory.b.mul(this.uHasTerritory).toVar();
-    const wornShare = smoothstep(0.3, 0.62, worn.add(variation.a.sub(0.5).mul(0.9)));
-    const isCliff = smoothstep(0.14, 0.32, steepness);
-    const isSlope = smoothstep(0.05, 0.13, steepness);
-    const isLevel = isCliff.oneMinus().mul(isSlope.oneMinus());
-
-    const samples = [
-      sampleGround(layer('ground'), smoothstep(0.2, 0.8, variation.g)),
-      sampleFromAbove(layer('patches'), GROUND_SIZE),
-      sampleFromAbove(layer('slope'), SLOPE_SIZE),
-      sampleRock(layer('cliff'), CLIFF_SIZE),
-    ];
-    const weights = [
-      isLevel.mul(max(bare, wornShare).oneMinus()),
-      isLevel.mul(max(bare, wornShare)),
-      isCliff.oneMinus().mul(isSlope),
-      isCliff,
-    ];
-
-    // Whatever sticks out the most wins, softened by the blend depth
-    const heights = samples.map(({ color }, index) =>
-      weights[index].add(color.a.mul(0.5).mul(smoothstep(float(0), 0.05, weights[index]))).toVar()
-    );
-    const threshold = heights
-      .reduce<THREE.Node<'float'>>((a, b) => max(a, b), float(0))
-      .sub(BLEND_DEPTH);
-    const shares = heights.map((height) => max(height.sub(threshold), 0).toVar());
-    const total = shares.reduce<THREE.Node<'float'>>((a, b) => a.add(b), float(1e-4)).toVar();
-    const combine = (parts: Vec4Node[]): Vec4Node =>
-      parts
-        .map((part, index) => part.mul(shares[index]))
-        .reduce((a, b) => a.add(b))
-        .div(total);
-
-    const metal = sampleFromAbove(platform, PLATFORM_SIZE);
-    const brightness = variation.b.sub(0.5).mul(0.35).add(1).mul(trodden.mul(0.3).oneMinus());
-    const color = combine(samples.map((sample) => sample.color)).rgb.mul(brightness);
-    const surface = mix(
-      combine(samples.map((sample) => sample.surface)),
-      metal.surface,
-      isPlatform
-    ).toVar();
-
     const place = positionWorld.xz.div(vec2(mapWidth, mapHeight));
+    this.territory.uvNode = place;
     this.overlay.uvNode = place;
-    const growth = getGrowth(this.territory.r.mul(this.uHasTerritory));
-    const power = getPower(this.territory.g.mul(this.uHasTerritory));
-    const overlayShare = this.overlay.a.mul(this.uOverlayStrength).toVar();
-    const lit = mix(color, metal.color.rgb, isPlatform).mul(attribute<'vec3'>('color', 'vec3'));
-    // Glows a little, to be read in the shade too
-    const deep = blends.z.mul(blends.z);
     const { r, g, b } = new THREE.Color(chasm.color).multiplyScalar(chasm.brightness);
-    const drift = positionWorld.xz.div(38).add(vec2(time.mul(0.006), time.mul(-0.004)));
-    const billows = texture(getNoiseTexture(), drift).r;
-    const mist = vec3(r, g, b).mul(deep.mul(deep)).mul(billows.mul(billows).mul(1.7).add(0.15));
-    this.material.colorNode = mix(
-      mix(lit, growth.color, growth.share).mul(deep.mul(0.96).oneMinus()),
-      this.overlay.rgb.mul(0.4),
-      overlayShare
+    const mistColor = vec3(r, g, b);
+    const { embers } = tints;
+
+    const ground = Fn(() => {
+      const spot: Spot = {
+        position: positionWorld.toVar(),
+        right: positionWorld.dFdx().toVar(),
+        down: positionWorld.dFdy().toVar(),
+        normal: normalWorldGeometry.toVar(),
+        detail: this.uDetail,
+      };
+      const { normal } = spot;
+      const variation = texture(getNoiseTexture(), positionWorld.xz.div(VARIATION_SIZE)).toVar();
+      const territory = this.territory.mul(this.uHasTerritory).toVar();
+      const picture = this.overlay.toVar();
+
+      // Ledges are still rock, though something may lie on them. Ramps never are: they are
+      // trodden paths, so that everyone can see where to go up
+      const steepness = normal.y.oneMinus().add(blends.y.mul(LEDGE_ROCK)).toVar();
+      const trodden = blends.y.negate().saturate().toVar();
+      const bare = smoothstep(
+        0.62,
+        0.95,
+        blends.x.mul(0.55).add(variation.r.mul(0.5)).add(trodden.mul(0.55))
+      ).toVar();
+      // Where people and machines come and go, no grass is left
+      const wornShare = smoothstep(0.3, 0.62, territory.b.add(variation.a.sub(0.5).mul(0.9)));
+      const patchy = max(bare, wornShare).toVar();
+      const isCliff = smoothstep(0.14, 0.32, steepness).toVar();
+      const isSlope = smoothstep(0.05, 0.13, steepness).toVar();
+      const isLevel = isCliff.oneMinus().mul(isSlope.oneMinus()).toVar();
+
+      const parts: [weight: FloatNode, sample: () => Sample][] = [
+        [
+          isLevel.mul(patchy.oneMinus()),
+          () => sampleGround(spot, layer('ground'), smoothstep(0.2, 0.8, variation.g).toVar()),
+        ],
+        [isLevel.mul(patchy), () => sampleFromAbove(spot, layer('patches'), GROUND_SIZE)],
+        [isCliff.oneMinus().mul(isSlope), () => sampleFromAbove(spot, layer('slope'), SLOPE_SIZE)],
+        [isCliff, () => sampleRock(spot, layer('cliff'), CLIFF_SIZE)],
+      ];
+      // Most places are made of one or two of them, and pay for no others
+      const found = parts.map(([share, sample]) => {
+        const weight = share.toVar();
+        const color = vec4(0).toVar();
+        const surface = vec4(0).toVar();
+        const height = float(0).toVar();
+        If(weight.greaterThan(TRACE), () => {
+          const looks = sample();
+          color.assign(looks.color);
+          surface.assign(looks.surface);
+          height.assign(weight.add(color.a.mul(0.5).mul(smoothstep(0, 0.05, weight))));
+        });
+        return { color, surface, height };
+      });
+
+      // Whatever sticks out the most wins, softened by the blend depth
+      const threshold = found
+        .reduce<FloatNode>((highest, { height }) => max(highest, height), float(0))
+        .sub(BLEND_DEPTH)
+        .toVar();
+      const total = float(1e-4).toVar();
+      const mixed = vec4(0).toVar();
+      const surface = vec4(0).toVar();
+      for (const part of found) {
+        const share = max(part.height.sub(threshold), 0).mul(step(TRACE, part.height)).toVar();
+        total.addAssign(share);
+        mixed.addAssign(part.color.mul(share));
+        surface.addAssign(part.surface.mul(share));
+      }
+      mixed.divAssign(total);
+      surface.divAssign(total);
+
+      const brightness = variation.b.sub(0.5).mul(0.35).add(1).mul(trodden.mul(0.3).oneMinus());
+      const color = mixed.rgb.mul(brightness).toVar();
+      If(isPlatform.greaterThan(TRACE), () => {
+        const metal = sampleFromAbove(spot, platform, PLATFORM_SIZE);
+        color.assign(mix(color, metal.color.rgb, isPlatform));
+        surface.assign(mix(surface, metal.surface, isPlatform));
+      });
+      color.mulAssign(attribute<'vec3'>('color', 'vec3'));
+
+      const roughness = surface.a.toVar();
+      const metalness = isPlatform.mul(0.7).toVar();
+      const light = vec3(0).toVar();
+      const bent = surface.xyz.toVar();
+
+      // Glows a little, to be read in the shade too
+      const deep = blends.z.mul(blends.z).toVar();
+      const drift = positionWorld.xz.div(38).add(vec2(time.mul(0.006), time.mul(-0.004)));
+      const getBillows = (): FloatNode => {
+        const { r: noise } = texture(getNoiseTexture(), drift).level(float(0));
+        return noise.mul(noise);
+      };
+      If(deep.greaterThan(TRACE), () => {
+        light.addAssign(mistColor.mul(deep.mul(deep)).mul(getBillows().mul(1.7).add(0.15)));
+        color.mulAssign(deep.mul(0.96).oneMinus());
+      });
+      if (embers) {
+        // Only the deepest cracks, or a battle would drown in light from below
+        If(bare.mul(isLevel).greaterThan(TRACE), () => {
+          const gaps = smoothstep(0.3, 0.06, found[1].color.a).pow(1.5);
+          light.addAssign(
+            vec3(...embers)
+              .mul(gaps.mul(bare).mul(isLevel).mul(isPlatform.oneMinus()).mul(trodden.oneMinus()))
+              .mul(getBillows().mul(3.4))
+          );
+        });
+      }
+      If(territory.r.greaterThan(0.001), () => {
+        const growth = getGrowth(territory.r);
+        const { share } = growth;
+        color.assign(mix(color, growth.color.mul(deep.mul(0.96).oneMinus()), share));
+        light.assign(light.mul(share.oneMinus()).add(growth.light));
+        roughness.assign(mix(roughness, growth.roughness, share));
+        metalness.mulAssign(share.oneMinus());
+        bent.assign(mix(bent, normal.add(bent.mul(0.35)).add(growth.bump), share));
+      });
+      If(territory.g.greaterThan(0.001), () => {
+        light.addAssign(getPower(territory.g));
+      });
+      const painted = picture.a.mul(this.uOverlayStrength).toVar();
+      color.assign(mix(color, picture.rgb.mul(0.4), painted));
+      light.addAssign(picture.rgb.mul(painted).mul(0.25));
+
+      return GroundLook(color, light, normalize(bent), roughness, metalness);
+    })();
+
+    this.material.colorNode = ground.get('color') as Vec3Node;
+    this.material.emissiveNode = ground.get('light') as Vec3Node;
+    this.material.roughnessNode = ground.get('roughness') as FloatNode;
+    this.material.metalnessNode = ground.get('metalness') as FloatNode;
+    this.material.normalNode = transformDirection(
+      cameraViewMatrix,
+      ground.get('normal') as Vec3Node
     );
-    // Only the deepest cracks, or a battle would drown in light from below
-    const gaps = smoothstep(0.3, 0.06, samples[1].color.a).pow(1.5);
-    const [red, green, blue] = tints.embers ?? [0, 0, 0];
-    const embers = vec3(red, green, blue)
-      .mul(gaps.mul(bare).mul(isLevel).mul(isPlatform.oneMinus()).mul(trodden.oneMinus()))
-      .mul(billows.mul(billows).mul(3.4));
-    this.material.emissiveNode = this.overlay.rgb
-      .mul(overlayShare)
-      .mul(0.25)
-      .add(mist)
-      .add(embers.mul(growth.share.oneMinus()))
-      .add(growth.light)
-      .add(power);
-    this.material.roughnessNode = mix(surface.a, growth.roughness, growth.share);
-    this.material.metalnessNode = isPlatform.mul(0.7).mul(growth.share.oneMinus());
-    const normal = mix(
-      surface.xyz,
-      normalWorldGeometry.add(surface.xyz.mul(0.35)).add(growth.bump),
-      growth.share
-    );
-    this.material.normalNode = transformDirection(cameraViewMatrix, normalize(normal));
+  }
+
+  /** Leaves out what costs a lot and shows little, for graphics chips that need it. */
+  public setDetail(isFull: boolean): void {
+    this.uDetail.value = isFull ? 1 : 0;
   }
 
   /** Paints a picture of the whole map onto the ground. */

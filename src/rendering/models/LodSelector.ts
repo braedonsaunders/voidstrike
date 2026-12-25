@@ -8,6 +8,8 @@ const LIMITS = [15, 46] as const;
 /** In meters. What is smaller gets by with less detail at the same distance. */
 const REFERENCE_SIZE = 3.2;
 const SMALLEST_FACTOR = 0.45;
+/** With few details, no more than this many get the best version of their model. */
+const MOST_DETAILED = 6;
 /** How much farther than a limit something has to be before its model changes back. */
 const HYSTERESIS = 0.1;
 
@@ -26,6 +28,13 @@ function getSizeFactor(modelId: string): number {
 /** Picks a simpler version of a model the farther away an entity is. */
 export class LodSelector {
   private readonly current = new Map<number, DetailLevel>();
+  /** How many have got the best version in this frame. */
+  private detailed = 0;
+
+  /** Call before a frame. */
+  public begin(): void {
+    this.detailed = 0;
+  }
 
   public select(
     camera: THREE.Camera,
@@ -36,14 +45,17 @@ export class LodSelector {
     z: number
   ): DetailLevel {
     const { position } = camera;
+    const { detailDistance } = useUIStore.getState().graphicsSettings;
     const distance =
       (Math.hypot(x - position.x, height - position.y, z - position.z) * getMagnification(camera)) /
-      useUIStore.getState().graphicsSettings.detailDistance /
+      detailDistance /
       getSizeFactor(modelId);
     let level: number = this.current.get(entityId) ?? 0;
     while (level < 2 && distance > LIMITS[level] * (1 + HYSTERESIS)) level++;
     while (level > 0 && distance < LIMITS[level - 1] * (1 - HYSTERESIS)) level--;
     this.current.set(entityId, level as DetailLevel);
+    // In the middle of a crowd, everybody is close
+    if (level === 0 && detailDistance < 1 && ++this.detailed > MOST_DETAILED) return 1;
     return level as DetailLevel;
   }
 

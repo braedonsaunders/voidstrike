@@ -299,6 +299,7 @@ export class ProjectileSystem extends System {
           // Emit damage:dealt for UI damage numbers
           if (targetTransform) {
             this.game.eventBus.emit('damage:dealt', {
+              attackerEntityId: projectile.sourceEntityId,
               targetId: projectile.targetEntityId,
               damage: finalDamage,
               targetPos: { x: targetTransform.x, y: targetTransform.y },
@@ -401,6 +402,7 @@ export class ProjectileSystem extends System {
 
       // Emit damage:dealt for UI damage numbers
       this.game.eventBus.emit('damage:dealt', {
+        attackerEntityId: projectile.sourceEntityId,
         targetId: entityId,
         damage: damageWithMultiplier,
         targetPos: { x: transform.x, y: transform.y },
@@ -454,6 +456,7 @@ export class ProjectileSystem extends System {
 
       // Emit damage:dealt for UI damage numbers
       this.game.eventBus.emit('damage:dealt', {
+        attackerEntityId: projectile.sourceEntityId,
         targetId: entityId,
         damage: damageWithMultiplier,
         targetPos: { x: transform.x, y: transform.y },
@@ -618,6 +621,7 @@ export class ProjectileSystem extends System {
     // Emit spawn event for visual effects
     this.game.eventBus.emit('projectile:spawned', {
       entityId: entity.id,
+      sourceEntityId: data.sourceEntityId,
       startPos: { x: data.startX, y: data.startY, z: data.startZ },
       targetPos: { x: data.targetX, y: data.targetY, z: data.targetZ },
       projectileType: def.id,

@@ -22,10 +22,19 @@ export class BakedAnimation {
   /** One row per frame, three texels per bone, each a row of its matrix. */
   public readonly poses: THREE.DataTexture;
   public readonly clips = new Map<string, BakedClip>();
+  /** What moves with which bone, by its number. */
+  public readonly bones: readonly string[];
+  /** Where bones begin in the file, before any pose. */
+  private readonly origins: readonly THREE.Vector3[];
 
   constructor(root: THREE.Object3D, mesh: THREE.SkinnedMesh, clips: THREE.AnimationClip[]) {
     const { skeleton, bindMatrix } = mesh;
     const width = skeleton.bones.length * TEXELS_PER_BONE;
+    this.bones = skeleton.bones.map(({ name }) => name);
+    const fromBound = bindMatrix.clone().invert();
+    this.origins = skeleton.boneInverses.map((inverse) =>
+      new THREE.Vector3().setFromMatrixPosition(inverse.clone().invert()).applyMatrix4(fromBound)
+    );
     let rows = 0;
     for (const { name, duration } of clips) {
       const length = Math.max(1, Math.round(duration * FRAMES_PER_SECOND));
@@ -68,6 +77,25 @@ export class BakedAnimation {
 
     this.poses = new THREE.DataTexture(data, width, rows, THREE.RGBAFormat, THREE.FloatType);
     this.poses.needsUpdate = true;
+  }
+
+  /** Moves a point of the file as the bone does at the beginning of a clip. */
+  public pose(clip: string, bone: number, point: THREE.Vector3): THREE.Vector3 {
+    const { data, width } = this.poses.image as { data: Float32Array; width: number };
+    const offset = ((this.clips.get(clip)?.start ?? 0) * width + bone * TEXELS_PER_BONE) * 4;
+    const { x, y, z } = point;
+    const row = (i: number): number =>
+      data[offset + i] * x +
+      data[offset + i + 1] * y +
+      data[offset + i + 2] * z +
+      data[offset + i + 3];
+    return point.set(row(0), row(4), row(8));
+  }
+
+  /** Where a bone begins at the beginning of a clip, or null if there is none of that name. */
+  public findBone(clip: string, name: string): THREE.Vector3 | null {
+    const bone = this.bones.indexOf(name);
+    return bone < 0 ? null : this.pose(clip, bone, this.origins[bone].clone());
   }
 
   public dispose(): void {

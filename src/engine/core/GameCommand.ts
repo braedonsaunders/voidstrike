@@ -9,6 +9,7 @@
  * and multiplayer modes. In multiplayer, commands are synchronized via lockstep.
  */
 
+import type { PilotInput } from '../pilot/steering';
 import type { EventBus } from './EventBus';
 
 /**
@@ -16,6 +17,7 @@ import type { EventBus } from './EventBus';
  */
 export type GameCommandType =
   | 'MOVE'
+  | 'PILOT'
   | 'ATTACK'
   | 'ATTACK_MOVE'
   | 'BUILD'
@@ -116,10 +118,13 @@ export interface GameCommand {
   /** Wall segment positions for BUILD_WALL commands */
   wallSegments?: Array<{ x: number; y: number }>;
 
+  // Steering in person
+  /** What to do right now for PILOT commands, or null to let go of the unit */
+  pilot?: PilotInput | null;
+
   // Input modifiers
   /** Whether shift was held (for command queuing) */
   queue?: boolean;
-
 }
 
 /**
@@ -127,6 +132,7 @@ export interface GameCommand {
  */
 const COMMAND_EVENTS: Record<GameCommandType, string> = {
   MOVE: 'command:move',
+  PILOT: 'command:pilot',
   ATTACK: 'command:attack',
   ATTACK_MOVE: 'command:attackMove',
   BUILD: 'command:build',
@@ -177,6 +183,12 @@ const COMMAND_EVENTS: Record<GameCommandType, string> = {
  * @param command The game command to dispatch
  */
 export function dispatchCommand(eventBus: EventBus, command: GameCommand): void {
+  // Many times per second, and no order that replaces another one
+  if (command.type === 'PILOT') {
+    eventBus.emit(COMMAND_EVENTS.PILOT, command);
+    return;
+  }
+
   // Emit generic command event for logging/debugging
   eventBus.emit('command:received', command);
 

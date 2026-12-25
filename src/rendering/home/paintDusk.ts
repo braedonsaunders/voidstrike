@@ -7,32 +7,27 @@ import {
   mix,
   mx_fractal_noise_float,
   mx_worley_noise_float,
-  normalize,
-  positionLocal,
   pow,
   smoothstep,
   vec2,
   vec3,
-  vec4,
 } from 'three/tsl';
-
-const RADIUS = 900;
+import type { Vec3Node } from '../sky/paintSky';
 
 /** Dusk above the valley: a low sun, torn clouds, stars and a planet with a ring. */
-export function createSky(sunDirection: THREE.Vector3, hazeColor: THREE.Color): THREE.Mesh {
+export function paintDusk(
+  from: Vec3Node,
+  sunDirection: THREE.Vector3,
+  hazeColor: THREE.Color
+): Vec3Node {
   const haze = vec3(hazeColor.r, hazeColor.g, hazeColor.b);
-  const material = new THREE.MeshBasicNodeMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-  });
   const sun = vec3(sunDirection.x, sunDirection.y, sunDirection.z);
   const planet = new THREE.Vector3(0.13, 0.215, -1).normalize();
   const planetRight = new THREE.Vector3(0, 1, 0).cross(planet).normalize().negate();
   const planetUp = planet.clone().cross(planetRight).normalize();
 
-  material.colorNode = Fn(() => {
-    const direction = normalize(positionLocal).toVar();
+  return Fn(() => {
+    const direction = from.toVar();
     const height = direction.y.max(0).toVar();
     const towardsSun = max(dot(direction, sun), 0).toVar();
 
@@ -109,11 +104,6 @@ export function createSky(sunDirection: THREE.Vector3, hazeColor: THREE.Color): 
     // Where the valley ends in dust
     sky.assign(mix(sky, haze, smoothstep(0.05, -0.004, direction.y).mul(0.85)));
     sky.assign(mix(sky, haze, smoothstep(0.004, -0.004, direction.y)));
-    return vec4(sky, 1);
-  }, 'vec4')();
-
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 48, 24), material);
-  sky.renderOrder = -10;
-  sky.frustumCulled = false;
-  return sky;
+    return sky;
+  }, 'vec3')() as unknown as Vec3Node;
 }

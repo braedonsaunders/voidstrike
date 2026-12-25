@@ -83,6 +83,7 @@ export interface GpuInfo {
 const GRAPHICS_SETTINGS_KEY = 'voidstrike_graphics_settings';
 const FIRST_STEPS_KEY = 'voidstrike_first_steps_done';
 const AUDIO_SETTINGS_KEY = 'voidstrike_audio_settings';
+const PILOT_SENSITIVITY_KEY = 'voidstrike_pilot_sensitivity';
 
 interface AudioSettings {
   musicEnabled: boolean;
@@ -98,7 +99,7 @@ interface AudioSettings {
 type SavedAudioState = AudioSettings & { version: number };
 
 /** Raised when settings are added or change their meaning. Older ones are dropped. */
-const SETTINGS_VERSION = 4;
+const SETTINGS_VERSION = 5;
 const AUDIO_SETTINGS_VERSION = 1;
 
 function rememberFirstSteps(areDone: boolean): void {
@@ -107,6 +108,15 @@ function rememberFirstSteps(areDone: boolean): void {
     else localStorage.removeItem(FIRST_STEPS_KEY);
   } catch (e) {
     debugInitialization.warn('Failed to remember the first steps:', e);
+  }
+}
+
+function loadPilotSensitivity(): number {
+  if (typeof localStorage === 'undefined') return 1;
+  try {
+    return clamp(Number(localStorage.getItem(PILOT_SENSITIVITY_KEY)) || 1, 0.2, 3);
+  } catch {
+    return 1;
   }
 }
 
@@ -286,6 +296,8 @@ export interface UIState {
   alertsEnabled: boolean;
   voiceVolume: number;
   alertVolume: number;
+  /** Of the mouse, for looking around as one of the units. */
+  pilotSensitivity: number;
   showFPS: boolean;
   showPing: boolean;
 
@@ -341,14 +353,15 @@ export interface UIState {
   toggleAlerts: () => void;
   setVoiceVolume: (volume: number) => void;
   setAlertVolume: (volume: number) => void;
+  setPilotSensitivity: (sensitivity: number) => void;
   toggleFPS: () => void;
   togglePing: () => void;
   // Graphics settings actions
   toggleGraphicsOptions: () => void;
   setGraphicsSettings: (changes: Partial<GraphicsSettings>) => void;
   applyGraphicsPreset: (preset: GraphicsPresetName) => void;
-  /** Until the page is loaded again. Nobody chose this, so it is not remembered. */
-  lowerGraphics: (preset: GraphicsPresetName) => void;
+  /** Changes the preset without remembering it as something the player has chosen. */
+  suggestGraphics: (preset: GraphicsPresetName) => void;
   setGpuInfo: (info: GpuInfo | null) => void;
   // Sound settings actions
   toggleSoundOptions: () => void;
@@ -409,6 +422,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   alertsEnabled: savedAudioSettings?.alertsEnabled ?? true,
   voiceVolume: savedAudioSettings?.voiceVolume ?? 0.7,
   alertVolume: savedAudioSettings?.alertVolume ?? 0.8,
+  pilotSensitivity: loadPilotSensitivity(),
   showFPS: false,
   showPing: true,
   showGraphicsOptions: false,
@@ -568,6 +582,16 @@ export const useUIStore = create<UIState>((set, get) => ({
     saveAudioSettings(get());
   },
 
+  setPilotSensitivity: (sensitivity) => {
+    const pilotSensitivity = Math.round(clamp(sensitivity, 0.2, 3) * 10) / 10;
+    set({ pilotSensitivity });
+    try {
+      localStorage.setItem(PILOT_SENSITIVITY_KEY, String(pilotSensitivity));
+    } catch {
+      // It is the usual one again next time
+    }
+  },
+
   toggleFPS: () => set((state) => ({ showFPS: !state.showFPS })),
 
   togglePing: () => set((state) => ({ showPing: !state.showPing })),
@@ -587,7 +611,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     saveGraphicsSettings(get().graphicsSettings);
   },
 
-  lowerGraphics: (preset) =>
+  suggestGraphics: (preset) =>
     set((state) => ({ graphicsSettings: applyPreset(state.graphicsSettings, preset) })),
 
   toggleSoundOptions: () => set((state) => ({ showSoundOptions: !state.showSoundOptions })),

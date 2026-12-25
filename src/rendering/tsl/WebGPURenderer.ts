@@ -25,6 +25,8 @@ export interface GpuAdapterInfo {
   vendor: string;
   architecture: string;
   isIntegrated: boolean;
+  /** Drawn by the processor, because there is nothing better. */
+  isSoftware: boolean;
 }
 
 export interface RenderContext {
@@ -34,7 +36,8 @@ export interface RenderContext {
 
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-function describeAdapter({ description, device, vendor, architecture }: GPUAdapterInfo) {
+export function describeAdapter({ info }: GPUAdapter): GpuAdapterInfo {
+  const { description, device, vendor, architecture } = info;
   const name =
     description ||
     device ||
@@ -43,7 +46,9 @@ function describeAdapter({ description, device, vendor, architecture }: GPUAdapt
   // Apple chips have nothing faster to switch to, so there is nothing to warn about
   const isIntegrated =
     (vendor.toLowerCase() === 'intel' && !/arc/i.test(name)) || /radeon graphics/i.test(name);
-  return { name, vendor, architecture, isIntegrated };
+  const isSoftware =
+    info.isFallbackAdapter === true || /swiftshader|llvmpipe|basic render/i.test(name);
+  return { name, vendor, architecture, isIntegrated, isSoftware };
 }
 
 /** What to do for players whose browser is too old. */
@@ -61,6 +66,8 @@ export async function requestAdapter(): Promise<GPUAdapter | null> {
 
 export async function createWebGPURenderer(options: {
   canvas: HTMLCanvasElement;
+  /** Whether anything but the sun gives light. Finding out what it reaches is not free. */
+  hasDynamicLights?: boolean;
   /** Called when the graphics card stops responding. Nothing can be drawn afterwards. */
   onDeviceLost: (message: string) => void;
 }): Promise<RenderContext> {
@@ -78,14 +85,14 @@ export async function createWebGPURenderer(options: {
       ])
     ),
   });
-  renderer.lighting = new ClusteredLighting(MAX_LIGHTS);
+  if (options.hasDynamicLights ?? true) renderer.lighting = new ClusteredLighting(MAX_LIGHTS);
   renderer.toneMapping = THREE.NoToneMapping; // The render pipeline does it
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.onDeviceLost = ({ message }) => options.onDeviceLost(message);
   await renderer.init();
 
-  const gpuInfo = describeAdapter(adapter.info);
+  const gpuInfo = describeAdapter(adapter);
   debugInitialization.log('[Renderer] WebGPU', gpuInfo);
   return { renderer, gpuInfo };
 }

@@ -1,0 +1,53 @@
+# First person
+
+A player can jump into any of their units, see with its eyes and steer it. The unit stays
+a unit of the match: the same health, damage and speed, and the opponent notices nothing
+but that it is steered well.
+
+## Who does what
+
+| File                               | Does                                                                    |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `src/pilot/PilotController`        | Getting in and out, every frame, shooting, abilities, telling the store |
+| `src/pilot/PilotDevice`            | Keyboard and mouse. Comes before all other listeners                    |
+| `src/pilot/PilotCamera`            | Swoops, steps, recoil, shaking, the view from behind                    |
+| `src/pilot/ViewModel`              | The weapon and the hands in view, cut out of the unit's own model       |
+| `src/pilot/seat`                   | Where the eyes of those without hands are: above their own back or nose |
+| `src/pilot/Squad`                  | "Follow me" and "attack there"                                          |
+| `src/engine/pilot/steering`        | How a unit moves by hand. Used by the simulation and by the prediction  |
+| `src/engine/pilot/PilotPrediction` | Where the unit is right now, before the simulation has said so          |
+| `src/engine/pilot/aim`             | What is in the crosshairs                                               |
+| `src/data/pilotViews`, `piloting`  | Eyes, hands and handling of each unit, and how far shots reach          |
+| `src/store/pilotStore`             | What React shows, and what renderers read every frame                   |
+| `src/components/game/pilot`        | The display: one frame for each race                                    |
+
+## Steering through the simulation
+
+The simulation decides everything, as always. The screen sends a `PILOT` command whenever
+something has changed, 20 times a second at most: which way to go, where to look, whether
+the trigger is pulled and who is in the crosshairs. It travels like any other command, so
+matches between players stay in step.
+
+- `MovementOrchestrator` moves the unit, along the same ground as everybody else.
+- `CombatSystem` fires while the trigger is pulled, at the usual rate. Nobody can hit what
+  is out of reach, whatever a client claims.
+- Any order lets go of the unit again.
+
+An answer takes a tenth of a second, and longer against others. Nobody can aim like that,
+so the screen moves the unit at once by the same rules (`steer`), and compares when the
+answer arrives. Small differences are put right within a blink. Shots are shown and heard
+at once too, as `pilot:shot`. What the simulation reports later about the same shot is
+left out (`isSteered`), but for the damage it did.
+
+## Fair, but fun
+
+Units open fire from up close. A person can aim further, so shots by hand reach
+`getPilotReach`, with less force the further they fly (`getShotStrength`). Jumping and
+flying higher are for the eyes only.
+
+## The world from below
+
+`EnvironmentManager.setGroundView` goes from 0 to 1 on the way down: the air clears, the
+dark around the map makes room for a sky, and `FogOfWarPass` turns what nobody has seen into
+mist. Skies (`rendering/sky`) are painted once by a shader into a texture, one look per
+kind of world.

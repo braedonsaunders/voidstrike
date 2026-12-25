@@ -27,6 +27,7 @@ import {
   PlayerSlotRow,
   RaceCards,
   SettingSelect,
+  SettingSwitch,
   JoinLobbyModal,
 } from '@/components/game-setup';
 
@@ -98,6 +99,7 @@ export default function GameSetupPage() {
     displayStartingResources,
     displayGameSpeed,
     displayFogOfWar,
+    displayHeroes,
     displayActivePlayerCount,
     isGuestMode,
     isHost,
@@ -128,11 +130,13 @@ export default function GameSetupPage() {
     startingResources,
     gameSpeed,
     fogOfWar,
+    heroes,
     playerSlots,
     setSelectedMap,
     setStartingResources,
     setGameSpeed,
     setFogOfWar,
+    setHeroes,
     setPlayerSlotType,
     setPlayerSlotColor,
     setPlayerSlotFaction,
@@ -371,19 +375,19 @@ export default function GameSetupPage() {
                     ]}
                     onChange={setGameSpeed}
                   />
-                  <label className="flex cursor-pointer flex-col gap-1.5 text-xs text-white/60">
-                    Fog of war
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-checked={isGuestMode ? displayFogOfWar : fogOfWar}
-                      checked={isGuestMode ? displayFogOfWar : fogOfWar}
-                      disabled={isGuestMode}
-                      onChange={(event) => setFogOfWar(event.target.checked)}
-                      className="peer sr-only"
-                    />
-                    <span className="relative my-1.5 h-5 w-9 rounded-full bg-white/20 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-(--console-glow) peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-white" />
-                  </label>
+                  <SettingSwitch
+                    label="Fog of war"
+                    isOn={isGuestMode ? displayFogOfWar : fogOfWar}
+                    isReadOnly={isGuestMode}
+                    onChange={setFogOfWar}
+                  />
+                  <SettingSwitch
+                    label="Heroes"
+                    title="A unit you control in person does twice the damage and takes half"
+                    isOn={isGuestMode ? displayHeroes : heroes}
+                    isReadOnly={isGuestMode}
+                    onChange={setHeroes}
+                  />
                 </div>
               </Panel>
 

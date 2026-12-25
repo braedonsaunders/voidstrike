@@ -1,15 +1,8 @@
 import * as THREE from 'three/webgpu';
-import {
-  mx_fractal_noise_float,
-  positionWorld,
-  smoothstep,
-  time,
-  uniform,
-  vec2,
-  float,
-} from 'three/tsl';
+import { positionWorld, smoothstep, texture, time, uniform, vec2, float } from 'three/tsl';
 import type { GraphicsQuality } from '@/data/graphicsSettings';
 import type { BiomeLight } from './Biomes';
+import { getNoiseTexture } from './effects/noiseTexture';
 import { SHADOW_LAYER } from './layers';
 
 interface ShadowQuality {
@@ -37,8 +30,9 @@ const EXTENT_STEP = 8;
 /** The covered area is a little larger than the view, for shadows that reach into it. */
 const EXTENT_MARGIN = 6;
 
-const CLOUD_SIZE = 70;
-const CLOUD_SPEED = 0.012;
+/** Of the picture they come from, which repeats. In meters. */
+const CLOUD_SIZE = 520;
+const CLOUD_SPEED = 0.0016;
 
 export interface ViewBounds {
   minX: number;
@@ -75,8 +69,10 @@ export class Sun {
 
     // Shadows of clouds passing by, which break up large areas of even ground
     const drift = vec2(time.mul(CLOUD_SPEED), time.mul(CLOUD_SPEED * 0.6));
-    const clouds = mx_fractal_noise_float(positionWorld.xz.div(CLOUD_SIZE).add(drift), 3);
-    const shade = smoothstep(0, 0.55, clouds).mul(settings.cloudShade);
+    const clouds = texture(getNoiseTexture(), positionWorld.xz.div(CLOUD_SIZE).add(drift)).level(
+      float(0)
+    ).r;
+    const shade = smoothstep(0.5, 0.86, clouds).mul(settings.cloudShade);
     const color = uniform(this.light.color).mul(uniform(settings.sunIntensity));
     (this.light as THREE.DirectionalLight & { colorNode: THREE.Node }).colorNode = color.mul(
       float(1).sub(shade)

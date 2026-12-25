@@ -419,6 +419,27 @@ The game lists every key under Options → Keyboard Shortcuts.
 - **A**, **M**, **P**, **S**, **H** - attack, move, patrol, stop, hold
 - **Space** - go to the last alert. **F1** - next idle worker
 
+### Taking Control
+
+Enter, or the button at the portrait, swoops down into the selected unit. It works with all
+50 of them:
+
+- Soldiers walk and strafe and hold their own weapon. Vehicles and ships have to turn their
+  hull while the turret follows the eyes. Aircraft fly, and can climb.
+- Normal strength: the same health, damage, fire rate and speed. Only shots reach further
+  than units shoot by themselves, and lose force on the way (40% at the very end).
+- With the Heroes rule, off unless the host turns it on, such a unit does twice the damage and
+  takes half.
+- Number keys use abilities at whatever is in the crosshairs. E gathers, repairs, builds and
+  gets in.
+- F sends everybody nearby to attack that place, G lets them follow.
+- A unit that is busy goes on until somebody takes over with W A S D or the trigger, so one
+  can also just look.
+- Whoever dies goes on with the next unit after a click.
+
+The base does not wait. Taking control is worth it at the front, and costs attention
+everywhere else.
+
 ### Command Queuing (Shift-Click)
 
 Hold **Shift** while issuing commands to queue them in sequence:

@@ -3,10 +3,12 @@ import { getUnitLook } from '@/data/looks';
 import { getAltitude, getModelRadius, getModelSize } from '@/data/models';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+import { getProjectileType, isInstantProjectile } from '@/data/projectiles';
 import type { Unit } from '@/engine/components/Unit';
 import type { EventBus } from '@/engine/core/EventBus';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { getLocalPlayerId, isSpectatorMode } from '@/store/gameSetupStore';
+import { getPilotedId, isPiloting, isSteered, type PilotShot } from '@/store/pilotStore';
 import type { SceneLights } from '../SceneLights';
 import type { GroundMarks } from './GroundMarks';
 import type { Particles } from './Particles';
@@ -36,6 +38,8 @@ interface AttackEvent {
   attackerIsFlying?: boolean;
   targetIsFlying?: boolean;
   attackerFaction?: string;
+  isMiss?: boolean;
+  isInstant?: boolean;
 }
 
 /** Something that leaves a trail while it flies. */
@@ -47,6 +51,10 @@ interface TrailStyle {
 }
 
 interface Trail {
+  /** From where it is to where it should be seen, for shots that left a weapon close by. */
+  offset: THREE.Vector3;
+  /** Which way it goes, until it has come past `last`. */
+  ahead?: THREE.Vector3;
   style: TrailStyle;
   last: THREE.Vector3;
 }
@@ -121,6 +129,11 @@ function isSoldier(unitType: string | undefined): boolean {
 /** A target that several units shoot at is marked again this often. */
 const FOCUS_INTERVAL_SECONDS = 0.6;
 
+/** How soon a shot that somebody has fired by hand is on its real way. */
+const JOIN_SECONDS = 0.16;
+/** In meters. */
+const CLEAR_VIEW = 1.6;
+
 const _from = new THREE.Vector3();
 const _muzzle = new THREE.Vector3();
 const _to = new THREE.Vector3();
@@ -133,6 +146,8 @@ export class CombatEffects {
   private readonly attackers = new Map<number, Set<number>>();
   private readonly focusMarks = new Map<number, number>();
   private readonly unsubscribe: (() => void)[];
+  /** Of whoever is steered, at the last shot. */
+  private readonly muzzle = new THREE.Vector3();
   private time = 0;
 
   constructor(
@@ -146,9 +161,13 @@ export class CombatEffects {
     private readonly world?: IWorldProvider
   ) {
     this.unsubscribe = [
-      eventBus.on<AttackEvent>('combat:attack', (event) => this.showAttack(event)),
+      eventBus.on<AttackEvent>('combat:attack', (event) => {
+        if (!isSteered(event.attackerEntityId)) this.showAttack(event);
+      }),
+      eventBus.on<PilotShot>('pilot:shot', (shot) => this.showOwnShot(shot)),
       eventBus.on<{
         entityId: number;
+        sourceEntityId?: number;
         startPos: MapPosition;
         targetPos: MapPosition;
         trailType?: string;
@@ -156,7 +175,17 @@ export class CombatEffects {
       }>('projectile:spawned', (event) => {
         _from.set(event.startPos.x, event.startPos.z, event.startPos.y);
         _to.set(event.targetPos.x, event.targetPos.z, event.targetPos.y);
-        this.launch(event.entityId, event.trailType ?? 'bullet', getNature(event.faction));
+        const trailType = event.trailType ?? 'bullet';
+        const isOurs = isSteered(event.sourceEntityId);
+        // Shown already, but for what takes time to fly there
+        if (isOurs && !TRAILS[trailType]) return;
+        this.launch(event.entityId, trailType, getNature(event.faction));
+        const trail = isOurs ? this.trails.get(event.entityId) : undefined;
+        if (!trail) return;
+        trail.offset.subVectors(this.muzzle, _from);
+        // Right in front of the eyes, all one would see of it is its glow
+        trail.ahead = _direction.subVectors(_to, _from).normalize().clone();
+        trail.last.copy(this.muzzle).addScaledVector(trail.ahead, CLEAR_VIEW);
       }),
       eventBus.on<{
         position: MapPosition;
@@ -184,7 +213,9 @@ export class CombatEffects {
         if (!position) return;
         this.aimAt(_point, position, unitType, isFlying);
         const size = unitType ? getModelRadius(unitType) : 0.6;
-        const strength = THREE.MathUtils.clamp(size * 0.75, 0.6, 2.4);
+        // Whoever looked through its eyes would see nothing but the flash
+        const isOwn = entityId !== undefined && entityId === getPilotedId();
+        const strength = isOwn ? 0.25 : THREE.MathUtils.clamp(size * 0.75, 0.6, 2.4);
         const nature = getNature(unitType && UNIT_DEFINITIONS[unitType]?.faction);
         if (nature === 'flesh') this.burst(_point, strength, !isFlying);
         else if (nature === 'light') this.dissolve(_point, strength, !isFlying);
@@ -333,6 +364,9 @@ export class CombatEffects {
     const { faction, isWorker, projectileType } = UNIT_DEFINITIONS[attackerId] ?? {};
     const nature = getNature(faction ?? event.attackerFaction);
     const isMelee = projectileType === 'instant_melee';
+    // A blade that hits nothing leaves no trace
+    if (isMelee && event.isMiss) return;
+    const isRay = event.damage > 0 || event.isInstant === true;
     if (FLAMETHROWERS.has(attackerId)) {
       const reach = _from.distanceTo(_to);
       this.particles.emit('fire', _from, 16, {
@@ -349,20 +383,76 @@ export class CombatEffects {
       });
       if (isMelee) this.particles.emit('spark', _to, 3, { scale: 0.5 });
     } else if (nature === 'light') {
-      this.showLight(isMelee, event.damage > 0);
+      this.showLight(isMelee, isRay);
     } else if (isWorker) {
       this.particles.emit('spark', _to, 5, { scale: 0.7 });
     } else if (this.fireGuns(attackerEntityId, attackerPos)) {
-      if (event.damage > 0) this.shootInstantly(event.damageType);
+      if (isRay) this.shootInstantly(event.damageType);
     } else {
       this.particles.emit('flash', _from, 1, { scale: 0.7 });
       this.particles.emit('spark', _from, 2, { direction: _direction, spread: 0.3, scale: 0.7 });
       this.lights.flash(_from, 0xffb060, 30, 6, 0.09);
-      if (event.damage > 0) this.shootInstantly(event.damageType);
+      if (isRay) this.shootInstantly(event.damageType);
     }
     if (attackerEntityId !== undefined && targetId !== undefined) {
       this.trackFocus(attackerEntityId, targetId, targetPos, _to.y);
     }
+  }
+
+  /** What somebody at this screen has just fired, with their own eyes next to the weapon. */
+  private showOwnShot(shot: PilotShot): void {
+    const { from, to, unitId, damageType, projectileType, isMelee, hasTarget } = shot;
+    _from.set(from.x, from.y, from.z);
+    _to.set(to.x, to.y, to.z);
+    this.muzzle.copy(_from);
+    _direction.subVectors(_to, _from).normalize();
+    const nature = getNature(UNIT_DEFINITIONS[unitId]?.faction);
+    if (isMelee) {
+      if (!hasTarget) return;
+      if (nature === 'light') {
+        this.particles.emit('flash', _to, 1, { scale: 0.3, color: LIGHT_COLOR });
+        this.particles.emit('spark', _to, 10, { scale: 0.8, color: LIGHT_COLOR });
+        this.lights.flash(_to, LIGHT_COLOR, 25, 5, 0.12);
+      } else {
+        this.particles.emit('drop', _to, 6, { color: ICHOR_COLOR, scale: 0.8 });
+        this.particles.emit('spark', _to, 5, { scale: 0.6 });
+      }
+      return;
+    }
+    // Up close even a small flash fills half of the view
+    const size = shot.isFromOutside ? 0.9 : nature === 'machine' ? 0.32 : 0.2;
+    if (FLAMETHROWERS.has(unitId)) {
+      // The fire would hide everything if it began right in front of the eyes
+      const isClose = !shot.isFromOutside;
+      if (isClose) _from.addScaledVector(_direction, 1.1);
+      this.particles.emit('fire', _from, isClose ? 9 : 16, {
+        direction: _direction,
+        spread: 0.12,
+        scale: 0.55 + Math.min(6, _from.distanceTo(_to)) * (isClose ? 0.16 : 0.3),
+      });
+      this.lights.flash(_from, 0xff7a20, 60, 8, 0.4);
+      return;
+    }
+    const color =
+      nature === 'light'
+        ? LIGHT_COLOR
+        : nature === 'flesh'
+          ? ACID_COLOR
+          : new THREE.Color(0xffc070);
+    this.particles.emit('flash', _from, 1, { scale: size, color });
+    if (nature === 'machine') {
+      this.particles.emit('spark', _from, 3, { direction: _direction, spread: 0.3, scale: size });
+    }
+    this.lights.flash(_from, color, shot.isFromOutside ? 45 : 20, 9, 0.09);
+    if (isInstantProjectile(projectileType)) {
+      this.shootInstantly(nature === 'light' ? 'psionic' : damageType);
+      return;
+    }
+    const trailType = getProjectileType(projectileType)?.trailType ?? 'bullet';
+    // The others are on their way as soon as the simulation has fired them
+    if (TRAILS[trailType]) return;
+    this.launch(-1, trailType, nature);
+    if (hasTarget) this.showHit(_to);
   }
 
   /** Big guns that sit somewhere else than in the middle. Tells whether there are any. */
@@ -418,7 +508,7 @@ export class CombatEffects {
     }
     const style = TRAILS[trailType];
     if (style) {
-      this.trails.set(entityId, { style, last: _from.clone() });
+      this.trails.set(entityId, { style, last: _from.clone(), offset: new THREE.Vector3() });
     } else {
       this.particles.emitTracer(_from, _to, BULLET_SPEED, BULLET_COLOR);
     }
@@ -445,7 +535,7 @@ export class CombatEffects {
     }
     attackers.add(attackerId);
     const isDue = this.time - (this.focusMarks.get(targetId) ?? -Infinity) > FOCUS_INTERVAL_SECONDS;
-    if (attackers.size < 2 || !isDue) return;
+    if (attackers.size < 2 || !isDue || isPiloting()) return;
     this.focusMarks.set(targetId, this.time);
     const altitude = height - this.getHeightAt(at.x, at.y);
     this.marks.addRing(
@@ -469,8 +559,15 @@ export class CombatEffects {
         this.trails.delete(entityId);
         continue;
       }
-      const { style, last } = trail;
-      _to.set(position.x, position.z, position.y);
+      const { style, last, offset } = trail;
+      if (offset.lengthSq() > 0) {
+        offset.multiplyScalar(Math.exp(-deltaSeconds / JOIN_SECONDS));
+      }
+      _to.set(position.x, position.z, position.y).add(offset);
+      if (trail.ahead) {
+        if (_direction.subVectors(_to, last).dot(trail.ahead) < 0) continue;
+        trail.ahead = undefined;
+      }
       const travelled = last.distanceTo(_to);
       if (travelled < style.spacing) continue;
       _direction.subVectors(_to, last).normalize();

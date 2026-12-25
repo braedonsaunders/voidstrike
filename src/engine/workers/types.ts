@@ -62,6 +62,8 @@ export interface UnitRenderState {
   buffs?: string[];
   /** Whom it is healing right now. */
   healTargetId?: number;
+  /** What the simulation has heard from whoever steers it, and where they aim. */
+  pilot?: { sequence: number; facing: number };
   /** What it is repairing right now. */
   repairTargetId?: number;
   /** How many are inside, only while there is somebody and only for the player's own side. */
@@ -224,8 +226,9 @@ export interface RenderState {
 
 export interface CombatAttackEvent {
   type: 'combat:attack';
-  attackerId: number;
-  attackerType: string;
+  /** What kind of unit or building it is. */
+  attackerId: string;
+  attackerEntityId: number;
   attackerPos: { x: number; y: number };
   targetPos: { x: number; y: number };
   targetId?: number;
@@ -235,11 +238,17 @@ export interface CombatAttackEvent {
   attackerIsFlying: boolean;
   targetIsFlying: boolean;
   attackerFaction: string;
+  /** Somebody steering the unit shot at nothing in particular. */
+  isMiss?: boolean;
+  /** Of a miss: whether there is no projectile that shows where it went. */
+  isInstant?: boolean;
 }
 
 export interface ProjectileSpawnEvent {
   type: 'projectile:spawned';
   entityId: number;
+  /** Who fired it. */
+  sourceEntityId?: number;
   startPos: { x: number; y: number; z: number };
   targetPos: { x: number; y: number; z: number };
   projectileType: string;
@@ -324,6 +333,7 @@ export interface AlertEvent {
 
 export interface DamageDealtEvent {
   type: 'damage:dealt';
+  attackerEntityId?: number;
   targetId: number;
   damage: number;
   targetPos: { x: number; y: number };

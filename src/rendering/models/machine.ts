@@ -95,9 +95,14 @@ export class MachinePlayer {
 
   /** `angle` is a direction in the world, like the heading of units. */
   public shootAt(angle: number): void {
+    this.aimAt(angle);
+    this.recoil = 1;
+  }
+
+  /** Somebody steers it, and it points where they look. */
+  public aimAt(angle: number): void {
     this.aim = angle;
     this.aimedFor = 0;
-    this.recoil = 1;
   }
 
   public update(deltaSeconds: number, heading: number, speed: number): void {

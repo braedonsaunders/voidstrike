@@ -237,6 +237,10 @@ class UnitView {
   public get repairTargetId(): number | null {
     return this.data.repairTargetId ?? null;
   }
+  /** What has just arrived, for whoever steers it and cannot wait for it to be shown. */
+  public get latest(): Readonly<UnitRenderState> {
+    return this.data;
+  }
   public get timeLeft(): number | null {
     return this.data.timeLeft ?? null;
   }

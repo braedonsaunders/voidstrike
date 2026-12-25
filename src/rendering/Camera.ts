@@ -33,11 +33,34 @@ const GROUND_SAMPLES: ReadonlyArray<readonly [number, number]> = [
   [-4, -4],
 ];
 
+/** Something else that decides where the camera is, such as a unit that the player steers. */
+export interface CameraDriver {
+  /** Place the camera, and tell which part of the map it is about. */
+  update(deltaSeconds: number, camera: THREE.PerspectiveCamera): CameraFocus;
+}
+
+export interface CameraFocus {
+  x: number;
+  z: number;
+  /** Where the view goes, as a direction on the ground. */
+  directionX: number;
+  directionZ: number;
+}
+
+/** What those on the ground see of it, for what is only drawn where somebody looks. In meters. */
+const DRIVEN_AHEAD = 20;
+const DRIVEN_REACH = 36;
+/** Of the wedge that shows on the minimap where somebody looks. */
+const WEDGE_LENGTH = 34;
+const WEDGE_SLOPE = 0.55;
+
 export class RTSCamera {
   public camera: THREE.PerspectiveCamera;
   public target: THREE.Vector3;
 
   private readonly lookedAt = new THREE.Vector3();
+  private driver: CameraDriver | null = null;
+  private focus: CameraFocus | null = null;
   private config: CameraConfig;
   private currentZoom: number;
   private targetZoom: number; // For smooth zoom interpolation
@@ -208,6 +231,23 @@ export class RTSCamera {
     this.keys.delete(e.code);
   }
 
+  /** Hand the camera over, or take it back with null. */
+  public setDriver(driver: CameraDriver | null): void {
+    this.driver = driver;
+    this.focus = null;
+    this.releaseKeys();
+    if (driver) return;
+    this.camera.fov = CAMERA.FOV;
+    this.camera.near = CAMERA.NEAR_PLANE;
+    this.camera.far = CAMERA.FAR_PLANE;
+    this.camera.updateProjectionMatrix();
+    this.updateCameraPosition();
+  }
+
+  public isDriven(): boolean {
+    return this.driver !== null;
+  }
+
   private handleMouseMove(e: MouseEvent): void {
     this.mousePosition.x = e.clientX;
     this.mousePosition.y = e.clientY;
@@ -283,6 +323,13 @@ export class RTSCamera {
 
   public update(deltaTime: number): void {
     const dt = deltaTime / 1000;
+    if (this.driver) {
+      this.focus = this.driver.update(dt, this.camera);
+      const { x, z } = this.focus;
+      this.target.set(x, this.getTerrainHeight?.(x, z) ?? 0, z);
+      this.camera.updateMatrixWorld();
+      return;
+    }
     let dx = 0;
     let dz = 0;
 
@@ -361,6 +408,14 @@ export class RTSCamera {
   }
 
   private updateCameraPosition(): void {
+    if (this.driver) return;
+    this.placeOverview(this.camera);
+    // What is under the mouse is looked up before the next image is drawn
+    this.camera.updateMatrixWorld();
+  }
+
+  /** Where the camera is, or would be, when nobody drives it. */
+  public placeOverview(camera: THREE.Camera): void {
     this.target.y = this.groundHeight;
     const shift = this.currentZoom * this.config.viewShift;
     this.lookedAt.copy(this.target);
@@ -380,10 +435,8 @@ export class RTSCamera {
       }
     }
 
-    this.camera.position.set(x, y, z);
-    this.camera.lookAt(this.lookedAt);
-    // What is under the mouse is looked up before the next image is drawn
-    this.camera.updateMatrixWorld();
+    camera.position.set(x, y, z);
+    camera.lookAt(this.lookedAt);
   }
 
   public setPosition(x: number, z: number): void {
@@ -521,8 +574,21 @@ export class RTSCamera {
     this.camera.updateProjectionMatrix();
   }
 
-  /** World positions at the corners of the screen, clockwise from the top left. */
+  /**
+   * World positions at the corners of the screen, clockwise from the top left. Or of a wedge,
+   * for somebody on the ground whose view has no end.
+   */
   public getViewCorners(): THREE.Vector3[] {
+    if (this.focus) {
+      const { x, z, directionX, directionZ } = this.focus;
+      const corner = (aside: number): THREE.Vector3 =>
+        new THREE.Vector3(
+          x + (directionX - directionZ * aside) * WEDGE_LENGTH,
+          0,
+          z + (directionZ + directionX * aside) * WEDGE_LENGTH
+        );
+      return [new THREE.Vector3(x, 0, z), corner(-WEDGE_SLOPE), corner(WEDGE_SLOPE)];
+    }
     const { screenWidth: width, screenHeight: height } = this;
     return [
       this.screenToWorld(0, 0),
@@ -533,6 +599,12 @@ export class RTSCamera {
   }
 
   public getViewportBounds(): { minX: number; maxX: number; minZ: number; maxZ: number } {
+    if (this.focus) {
+      const x = this.focus.x + this.focus.directionX * DRIVEN_AHEAD;
+      const z = this.focus.z + this.focus.directionZ * DRIVEN_AHEAD;
+      const reach = DRIVEN_REACH;
+      return { minX: x - reach, maxX: x + reach, minZ: z - reach, maxZ: z + reach };
+    }
     const corners = this.getViewCorners();
     const xs = corners.map((corner) => corner.x);
     const zs = corners.map((corner) => corner.z);

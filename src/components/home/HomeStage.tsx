@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { initializeDefinitions } from '@/engine/definitions/bootstrap';
 import { loadGroundTextures } from '@/rendering/groundTextures';
+import { chooseGraphics } from '@/rendering/chooseGraphics';
 import { HOME_BIOME, HOME_MODELS, HomeScene } from '@/rendering/home/HomeScene';
 import { loadModels } from '@/rendering/models/ModelLibrary';
 import { requestAdapter } from '@/rendering/tsl/WebGPURenderer';
@@ -43,6 +44,7 @@ export function HomeStage({ isShown, onSettled }: HomeStageProps) {
         loadGroundTextures(HOME_BIOME),
       ]);
       if (hasLeft || !canvasRef.current) return;
+      await chooseGraphics();
       scene = await HomeScene.create(canvasRef.current, useUIStore.getState().graphicsSettings);
       if (hasLeft) {
         scene.dispose();

@@ -21,8 +21,12 @@ export interface CombatAttackEventData {
   attackerEntityId: number;
   /** World position of the attacker */
   attackerPos: { x: number; y: number };
-  /** Entity ID of the target */
-  targetId: number;
+  /** Entity ID of the target. Nobody, if somebody steering the unit misses */
+  targetId?: number;
+  /** Somebody steering the unit shot at nothing in particular */
+  isMiss?: boolean;
+  /** Of a miss: whether there is no projectile that shows where it went */
+  isInstant?: boolean;
   /** World position of the target */
   targetPos: { x: number; y: number };
   /** Unit type ID of the target (if unit) */
@@ -45,6 +49,8 @@ export interface CombatAttackEventData {
 
 /** Data for damage:dealt event (used by damage number UI) */
 export interface DamageDealtEventData {
+  /** Who did it, if it was somebody */
+  attackerEntityId?: number;
   /** Target entity ID */
   targetId: number;
   /** Damage amount */
@@ -91,6 +97,8 @@ export interface CombatMissEventData {
 
 /** Data for projectile:spawned event */
 export interface ProjectileSpawnedEventData {
+  /** Who fired it */
+  sourceEntityId?: number;
   /** Projectile entity ID */
   entityId: number;
   /** Starting position */

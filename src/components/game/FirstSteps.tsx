@@ -49,22 +49,25 @@ export function FirstSteps() {
   const [done, setDone] = useState<readonly boolean[]>(() => steps.map(() => false));
   const [current, setCurrent] = useState(0);
   const hasAttacked = useRef(false);
+  const hasTakenControl = useRef(false);
 
   useEffect(() => {
     if (!playerId) return;
     const startingWorkers = countOwn(playerId).get(OPENINGS[race].worker) ?? 0;
-    const unsubscribe = getWorkerBridge()?.eventBus.on<GameCommand>(
-      'command:issued',
-      ({ type, entityIds = [] }) => {
-        const isAttack = type === 'ATTACK_MOVE' || type === 'ATTACK';
-        if (isAttack && entityIds.length >= SMALLEST_ARMY) hasAttacked.current = true;
-      }
-    );
+    const eventBus = getWorkerBridge()?.eventBus;
+    const stopEntering = eventBus?.on('pilot:enter', () => {
+      hasTakenControl.current = true;
+    });
+    const unsubscribe = eventBus?.on<GameCommand>('command:issued', ({ type, entityIds = [] }) => {
+      const isAttack = type === 'ATTACK_MOVE' || type === 'ATTACK';
+      if (isAttack && entityIds.length >= SMALLEST_ARMY) hasAttacked.current = true;
+    });
     const timer = window.setInterval(() => {
       const progress = {
         counts: countOwn(playerId),
         startingWorkers,
         hasAttacked: hasAttacked.current,
+        hasTakenControl: hasTakenControl.current,
       };
       // What was done once stays done, even if it is destroyed
       setDone((before) => {
@@ -75,6 +78,7 @@ export function FirstSteps() {
     return () => {
       window.clearInterval(timer);
       unsubscribe?.();
+      stopEntering?.();
     };
   }, [playerId, race, steps]);
 

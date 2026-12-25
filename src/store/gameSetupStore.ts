@@ -44,6 +44,8 @@ export interface GameSetupState {
   startingResources: StartingResources;
   gameSpeed: GameSpeed;
   fogOfWar: boolean;
+  /** Units that somebody steers in person are stronger. */
+  heroes: boolean;
 
   // Player slots (max 8 players)
   playerSlots: PlayerSlot[];
@@ -65,6 +67,7 @@ export interface GameSetupState {
   setStartingResources: (resources: StartingResources) => void;
   setGameSpeed: (speed: GameSpeed) => void;
   setFogOfWar: (enabled: boolean) => void;
+  setHeroes: (enabled: boolean) => void;
 
   // Player slot actions
   setPlayerSlotType: (slotId: string, type: PlayerType) => void;
@@ -183,6 +186,7 @@ const initialState = {
   startingResources: 'normal' as StartingResources,
   gameSpeed: 'normal' as GameSpeed,
   fogOfWar: true,
+  heroes: false,
   playerSlots: [...defaultPlayerSlots],
   localPlayerId: 'player1' as string | null, // Default to player1, updated when game starts
   gameStarted: false,
@@ -219,6 +223,7 @@ export const useGameSetupStore = create<GameSetupState>((set, get) => ({
   setStartingResources: (resources) => set({ startingResources: resources }),
   setGameSpeed: (speed) => set({ gameSpeed: speed }),
   setFogOfWar: (enabled) => set({ fogOfWar: enabled }),
+  setHeroes: (heroes) => set({ heroes }),
 
   setPlayerSlotType: (slotId, type) =>
     set((state) => ({
