@@ -20,7 +20,14 @@ import type { EventBus } from '@/engine/core/EventBus';
 import type { UnitRenderState } from '@/engine/workers/types';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
 import { getPlayerColor, isLocalPlayer } from '@/store/gameSetupStore';
-import { getPilotedId, isPiloting, isSteered, pilotBody, type PilotShot } from '@/store/pilotStore';
+import {
+  getPilotedId,
+  getTiltShift,
+  isPiloting,
+  isSteered,
+  pilotBody,
+  type PilotShot,
+} from '@/store/pilotStore';
 import type { EntityOverlays } from './EntityOverlays';
 import { FrustumCuller } from './FrustumCuller';
 import { dim, getHealthColor, getRingColor, HOLOGRAM_COLOR, SHIELD_COLOR } from './overlayColors';
@@ -326,6 +333,12 @@ export class UnitRenderer {
         ? Math.sin(this.time * 1.3 + entityId * 1.7) * Math.min(BOB_HEIGHT, altitude * 0.4)
         : 0;
     _position.set(x, height + bob, y);
+    if (isOurs && pilotBody.isTilting) {
+      const { ahead, up } = getTiltShift();
+      _position.x += Math.cos(view.heading) * ahead;
+      _position.y += up;
+      _position.z -= Math.sin(view.heading) * ahead;
+    }
     _facing.setFromAxisAngle(Y_AXIS, view.heading);
     _lean.setFromUnitVectors(Y_AXIS, view.up);
     _roll.setFromAxisAngle(X_AXIS, view.bank);

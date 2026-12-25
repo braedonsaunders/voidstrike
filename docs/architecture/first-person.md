@@ -44,7 +44,9 @@ left out (`isSteered`), but for the damage it did.
 Those without hands sit on their own back, which must never hide what they aim at.
 
 - Aircraft point up and down with the line of sight (`pilotBody.isTilting`), so the nose
-  stays at the lower edge of the view. The seat moves back until the nose can be seen.
+  stays at the lower edge of the view. It turns around the eyes: if they
+  swung along, the crosshairs would leave the target with every move. The seat moves back until
+  the nose can be seen.
 - Everybody else bends forward the further down they look (`getLean`), just as far as the
   outline of their model asks for. It starts gently: a jump at the horizon is worse than a
   bit of hull in view.

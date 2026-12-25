@@ -28,6 +28,7 @@ import {
   getPilotedId,
   isPiloting,
   isSteered,
+  getTiltShift,
   pilotBody,
   pilotReadout,
   resetPilotStore,
@@ -563,6 +564,10 @@ export class PilotController implements CameraDriver {
 
     // Whoever is only along for the ride can look anywhere
     const isTilting = unit.isFlying && !isRiding;
+    const seat = this.getSeat(entity);
+    // Seen from behind, it turns around its middle
+    const outside = this.view.getOutside();
+    const middle = getModelSize(getUnitLook(unit).modelId).height / 2;
     Object.assign(pilotBody, {
       x,
       y,
@@ -571,6 +576,8 @@ export class PilotController implements CameraDriver {
       pitch: this.pitch,
       height: this.height + this.view.jump,
       isTilting,
+      pivotAhead: seat.ahead * (1 - outside),
+      pivotUp: THREE.MathUtils.lerp(seat.height, middle, outside),
       speed,
       isInside: !isFromOutside && this.isArriving() && this.isOutOfSight(entity),
     });
@@ -592,7 +599,7 @@ export class PilotController implements CameraDriver {
       share: speed / Math.max(1, unit.speed),
       isOnFeet: kind === 'walk',
       hull: pilotBody.rotation,
-      seat: this.getSeat(entity),
+      seat,
       isTilting,
       view: this.getView(entity),
       isFromOutside,
@@ -748,8 +755,10 @@ export class PilotController implements CameraDriver {
       return new THREE.Vector3(0.2, -0.17, -0.95).applyQuaternion(quaternion).add(position);
     }
     const lift = unit.isFlying ? 0 : (MODELS[unit.unitId]?.hover ?? 0);
+    const shift = getTiltShift();
     return new THREE.Vector3(size.length * 0.46, size.height * 0.62, 0)
       .applyAxisAngle(Z_AXIS, body.isTilting ? body.pitch : 0)
+      .add(new THREE.Vector3(shift.ahead, shift.up, 0))
       .applyAxisAngle(Y_AXIS, this.heading)
       .add(new THREE.Vector3(body.x, this.height + lift, body.y));
   }

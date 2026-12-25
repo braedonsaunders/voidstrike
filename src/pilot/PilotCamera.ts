@@ -105,6 +105,11 @@ export class PilotCamera {
     this.transition = { from, via, seconds, age: 0, rush };
   }
 
+  /** 0 with the eyes of the unit, 1 from behind it. */
+  public getOutside(): number {
+    return this.outside;
+  }
+
   /** How much of the way is done, 1 if there is none. */
   public getProgress(): number {
     return this.transition ? ease(this.transition.age / this.transition.seconds) : 1;
@@ -146,16 +151,16 @@ export class PilotCamera {
 
     const [fx, fz] = [Math.cos(heading), -Math.sin(heading)];
     const calm = 1 - body.zoom * 0.75;
-    let [ahead, above] = [seat.ahead, seat.height];
-    if (body.isTilting) {
-      const [cos, sin] = [Math.cos(pitch), Math.sin(pitch)];
-      [ahead, above] = [ahead * cos - above * sin, ahead * sin + above * cos];
-    } else {
-      ahead += getLean(seat, pitch, heading - hull);
-    }
+    // An aircraft turns around the eyes, which stay where they are. Everybody else leans
+    const lean = body.isTilting ? 0 : getLean(seat, pitch, heading - hull);
+    const ahead = seat.ahead + lean;
     target.position.set(
       body.x + Math.cos(hull) * seat.pivot + fx * ahead - fz * sway * BOB_ASIDE * size * calm,
-      body.height + above + this.jump + bounce * BOB_HEIGHT * size * calm + this.landing * 0.11,
+      body.height +
+        seat.height +
+        this.jump +
+        bounce * BOB_HEIGHT * size * calm +
+        this.landing * 0.11,
       body.y - Math.sin(hull) * seat.pivot + fz * ahead + fx * sway * BOB_ASIDE * size * calm
     );
 

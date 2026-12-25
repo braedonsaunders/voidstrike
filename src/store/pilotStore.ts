@@ -119,10 +119,24 @@ export const pilotBody = {
   height: 0,
   /** Points up and down with the line of sight. */
   isTilting: false,
+  /** What it turns around then: along the hull, and above its belly. */
+  pivotAhead: 0,
+  pivotUp: 0,
   speed: 0,
   /** Nobody sees their own head. */
   isInside: false,
 };
+
+/** How far tilting moves its belly along the hull and up, so that the pivot stays in place. */
+export function getTiltShift(): { ahead: number; up: number } {
+  const { isTilting, pitch, pivotAhead, pivotUp } = pilotBody;
+  if (!isTilting) return { ahead: 0, up: 0 };
+  const [cos, sin] = [Math.cos(pitch), Math.sin(pitch)];
+  return {
+    ahead: pivotAhead - (pivotAhead * cos - pivotUp * sin),
+    up: pivotUp - (pivotAhead * sin + pivotUp * cos),
+  };
+}
 
 /** Something that somebody at this screen has just fired. */
 export interface PilotShot {
