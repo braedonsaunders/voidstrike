@@ -27,6 +27,11 @@ const USUAL_DELAY_MS = 110;
 const MOST_DELAY_MS = 1200;
 /** How quickly differences are put right. Slower is smoother, but further off. */
 const CORRECTION_SECONDS = 0.11;
+/**
+ * Nor faster than this, in meters per second and as a share of its speed. When news is late,
+ * the view would hop.
+ */
+const CORRECTION_SPEED = { least: 1.2, share: 0.55 };
 /** Further off than this it has jumped, by an ability. */
 const JUMP = 3.5;
 const HISTORY_MS = 1600;
@@ -105,7 +110,10 @@ export class PilotPrediction {
     this.steps.push({ at: now, dx: step.x, dy: step.y, rotation: this.motion.rotation });
     while (this.steps.length > 0 && now - this.steps[0].at > HISTORY_MS) this.steps.shift();
 
-    const share = 1 - Math.exp(-seconds / CORRECTION_SECONDS);
+    const off = Math.hypot(this.error.x, this.error.y);
+    const going = Math.hypot(this.motion.velocityX, this.motion.velocityY);
+    const most = (CORRECTION_SPEED.least + going * CORRECTION_SPEED.share + off * 2) * seconds;
+    const share = Math.min(1 - Math.exp(-seconds / CORRECTION_SECONDS), most / Math.max(off, 1e-6));
     this.x += step.x + this.error.x * share;
     this.y += step.y + this.error.y * share;
     this.error.x -= this.error.x * share;

@@ -14,6 +14,7 @@ but that it is steered well.
 | `src/pilot/ViewModel`              | The weapon and the hands in view, cut out of the unit's own model       |
 | `src/pilot/seat`                   | Where the eyes of those without hands are: above their own back or nose |
 | `src/pilot/Squad`                  | "Follow me" and "attack there"                                          |
+| `src/engine/pilot/skill`           | Weak spots, focus, dodges, blocks and what kills are worth              |
 | `src/engine/pilot/steering`        | How a unit moves by hand. Used by the simulation and by the prediction  |
 | `src/engine/pilot/PilotPrediction` | Where the unit is right now, before the simulation has said so          |
 | `src/engine/pilot/aim`             | What is in the crosshairs                                               |
@@ -53,6 +54,34 @@ Those without hands sit on their own back, which must never hide what they aim a
 - Eyes and model use the same height (`pilotBody.height`), or one would sink into it on slopes.
 - Glowing parts and white paint get darker close to the eyes (`setModelGroundView`), and
   muzzle flashes light up what is ahead instead of one's own hull.
+
+## Skill has to pay
+
+A unit that somebody only looks through does what it would do by itself. Whoever plays well
+gets several times as much out of it (`src/engine/pilot/skill`), and nothing of it is free:
+
+| What         | How                                                                             |
+| ------------ | ------------------------------------------------------------------------------- |
+| Weak spots   | Heads (aim) and the rear of machines, ships and aircraft (position)             |
+| Focus        | Grows with hits in a row up to 60% more damage. Misses take twice as much away  |
+| Dodge        | Shift. Nothing hits for a third of a second, then it has to cool down           |
+| Block, parry | Right button with blades and claws. At the last moment nothing gets through     |
+| Kills        | Give back some health and the dodge, so that whoever is good stays in the fight |
+
+All of it happens in the simulation. The screen says whether the crosshairs are on a head
+(`isPrecise`) and counts dodges, and shows a dodge at once by the same rules (`dash`).
+`tests/simulation/pilot.test.ts` lets a good, a careless and no pilot at all fight the same
+battles: good has to win by far, careless must not gain anything.
+
+Weapons fire at the pace of a shooter in somebody's hands, with as much less damage each time
+(`getPilotFire`). One shot a second looks right from above, but is no fun behind a rifle.
+
+## What moves in front of the eyes
+
+`ViewModel` hangs weapons on springs (`Spring`): recoil, turning, landing, dodging and raising
+them all push against the same few of them, so nothing jumps from one state to another. Blades
+leave a `BladeTrail`. Rifles point ahead because the clips of the soldiers do: `rifle.mjs` in the
+art pipeline puts the stock to the shoulder and both hands on the weapon.
 
 ## Fair, but fun
 

@@ -15,7 +15,8 @@ the graphics up again when the graphics card stops responding.
 | `UnitRenderer`, `BuildingRenderer`, `ResourceRenderer` | Models                                                      |
 | `EntityOverlays`                                       | Selection rings, health bars and dashed paths               |
 | `OrderPaths`, `OrderMarkers`, `RangeRings`             | Orders and ranges                                           |
-| `effects/`                                             | Shots, explosions, smoke, marks on the ground               |
+| `effects/`                                             | Shots, explosions, smoke, marks and tracks on the ground    |
+| `water/`                                               | The sea: waves, wakes, foam and reflections                 |
 | `TerritoryLayer`                                       | Growth of the Swarm and power fields, painted on the ground |
 | `MapOverlay`                                           | Heights, threats and building sites, painted on the map     |
 | `sky/`                                                 | The sky, for those who stand on the ground                  |
@@ -89,6 +90,20 @@ What nobody expected is shown as a box and loaded when it is drawn first.
 
 Sizes come from the files into `src/data/modelSizes.json`. The simulation never looks
 at them: what affects a match is in `src/data/unitDimensions.ts`.
+
+## Water
+
+`water/WaterSurface` knows how the water moves. `swell.ts` has the same waves for the shader and
+for the processor, because ships ride on them (`getSwell`). Around the view, a grid of half
+meters is a small simulation of its own: ships push cells down and up, cells pull at their
+neighbors, and wakes, splashes and foam come out of that. It rests when nobody is in the water.
+
+`Water` draws it. The floor of the sea falls away from the shore for the eye only
+(`Terrain.digSea`), like chasms do. Ships and swimmers have a negative `hover`, which counts as
+far as the water is deep (`getHover`). With a pre-pass, `mirror.ts` follows rays through the
+depth of the picture and reflects ships, rocks and the shore.
+
+Nothing stays lying on water: `GroundMarks` asks first, and splashes instead of leaving a mark.
 
 ## Title screen
 
