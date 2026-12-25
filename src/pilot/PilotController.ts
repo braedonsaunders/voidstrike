@@ -72,7 +72,8 @@ const LOOK_SPEED = 0.0021;
 const ZOOMED_LOOK = 0.55;
 const SCOPED_LOOK = 0.24;
 const ZOOM_SECONDS = 0.07;
-const NEAR_PLANE = 0.06;
+/** Weapons reach past the eyes, and would be cut open where the view begins. */
+const NEAR_PLANE = 0.035;
 /** The sky is painted on a dome of 900 meters. */
 const FAR_PLANE = 1500;
 

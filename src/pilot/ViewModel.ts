@@ -9,7 +9,7 @@ import { BladeTrail } from './BladeTrail';
 import { Spring } from './Spring';
 
 /** Close to the eyes, so that it does not stick in walls. Looks the same from there. */
-const CLOSENESS = 0.42;
+const CLOSENESS = 0.5;
 const SWAY = 0.00011;
 const MOST_SWAY = 0.055;
 const SWAY_SECONDS = 0.07;
