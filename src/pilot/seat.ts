@@ -16,6 +16,12 @@ const MIDDLE = 0.45;
 /** How far down one can look before one's own nose is in the way, as a slope. */
 const FREE_SLOPE = 0.42;
 const CLEARANCE = 0.1;
+/** Guns that point at whatever one looks at must not be in the way of it. In meters. */
+const ABOVE_GUNS: Record<string, number> = {
+  devastator: 0.18,
+  devastator_siege: 0.3,
+  ravager: 0.2,
+};
 
 const profiles = new Map<string, Float32Array>();
 
@@ -58,6 +64,6 @@ export function getSeat(modelId: string, ahead: number, turnsWithHull: boolean):
   return {
     pivot: isFixed ? at : 0,
     ahead: isFixed ? 0 : at,
-    height: top + CLEARANCE + height * 0.06,
+    height: top + CLEARANCE + height * 0.06 + (ABOVE_GUNS[modelId] ?? 0),
   };
 }
