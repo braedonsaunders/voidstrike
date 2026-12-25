@@ -9,6 +9,7 @@ import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getRenderStateAdapter, getWorkerBridge } from '@/engine/workers';
 import { getPlayerColor, useGameSetupStore } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
+import { getPilotedId, usePilotStore } from '@/store/pilotStore';
 import { Game } from '@/engine/core/Game';
 
 const TEAMS = ['player1', 'player2'] as const;
@@ -87,10 +88,18 @@ function orderAttack(teams: readonly Team[]): void {
       return [{ id: entity.id, x: position.x, y: position.y, unit }];
     });
 
+  const steered = getPilotedId();
+  const { isLeading } = usePilotStore.getState();
+
   for (const team of teams) {
+    // They follow whoever is out there with them, and wait for a word
+    if (isLeading && fighters.some(({ id, unit }) => id === steered && unit.playerId === team)) {
+      continue;
+    }
     const squads = new Map<Fighter, number[]>();
     for (const { id, x, y, unit } of fighters) {
-      if (unit.playerId !== team || unit.state !== 'idle') continue;
+      // An order would take the unit out of the hands of whoever steers it
+      if (id === steered || unit.playerId !== team || unit.state !== 'idle') continue;
       let nearest: Fighter | null = null;
       let nearestDistance = Infinity;
       for (const enemy of fighters) {
@@ -104,7 +113,7 @@ function orderAttack(teams: readonly Team[]): void {
       if (nearest) squads.set(nearest, [...(squads.get(nearest) ?? []), id]);
     }
     for (const [target, entityIds] of squads) {
-      getWorkerBridge()?.issueCommand({
+      getWorkerBridge()?.issueQuietly({
         tick: 0,
         playerId: team,
         type: 'ATTACK_MOVE',
@@ -118,7 +127,6 @@ function orderAttack(teams: readonly Team[]): void {
 /** Orders and selection apply to whichever team is being controlled. */
 function takeControl(team: Team): void {
   useGameSetupStore.getState().setLocalPlayerId(team);
-  Game.getInstanceSync()?.selectionSystem.setPlayerId(team);
   useGameStore.getState().selectUnits(getUnitIds(team));
 }
 
@@ -126,6 +134,7 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
   const unitType = useGameStore((state) => state.simulatorUnit);
   const setUnitType = useGameStore((state) => state.setSimulatorUnit);
   const isPaused = useGameStore((state) => state.isPaused);
+  const isPiloting = usePilotStore(({ phase }) => phase !== 'off' && phase !== 'leaving');
   const [team, setTeam] = useState<Team>('player1');
   const [race, setRace] = useState(DEFAULT_RACE);
   const [quantity, setQuantity] = useState<number>(5);
@@ -176,7 +185,8 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
   return (
     <div
       data-race={race}
-      className="race-theme setup-panel pointer-events-auto !absolute left-2 top-14 flex max-h-[calc(74vh-4.5rem)] w-72 flex-col"
+      // Only hidden from somebody in first person, or both armies would stop fighting
+      className={`race-theme setup-panel pointer-events-auto !absolute left-2 top-14 ${isPiloting ? 'hidden' : 'flex'} max-h-[calc(74vh-4.5rem)] w-72 flex-col`}
     >
       <div className="px-3 py-2 border-b border-(--console-edge) flex items-center justify-between">
         <h3 className="console-readout font-display text-sm font-semibold">Battle Simulator</h3>
@@ -294,8 +304,10 @@ export const BattleSimulatorPanel = memo(function BattleSimulatorPanel() {
 
       <div className="px-3 py-2 border-t border-(--console-edge) text-void-400 text-[11px]">
         {unitType
-          ? `Click the map to place ${quantity} ${UNIT_DEFINITIONS[unitType]?.name} for Team ${TEAMS.indexOf(team) + 1}`
-          : 'Pick a unit, place it for each team, then start the fight'}
+          ? `Click the map to place ${quantity} ${UNIT_DEFINITIONS[unitType]?.name} for Team ${TEAMS.indexOf(team) + 1}, Esc to stop`
+          : canFight
+            ? 'Select any unit on the map and press Enter to fight as it'
+            : 'Pick a unit, place it for each team, then start the fight'}
       </div>
     </div>
   );

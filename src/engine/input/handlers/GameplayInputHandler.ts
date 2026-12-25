@@ -482,7 +482,9 @@ export class GameplayInputHandler implements InputHandler {
   // =============================================================================
 
   private handleEscape(eventBus: InputHandlerDependencies['eventBus']): boolean {
-    eventBus?.emit('selection:clear');
+    // Whoever is placing units wants to stop placing them first
+    if (useGameStore.getState().simulatorUnit) useGameStore.getState().setSimulatorUnit(null);
+    else eventBus?.emit('selection:clear');
     return true;
   }
 

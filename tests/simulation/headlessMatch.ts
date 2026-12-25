@@ -74,6 +74,7 @@ export async function createHeadlessMatch(options: HeadlessMatchOptions): Promis
       aiDifficulty: 'medium',
       fogOfWar: options.fogOfWar ?? false,
       heroes: options.heroes ?? false,
+      lockedAbilities: true,
       victoryConditions: options.victoryConditions ?? true,
     },
     (message) => {

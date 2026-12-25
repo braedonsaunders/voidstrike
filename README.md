@@ -44,7 +44,7 @@ VOIDSTRIKE is a browser-native sci-fi RTS built to feel bigger than the browser 
 - Research, walls and gates, and aircraft up to flagships
 - Multiplayer with a four-letter code or from the public list
 - A 3D map editor that checks and repairs maps, with an optional AI assistant
-- A battle simulator to try out armies
+- A battle simulator to try out armies, from above or through the eyes of any unit
 
 <img src="docs/screenshot5.webp" alt="A battle through the eyes of a soldier" width="900" />
 

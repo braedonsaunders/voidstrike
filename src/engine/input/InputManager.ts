@@ -537,6 +537,9 @@ export class InputManager {
 
     if (handler?.onMouseDown?.(event, this.getInputState(), this.getDependencies())) {
       e.preventDefault();
+      // Without the default, the button pressed last would keep the keyboard, and Enter for a
+      // look through somebody's eyes would press it again
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     }
   }
 

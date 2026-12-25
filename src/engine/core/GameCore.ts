@@ -54,6 +54,8 @@ export interface GameConfig {
   heroes: boolean;
   /** End the match when one alliance remains. Off for sandbox modes. */
   victoryConditions: boolean;
+  /** Whether abilities have to be researched. Off where nobody can research anything. */
+  lockedAbilities: boolean;
 }
 
 export const DEFAULT_CONFIG: GameConfig = {
@@ -67,6 +69,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   fogOfWar: true,
   heroes: false,
   victoryConditions: true,
+  lockedAbilities: true,
 };
 
 /**
