@@ -424,7 +424,6 @@ class AudioManagerClass {
       sound.setVolume(this.getEffectiveVolume(config) * volumeMultiplier);
       sound.setLoop(config.loop || false);
       sound.setPlaybackRate(this.pickRate(config));
-      sound.play();
 
       const instance: SoundInstance = {
         audio: sound,
@@ -438,6 +437,7 @@ class AudioManagerClass {
 
       if (!config.loop) {
         sound.onEnded = () => {
+          THREE.Audio.prototype.onEnded.call(sound);
           const idx = instances.indexOf(instance);
           if (idx !== -1) {
             instances.splice(idx, 1);
@@ -445,6 +445,8 @@ class AudioManagerClass {
           }
         };
       }
+      // Three.js holds on to whatever is there when it starts, and never looks again
+      sound.play();
       return buffer.duration;
     }
     // Not loaded yet, so it plays straight from its file
@@ -584,6 +586,15 @@ class AudioManagerClass {
 
     sound.setLoop(config.loop || false);
     sound.setPlaybackRate(this.pickRate(config));
+    if (!config.loop) {
+      // Has to be there before it starts. Otherwise nobody hears that it is over, and each
+      // sound falls silent for good after as many times as it may play at once
+      sound.onEnded = () => {
+        THREE.Audio.prototype.onEnded.call(sound);
+        this.releasePooledSource(pooledSource);
+        this.activeSoundCount--;
+      };
+    }
     sound.play();
     // The graphics card never sees it, so nobody else tells the panner where it is. That
     // only has an effect on what is already playing
@@ -594,13 +605,6 @@ class AudioManagerClass {
 
     if (config.clusterRadius) {
       this.recordClusterPosition(soundId, position);
-    }
-
-    if (!config.loop) {
-      sound.onEnded = () => {
-        this.releasePooledSource(pooledSource);
-        this.activeSoundCount--;
-      };
     }
   }
 

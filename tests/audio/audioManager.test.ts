@@ -11,7 +11,9 @@ const { sources, FakeAudio } = vi.hoisted(() => {
     heardAt: number[] | null = null;
     volume = 0;
     position = { x: 0, y: 0, z: 0, copy: (p: THREE.Vector3) => this.move(p) };
-    onEnded = (): void => {};
+    onEnded(): void {
+      this.isPlaying = false;
+    }
     setBuffer = vi.fn();
     setLoop = vi.fn();
     setPlaybackRate = vi.fn();
@@ -29,9 +31,14 @@ const { sources, FakeAudio } = vi.hoisted(() => {
     play(): void {
       if (this.isPlaying) throw new Error('is already playing');
       this.isPlaying = true;
+      // Like Three.js: what is set later is never called
+      this.finish = this.onEnded.bind(this);
     }
+    /** It has been heard to its end. */
+    finish = (): void => {};
     stop(): void {
       this.isPlaying = false;
+      this.finish = () => {};
     }
     updateMatrixWorld(): void {
       // Three.js ignores sounds that are not playing
@@ -107,5 +114,18 @@ describe('AudioManager', () => {
     }
     // As many as sounds.config.json allows
     expect(playing()).toHaveLength(4);
+  });
+
+  it('never falls silent, however often something is heard', () => {
+    const start = Date.now();
+    let heard = 0;
+    for (let i = 0; i < 400; i++) {
+      vi.spyOn(Date, 'now').mockReturnValue(start + (i + 1) * 1000);
+      AudioManager.playAt('attack_cannon', at(100, 100));
+      heard += playing().length;
+      for (const { finish } of playing()) finish();
+    }
+    expect(heard).toBe(400);
+    expect(AudioManager.getStats().activeSounds).toBe(0);
   });
 });
