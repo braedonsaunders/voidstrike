@@ -1,8 +1,9 @@
 // VOIDSTRIKE Service Worker
 // Runtime caching only — no precaching of game assets (well over 100 MB)
 
-// Raise this whenever files in public/ change without changing their name
-const CACHE_VERSION = 26;
+// Raise this whenever files in public/ change without changing their name. Models have their
+// version in the address (`npm run model-versions`), here it only throws away the old ones
+const CACHE_VERSION = 27;
 const SHELL_CACHE = `voidstrike-shell-v${CACHE_VERSION}`;
 const ASSET_CACHE = `voidstrike-assets-v${CACHE_VERSION}`;
 const DATA_CACHE = `voidstrike-data-v${CACHE_VERSION}`;

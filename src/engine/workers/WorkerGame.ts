@@ -412,8 +412,9 @@ export class WorkerGame extends GameCore {
         type: 'combat:attack',
         attackerId: data.attackerId || 'unknown',
         attackerEntityId: data.attackerEntityId,
-        attackerPos: data.attackerPos,
-        targetPos: data.targetPos,
+        // The combat system uses the same objects for every attack of a tick
+        attackerPos: data.attackerPos && { ...data.attackerPos },
+        targetPos: data.targetPos && { ...data.targetPos },
         targetId: data.targetId,
         targetUnitType: data.targetUnitType,
         damage: data.damage,

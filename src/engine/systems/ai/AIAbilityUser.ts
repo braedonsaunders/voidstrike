@@ -11,7 +11,7 @@ import { Health } from '../../components/Health';
 import { Selectable } from '../../components/Selectable';
 import { Transform } from '../../components/Transform';
 import { Unit } from '../../components/Unit';
-import { isEnemy } from '../../combat/TargetAcquisition';
+import { areEnemies } from '../../combat/TargetAcquisition';
 import {
   deterministicCos,
   deterministicDistance as distance,
@@ -217,7 +217,7 @@ export class AIAbilityUser {
         );
 
       case 'psionic_storm':
-        return this.targetCluster(enemies.filter(this.isAwayFromFriends(self)), radius);
+        return this.targetCluster(this.findUnaccompanied(situation), radius);
 
       case 'acid_barrage':
         return this.targetCluster(
@@ -239,7 +239,13 @@ export class AIAbilityUser {
         return this.findWounded(situation.playerId, situation.x, situation.y);
 
       case 'nuke':
-        return this.targetCluster(enemies, radius, MIN_AREA_TARGETS * 2);
+        // It spares nobody
+        return this.targetCluster(
+          enemies,
+          radius,
+          MIN_AREA_TARGETS * 2,
+          this.findFriends(self, situation)
+        );
 
       case 'snipe':
         return this.targetStrongest(
@@ -290,20 +296,6 @@ export class AIAbilityUser {
     return null;
   }
 
-  /** Storms hurt everyone, so they should not hit those who fight up close. */
-  private isAwayFromFriends(self: Entity): (enemy: Entity) => boolean {
-    const { playerId } = self.get<Selectable>('Selectable')!;
-    return (enemy) => {
-      const { x, y } = enemy.get<Transform>('Transform')!;
-      let friends = 0;
-      for (const id of this.world.unitGrid.queryRadius(x, y, 2)) {
-        if (this.world.getEntity(id)?.get<Selectable>('Selectable')?.playerId === playerId)
-          friends++;
-      }
-      return friends < 2;
-    };
-  }
-
   private countWeakShields(self: Entity, radius: number): number {
     const { x, y } = self.get<Transform>('Transform')!;
     const { playerId } = self.get<Selectable>('Selectable')!;
@@ -317,38 +309,66 @@ export class AIAbilityUser {
     return count;
   }
 
-  private findEnemies(self: Entity, origin: Transform): Entity[] {
+  /** Storms hurt everyone, so they should not hit those whom friends fight up close. */
+  private findUnaccompanied(situation: Situation): Entity[] {
+    const friends = this.findFriends(situation.self, situation).filter((e) => e.has('Unit'));
+    return situation.enemies.filter((enemy) => {
+      const { x, y } = enemy.get<Transform>('Transform')!;
+      const close = friends.filter((friend) => {
+        const position = friend.get<Transform>('Transform')!;
+        return distance(x, y, position.x, position.y) <= 2;
+      });
+      return close.length < 2;
+    });
+  }
+
+  private findEnemies(self: Entity, origin: { x: number; y: number }): Entity[] {
+    return this.findOthers(self, origin, true);
+  }
+
+  /** Everybody on one's own side, allies included. */
+  private findFriends(self: Entity, origin: { x: number; y: number }): Entity[] {
+    return this.findOthers(self, origin, false);
+  }
+
+  private findOthers(
+    self: Entity,
+    origin: { x: number; y: number },
+    areHostile: boolean
+  ): Entity[] {
     const owner = self.get<Selectable>('Selectable')!;
     const ids = [
       ...this.world.unitGrid.queryRadius(origin.x, origin.y, SCAN_RANGE),
       ...this.world.buildingGrid.queryRadius(origin.x, origin.y, SCAN_RANGE),
     ];
-    const enemies: Entity[] = [];
+    const others: Entity[] = [];
     for (const id of ids) {
       const entity = this.world.getEntity(id);
       const other = entity?.get<Selectable>('Selectable');
       if (!entity || !other || entity.get<Health>('Health')?.isDead()) continue;
-      if (!isEnemy(owner.playerId, owner.teamId, other.playerId, other.teamId)) continue;
+      if (areEnemies(owner, other) !== areHostile) continue;
       if (entity.get<Unit>('Unit')?.isVisibleTo(owner.playerId) === false) continue;
-      enemies.push(entity);
+      others.push(entity);
     }
-    return enemies;
+    return others;
   }
 
-  /** The spot that catches the most enemies, if it catches enough of them. */
+  /** The spot that catches the most enemies, if it catches enough of them, and no friends. */
   private targetCluster(
     enemies: Entity[],
     radius: number,
-    minimum: number = MIN_AREA_TARGETS
+    minimum: number = MIN_AREA_TARGETS,
+    friends: readonly Entity[] = []
   ): Decision {
     let best: { x: number; y: number; count: number } | null = null;
     for (const candidate of enemies) {
       const { x, y } = candidate.get<Transform>('Transform')!;
-      let count = 0;
-      for (const other of enemies) {
+      const isInside = (other: Entity): boolean => {
         const position = other.get<Transform>('Transform')!;
-        if (distance(x, y, position.x, position.y) <= radius) count++;
-      }
+        return distance(x, y, position.x, position.y) <= radius;
+      };
+      if (friends.some(isInside)) continue;
+      const count = enemies.filter(isInside).length;
       if (!best || count > best.count) best = { x, y, count };
     }
     return best && best.count >= minimum ? { targetPosition: { x: best.x, y: best.y } } : null;

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { getModelSize, MODELS, type ModelSpec } from '@/data/models';
+import modelVersions from '@/data/modelVersions.json';
 import { debugAssets } from '@/utils/debugLogger';
 import { createTextureLoader } from '../textureLoader';
 import { BakedAnimation } from './BakedAnimation';
@@ -98,6 +99,8 @@ function bakeTransform(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): v
 
 /** Files that are on their way or here. */
 const requests = new Map<string, Promise<void>>();
+/** New code must never get an old file: turrets would be cut off in the wrong place. */
+const versions: Record<string, string> = modelVersions;
 /** Those that nobody has started on yet, per batch. */
 const queues = new Set<string[]>();
 
@@ -124,7 +127,7 @@ async function loadFiles(ids: readonly string[], parallel: number): Promise<void
   const load = async (id: string): Promise<void> => {
     const spec = MODELS[id];
     try {
-      const url = `/models/${spec.kind}/${id}.glb`;
+      const url = `/models/${spec.kind}/${id}.glb?v=${versions[id]}`;
       const gltf = await retry(() => loader.loadAsync(url));
       models.set(id, readModel(id, spec, gltf));
     } catch (error) {

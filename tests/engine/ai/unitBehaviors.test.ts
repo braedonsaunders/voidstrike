@@ -84,7 +84,7 @@ function createMockEntity(
 
   const mockSelectable = {
     playerId: overrides.selectable?.playerId ?? 'player1',
-    teamId: overrides.selectable?.teamId ?? 1,
+    teamId: overrides.selectable?.teamId ?? 0,
     ...overrides.selectable,
   } as unknown as Selectable;
 

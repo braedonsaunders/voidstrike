@@ -337,12 +337,13 @@ export class ViewModel {
     _hold.compose(_offset, _turn.setFromEuler(_euler), _one);
   }
 
-  /** Where the last shot left the weapon, in the world and at its real distance. */
+  /** Where the next shot leaves the weapon, in the world and at its real distance. */
   public getMuzzle(camera: THREE.Camera, target: THREE.Vector3): THREE.Vector3 | null {
     const count = this.shown.length;
     if (count === 0) return null;
     const { position } = camera;
-    const end = this.ends[this.shots % count];
+    // The flash comes from the same one, once `shoot` has counted it
+    const end = this.ends[(this.shots + 1) % count];
     return target.copy(end).sub(position).divideScalar(CLOSENESS).add(position);
   }
 

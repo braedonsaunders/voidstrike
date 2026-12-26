@@ -18,6 +18,7 @@
     "generate-maps": "tsx scripts/regenerate-maps.ts",
     "validate-maps": "tsx scripts/validate-maps.mts",
     "simulate": "tsx scripts/simulate.mts",
+    "model-versions": "tsx scripts/model-versions.mts",
     "generate-manifests": "node scripts/generate-music-manifest.js",
     "prepare": "husky"
   },

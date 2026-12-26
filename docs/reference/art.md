@@ -54,6 +54,14 @@ basisu -ktx2 -uastc -uastc_rdo_l 3 -mipmap -tex_type 2darray -y_flip \
 
 Add `-linear` for the normals.
 
+## Machines and weapons
+
+Turrets, dishes and wheels are parts of one mesh, told apart by where they are (`machine` in
+`src/data/models.ts`). No triangle may belong to two parts, in any level of detail, or it
+stretches: `tests/rendering/models.test.ts` checks every file. `src/data/muzzles.ts` has the
+end of every weapon. The simulation lets shots start in the middle of whoever shoots, and
+`CombatEffects` draws them from there.
+
 ## Where everything comes from
 
 | What                                 | Made with                                                    | License                   |

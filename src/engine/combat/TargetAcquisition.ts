@@ -60,7 +60,7 @@ export interface TargetQueryOptions {
   /** Player ID of the attacker (to exclude friendly units) */
   attackerPlayerId: string;
   /** Attacker's team ID for alliance checking (0 = FFA, 1-4 = team) */
-  attackerTeamId?: number;
+  attackerTeamId: number;
   /** Attacker's attack range for in-range bonus calculation */
   attackRange?: number;
   /** Whether attacker can attack air units */
@@ -105,6 +105,14 @@ export function isEnemy(
 
   // Different teams = enemies
   return true;
+}
+
+/** The same for the owners of two entities. Belonging to somebody else is not enough. */
+export function areEnemies(
+  one: Pick<Selectable, 'playerId' | 'teamId'>,
+  other: Pick<Selectable, 'playerId' | 'teamId'>
+): boolean {
+  return isEnemy(one.playerId, one.teamId, other.playerId, other.teamId);
 }
 
 /**
@@ -172,7 +180,7 @@ export function findBestTarget(world: World, options: TargetQueryOptions): Targe
 
     if (!transform || !health || !selectable) continue;
     // Check alliance - skip if not an enemy (same player or same team)
-    const attackerTeam = options.attackerTeamId ?? 0;
+    const attackerTeam = options.attackerTeamId;
     if (!isEnemy(options.attackerPlayerId, attackerTeam, selectable.playerId, selectable.teamId))
       continue;
     if (health.isDead()) continue;
@@ -229,7 +237,7 @@ export function findBestTarget(world: World, options: TargetQueryOptions): Targe
 
       if (!transform || !health || !selectable || !building) continue;
       // Check alliance - skip if not an enemy (same player or same team)
-      const attackerTeam = options.attackerTeamId ?? 0;
+      const attackerTeam = options.attackerTeamId;
       if (!isEnemy(options.attackerPlayerId, attackerTeam, selectable.playerId, selectable.teamId))
         continue;
       if (health.isDead()) continue;
@@ -311,7 +319,7 @@ export function findAllTargets(
 
     if (!transform || !health || !selectable) continue;
     // Check alliance - skip if not an enemy (same player or same team)
-    const attackerTeam = options.attackerTeamId ?? 0;
+    const attackerTeam = options.attackerTeamId;
     if (!isEnemy(options.attackerPlayerId, attackerTeam, selectable.playerId, selectable.teamId))
       continue;
     if (health.isDead()) continue;
@@ -362,7 +370,7 @@ export function findAllTargets(
 
       if (!transform || !health || !selectable || !building) continue;
       // Check alliance - skip if not an enemy (same player or same team)
-      const attackerTeamBuilding = options.attackerTeamId ?? 0;
+      const attackerTeamBuilding = options.attackerTeamId;
       if (
         !isEnemy(
           options.attackerPlayerId,
