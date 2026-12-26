@@ -10,6 +10,7 @@ import {
   getTurretSpeed,
 } from '@/data/piloting';
 import { getPilotAltitude, getPilotView, type PilotView } from '@/data/pilotViews';
+import { getCollisionRadius } from '@/data/unitDimensions';
 import { sortByLeadership } from '@/data/selectionLeader';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import type { Health } from '@/engine/components/Health';
@@ -26,6 +27,7 @@ import {
   slideAlong,
   type AimResult,
 } from '@/engine/pilot/aim';
+import { findContact } from '@/engine/pilot/hulls';
 import { PilotPrediction } from '@/engine/pilot/PilotPrediction';
 import {
   BLOCK_SPEED,
@@ -138,6 +140,8 @@ const DRIVING_SPEED = 1.3;
 const GUN_TOLERANCE = 0.025;
 /** Losing this much speed from one moment to the next is a crash. In meters per second. */
 const CRASH = 1.6;
+/** Nobody is so large that they touch from here. In meters. */
+const FAR_HULL = 9;
 /** What flies follows the view a moment later, and leans into it. */
 const AIRFRAME_SECONDS = 0.13;
 const FLYING_ROLL = 0.3;
@@ -456,8 +460,8 @@ export class PilotController implements CameraDriver {
     const unit = entity.get<Unit>('Unit')!;
     const { movementDomain } = UNIT_DEFINITIONS[unit.unitId] ?? {};
     const domain = movementDomain ?? (unit.isNaval ? 'water' : 'ground');
-    const isDriver = domain !== 'water' && getHandling(unit.unitId, unit.isFlying).kind === 'drive';
-    const collisionRadius = getModelRadius(unit.unitId);
+    const { kind } = getHandling(unit.unitId, unit.isFlying);
+    const collisionRadius = getCollisionRadius(unit.unitId) ?? getModelRadius(unit.unitId);
     this.prediction = new PilotPrediction(
       x + this.drift.x,
       y + this.drift.y,
@@ -466,7 +470,9 @@ export class PilotController implements CameraDriver {
         if (unit.isFlying) return;
         slideAlong(this.world, (a, b) => this.getGround(a, b), radius * 0.8, px, py, step);
         this.obstacles.slideAround(px, py, step, domain);
-        if (!isDriver) return;
+        if (kind !== 'drive') return;
+        this.keepOffHulls(entity.id, px, py, step, collisionRadius);
+        if (domain === 'water') return;
         const to = { x: px + step.x, y: py + step.y };
         keepOffResources(
           this.world
@@ -484,6 +490,24 @@ export class PilotController implements CameraDriver {
     this.steeringSince = performance.now();
     this.lastSent = null;
     usePilotStore.setState({ isRiding: false });
+  }
+
+  /** Others who are as heavy are in the way. The simulation tells the rest. */
+  private keepOffHulls(ownId: number, x: number, y: number, step: Point, radius: number): void {
+    for (const other of this.world.getEntitiesWith('Unit')) {
+      const unit = other.get<Unit>('Unit')!;
+      const at = other.get<Transform>('Transform');
+      if (other.id === ownId || !at || unit.isFlying || !isPilotable(other)) continue;
+      if (Math.abs(at.x - x) + Math.abs(at.y - y) > FAR_HULL) continue;
+      const size = getCollisionRadius(unit.unitId) ?? 0.5;
+      const contact = findContact(
+        { x: x + step.x, y: y + step.y, radius },
+        { x: at.x, y: at.y, radius: size }
+      );
+      if (!contact) continue;
+      step.x -= contact.awayX * contact.own;
+      step.y -= contact.awayY * contact.own;
+    }
   }
 
   public dispose(): void {

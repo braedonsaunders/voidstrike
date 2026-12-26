@@ -377,12 +377,13 @@ export class CombatEffects {
     const isRay = event.damage > 0 || event.isInstant === true;
     if (FLAMETHROWERS.has(attackerId)) {
       const reach = _from.distanceTo(_to);
-      this.particles.emit('fire', _from, 16, {
+      // Several of them at once must still look like flames, and not like one white ball
+      this.particles.emit('fire', _from, 9, {
         direction: _direction,
-        spread: 0.16,
-        scale: 0.55 + reach * 0.32,
+        spread: 0.13,
+        scale: 0.4 + reach * 0.17,
       });
-      this.lights.flash(_from, 0xff7a20, 60, 8, 0.4);
+      this.lights.flash(_from, 0xff7a20, 30, 8, 0.35);
     } else if (nature === 'flesh') {
       const at = isMelee ? _to : _from;
       this.particles.emit('drop', at, isMelee ? 4 : 3, {

@@ -68,6 +68,8 @@ const STUCK = 0.55;
 const GLANCES = [0.5, -0.5, 1, -1, 1.45, -1.45];
 /** They stay with the side they are already turning to, or they would go back and forth. */
 const SAME_SIDE = 0.35;
+/** Of all that move on the ground, in meters. */
+const LARGEST_HULL = 2.4;
 const GLANCE_KEEPS = 0.94;
 const GLANCE_TURN = 0.22;
 import { isEnemy } from '../../combat/TargetAcquisition';
@@ -97,6 +99,7 @@ import {
   PARRY_SECONDS,
 } from '../../pilot/skill';
 import { keepOffResources } from '../../pilot/aim';
+import { deflect, findContact, isLighter } from '../../pilot/hulls';
 import { SUPPORT_REACH } from '../../pilot/support';
 import {
   bump,
@@ -489,6 +492,7 @@ export class MovementOrchestrator {
       unit.state = 'moving';
       if (kind === 'drive') {
         this.driveOn(transform, unit, motion, dt);
+        this.shove(entityId, transform, unit, motion);
         unit.spin = motion.spin;
         this.ram(entityId, transform, unit, motion, pace);
         velocity.x = motion.velocityX;
@@ -545,6 +549,41 @@ export class MovementOrchestrator {
     motion.spin = best.turn;
   }
 
+  /** Pushes others aside, and is stopped by those who are as heavy. */
+  private shove(entityId: number, transform: Transform, unit: Unit, motion: Motion): void {
+    const reach = unit.collisionRadius + LARGEST_HULL;
+    const close = this.world.unitGrid.queryRadius(transform.x, transform.y, reach);
+    const side = this.world.getEntity(entityId)?.get<Selectable>('Selectable');
+    for (const id of [...close].sort((a, b) => a - b)) {
+      const entity = this.world.getEntity(id);
+      const other = entity?.get<Unit>('Unit');
+      const at = entity?.get<Transform>('Transform');
+      const owner = entity?.get<Selectable>('Selectable');
+      if (id === entityId || !other || !at || !owner || !side) continue;
+      if (other.isFlying || other.state === 'loaded' || other.state === 'dead') continue;
+      // Those are run over
+      const isHostile = isEnemy(side.playerId, side.teamId, owner.playerId, owner.teamId);
+      if (isHostile && isLighter(other.collisionRadius, unit.collisionRadius)) continue;
+      const contact = findContact(
+        { x: transform.x, y: transform.y, radius: unit.collisionRadius },
+        { x: at.x, y: at.y, radius: other.collisionRadius }
+      );
+      if (!contact) continue;
+      const { awayX, awayY } = contact;
+      const canGiveWay = other.canMoveInCurrentMode() && other.state !== 'transforming';
+      const [own, others] = canGiveWay
+        ? [contact.own, contact.other]
+        : [contact.own + contact.other, 0];
+      if (others > 0) this.pathfinding.applyMovement(at, other, awayX * others, awayY * others);
+      if (own <= 0) continue;
+      this.pathfinding.applyMovement(transform, unit, -awayX * own, -awayY * own);
+      const velocity = { x: motion.velocityX, y: motion.velocityY };
+      deflect(velocity, contact);
+      motion.velocityX = velocity.x;
+      motion.velocityY = velocity.y;
+    }
+  }
+
   /** Runs over whoever is lighter and does not get out of the way. */
   private ram(
     entityId: number,
@@ -568,7 +607,8 @@ export class MovementOrchestrator {
       const owner = victim?.get<Selectable>('Selectable');
       if (!other || !at || !health || !owner || health.isDead() || other.isFlying) continue;
       if (!isEnemy(own.playerId, own.teamId, owner.playerId, owner.teamId)) continue;
-      if (other.state === 'loaded' || other.collisionRadius >= unit.collisionRadius * 0.8) continue;
+      if (other.state === 'loaded' || !isLighter(other.collisionRadius, unit.collisionRadius))
+        continue;
       // Those behind it have been missed already
       const ahead =
         (at.x - transform.x) * motion.velocityX + (at.y - transform.y) * motion.velocityY;

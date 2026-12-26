@@ -268,6 +268,27 @@ describe('driving in person', () => {
     for (const { max, current } of spared) expect(max - current).toBeLessThan(8);
   });
 
+  it('shoves its own soldiers aside, and stops at another tank', () => {
+    const tank = box.spawnUnit('devastator', ME);
+    place(tank).rotation = 0;
+    const soldier = box.spawnUnit('trooper', ME, 4, 0.2);
+    const other = box.spawnUnit('devastator', ME, 9, 0.1);
+    const gap = (entity: Entity): number =>
+      Math.hypot(place(entity).x - place(tank).x, place(entity).y - place(tank).y);
+    pilot(tank, { throttle: 1 });
+    let [nearest, soldierGap] = [Infinity, Infinity];
+    for (let i = 0; i < 40; i++) {
+      box.seconds(0.05);
+      nearest = Math.min(nearest, gap(other));
+      soldierGap = Math.min(soldierGap, gap(soldier));
+    }
+    expect(health(soldier).current).toBe(health(soldier).max);
+    expect(soldierGap).toBeGreaterThan(unit(tank).collisionRadius * 0.85);
+    expect(nearest).toBeGreaterThan(unit(tank).collisionRadius * 1.5);
+    // It pushes the other one along, and does not get stuck
+    expect(place(tank).x).toBeGreaterThan(box.arena.x + 5);
+  });
+
   it('does not drive through crystals', () => {
     const crystal = box.game.world.createEntity();
     const { x, y } = box.arena;
@@ -307,6 +328,51 @@ describe('driving in person', () => {
     }
     expect(slowest).toBeLessThan(6);
     expect(Math.abs(place(buggy).y - box.arena.y)).toBeGreaterThan(2);
+  });
+});
+
+describe('two players in one match', () => {
+  /** Drives, rams, shoves and calls for help. Everything somebody could see in the end. */
+  async function playOut(): Promise<string> {
+    box = await createSandbox();
+    sequence = 0;
+    const tank = box.spawnUnit('devastator', ME);
+    box.spawnUnit('devastator', ME, 7, 1);
+    box.spawnUnit('lancer', ME, -3, 3);
+    for (let i = 0; i < 9; i++) box.spawnUnit('ripper', ENEMY, 12 + (i % 3) * 1.3, i * 0.8 - 3);
+    box.game.support.earn(ME, 100_000);
+    const { x, y } = place(tank);
+    for (let step = 0; step < 40; step++) {
+      pilot(tank, {
+        throttle: step < 34 ? 1 : -1,
+        rudder: Math.sin(step),
+        isBraking: step % 9 === 5,
+        facing: step / 7,
+        isFiring: step % 3 === 0,
+        aimX: x + 14,
+        aimY: y,
+        dodges: step > 12 ? 1 : 0,
+        calls: step > 20 ? 1 : 0,
+      });
+      box.seconds(0.15);
+    }
+    return JSON.stringify(
+      box.game.world
+        .getEntitiesWith('Unit', 'Transform', 'Health')
+        .map((entity) => [
+          unit(entity).unitId,
+          place(entity).x,
+          place(entity).y,
+          place(entity).rotation,
+          health(entity).current,
+        ])
+    );
+  }
+
+  it('see exactly the same, whatever somebody does behind the wheel', async () => {
+    const first = await playOut();
+    expect(JSON.parse(first).length).toBeGreaterThan(3);
+    expect(await playOut()).toBe(first);
   });
 });
 

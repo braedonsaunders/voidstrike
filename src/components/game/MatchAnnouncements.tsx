@@ -75,7 +75,7 @@ export const MatchAnnouncements = memo(function MatchAnnouncements() {
 
     on<PlayerEvent & { isBuilding?: boolean }>('alert:underAttack', 'danger', 3000, (data) => {
       // Whoever is out there with them has noticed
-      if (!data.isBuilding && isPiloting()) return null;
+      if (!data.isBuilding && (isPiloting() || isBattleSimulatorMode())) return null;
       return data.isBuilding ? 'Your base is under attack' : 'Your forces are under attack';
     });
     on<PlayerEvent & { unitName: string }>(
