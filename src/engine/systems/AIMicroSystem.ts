@@ -6,6 +6,7 @@ import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
 import { Building } from '../components/Building';
 import type { IGameInstance } from '../core/IGameInstance';
+import { areEnemies, isEnemy } from '../combat/TargetAcquisition';
 import { AIAbilityUser } from './ai/AIAbilityUser';
 import type { GameCommand } from '../core/GameCommand';
 import { clamp } from '@/utils/math';
@@ -458,7 +459,7 @@ export class AIMicroSystem extends System {
       if (!nearbyUnit || !nearbyTransform || !nearbySelectable || !nearbyHealth) continue;
 
       // Only assess enemies
-      if (nearbySelectable.playerId === mySelectable.playerId) continue;
+      if (!areEnemies(mySelectable, nearbySelectable)) continue;
       if (nearbyHealth.isDead()) continue;
 
       // Skip targets this unit can't actually attack (air/ground mismatch)
@@ -585,7 +586,8 @@ export class AIMicroSystem extends System {
     if (!entity) return;
 
     const transform = entity.get<Transform>('Transform');
-    if (!transform) return;
+    const mySelectable = entity.get<Selectable>('Selectable');
+    if (!transform || !mySelectable) return;
 
     // Count nearby enemy units by air/ground status
     let nearbyAirEnemies = 0;
@@ -613,7 +615,7 @@ export class AIMicroSystem extends System {
       if (!nearbyUnit || !nearbySelectable || !nearbyHealth || !nearbyTransform) continue;
 
       // Only consider enemies
-      if (nearbySelectable.playerId === playerId) continue;
+      if (!areEnemies(mySelectable, nearbySelectable)) continue;
       if (nearbyHealth.isDead()) continue;
 
       // Calculate distance for weighting
@@ -897,7 +899,8 @@ export function setAnalysisCacheGameInstance(game: IGameInstance): void {
  */
 export function analyzeThreatGaps(
   world: import('../ecs/World').World,
-  myPlayerId: string
+  myPlayerId: string,
+  myTeamId: number
 ): ThreatAnalysis {
   // PERF: Check cache first
   const currentTick = getCachedGameTick();
@@ -941,8 +944,7 @@ export function analyzeThreatGaps(
         analysis.hasAntiAir = true;
         analysis.antiAirUnitCount++;
       }
-    } else {
-      // Enemy air units
+    } else if (isEnemy(myPlayerId, myTeamId, selectable.playerId, selectable.teamId)) {
       if (unit.isFlying && unit.attackDamage > 0) {
         enemyAirUnits.push({ entity, unit, transform });
       }

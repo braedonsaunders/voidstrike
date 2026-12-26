@@ -65,8 +65,6 @@ export interface Machine {
     barrelFrom: number;
     /** The model has its barrel at the back. */
     facesBack?: boolean;
-    /** Where shots leave it, in meters: how far from the pivot, and above its feet. */
-    muzzle?: { reach: number; up: number };
   };
   /** Keeps turning, like a radar dish. Masts further from the pivot than `reach` stand still. */
   spin?: {
@@ -133,7 +131,6 @@ export const MODELS: Record<string, ModelSpec> = {
         above: 0.782,
         pivot: [-0.515, 0],
         barrelFrom: 0.1,
-        muzzle: { reach: 0.56, up: 1.42 },
       },
       wheels: { axles: [-0.725, 0.655], height: 0.36, radius: 0.38, inner: 0.405 },
     },
@@ -142,7 +139,7 @@ export const MODELS: Record<string, ModelSpec> = {
   devastator: {
     kind: 'units',
     machine: {
-      turret: { above: 0.499, pivot: [-0.42, 0], barrelFrom: 0.72, muzzle: { reach: 2, up: 1.3 } },
+      turret: { above: 0.499, pivot: [-0.42, 0], barrelFrom: 0.72 },
     },
     trails: [
       { type: 'dust', points: both(-0.42, 0.03, 0.36), perSecond: 9, scale: 1.2 },
@@ -156,7 +153,6 @@ export const MODELS: Record<string, ModelSpec> = {
         above: 0.499,
         pivot: [-0.56, 0],
         barrelFrom: 0.72,
-        muzzle: { reach: 2.28, up: 1.42 },
       },
     },
   },
@@ -226,7 +222,7 @@ export const MODELS: Record<string, ModelSpec> = {
     pulse: { amount: 0.35, speed: 0.4 },
     // All of it turns, until its eye looks at the target
     machine: {
-      turret: { above: 0.001, pivot: [0, 0], barrelFrom: 9, muzzle: { reach: 1.75, up: 1.52 } },
+      turret: { above: -0.01, pivot: [0, 0], barrelFrom: 9 },
     },
   },
   wisp: { kind: 'units', altitude: 2.6, pulse: { amount: 0.4, speed: 0.6 } },
@@ -339,17 +335,17 @@ export const MODELS: Record<string, ModelSpec> = {
 
   headquarters: {
     kind: 'buildings',
-    machine: { spin: { above: 0.86, pivot: [-1.62, 0], reach: 0.47, turnsPerSecond: 0.12 } },
+    machine: { spin: { above: 0.874, pivot: [-1.62, 0], reach: 0.47, turnsPerSecond: 0.12 } },
   },
   orbital_station: {
     kind: 'buildings',
     pulse: { amount: 0.35, speed: 0.4 },
-    machine: { spin: { above: 0.558, pivot: [0, 0], reach: 1.05, turnsPerSecond: 0.08 } },
+    machine: { spin: { above: 0.5607, pivot: [0, 0], reach: 1.05, turnsPerSecond: 0.08 } },
   },
   bastion: {
     kind: 'buildings',
     machine: {
-      turret: { above: 0.67, pivot: [0, 0], barrelFrom: 0.6, facesBack: true },
+      turret: { above: 0.6705, pivot: [0, 0], barrelFrom: 0.6, facesBack: true },
     },
   },
   supply_cache: { kind: 'buildings' },
@@ -374,7 +370,7 @@ export const MODELS: Record<string, ModelSpec> = {
   },
   radar_array: {
     kind: 'buildings',
-    machine: { spin: { above: 0.802, pivot: [0, 0], reach: 2, turnsPerSecond: 0.2 } },
+    machine: { spin: { above: 0.8026, pivot: [0, 0], reach: 2, turnsPerSecond: 0.2 } },
   },
   defense_turret: {
     kind: 'buildings',
@@ -500,26 +496,6 @@ export const RUN_FROM = 1.9;
 /** How fast the ground passes under the feet in each clip, in meters per second. */
 export function getClipSpeeds(id: string): { walk: number; run: number } {
   return (clipSpeeds as Record<string, { walk: number; run: number }>)[id] ?? { walk: 1.5, run: 3 };
-}
-
-/**
- * Where shots leave the turret of a model that stands at the origin, or null if they leave
- * somewhere else. The angles are like `Transform.rotation`, and `z` is the y of the map.
- */
-export function getTurretMuzzle(
-  modelId: string,
-  hull: number,
-  gun: number
-): { x: number; y: number; z: number } | null {
-  const turret = MODELS[modelId]?.machine?.turret;
-  if (!turret?.muzzle) return null;
-  const [ahead, aside] = turret.pivot;
-  const { reach, up } = turret.muzzle;
-  return {
-    x: ahead * Math.cos(hull) + aside * Math.sin(hull) + reach * Math.cos(gun),
-    y: up,
-    z: aside * Math.cos(hull) - ahead * Math.sin(hull) - reach * Math.sin(gun),
-  };
 }
 
 /** Half of the longer side, seen from above. */

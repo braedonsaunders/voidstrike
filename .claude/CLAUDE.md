@@ -38,7 +38,8 @@ them at the top of a file.
 `public/data/factions/`, models in `src/data/models.ts`.
 
 **Cached files.** `public/sw.js` keeps models, textures and sounds forever. Raise
-`CACHE_VERSION` when you change one without renaming it.
+`CACHE_VERSION` when you change one without renaming it. After changing a model, also run
+`npm run model-versions`: new code must never meet an old model.
 
 ## Before you commit
 

@@ -468,7 +468,7 @@ export class AIBuildOrderExecutor {
 
   private handleCounterBuilding(ai: AIPlayer, snapshot: AIStateSnapshot): void {
     // Check for urgent anti-air needs
-    const threatGaps = analyzeThreatGaps(this.world, ai.playerId);
+    const threatGaps = analyzeThreatGaps(this.world, ai.playerId, ai.teamId);
     if (threatGaps.uncounterableAirThreats > 0 && !snapshot.hasAntiAir) {
       // Prioritize anti-air production
       ai.config!.roles.antiAir.some((unitId) => this.tryTrainUnit(ai, unitId));

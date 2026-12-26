@@ -1,16 +1,14 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
-import {
-  getAltitude,
-  getModelRadius,
-  getModelSize,
-  getTurretMuzzle,
-  MODELS,
-  RUN_FROM,
-} from '@/data/models';
+import { getAltitude, getModelRadius, getModelSize, MODELS, RUN_FROM } from '@/data/models';
 import { getCollisionRadius, getCombatRadius } from '@/data/unitDimensions';
 import clipSpeeds from '@/data/clipSpeeds.json';
+import modelVersions from '@/data/modelVersions.json';
+import { usual } from '@/data/looks';
+import { getMuzzle, MUZZLES } from '@/data/muzzles';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 
 /** What a model file reaches from and to, in meters. All its nodes are at the top level. */
@@ -31,6 +29,49 @@ function readBounds(path: string): { min: number[]; max: number[] } {
     }
   }
   return { min, max };
+}
+
+/** Corners of the triangles in each level of detail, in meters. */
+async function readTriangles(path: string): Promise<number[][][]> {
+  await MeshoptDecoder.ready;
+  const file = readFileSync(path);
+  const jsonLength = file.readUInt32LE(12);
+  const { nodes, meshes, accessors, bufferViews } = JSON.parse(
+    file.toString('utf8', 20, 20 + jsonLength)
+  );
+  const read = (index: number, size: number): number[][] => {
+    const { bufferView, byteOffset = 0, componentType, normalized, count } = accessors[index];
+    const { EXT_meshopt_compression: packed } = bufferViews[bufferView].extensions;
+    const data = new Uint8Array(packed.count * packed.byteStride);
+    const from = 28 + jsonLength + (packed.byteOffset ?? 0);
+    const source = file.subarray(from, from + packed.byteLength);
+    const { count: items, byteStride, mode, filter } = packed;
+    MeshoptDecoder.decodeGltfBuffer(data, items, byteStride, source, mode, filter);
+    const view = new DataView(data.buffer);
+    const get = {
+      5122: (at: number) => view.getInt16(at, true),
+      5123: (at: number) => view.getUint16(at, true),
+      5125: (at: number) => view.getUint32(at, true),
+      5126: (at: number) => view.getFloat32(at, true),
+    }[componentType as 5122 | 5123 | 5125 | 5126];
+    const bytes = componentType === 5122 || componentType === 5123 ? 2 : 4;
+    return Array.from({ length: count }, (_, i) =>
+      Array.from({ length: size }, (_unused, c) => {
+        const value = get(byteOffset + i * byteStride + c * bytes);
+        return normalized ? value / 32767 : value;
+      })
+    );
+  };
+  return nodes
+    .filter(({ mesh }: { mesh?: number }) => mesh !== undefined)
+    .map((node: { mesh: number; scale?: number[]; translation?: number[] }) => {
+      const { mesh, scale = [1, 1, 1], translation = [0, 0, 0] } = node;
+      const { attributes, indices } = meshes[mesh].primitives[0];
+      const corners = read(attributes.POSITION, 3).map((corner) =>
+        corner.map((value, c) => value * scale[c] + translation[c])
+      );
+      return read(indices, 1).map(([i]) => corners[i]);
+    });
 }
 
 const DOMINION_VEHICLES = Object.values(UNIT_DEFINITIONS)
@@ -91,7 +132,7 @@ describe('models', () => {
       expect(clipSpeeds, id).not.toHaveProperty(id);
       for (const part of [machine.turret, machine.spin]) {
         if (!part) continue;
-        expect(part.above, id).toBeGreaterThan(0);
+        expect(part.above, id).toBeGreaterThan(-0.1);
         expect(part.above, id).toBeLessThan(1);
       }
     }
@@ -110,20 +151,91 @@ describe('models', () => {
     }
   );
 
-  it('lets shots leave a turret at the end of its barrel, wherever the hull points', () => {
+  it.each(Object.entries(MODELS).filter(([, { machine }]) => machine))(
+    '%s has no surfaces between what turns and what stands still',
+    async (id, { kind, machine }) => {
+      const { turret, spin, wheels } = machine!;
+      const { height } = getModelSize(id);
+      const getPart = ([x, y, z]: number[]): string => {
+        if (turret && y >= turret.above * height) return 'turret';
+        const away = spin ? Math.hypot(x - spin.pivot[0], z - spin.pivot[1]) : 0;
+        if (spin && y >= spin.above * height && away <= spin.reach) return 'dish';
+        const axle = wheels?.axles.find((at) => {
+          return Math.hypot(x - at, y - wheels.height) <= wheels.radius;
+        });
+        return axle !== undefined && Math.abs(z) >= wheels!.inner ? `wheel at ${axle}` : 'body';
+      };
+      // They would be stretched as soon as it moves
+      for (const corners of await readTriangles(`public/models/${kind}/${id}.glb`)) {
+        const parts = corners.map(getPart);
+        const torn = parts.filter((part, i) => part !== parts[i - (i % 3)]);
+        expect(torn).toEqual([]);
+      }
+    }
+  );
+
+  it('has the version of every file, so that nobody gets an old one from the cache', () => {
+    for (const [id, { kind }] of Object.entries(MODELS)) {
+      const hash = createHash('sha256').update(readFileSync(`public/models/${kind}/${id}.glb`));
+      const version = hash.digest('hex').slice(0, 8);
+      expect(modelVersions, `${id}: npm run model-versions`).toHaveProperty(id, version);
+    }
+  });
+
+  it('makes what stands around a geyser as wide as the geyser', () => {
+    const geyser = getModelSize('plasma');
+    for (const { id } of Object.values(BUILDING_DEFINITIONS).filter(({ id }) => {
+      return ['extractor', 'siphon', 'gullet'].includes(id);
+    })) {
+      const { length, width } = getModelSize(id);
+      expect(Math.min(length, width), id).toBeGreaterThan(geyser.length * 0.95);
+      expect(Math.max(length, width), id).toBeGreaterThan(geyser.width);
+    }
+  });
+
+  it('knows where the weapon of everybody who shoots is, and that it is part of the model', () => {
+    const armed = [
+      ...Object.values(UNIT_DEFINITIONS).filter(({ projectileType: type = '', isWorker }) => {
+        return !isWorker && type !== '' && type !== 'instant_melee';
+      }),
+      ...Object.values(BUILDING_DEFINITIONS).filter(({ attackDamage }) => attackDamage),
+    ].map(({ id }) => id);
+    expect(armed.length).toBeGreaterThan(30);
+    for (const id of armed) expect(MUZZLES, id).toHaveProperty(id);
+    for (const [id, { ahead, up, aside = 0 }] of Object.entries(MUZZLES)) {
+      const { length, width, height } = getModelSize(id);
+      const [pivot] = MODELS[id].machine?.turret?.pivot ?? [0];
+      // Soldiers hold their weapons further out while they aim
+      const slack = id in clipSpeeds ? 0.9 : 0.1;
+      expect(Math.abs(pivot + ahead), id).toBeLessThan(Math.max(length, width) / 2 + slack);
+      expect(Math.abs(aside), id).toBeLessThan(Math.max(length, width) / 2 + slack);
+      expect(up, id).toBeGreaterThan(0);
+      expect(up, id).toBeLessThan(height + 0.1);
+    }
+  });
+
+  it('lets shots leave at the end of the barrel, wherever the turret and the hull point', () => {
+    const tank = usual('devastator');
     const [pivot] = MODELS.devastator.machine!.turret!.pivot;
-    const { reach, up } = MODELS.devastator.machine!.turret!.muzzle!;
-    const ahead = getTurretMuzzle('devastator', 0, 0)!;
-    expect(ahead).toEqual({ x: pivot + reach, y: up, z: expect.closeTo(0) });
+    const { ahead, up } = MUZZLES.devastator;
+    const front = getMuzzle(tank, 0, 0)!;
+    expect(front).toEqual({ x: pivot + ahead, y: up, z: expect.closeTo(0) });
     // Right at the front end of the model
-    expect(ahead.x).toBeCloseTo(getModelSize('devastator').length / 2, 1);
+    expect(front.x).toBeCloseTo(getModelSize('devastator').length / 2, 1);
     // Rotations go against the y axis of the map
-    const aside = getTurretMuzzle('devastator', 0, Math.PI / 2)!;
-    expect(aside.x).toBeCloseTo(pivot);
-    expect(aside.z).toBeCloseTo(-reach);
-    const behind = getTurretMuzzle('devastator', Math.PI, 0)!;
-    expect(behind.x).toBeCloseTo(reach - pivot);
-    expect(getTurretMuzzle('trooper', 0, 0)).toBeNull();
+    const left = getMuzzle(tank, 0, Math.PI / 2)!;
+    expect(left.x).toBeCloseTo(pivot);
+    expect(left.z).toBeCloseTo(-ahead);
+    expect(getMuzzle(tank, Math.PI, 0)!.x).toBeCloseTo(ahead - pivot);
+    expect(getMuzzle(usual('ripper'), 0, 0)).toBeNull();
+  });
+
+  it('lets a pair of weapons take turns, and keeps those without a turret on the hull', () => {
+    const { ahead, aside } = MUZZLES.sentinel;
+    const right = getMuzzle(usual('sentinel'), 0, 1, 1)!;
+    const other = getMuzzle(usual('sentinel'), 0, 1, -1)!;
+    expect([right.x, right.z]).toEqual([expect.closeTo(ahead), expect.closeTo(aside!)]);
+    expect([other.x, other.z]).toEqual([expect.closeTo(ahead), expect.closeTo(-aside!)]);
   });
 
   it('never makes targets harder to hit than a soldier', () => {

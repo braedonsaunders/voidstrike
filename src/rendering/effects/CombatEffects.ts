@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { getUnitLook } from '@/data/looks';
-import { getAltitude, getModelRadius, getModelSize, getTurretMuzzle, MODELS } from '@/data/models';
+import { getUnitLook, usual, type UnitLook } from '@/data/looks';
+import { getAltitude, getModelRadius, getModelSize, MODELS } from '@/data/models';
+import { getMuzzle, MUZZLES } from '@/data/muzzles';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getProjectileType, isInstantProjectile } from '@/data/projectiles';
+import type { Building } from '@/engine/components/Building';
 import type { Transform } from '@/engine/components/Transform';
 import type { Unit } from '@/engine/components/Unit';
 import type { EventBus } from '@/engine/core/EventBus';
@@ -52,8 +54,11 @@ interface TrailStyle {
 }
 
 interface Trail {
-  /** From where it is to where it should be seen, for shots that left a weapon close by. */
+  /** From where the simulation lets it start to the end of the weapon. */
   offset: THREE.Vector3;
+  /** Where it starts, and how far it has to go. */
+  start: THREE.Vector3;
+  distance: number;
   /** Which way it goes, until it has come past `last`. */
   ahead?: THREE.Vector3;
   style: TrailStyle;
@@ -130,13 +135,11 @@ function isSoldier(unitType: string | undefined): boolean {
 /** A target that several units shoot at is marked again this often. */
 const FOCUS_INTERVAL_SECONDS = 0.6;
 
-/** How soon a shot that somebody has fired by hand is on its real way. */
-const JOIN_SECONDS = 0.16;
 /** In meters. */
 const CLEAR_VIEW = 1.6;
 
 const _from = new THREE.Vector3();
-const _muzzle = new THREE.Vector3();
+const _start = new THREE.Vector3();
 const _to = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 const _ahead = new THREE.Vector3();
@@ -148,6 +151,8 @@ export class CombatEffects {
   private readonly trails = new Map<number, Trail>();
   private readonly attackers = new Map<number, Set<number>>();
   private readonly focusMarks = new Map<number, number>();
+  /** Which of its two weapons somebody shoots with next: 1 is on the right. */
+  private readonly sides = new Map<number, number>();
   private readonly unsubscribe: (() => void)[];
   /** Of whoever is steered, at the last shot. */
   private readonly muzzle = new THREE.Vector3();
@@ -183,13 +188,19 @@ export class CombatEffects {
         const isOurs = isSteered(event.sourceEntityId);
         // Shown already, but for what takes time to fly there
         if (isOurs && !TRAILS[trailType]) return;
+        // The simulation lets them start in the middle of whoever shoots, close to the ground
+        const start = _start.copy(_from);
+        if (isOurs) _from.copy(this.muzzle);
+        else this.leaveWeapon(event.sourceEntityId, event.startPos);
         this.launch(event.entityId, trailType, getNature(event.faction));
-        const trail = isOurs ? this.trails.get(event.entityId) : undefined;
+        const trail = this.trails.get(event.entityId);
         if (!trail) return;
-        trail.offset.subVectors(this.muzzle, _from);
+        trail.offset.subVectors(_from, start);
+        trail.start.copy(start);
+        trail.distance = start.distanceTo(_to);
+        trail.ahead = _direction.subVectors(_to, start).normalize().clone();
         // Right in front of the eyes, all one would see of it is its glow
-        trail.ahead = _direction.subVectors(_to, _from).normalize().clone();
-        trail.last.copy(this.muzzle).addScaledVector(trail.ahead, CLEAR_VIEW);
+        if (isOurs) trail.last.addScaledVector(trail.ahead, CLEAR_VIEW);
       }),
       eventBus.on<{
         position: MapPosition;
@@ -368,7 +379,7 @@ export class CombatEffects {
     this.aimAt(_to, targetPos, event.targetUnitType, event.targetIsFlying);
     _direction.subVectors(_to, _from).normalize();
     // Shots leave from the muzzle, not from the middle of the unit
-    if (!this.leaveTurret(attackerEntityId, attackerPos)) {
+    if (!this.leaveWeapon(attackerEntityId, attackerPos, attackerId)) {
       _from.addScaledVector(_direction, getModelRadius(attackerId) * 0.7);
     }
 
@@ -405,6 +416,9 @@ export class CombatEffects {
       this.particles.emit('spark', _from, 2, { direction: _direction, spread: 0.3, scale: 0.7 });
       this.lights.flash(_from, 0xffb060, 30, 6, 0.09);
       if (isRay) this.shootInstantly(event.damageType);
+    }
+    if (attackerEntityId !== undefined && MUZZLES[attackerId]?.isPair) {
+      this.sides.set(attackerEntityId, -(this.sides.get(attackerEntityId) ?? 1));
     }
     if (attackerEntityId !== undefined && targetId !== undefined) {
       this.trackFocus(attackerEntityId, targetId, targetPos, _to.y);
@@ -504,44 +518,50 @@ export class CombatEffects {
     this.particles.emit('trail', _from, 1, { direction: UP, spread: 0.4, scale: 0.35 });
   }
 
-  /** Moves the start of a shot to the end of the barrel. Tells whether there is a turret. */
-  private leaveTurret(entityId: number | undefined, { x, y }: MapPoint): boolean {
+  /**
+   * Moves the start of a shot to the end of the weapon. `_to` has to be known. Tells whether
+   * there is a weapon to see.
+   */
+  private leaveWeapon(
+    entityId: number | undefined,
+    { x, y }: MapPoint,
+    modelId?: string,
+    side = this.sides.get(entityId ?? -1) ?? 1
+  ): boolean {
     const entity = entityId === undefined ? undefined : this.world?.getEntity(entityId);
-    const [unit, transform] = [entity?.get<Unit>('Unit'), entity?.get<Transform>('Transform')];
-    if (!unit || !transform) return false;
-    const { id, modelId } = getUnitLook(unit);
-    // On legs it is of another size, and somewhere else
-    if (id !== modelId) return false;
-    const gun = Math.atan2(-_direction.z, _direction.x);
-    const muzzle = getTurretMuzzle(modelId, transform.rotation, gun);
+    const unit = entity?.get<Unit>('Unit');
+    const id = entity?.get<Building>('Building')?.buildingId ?? modelId;
+    const look: UnitLook | null = unit ? getUnitLook(unit) : id ? usual(id) : null;
+    if (!look) return false;
+    const gun = Math.atan2(y - _to.z, _to.x - x);
+    // Buildings only ever turn their turrets
+    const hull = unit ? (entity?.get<Transform>('Transform')?.rotation ?? gun) : gun;
+    const muzzle = getMuzzle(look, hull, gun, side);
     if (!muzzle) return false;
-    const base = this.getHeightAt(x, y) + (MODELS[modelId].hover ?? 0);
-    _from.set(x + muzzle.x, base + muzzle.y, y + muzzle.z);
+    const isFlying = unit?.isFlying ?? MODELS[look.modelId].altitude !== undefined;
+    const lift = isFlying ? getAltitude(look.modelId) : (MODELS[look.modelId].hover ?? 0);
+    // Whoever is closer than the end of the barrel is hit from the middle after all
+    const reach = Math.hypot(muzzle.x, muzzle.z);
+    const share = Math.min(1, (Math.hypot(_to.x - x, _to.z - y) * 0.7) / Math.max(0.01, reach));
+    const ground = this.getHeightAt(x, y);
+    _from.set(x + muzzle.x * share, ground + lift + muzzle.y, y + muzzle.z * share);
     _direction.subVectors(_to, _from).normalize();
     return true;
   }
 
-  /** Big guns that sit somewhere else than in the middle. Tells whether there are any. */
-  private fireGuns(entityId: number | undefined, { x, y }: { x: number; y: number }): boolean {
+  /** Big guns that fire together. Tells whether there are any. */
+  private fireGuns(entityId: number | undefined, at: MapPoint): boolean {
     const unit =
       entityId === undefined ? undefined : this.world?.getEntity(entityId)?.get<Unit>('Unit');
-    const muzzles = unit && getUnitLook(unit).muzzles;
-    if (!muzzles) return false;
-    const { ahead, up, aside } = muzzles;
-    const length = Math.hypot(_direction.x, _direction.z) || 1;
-    const [dx, dy] = [_direction.x / length, _direction.z / length];
-    for (const side of [-aside, aside]) {
-      _muzzle.set(
-        x + dx * ahead - dy * side,
-        this.getHeightAt(x, y) + up,
-        y + dy * ahead + dx * side
-      );
-      this.particles.emit('flash', _muzzle, 2, { scale: 1.9 });
-      this.particles.emit('fire', _muzzle, 6, { direction: _direction, spread: 0.2, scale: 0.7 });
-      this.particles.emit('trail', _muzzle, 5, { direction: _direction, spread: 0.4, scale: 1.6 });
-      this.particles.emit('spark', _muzzle, 6, { direction: _direction, spread: 0.3 });
+    if (!unit || !MUZZLES[getUnitLook(unit).modelId]?.isSalvo) return false;
+    for (const side of [-1, 1]) {
+      this.leaveWeapon(entityId, at, undefined, side);
+      this.particles.emit('flash', _from, 2, { scale: 1.9 });
+      this.particles.emit('fire', _from, 6, { direction: _direction, spread: 0.2, scale: 0.7 });
+      this.particles.emit('trail', _from, 5, { direction: _direction, spread: 0.4, scale: 1.6 });
+      this.particles.emit('spark', _from, 6, { direction: _direction, spread: 0.3 });
     }
-    this.lights.flash(_muzzle, 0xffb060, 160, 12, 0.16);
+    this.lights.flash(_from, 0xffb060, 160, 12, 0.16);
     return true;
   }
 
@@ -575,7 +595,13 @@ export class CombatEffects {
     }
     const style = TRAILS[trailType];
     if (style) {
-      this.trails.set(entityId, { style, last: _from.clone(), offset: new THREE.Vector3() });
+      this.trails.set(entityId, {
+        style,
+        last: _from.clone(),
+        offset: new THREE.Vector3(),
+        start: _from.clone(),
+        distance: 0,
+      });
     } else {
       this.particles.emitTracer(_from, _to, BULLET_SPEED, BULLET_COLOR);
     }
@@ -617,6 +643,7 @@ export class CombatEffects {
   private forgetTarget(targetId: number): void {
     this.attackers.delete(targetId);
     this.focusMarks.delete(targetId);
+    this.sides.delete(targetId);
   }
 
   public update(deltaSeconds: number): void {
@@ -627,11 +654,11 @@ export class CombatEffects {
         this.trails.delete(entityId);
         continue;
       }
-      const { style, last, offset } = trail;
-      if (offset.lengthSq() > 0) {
-        offset.multiplyScalar(Math.exp(-deltaSeconds / JOIN_SECONDS));
-      }
-      _to.set(position.x, position.z, position.y).add(offset);
+      const { style, last, offset, start, distance } = trail;
+      _to.set(position.x, position.z, position.y);
+      // Straight from the weapon to the target, instead of close to the ground all the way
+      const left = distance > 0 ? Math.max(0, 1 - _to.distanceTo(start) / distance) : 0;
+      _to.addScaledVector(offset, left);
       if (trail.ahead) {
         if (_direction.subVectors(_to, last).dot(trail.ahead) < 0) continue;
         trail.ahead = undefined;
@@ -658,5 +685,6 @@ export class CombatEffects {
     this.trails.clear();
     this.attackers.clear();
     this.focusMarks.clear();
+    this.sides.clear();
   }
 }

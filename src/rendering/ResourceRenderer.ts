@@ -102,9 +102,7 @@ export class ResourceRenderer {
     const { resourceType } = resource;
     const height = this.terrain.getHeightAt(x, y);
     this.addLamp(id, resourceType, x, height, y);
-    // An extractor covers its geyser completely
-    const isCovered = resourceType === 'plasma' && resource.hasExtractor();
-    if (isCovered || !this.culler.isVisible(resourceType, x, height, y)) return;
+    if (!this.culler.isVisible(resourceType, x, height, y)) return;
 
     const isPatch = resourceType === 'minerals';
     const size = isPatch ? 0.55 + resource.getPercentRemaining() * 0.45 : 1;

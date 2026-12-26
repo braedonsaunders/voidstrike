@@ -45,6 +45,7 @@ describe('TargetAcquisition', () => {
         y: 0,
         range: 10,
         attackerPlayerId: 'p1',
+        attackerTeamId: 0,
         canAttackAir: false,
         canAttackGround: false,
         canAttackNaval: true,
@@ -60,6 +61,7 @@ describe('TargetAcquisition', () => {
         y: 0,
         range: 10,
         attackerPlayerId: 'p1',
+        attackerTeamId: 0,
         canAttackAir: true,
         canAttackGround: true,
       };
@@ -74,6 +76,7 @@ describe('TargetAcquisition', () => {
         y: 0,
         range: 8,
         attackerPlayerId: 'p1',
+        attackerTeamId: 0,
         canAttackAir: false,
         canAttackGround: false,
         canAttackNaval: true,

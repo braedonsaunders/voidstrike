@@ -345,6 +345,7 @@ export function useWebGPURenderer({
               scene: THREE.Scene;
               camera: RTSCamera;
               environment: EnvironmentManager;
+              entities: EntityRenderer | null;
               pilot: PilotController | null;
               readout: typeof pilotReadout;
             };
@@ -356,6 +357,7 @@ export function useWebGPURenderer({
             scene,
             camera,
             environment,
+            entities: entityRendererRef.current,
             pilot: pilotRef.current,
             readout: pilotReadout,
           },

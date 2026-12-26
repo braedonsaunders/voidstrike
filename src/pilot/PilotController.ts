@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { getUnitLook } from '@/data/looks';
-import { getModelRadius, getModelSize, getTurretMuzzle, MODELS } from '@/data/models';
+import { getModelRadius, getModelSize, MODELS } from '@/data/models';
+import { getMuzzle } from '@/data/muzzles';
 import {
   FIRING_SECONDS,
   FIRING_SPEED,
@@ -220,6 +221,8 @@ export class PilotController implements CameraDriver {
   private lastSentAt = -Infinity;
   private steeringSince = 0;
   private lastShotAt = -Infinity;
+  /** Which of two weapons shoots: 1 is on the right. */
+  private side = 1;
   private statusAt = -Infinity;
   private statusKey = '';
   /** What is left of the difference between where it was steered to and where it is seen. */
@@ -1126,22 +1129,27 @@ export class PilotController implements CameraDriver {
     const held = this.hands.getMuzzle(this.camera.camera, new THREE.Vector3());
     if (held) return held;
     const { position, quaternion } = this.pose;
-    const { id, modelId } = getUnitLook(unit);
-    const lift = unit.isFlying ? 0 : (MODELS[unit.unitId]?.hover ?? 0);
-    const turret = id === modelId && getTurretMuzzle(modelId, body.hull, this.gun);
-    if (turret) {
-      return new THREE.Vector3(body.x, this.height + lift, body.y).add(turret);
-    }
-    const size = getModelSize(modelId);
+    const look = getUnitLook(unit);
+    const size = getModelSize(look.modelId);
     const isSmall = Math.max(size.length, size.width) < 2 && !unit.isFlying;
     if (isSmall && !body.isFromOutside) {
       return new THREE.Vector3(0.2, -0.17, -0.95).applyQuaternion(quaternion).add(position);
     }
+    const lift = unit.isFlying ? 0 : (MODELS[unit.unitId]?.hover ?? 0);
+    const pitch = body.isTilting ? pilotBody.pitch : 0;
     const shift = getTiltShift();
-    return new THREE.Vector3(size.length * 0.46, size.height * 0.62, 0)
-      .applyAxisAngle(Z_AXIS, body.isTilting ? pilotBody.pitch : 0)
-      .add(new THREE.Vector3(shift.ahead, shift.up, 0))
+    const hull = body.view.isVehicle ? body.hull : this.gun;
+    this.side *= -1;
+    const muzzle = getMuzzle({ ...look, pitch: look.pitch + pitch }, hull, this.gun, this.side);
+    // Without a weapon to see, it comes out of the front
+    const place = muzzle
+      ? new THREE.Vector3().copy(muzzle)
+      : new THREE.Vector3(size.length * 0.46, size.height * 0.62, 0)
+          .applyAxisAngle(Z_AXIS, pitch)
+          .applyAxisAngle(Y_AXIS, this.gun);
+    return new THREE.Vector3(shift.ahead, shift.up, 0)
       .applyAxisAngle(Y_AXIS, this.gun)
+      .add(place)
       .add(new THREE.Vector3(body.x, this.height + lift, body.y));
   }
 

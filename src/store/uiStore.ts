@@ -751,7 +751,6 @@ export const isAnyMenuOpen = (state: UIState): boolean => {
   return (
     state.showOptionsMenu ||
     state.showOverlayMenu ||
-    state.showPlayerStatus ||
     state.showGraphicsOptions ||
     state.showSoundOptions ||
     state.showPerformancePanel ||

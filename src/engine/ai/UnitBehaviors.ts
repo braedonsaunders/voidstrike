@@ -34,7 +34,7 @@ import { Unit } from '../components/Unit';
 import { Health } from '../components/Health';
 import { Selectable } from '../components/Selectable';
 import { Building } from '../components/Building';
-import { findBestTarget as findBestTargetShared } from '../combat/TargetAcquisition';
+import { areEnemies, findBestTarget as findBestTargetShared } from '../combat/TargetAcquisition';
 import { canGetInRange } from '../combat/reach';
 import { getCombatRadius } from '@/data/unitDimensions';
 import { deterministicDistance as distance } from '@/utils/DeterministicMath';
@@ -93,7 +93,7 @@ function getNearestEnemy(
     const enemyUnit = enemy.get<Unit>('Unit');
 
     if (!enemySelectable || !enemyHealth || !enemyTransform || !enemyUnit) continue;
-    if (enemySelectable.playerId === selectable.playerId) continue;
+    if (!areEnemies(selectable, enemySelectable)) continue;
     if (enemyHealth.isDead()) continue;
 
     const dist = distance(transform.x, transform.y, enemyTransform.x, enemyTransform.y);
@@ -138,7 +138,7 @@ function calculateThreatScore(ctx: BehaviorContext): number {
     const enemyUnit = enemy.get<Unit>('Unit');
 
     if (!enemySelectable || !enemyHealth || !enemyTransform || !enemyUnit) continue;
-    if (enemySelectable.playerId === selectable.playerId) continue;
+    if (!areEnemies(selectable, enemySelectable)) continue;
     if (enemyHealth.isDead()) continue;
 
     const dist = distance(transform.x, transform.y, enemyTransform.x, enemyTransform.y);
@@ -172,6 +172,7 @@ function findBestTarget(ctx: BehaviorContext): number | null {
     range: unit.sightRange,
     canGetInRange: (target, radius) => canGetInRange(ctx.game, unit, target, radius),
     attackerPlayerId: selectable.playerId,
+    attackerTeamId: selectable.teamId,
     attackRange: unit.attackRange,
     canAttackAir: unit.canAttackAir,
     canAttackGround: unit.canAttackGround,
@@ -274,7 +275,7 @@ export function hasMeleeThreatClose(ctx: BehaviorContext): boolean {
     const enemyUnit = enemy.get<Unit>('Unit');
 
     if (!enemySelectable || !enemyHealth || !enemyUnit) continue;
-    if (enemySelectable.playerId === selectable.playerId) continue;
+    if (!areEnemies(selectable, enemySelectable)) continue;
     if (enemyHealth.isDead()) continue;
 
     // Check if enemy is melee
@@ -395,7 +396,7 @@ export const kiteFromMelee = action('KiteFromMelee', (ctx) => {
     const enemyUnit = enemy.get<Unit>('Unit');
 
     if (!enemySelectable || !enemyHealth || !enemyTransform || !enemyUnit) continue;
-    if (enemySelectable.playerId === selectable.playerId) continue;
+    if (!areEnemies(selectable, enemySelectable)) continue;
     if (enemyHealth.isDead()) continue;
 
     if (enemyUnit.attackRange < 3) {
