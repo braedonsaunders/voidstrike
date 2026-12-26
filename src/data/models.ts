@@ -65,9 +65,16 @@ export interface Machine {
     barrelFrom: number;
     /** The model has its barrel at the back. */
     facesBack?: boolean;
+    /** Where shots leave it, in meters: how far from the pivot, and above the ground. */
+    muzzle?: { reach: number; up: number };
   };
-  /** Keeps turning, like a radar dish. */
-  spin?: { above: number; pivot: readonly [x: number, z: number]; turnsPerSecond: number };
+  /** Keeps turning, like a radar dish. Masts further from the pivot than `reach` stand still. */
+  spin?: {
+    above: number;
+    pivot: readonly [x: number, z: number];
+    reach: number;
+    turnsPerSecond: number;
+  };
   wheels?: { axles: readonly number[]; height: number; radius: number; inner: number };
 }
 
@@ -122,44 +129,58 @@ export const MODELS: Record<string, ModelSpec> = {
   scorcher: {
     kind: 'units',
     machine: {
-      turret: { above: 0.87, pivot: [-0.35, 0.03], barrelFrom: 0.1 },
-      wheels: { axles: [-0.71, 0.67], height: 0.36, radius: 0.38, inner: 0.36 },
+      turret: {
+        above: 0.782,
+        pivot: [-0.515, 0],
+        barrelFrom: 0.1,
+        muzzle: { reach: 0.56, up: 1.42 },
+      },
+      wheels: { axles: [-0.725, 0.655], height: 0.36, radius: 0.38, inner: 0.405 },
     },
     trails: [{ type: 'dust', points: both(-0.4, 0.03, 0.35), perSecond: 12, scale: 0.9 }],
   },
   devastator: {
     kind: 'units',
-    machine: { turret: { above: 0.655, pivot: [-0.62, 0.05], barrelFrom: 1 } },
+    machine: {
+      turret: { above: 0.499, pivot: [-0.42, 0], barrelFrom: 0.72, muzzle: { reach: 2, up: 1.3 } },
+    },
     trails: [
       { type: 'dust', points: both(-0.42, 0.03, 0.36), perSecond: 9, scale: 1.2 },
-      { type: 'exhaust', points: [[-0.48, 0.45, 0]], perSecond: 5, scale: 0.6 },
+      { type: 'exhaust', points: both(-0.5, 0.32, 0.17), perSecond: 3, scale: 0.5 },
     ],
   },
   devastator_siege: {
     kind: 'units',
-    machine: { turret: { above: 0.5, pivot: [-0.62, 0.05], barrelFrom: 1 } },
+    machine: {
+      turret: {
+        above: 0.499,
+        pivot: [-0.56, 0],
+        barrelFrom: 0.72,
+        muzzle: { reach: 2.28, up: 1.42 },
+      },
+    },
   },
   kraken: { kind: 'units', hover: -0.32, trails: wake(1.2) },
-  valkyrie: { kind: 'units', altitude: 4, trails: jet(both(-0.46, 0.5, 0.12), 0.7) },
+  valkyrie: { kind: 'units', altitude: 4, trails: jet(both(-0.48, 0.28, 0.073), 0.7) },
   lifter: {
     kind: 'units',
     altitude: 3,
     trails: [
       {
         type: 'thruster',
-        points: [...both(0.22, 0.25, 0.42), ...both(-0.28, 0.25, 0.42)],
+        points: [...both(-0.08, 0.36, 0.29), ...both(-0.43, 0.37, 0.22)],
         perSecond: 22,
         scale: 0.7,
         isConstant: true,
       },
     ],
   },
-  specter: { kind: 'units', altitude: 4, trails: jet(both(-0.46, 0.5, 0.1), 0.7) },
+  specter: { kind: 'units', altitude: 4, trails: jet(both(-0.48, 0.33, 0.113), 0.7) },
   overseer: { kind: 'units', altitude: 3, pulse: { amount: 0.4, speed: 0.6 } },
   dreadnought: {
     kind: 'units',
     altitude: 5,
-    trails: jet([...both(-0.48, 0.45, 0.28), ...both(-0.48, 0.45, 0.1)], 1),
+    trails: jet([...both(-0.49, 0.3, 0.256), ...both(-0.49, 0.3, 0.107)], 1),
   },
   mariner: { kind: 'units', hover: -0.2, trails: wake(0.8) },
   stingray: { kind: 'units', hover: -0.22, trails: wake(1) },
@@ -168,13 +189,16 @@ export const MODELS: Record<string, ModelSpec> = {
     hover: -0.38,
     trails: [
       ...wake(1.2),
-      { type: 'exhaust', points: [[-0.1, 0.95, 0]], perSecond: 3, scale: 0.8 },
+      { type: 'exhaust', points: [[-0.19, 0.5, 0]], perSecond: 3, scale: 0.8 },
     ],
   },
   leviathan: {
     kind: 'units',
     hover: -0.55,
-    trails: [...wake(1.7), { type: 'exhaust', points: [[-0.1, 0.9, 0]], perSecond: 4, scale: 1.2 }],
+    trails: [
+      ...wake(1.7),
+      { type: 'exhaust', points: [[-0.23, 0.55, 0]], perSecond: 4, scale: 1.2 },
+    ],
   },
   hunter: {
     kind: 'units',
@@ -307,17 +331,17 @@ export const MODELS: Record<string, ModelSpec> = {
 
   headquarters: {
     kind: 'buildings',
-    machine: { spin: { above: 0.72, pivot: [-1.55, -0.6], turnsPerSecond: 0.12 } },
+    machine: { spin: { above: 0.86, pivot: [-1.62, 0], reach: 0.47, turnsPerSecond: 0.12 } },
   },
   orbital_station: {
     kind: 'buildings',
     pulse: { amount: 0.35, speed: 0.4 },
-    machine: { spin: { above: 0.6, pivot: [-0.17, 0.16], turnsPerSecond: 0.08 } },
+    machine: { spin: { above: 0.558, pivot: [0, 0], reach: 1.05, turnsPerSecond: 0.08 } },
   },
   bastion: {
     kind: 'buildings',
     machine: {
-      turret: { above: 0.64, pivot: [-0.17, 0.07], barrelFrom: 0.7, facesBack: true },
+      turret: { above: 0.67, pivot: [0, 0], barrelFrom: 0.6, facesBack: true },
     },
   },
   supply_cache: { kind: 'buildings' },
@@ -333,20 +357,20 @@ export const MODELS: Record<string, ModelSpec> = {
     kind: 'buildings',
     glow: 5,
     pulse: { amount: 0.4, speed: 0.5 },
-    lamp: { color: 0xffa040, intensity: 60, distance: 12, at: 0.6 },
+    lamp: { color: 0xffa040, intensity: 60, distance: 12, at: 0.48 },
   },
   ops_center: {
     kind: 'buildings',
     pulse: { amount: 0.3, speed: 0.4 },
-    machine: { spin: { above: 0.56, pivot: [-0.04, 0.07], turnsPerSecond: 0.1 } },
+    machine: { spin: { above: 0.553, pivot: [0, 0], reach: 0.6, turnsPerSecond: 0.1 } },
   },
   radar_array: {
     kind: 'buildings',
-    machine: { spin: { above: 0.82, pivot: [0.08, -0.03], turnsPerSecond: 0.2 } },
+    machine: { spin: { above: 0.802, pivot: [0, 0], reach: 2, turnsPerSecond: 0.2 } },
   },
   defense_turret: {
     kind: 'buildings',
-    machine: { turret: { above: 0.3, pivot: [0, 0], barrelFrom: 0.3 } },
+    machine: { turret: { above: 0.2, pivot: [0, 0], barrelFrom: 1 } },
   },
   research_module: { kind: 'buildings' },
   production_module: { kind: 'buildings' },
@@ -356,7 +380,7 @@ export const MODELS: Record<string, ModelSpec> = {
   offshore_platform_armed: {
     kind: 'buildings',
     machine: {
-      turret: { above: 0.54, pivot: [0.05, 0.02], barrelFrom: 0.5, facesBack: true },
+      turret: { above: 0.642, pivot: [0, 0], barrelFrom: 0.5, facesBack: true },
     },
   },
 
@@ -468,6 +492,26 @@ export const RUN_FROM = 1.9;
 /** How fast the ground passes under the feet in each clip, in meters per second. */
 export function getClipSpeeds(id: string): { walk: number; run: number } {
   return (clipSpeeds as Record<string, { walk: number; run: number }>)[id] ?? { walk: 1.5, run: 3 };
+}
+
+/**
+ * Where shots leave the turret of a model that stands at the origin, or null if they leave
+ * somewhere else. The angles are like `Transform.rotation`, and `z` is the y of the map.
+ */
+export function getTurretMuzzle(
+  modelId: string,
+  hull: number,
+  gun: number
+): { x: number; y: number; z: number } | null {
+  const turret = MODELS[modelId]?.machine?.turret;
+  if (!turret?.muzzle) return null;
+  const [ahead, aside] = turret.pivot;
+  const { reach, up } = turret.muzzle;
+  return {
+    x: ahead * Math.cos(hull) + aside * Math.sin(hull) + reach * Math.cos(gun),
+    y: up,
+    z: aside * Math.cos(hull) - ahead * Math.sin(hull) - reach * Math.sin(gun),
+  };
 }
 
 /** Half of the longer side, seen from above. */

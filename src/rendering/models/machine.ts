@@ -51,7 +51,8 @@ export function moveMachine(
     }
   }
   if (spin) {
-    const isPart = step(spin.above * height, y);
+    const away = vec2(x.sub(spin.pivot[0]), z.sub(spin.pivot[1])).length();
+    const isPart = step(spin.above * height, y).mul(step(away, spin.reach));
     moved = turn(moved, spin.pivot, time.mul(spin.turnsPerSecond * Math.PI * 2), isPart).toVar();
   }
   if (turret) {

@@ -30,9 +30,9 @@
     "height": 2.81
   },
   "arsenal": {
-    "length": 2.94,
-    "width": 1.85,
-    "height": 1.12
+    "length": 3.12,
+    "width": 1.92,
+    "height": 1.14
   },
   "attendant": {
     "length": 0.74,
@@ -40,9 +40,9 @@
     "height": 1.14
   },
   "bastion": {
-    "length": 4.86,
-    "width": 4.89,
-    "height": 3.29
+    "length": 4.78,
+    "width": 4.78,
+    "height": 3.16
   },
   "behemoth": {
     "length": 4.2,
@@ -75,9 +75,9 @@
     "height": 3.62
   },
   "corsair": {
-    "length": 4.75,
-    "width": 1.57,
-    "height": 2.93
+    "length": 4.85,
+    "width": 1.4,
+    "height": 2.89
   },
   "crystal_formation": {
     "length": 3.79,
@@ -90,19 +90,19 @@
     "height": 1.29
   },
   "defense_turret": {
-    "length": 1.94,
-    "width": 1.96,
-    "height": 2.03
+    "length": 2,
+    "width": 2,
+    "height": 1.71
   },
   "devastator": {
-    "length": 3.7,
-    "width": 2.49,
-    "height": 2.15
+    "length": 3.16,
+    "width": 2.39,
+    "height": 2.07
   },
   "dreadnought": {
-    "length": 7.48,
-    "width": 2.03,
-    "height": 2.49
+    "length": 7.43,
+    "width": 2.07,
+    "height": 2.72
   },
   "drifter": {
     "length": 2.1,
@@ -110,9 +110,9 @@
     "height": 2.1
   },
   "drydock": {
-    "length": 6.25,
-    "width": 4.89,
-    "height": 4.01
+    "length": 6.15,
+    "width": 5.38,
+    "height": 4.05
   },
   "evolution_den": {
     "length": 2.9,
@@ -120,9 +120,9 @@
     "height": 2.48
   },
   "extractor": {
-    "length": 1.96,
-    "width": 1.92,
-    "height": 2.03
+    "length": 2.06,
+    "width": 2.06,
+    "height": 2.17
   },
   "fabricator": {
     "length": 0.64,
@@ -131,8 +131,8 @@
   },
   "forge": {
     "length": 2.94,
-    "width": 2.69,
-    "height": 2.6
+    "width": 2.94,
+    "height": 2.59
   },
   "foundry": {
     "length": 2.59,
@@ -140,9 +140,9 @@
     "height": 2.67
   },
   "garrison": {
-    "length": 2.92,
-    "width": 2.88,
-    "height": 1.95
+    "length": 2.93,
+    "width": 2.85,
+    "height": 1.78
   },
   "gateway": {
     "length": 2.94,
@@ -170,14 +170,14 @@
     "height": 5.37
   },
   "hangar": {
-    "length": 2.94,
-    "width": 2.48,
-    "height": 1.4
+    "length": 2.75,
+    "width": 2.96,
+    "height": 2.12
   },
   "headquarters": {
-    "length": 4.9,
-    "width": 4.91,
-    "height": 3.67
+    "length": 4.98,
+    "width": 5.01,
+    "height": 3.91
   },
   "hive": {
     "length": 4.95,
@@ -185,24 +185,24 @@
     "height": 5.46
   },
   "hivelord": {
-    "length": 7.0,
+    "length": 7,
     "width": 7.07,
     "height": 6.31
   },
   "hunter": {
-    "length": 4.57,
-    "width": 1.32,
-    "height": 2.3
+    "length": 4.59,
+    "width": 1.75,
+    "height": 2.26
   },
   "infantry_bay": {
-    "length": 2.93,
-    "width": 2.33,
-    "height": 1.59
+    "length": 2.78,
+    "width": 3,
+    "height": 2
   },
   "kraken": {
-    "length": 4.23,
-    "width": 2.16,
-    "height": 1.28
+    "length": 3.84,
+    "width": 2.1,
+    "height": 1.22
   },
   "lancer": {
     "length": 3.11,
@@ -210,19 +210,19 @@
     "height": 0.63
   },
   "leviathan": {
-    "length": 7.35,
-    "width": 3.02,
-    "height": 3.82
+    "length": 7.26,
+    "width": 2.56,
+    "height": 3.64
   },
   "lifter": {
-    "length": 3.79,
-    "width": 3.65,
-    "height": 1.27
+    "length": 3.31,
+    "width": 3.68,
+    "height": 1.18
   },
   "mariner": {
-    "length": 2.58,
-    "width": 1.31,
-    "height": 1.09
+    "length": 2.68,
+    "width": 1.34,
+    "height": 1.05
   },
   "matriarch": {
     "length": 2.4,
@@ -245,14 +245,14 @@
     "height": 3.02
   },
   "offshore_platform": {
-    "length": 2.93,
-    "width": 2.91,
-    "height": 3.06
+    "length": 3,
+    "width": 3,
+    "height": 2.93
   },
   "offshore_platform_armed": {
-    "length": 2.93,
-    "width": 2.83,
-    "height": 2.18
+    "length": 3,
+    "width": 3,
+    "height": 1.88
   },
   "operative": {
     "length": 1.24,
@@ -260,19 +260,19 @@
     "height": 1.3
   },
   "ops_center": {
-    "length": 2.93,
+    "length": 2.67,
     "width": 2.92,
-    "height": 1.47
+    "height": 1.75
   },
   "orbital_station": {
-    "length": 4.87,
-    "width": 4.9,
-    "height": 6.4
+    "length": 5.16,
+    "width": 5.16,
+    "height": 5.7
   },
   "overseer": {
-    "length": 1.66,
-    "width": 2.05,
-    "height": 0.89
+    "length": 1.65,
+    "width": 2.02,
+    "height": 0.8
   },
   "plasma": {
     "length": 2.93,
@@ -280,19 +280,19 @@
     "height": 0.97
   },
   "power_core": {
-    "length": 2.94,
-    "width": 2.92,
-    "height": 2.17
+    "length": 2.91,
+    "width": 2.91,
+    "height": 2.39
   },
   "production_module": {
-    "length": 1.97,
-    "width": 1.12,
-    "height": 1.33
+    "length": 1.94,
+    "width": 1.1,
+    "height": 1.35
   },
   "radar_array": {
-    "length": 1.96,
-    "width": 1.92,
-    "height": 4.07
+    "length": 2.04,
+    "width": 2.04,
+    "height": 4.23
   },
   "ravager": {
     "length": 2.89,
@@ -305,9 +305,9 @@
     "height": 2.99
   },
   "research_module": {
-    "length": 1.9,
-    "width": 1.91,
-    "height": 2.65
+    "length": 1.89,
+    "width": 1.89,
+    "height": 2.51
   },
   "ripper": {
     "length": 1.76,
@@ -340,8 +340,8 @@
     "height": 4.83
   },
   "scorcher": {
-    "length": 2.29,
-    "width": 1.35,
+    "length": 2.33,
+    "width": 1.4,
     "height": 1.58
   },
   "sentinel": {
@@ -375,9 +375,9 @@
     "height": 2.47
   },
   "specter": {
-    "length": 3.4,
-    "width": 3.6,
-    "height": 0.67
+    "length": 3.43,
+    "width": 3.55,
+    "height": 0.82
   },
   "spitter": {
     "length": 2.19,
@@ -400,19 +400,19 @@
     "height": 3.85
   },
   "stingray": {
-    "length": 3.78,
-    "width": 1.46,
-    "height": 1.46
+    "length": 3.85,
+    "width": 1.35,
+    "height": 1.24
   },
   "supply_cache": {
-    "length": 1.96,
-    "width": 1.94,
+    "length": 2.04,
+    "width": 2.04,
     "height": 0.45
   },
   "tech_center": {
-    "length": 2.94,
-    "width": 2.9,
-    "height": 2.1
+    "length": 2.86,
+    "width": 2.86,
+    "height": 2.12
   },
   "tendril": {
     "length": 1.31,
@@ -432,7 +432,7 @@
   "tree_broadleaf": {
     "length": 9.19,
     "width": 9.04,
-    "height": 9.0
+    "height": 9
   },
   "tree_dead": {
     "length": 8.17,
@@ -452,7 +452,7 @@
   "tree_pine_tall": {
     "length": 6.86,
     "width": 6.59,
-    "height": 12.0
+    "height": 12
   },
   "trooper": {
     "length": 0.91,
@@ -460,9 +460,9 @@
     "height": 1.3
   },
   "valkyrie": {
-    "length": 3.39,
-    "width": 3.22,
-    "height": 0.77
+    "length": 3.76,
+    "width": 3.2,
+    "height": 0.83
   },
   "vanguard": {
     "length": 0.99,
@@ -470,14 +470,14 @@
     "height": 1.35
   },
   "wall_gate": {
-    "length": 0.99,
-    "width": 1.0,
+    "length": 1,
+    "width": 1,
     "height": 2.6
   },
   "wall_segment": {
-    "length": 1.05,
-    "width": 1.06,
-    "height": 2.0
+    "length": 1.06,
+    "width": 1.05,
+    "height": 2
   },
   "warren": {
     "length": 1.81,
@@ -515,7 +515,7 @@
     "height": 1.49
   },
   "razorfin": {
-    "length": 5.0,
+    "length": 5,
     "width": 2.75,
     "height": 2.59
   },
@@ -525,12 +525,12 @@
     "height": 3.5
   },
   "spawnreef": {
-    "length": 6.0,
+    "length": 6,
     "width": 5.88,
     "height": 4.79
   },
   "eclipse": {
-    "length": 4.0,
+    "length": 4,
     "width": 3.31,
     "height": 2.37
   },
@@ -540,9 +540,9 @@
     "height": 4.76
   },
   "devastator_siege": {
-    "length": 3.9,
-    "width": 2.6,
-    "height": 2.28
+    "length": 3.44,
+    "width": 4.35,
+    "height": 2.07
   },
   "colossus_payload": {
     "length": 1.81,

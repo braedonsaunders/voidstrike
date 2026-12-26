@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { getUnitLook } from '@/data/looks';
-import { getAltitude, getModelRadius, getModelSize } from '@/data/models';
+import { getAltitude, getModelRadius, getModelSize, getTurretMuzzle } from '@/data/models';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getProjectileType, isInstantProjectile } from '@/data/projectiles';
+import type { Transform } from '@/engine/components/Transform';
 import type { Unit } from '@/engine/components/Unit';
 import type { EventBus } from '@/engine/core/EventBus';
 import type { IWorldProvider } from '@/engine/ecs/IWorldProvider';
@@ -367,7 +368,9 @@ export class CombatEffects {
     this.aimAt(_to, targetPos, event.targetUnitType, event.targetIsFlying);
     _direction.subVectors(_to, _from).normalize();
     // Shots leave from the muzzle, not from the middle of the unit
-    _from.addScaledVector(_direction, getModelRadius(attackerId) * 0.7);
+    if (!this.leaveTurret(attackerEntityId, attackerPos)) {
+      _from.addScaledVector(_direction, getModelRadius(attackerId) * 0.7);
+    }
 
     const { faction, isWorker, projectileType } = UNIT_DEFINITIONS[attackerId] ?? {};
     const nature = getNature(faction ?? event.attackerFaction);
@@ -499,6 +502,22 @@ export class CombatEffects {
       spread: 0.16,
     });
     this.particles.emit('trail', _from, 1, { direction: UP, spread: 0.4, scale: 0.35 });
+  }
+
+  /** Moves the start of a shot to the end of the barrel. Tells whether there is a turret. */
+  private leaveTurret(entityId: number | undefined, { x, y }: MapPoint): boolean {
+    const entity = entityId === undefined ? undefined : this.world?.getEntity(entityId);
+    const [unit, transform] = [entity?.get<Unit>('Unit'), entity?.get<Transform>('Transform')];
+    if (!unit || !transform) return false;
+    const { id, modelId } = getUnitLook(unit);
+    // On legs it is of another size, and somewhere else
+    if (id !== modelId) return false;
+    const gun = Math.atan2(-_direction.z, _direction.x);
+    const muzzle = getTurretMuzzle(modelId, transform.rotation, gun);
+    if (!muzzle) return false;
+    _from.set(x + muzzle.x, this.getHeightAt(x, y) + muzzle.y, y + muzzle.z);
+    _direction.subVectors(_to, _from).normalize();
+    return true;
   }
 
   /** Big guns that sit somewhere else than in the middle. Tells whether there are any. */

@@ -1,10 +1,41 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
-import { getAltitude, getModelRadius, getModelSize, MODELS, RUN_FROM } from '@/data/models';
+import {
+  getAltitude,
+  getModelRadius,
+  getModelSize,
+  getTurretMuzzle,
+  MODELS,
+  RUN_FROM,
+} from '@/data/models';
 import { getCollisionRadius, getCombatRadius } from '@/data/unitDimensions';
 import clipSpeeds from '@/data/clipSpeeds.json';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
+
+/** What a model file reaches from and to, in meters. All its nodes are at the top level. */
+function readBounds(path: string): { min: number[]; max: number[] } {
+  const file = readFileSync(path);
+  const { nodes, meshes, accessors } = JSON.parse(
+    file.toString('utf8', 20, 20 + file.readUInt32LE(12))
+  );
+  const [min, max] = [Array(3).fill(Infinity), Array(3).fill(-Infinity)];
+  for (const { mesh, scale = [1, 1, 1], translation = [0, 0, 0] } of nodes) {
+    if (mesh === undefined) continue;
+    const box = accessors[meshes[mesh].primitives[0].attributes.POSITION];
+    for (let i = 0; i < 3; i++) {
+      min[i] = Math.min(min[i], box.min[i] * scale[i] + translation[i]);
+      max[i] = Math.max(max[i], box.max[i] * scale[i] + translation[i]);
+    }
+  }
+  return { min, max };
+}
+
+const DOMINION_VEHICLES = Object.values(UNIT_DEFINITIONS)
+  .filter(({ id, faction, isBiological }) => {
+    return faction === 'dominion' && !isBiological && !(id in clipSpeeds);
+  })
+  .map(({ id }) => id);
 
 describe('models', () => {
   it('has one for every unit and building', () => {
@@ -58,6 +89,32 @@ describe('models', () => {
         expect(part.above, id).toBeLessThan(1);
       }
     }
+  });
+
+  it.each([...DOMINION_VEHICLES, 'devastator_siege'])('%s is the same on both sides', (id) => {
+    const { min, max } = readBounds(`public/models/units/${id}.glb`);
+    expect(max[2]).toBeCloseTo(-min[2], 2);
+    // Trails and seats are shares of the length, from the middle
+    expect(max[0]).toBeCloseTo(-min[0], 1);
+    expect(max[2] - min[2]).toBeCloseTo(getModelSize(id).width, 1);
+    expect(max[0] - min[0]).toBeCloseTo(getModelSize(id).length, 1);
+    expect(MODELS[id].machine?.turret?.pivot[1] ?? 0).toBe(0);
+  });
+
+  it('lets shots leave a turret at the end of its barrel, wherever the hull points', () => {
+    const [pivot] = MODELS.devastator.machine!.turret!.pivot;
+    const { reach, up } = MODELS.devastator.machine!.turret!.muzzle!;
+    const ahead = getTurretMuzzle('devastator', 0, 0)!;
+    expect(ahead).toEqual({ x: pivot + reach, y: up, z: expect.closeTo(0) });
+    // Right at the front end of the model
+    expect(ahead.x).toBeCloseTo(getModelSize('devastator').length / 2, 1);
+    // Rotations go against the y axis of the map
+    const aside = getTurretMuzzle('devastator', 0, Math.PI / 2)!;
+    expect(aside.x).toBeCloseTo(pivot);
+    expect(aside.z).toBeCloseTo(-reach);
+    const behind = getTurretMuzzle('devastator', Math.PI, 0)!;
+    expect(behind.x).toBeCloseTo(reach - pivot);
+    expect(getTurretMuzzle('trooper', 0, 0)).toBeNull();
   });
 
   it('never makes targets harder to hit than a soldier', () => {
