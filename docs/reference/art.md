@@ -60,6 +60,7 @@ Add `-linear` for the normals.
 | ------------------------------------ | ------------------------------------------------------------ | ------------------------- |
 | Concept pictures, key art, interface | FLUX.2 klein 4B                                              | Apache 2.0                |
 | Models, from the pictures            | Pixal3D, then finished in Blender                            | MIT                       |
+| Machines, buildings of the Dominion  | Built by a script in Blender, after the same pictures        | our own                   |
 | Skeletons                            | [SkinTokens](https://github.com/VAST-AI-Research/SkinTokens) | MIT                       |
 | Motion clips                         | [NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo)          | NVIDIA Open Model License |
 | Ground scans                         | [ambientCG](https://ambientcg.com)                           | CC0                       |
