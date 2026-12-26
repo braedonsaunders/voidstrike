@@ -8,6 +8,14 @@ export interface MusicTrack {
   url: string;
 }
 
+interface Bookmark {
+  track: MusicTrack;
+  seconds: number;
+}
+
+/** With less left of a track than this, there is no point in going back to it. In seconds. */
+const SHORTEST_REST = 25;
+
 /** On a button that turns music on and off. */
 export const MUSIC_BUTTON_ATTRIBUTE = 'data-music-button';
 
@@ -18,12 +26,12 @@ const GESTURES = ['pointerdown', 'pointerup', 'keydown', 'click'] as const;
  * MusicPlayer - Fully data-driven music playback system
  *
  * All configuration is loaded from public/audio/music.config.json:
- * - Music categories (menu, gameplay, etc.)
+ * - Music categories (menu, and calm and battle music of every race)
  * - Special tracks (victory, defeat, etc.)
  * - Playback settings (volume, crossfade, etc.)
  *
  * To add new music:
- * 1. Drop MP3 files in the appropriate folder (e.g., /public/audio/music/gameplay/)
+ * 1. Drop MP3 files in the appropriate folder (e.g., /public/audio/music/swarm/battle/)
  * 2. Add new categories by editing music.config.json
  * 3. No code changes required
  */
@@ -47,6 +55,10 @@ class MusicPlayerClass {
   private currentTrackName: string | null = null;
   private consecutiveFailures = 0;
   private audioElementsToIgnore: Set<HTMLAudioElement> = new Set();
+  private fadingInAudio: HTMLAudioElement | null = null;
+  private currentTrack: MusicTrack | null = null;
+  /** Where each category was left, to go on from there. */
+  private readonly bookmarks = new Map<string, Bookmark>();
 
   private crossfadeDuration = 1500;
   private crossfadeUpdateInterval = 100;
@@ -236,9 +248,39 @@ class MusicPlayerClass {
   }
 
   /**
+   * Fade over to another category, at once and even in the middle of another fade. Coming
+   * back to one that was left a moment ago goes on where it was.
+   */
+  public changeTo(category: string): void {
+    if (category === this.currentCategory || !audioConfig.getMusicCategory(category)) return;
+    if (this.blockedAudio) return;
+    if (this.fadingInAudio) {
+      const arriving = this.fadingInAudio;
+      this.cleanupCrossfade();
+      this.currentAudio = arriving;
+      this.isLoading = false;
+    }
+    if (this.currentCategory && this.currentTrack && this.currentAudio) {
+      const seconds = this.currentAudio.currentTime;
+      const isOver = this.currentAudio.duration - seconds < SHORTEST_REST;
+      if (isOver) this.bookmarks.delete(this.currentCategory);
+      else this.bookmarks.set(this.currentCategory, { track: this.currentTrack, seconds });
+    }
+    this.prepareCategoryQueue(category);
+    // Turned off: only remember what comes next
+    if (!this.isPlaying) {
+      this.currentAudio = null;
+      return;
+    }
+    const bookmark = this.bookmarks.get(category);
+    const track = bookmark?.track ?? this.getNextTrack();
+    if (track) void this.playTrack(track, bookmark?.seconds);
+  }
+
+  /**
    * Play a specific track
    */
-  private async playTrack(track: MusicTrack): Promise<void> {
+  private async playTrack(track: MusicTrack, seconds = 0): Promise<void> {
     if (this.isLoading) {
       debugAudio.log('Already loading a track, skipping');
       return;
@@ -255,7 +297,9 @@ class MusicPlayerClass {
     debugAudio.log(`Playing track: ${track.name}`);
     this.currentTrackName = track.name;
 
+    this.currentTrack = track;
     const audio = new Audio(track.url);
+    if (seconds > 0) audio.currentTime = seconds;
     audio.volume = this.muted ? 0 : this.volume;
     audio.loop = false;
 
@@ -326,9 +370,12 @@ class MusicPlayerClass {
 
     to.volume = 0;
     this.fadingOutAudio = from;
+    this.fadingInAudio = to;
 
     to.play()
       .then(() => {
+        // Something else was asked for in the meantime
+        if (this.fadingInAudio !== to) return;
         this.crossfadeInterval = setInterval(() => {
           const elapsed = Date.now() - startTime;
           const progress = Math.min(elapsed / fadeDuration, 1);
@@ -358,6 +405,7 @@ class MusicPlayerClass {
    * Clean up crossfade resources
    */
   private cleanupCrossfade(): void {
+    this.fadingInAudio = null;
     if (this.crossfadeInterval) {
       clearInterval(this.crossfadeInterval);
       this.crossfadeInterval = null;
@@ -543,6 +591,7 @@ class MusicPlayerClass {
     }
 
     this.currentCategory = null;
+    this.currentTrack = null;
     this.currentTrackName = url.split('/').pop() || 'one-shot';
     debugAudio.log(`Playing one-shot track: ${this.currentTrackName}`);
   }

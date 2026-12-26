@@ -9,6 +9,8 @@ let audios: FakeAudio[];
 class FakeAudio extends EventTarget {
   public volume = 1;
   public loop = false;
+  public currentTime = 0;
+  public duration = 150;
   public isPlaying = false;
 
   constructor(public src: string) {
@@ -124,5 +126,50 @@ describe('music that the browser blocks', () => {
     player.startOrResume();
     await settle();
     expect(audible()).toBe(1);
+  });
+});
+
+describe('music that changes with what happens', () => {
+  const WAIT_MS = 260;
+  const fade = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+  const current = (): FakeAudio => audios.filter(({ isPlaying }) => isPlaying).at(-1)!;
+
+  beforeEach(async () => {
+    isAllowed = true;
+    await gesture('click');
+    await player.play('swarm_calm');
+    await fade();
+  });
+
+  it('fades over to the battle, and goes on where it was afterwards', async () => {
+    const calm = current();
+    calm.currentTime = 61;
+    const { src } = calm;
+    player.changeTo('swarm_battle');
+    await fade();
+    expect(current().src).toContain('/swarm/battle/');
+    expect(audible()).toBe(1);
+    player.changeTo('swarm_calm');
+    await fade();
+    expect(current()).toMatchObject({ src, currentTime: 61 });
+  });
+
+  it('can change its mind in the middle of a fade', async () => {
+    player.changeTo('swarm_battle');
+    player.changeTo('dominion_battle');
+    player.changeTo('dominion_calm');
+    await fade();
+    expect(current().src).toContain('/dominion/calm/');
+    expect(audible()).toBe(1);
+  });
+
+  it('stays silent when music is off, and starts with the right kind', async () => {
+    player.pause();
+    player.changeTo('swarm_battle');
+    await fade();
+    expect(audible()).toBe(0);
+    player.startOrResume();
+    await fade();
+    expect(current().src).toContain('/swarm/battle/');
   });
 });

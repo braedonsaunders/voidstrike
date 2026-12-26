@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { MusicPlayer } from '@/audio/MusicPlayer';
+import { useConsoleRace } from './console/useConsoleRace';
 import type { PlayerStats } from '@/engine/systems/GameStateSystem';
 import { enableSpectatorMode, getPlayerColor, useGameSetupStore } from '@/store/gameSetupStore';
 import { useGameStore, type MatchResult } from '@/store/gameStore';
@@ -49,10 +50,13 @@ export function MatchResultDialog() {
   const playerSlots = useGameSetupStore((state) => state.playerSlots);
   const isEditorPreview = useGameSetupStore((state) => state.isEditorPreview);
 
+  const race = useConsoleRace();
   const outcome = result?.outcome;
   useEffect(() => {
-    if (outcome === 'victory' || outcome === 'defeat') MusicPlayer.playSpecialTrack(outcome);
-  }, [outcome]);
+    if (outcome === 'victory' || outcome === 'defeat') {
+      MusicPlayer.playSpecialTrack(`${outcome}_${race}`);
+    }
+  }, [outcome, race]);
 
   if (!result) return null;
 
@@ -61,7 +65,7 @@ export function MatchResultDialog() {
   const close = (): void => {
     if (result.isStillRunning) enableSpectatorMode();
     useGameStore.setState({ matchResult: null });
-    MusicPlayer.play('gameplay');
+    MusicPlayer.play(`${race}_calm`);
   };
   const goTo = (path: string): void => {
     window.location.href = path;

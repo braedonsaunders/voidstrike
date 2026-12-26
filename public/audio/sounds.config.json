@@ -431,11 +431,196 @@
         "race": "swarm",
         "volume": 0.8,
         "priority": "CRITICAL"
+      },
+      "announce_dominion_support_ready": {
+        "url": "/audio/announcer/dominion/support_ready.mp3",
+        "race": "dominion",
+        "volume": 0.8,
+        "priority": "CRITICAL"
+      },
+      "announce_dominion_support_called": {
+        "url": "/audio/announcer/dominion/support_called.mp3",
+        "race": "dominion",
+        "volume": 0.8,
+        "priority": "CRITICAL"
+      },
+      "announce_dominion_streak_2": {
+        "url": "/audio/announcer/dominion/streak_2.mp3",
+        "race": "dominion",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_dominion_streak_3": {
+        "url": "/audio/announcer/dominion/streak_3.mp3",
+        "race": "dominion",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_dominion_streak_4": {
+        "url": "/audio/announcer/dominion/streak_4.mp3",
+        "race": "dominion",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_dominion_streak_5": {
+        "url": "/audio/announcer/dominion/streak_5.mp3",
+        "race": "dominion",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_dominion_streak_6": {
+        "url": "/audio/announcer/dominion/streak_6.mp3",
+        "race": "dominion",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 15000
+      },
+      "announce_dominion_signal_lost": {
+        "url": "/audio/announcer/dominion/signal_lost.mp3",
+        "race": "dominion",
+        "volume": 0.8,
+        "priority": "CRITICAL"
+      },
+      "announce_dominion_taken_over": {
+        "url": "/audio/announcer/dominion/taken_over.mp3",
+        "race": "dominion",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 25000
+      },
+      "announce_synthesis_support_ready": {
+        "url": "/audio/announcer/synthesis/support_ready.mp3",
+        "race": "synthesis",
+        "volume": 0.8,
+        "priority": "CRITICAL"
+      },
+      "announce_synthesis_support_called": {
+        "url": "/audio/announcer/synthesis/support_called.mp3",
+        "race": "synthesis",
+        "volume": 0.8,
+        "priority": "CRITICAL"
+      },
+      "announce_synthesis_streak_2": {
+        "url": "/audio/announcer/synthesis/streak_2.mp3",
+        "race": "synthesis",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_synthesis_streak_3": {
+        "url": "/audio/announcer/synthesis/streak_3.mp3",
+        "race": "synthesis",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_synthesis_streak_4": {
+        "url": "/audio/announcer/synthesis/streak_4.mp3",
+        "race": "synthesis",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_synthesis_streak_5": {
+        "url": "/audio/announcer/synthesis/streak_5.mp3",
+        "race": "synthesis",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_synthesis_streak_6": {
+        "url": "/audio/announcer/synthesis/streak_6.mp3",
+        "race": "synthesis",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 15000
+      },
+      "announce_synthesis_signal_lost": {
+        "url": "/audio/announcer/synthesis/signal_lost.mp3",
+        "race": "synthesis",
+        "volume": 0.8,
+        "priority": "CRITICAL"
+      },
+      "announce_synthesis_taken_over": {
+        "url": "/audio/announcer/synthesis/taken_over.mp3",
+        "race": "synthesis",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 25000
+      },
+      "announce_swarm_support_ready": {
+        "url": "/audio/announcer/swarm/support_ready.mp3",
+        "race": "swarm",
+        "volume": 0.8,
+        "priority": "CRITICAL"
+      },
+      "announce_swarm_support_called": {
+        "url": "/audio/announcer/swarm/support_called.mp3",
+        "race": "swarm",
+        "volume": 0.8,
+        "priority": "CRITICAL"
+      },
+      "announce_swarm_streak_2": {
+        "url": "/audio/announcer/swarm/streak_2.mp3",
+        "race": "swarm",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_swarm_streak_3": {
+        "url": "/audio/announcer/swarm/streak_3.mp3",
+        "race": "swarm",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_swarm_streak_4": {
+        "url": "/audio/announcer/swarm/streak_4.mp3",
+        "race": "swarm",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_swarm_streak_5": {
+        "url": "/audio/announcer/swarm/streak_5.mp3",
+        "race": "swarm",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 4000
+      },
+      "announce_swarm_streak_6": {
+        "url": "/audio/announcer/swarm/streak_6.mp3",
+        "race": "swarm",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 15000
+      },
+      "announce_swarm_signal_lost": {
+        "url": "/audio/announcer/swarm/signal_lost.mp3",
+        "race": "swarm",
+        "volume": 0.8,
+        "priority": "CRITICAL"
+      },
+      "announce_swarm_taken_over": {
+        "url": "/audio/announcer/swarm/taken_over.mp3",
+        "race": "swarm",
+        "volume": 0.8,
+        "priority": "CRITICAL",
+        "cooldown": 25000
       }
     },
     "combat": {
       "attack_rifle": {
-        "url": "/audio/combat/rifle.mp3",
+        "url": [
+          "/audio/combat/rifle.mp3",
+          "/audio/combat/far/rifle1.mp3",
+          "/audio/combat/far/rifle2.mp3",
+          "/audio/combat/far/rifle3.mp3"
+        ],
         "volume": 0.5,
         "spatial": true,
         "maxInstances": 20,
@@ -446,7 +631,12 @@
         "pitch": 0.06
       },
       "attack_cannon": {
-        "url": "/audio/combat/cannon.mp3",
+        "url": [
+          "/audio/combat/cannon.mp3",
+          "/audio/combat/far/cannon1.mp3",
+          "/audio/combat/far/cannon2.mp3",
+          "/audio/combat/far/cannon3.mp3"
+        ],
         "volume": 0.6,
         "spatial": true,
         "maxInstances": 10,
@@ -457,7 +647,12 @@
         "pitch": 0.06
       },
       "attack_laser": {
-        "url": "/audio/combat/laser.mp3",
+        "url": [
+          "/audio/combat/laser.mp3",
+          "/audio/combat/far/laser1.mp3",
+          "/audio/combat/far/laser2.mp3",
+          "/audio/combat/far/laser3.mp3"
+        ],
         "volume": 0.5,
         "spatial": true,
         "maxInstances": 15,
@@ -468,7 +663,12 @@
         "pitch": 0.06
       },
       "attack_laser_battery": {
-        "url": "/audio/combat/laser_battery.mp3",
+        "url": [
+          "/audio/combat/laser_battery.mp3",
+          "/audio/combat/far/laser_battery1.mp3",
+          "/audio/combat/far/laser_battery2.mp3",
+          "/audio/combat/far/laser_battery3.mp3"
+        ],
         "volume": 0.6,
         "spatial": true,
         "maxInstances": 8,
@@ -479,7 +679,12 @@
         "pitch": 0.06
       },
       "attack_missile": {
-        "url": "/audio/combat/missile.mp3",
+        "url": [
+          "/audio/combat/missile.mp3",
+          "/audio/combat/far/missile1.mp3",
+          "/audio/combat/far/missile2.mp3",
+          "/audio/combat/far/missile3.mp3"
+        ],
         "volume": 0.6,
         "spatial": true,
         "maxInstances": 8,
@@ -492,7 +697,10 @@
       "attack_torpedo": {
         "url": [
           "/audio/combat/torpedo1.mp3",
-          "/audio/combat/torpedo2.mp3"
+          "/audio/combat/torpedo2.mp3",
+          "/audio/combat/far/torpedo1.mp3",
+          "/audio/combat/far/torpedo2.mp3",
+          "/audio/combat/far/torpedo3.mp3"
         ],
         "race": "dominion",
         "volume": 0.6,
@@ -505,7 +713,12 @@
         "clusterRadius": 10
       },
       "attack_flamethrower": {
-        "url": "/audio/combat/flamethrower.mp3",
+        "url": [
+          "/audio/combat/flamethrower.mp3",
+          "/audio/combat/far/flamethrower1.mp3",
+          "/audio/combat/far/flamethrower2.mp3",
+          "/audio/combat/far/flamethrower3.mp3"
+        ],
         "volume": 0.5,
         "spatial": true,
         "maxInstances": 6,
@@ -516,7 +729,12 @@
         "pitch": 0.06
       },
       "attack_gatling": {
-        "url": "/audio/combat/gatling_gun.mp3",
+        "url": [
+          "/audio/combat/gatling_gun.mp3",
+          "/audio/combat/far/gatling1.mp3",
+          "/audio/combat/far/gatling2.mp3",
+          "/audio/combat/far/gatling3.mp3"
+        ],
         "volume": 0.55,
         "spatial": true,
         "maxInstances": 8,
@@ -527,7 +745,12 @@
         "pitch": 0.06
       },
       "attack_grenade": {
-        "url": "/audio/combat/grenade_launcher.mp3",
+        "url": [
+          "/audio/combat/grenade_launcher.mp3",
+          "/audio/combat/far/grenade1.mp3",
+          "/audio/combat/far/grenade2.mp3",
+          "/audio/combat/far/grenade3.mp3"
+        ],
         "volume": 0.6,
         "spatial": true,
         "maxInstances": 8,
@@ -538,7 +761,12 @@
         "pitch": 0.06
       },
       "attack_sniper": {
-        "url": "/audio/combat/sniper.mp3",
+        "url": [
+          "/audio/combat/sniper.mp3",
+          "/audio/combat/far/sniper1.mp3",
+          "/audio/combat/far/sniper2.mp3",
+          "/audio/combat/far/sniper3.mp3"
+        ],
         "volume": 0.55,
         "spatial": true,
         "maxInstances": 6,
@@ -559,7 +787,14 @@
         "clusterRadius": 20
       },
       "hit_impact": {
-        "url": "/audio/combat/hit.mp3",
+        "url": [
+          "/audio/combat/hit.mp3",
+          "/audio/combat/more/hit_impact1.mp3",
+          "/audio/combat/more/hit_impact2.mp3",
+          "/audio/combat/more/hit_impact3.mp3",
+          "/audio/combat/more/hit_impact4.mp3",
+          "/audio/combat/more/hit_impact5.mp3"
+        ],
         "volume": 0.4,
         "spatial": true,
         "maxInstances": 25,
@@ -575,7 +810,12 @@
           "/audio/combat/ricochet1.mp3",
           "/audio/combat/ricochet2.mp3",
           "/audio/combat/ricochet3.mp3",
-          "/audio/combat/ricochet4.mp3"
+          "/audio/combat/ricochet4.mp3",
+          "/audio/combat/more/hit_armor1.mp3",
+          "/audio/combat/more/hit_armor2.mp3",
+          "/audio/combat/more/hit_armor3.mp3",
+          "/audio/combat/more/hit_armor4.mp3",
+          "/audio/combat/more/hit_armor5.mp3"
         ],
         "volume": 0.35,
         "spatial": true,
@@ -587,7 +827,13 @@
         "pitch": 0.08
       },
       "hit_shield": {
-        "url": "/audio/combat/hit_shield.mp3",
+        "url": [
+          "/audio/combat/hit_shield.mp3",
+          "/audio/combat/more/hit_shield1.mp3",
+          "/audio/combat/more/hit_shield2.mp3",
+          "/audio/combat/more/hit_shield3.mp3",
+          "/audio/combat/more/hit_shield4.mp3"
+        ],
         "volume": 0.4,
         "spatial": true,
         "maxInstances": 15,
@@ -599,7 +845,13 @@
         "pitch": 0.08
       },
       "hit_energy": {
-        "url": "/audio/combat/energy_impact.mp3",
+        "url": [
+          "/audio/combat/energy_impact.mp3",
+          "/audio/combat/more/hit_energy1.mp3",
+          "/audio/combat/more/hit_energy2.mp3",
+          "/audio/combat/more/hit_energy3.mp3",
+          "/audio/combat/more/hit_energy4.mp3"
+        ],
         "volume": 0.45,
         "spatial": true,
         "maxInstances": 15,
@@ -610,7 +862,13 @@
         "pitch": 0.06
       },
       "explosion_small": {
-        "url": "/audio/combat/small_explosion.mp3",
+        "url": [
+          "/audio/combat/small_explosion.mp3",
+          "/audio/combat/more/explosion_small1.mp3",
+          "/audio/combat/more/explosion_small2.mp3",
+          "/audio/combat/more/explosion_small3.mp3",
+          "/audio/combat/more/explosion_small4.mp3"
+        ],
         "volume": 0.6,
         "spatial": true,
         "maxInstances": 10,
@@ -621,7 +879,14 @@
         "clusterRadius": 5
       },
       "explosion_medium": {
-        "url": "/audio/combat/medium_explosion.mp3",
+        "url": [
+          "/audio/combat/medium_explosion.mp3",
+          "/audio/combat/more/explosion_medium1.mp3",
+          "/audio/combat/more/explosion_medium2.mp3",
+          "/audio/combat/more/explosion_medium3.mp3",
+          "/audio/combat/more/explosion_medium4.mp3",
+          "/audio/combat/more/explosion_medium5.mp3"
+        ],
         "volume": 0.6,
         "spatial": true,
         "maxInstances": 8,
@@ -649,7 +914,10 @@
       "attack_naval_gun": {
         "url": [
           "/audio/combat/naval_gun1.mp3",
-          "/audio/combat/naval_gun2.mp3"
+          "/audio/combat/naval_gun2.mp3",
+          "/audio/combat/far/naval_gun1.mp3",
+          "/audio/combat/far/naval_gun2.mp3",
+          "/audio/combat/far/naval_gun3.mp3"
         ],
         "race": "dominion",
         "volume": 0.6,
@@ -1366,7 +1634,11 @@
           "/audio/combat/hit_flesh1.mp3",
           "/audio/combat/hit_flesh2.mp3",
           "/audio/combat/hit_flesh3.mp3",
-          "/audio/combat/hit_flesh4.mp3"
+          "/audio/combat/hit_flesh4.mp3",
+          "/audio/combat/more/hit_flesh1.mp3",
+          "/audio/combat/more/hit_flesh2.mp3",
+          "/audio/combat/more/hit_flesh3.mp3",
+          "/audio/combat/more/hit_flesh4.mp3"
         ],
         "race": "swarm",
         "volume": 0.32,
@@ -2096,53 +2368,6 @@
         "cooldown": 110,
         "priority": "HIGH"
       },
-      "engine_tank": {
-        "url": "/audio/vehicle/engine_tank.mp3",
-        "race": "dominion",
-        "volume": 0.5,
-        "loop": true,
-        "maxInstances": 1,
-        "priority": "CRITICAL"
-      },
-      "engine_buggy": {
-        "url": "/audio/vehicle/engine_buggy.mp3",
-        "race": "dominion",
-        "volume": 0.5,
-        "loop": true,
-        "maxInstances": 1,
-        "priority": "CRITICAL"
-      },
-      "engine_hover": {
-        "url": "/audio/vehicle/engine_hover.mp3",
-        "race": "synthesis",
-        "volume": 0.5,
-        "loop": true,
-        "maxInstances": 1,
-        "priority": "CRITICAL"
-      },
-      "engine_boat": {
-        "url": "/audio/vehicle/engine_boat.mp3",
-        "race": "dominion",
-        "volume": 0.5,
-        "loop": true,
-        "maxInstances": 1,
-        "priority": "CRITICAL"
-      },
-      "engine_jet": {
-        "url": "/audio/vehicle/engine_jet.mp3",
-        "race": "dominion",
-        "volume": 0.5,
-        "loop": true,
-        "maxInstances": 1,
-        "priority": "CRITICAL"
-      },
-      "engine_capital": {
-        "url": "/audio/vehicle/engine_capital.mp3",
-        "volume": 0.5,
-        "loop": true,
-        "maxInstances": 1,
-        "priority": "CRITICAL"
-      },
       "vehicle_skid": {
         "url": "/audio/vehicle/skid.mp3",
         "volume": 0.5,
@@ -2235,6 +2460,634 @@
         "maxInstances": 2,
         "priority": "HIGH",
         "maxDistance": 160
+      },
+      "own_rifle": {
+        "url": [
+          "/audio/own/rifle1.mp3",
+          "/audio/own/rifle2.mp3",
+          "/audio/own/rifle3.mp3",
+          "/audio/own/rifle4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_gatling": {
+        "url": [
+          "/audio/own/gatling1.mp3",
+          "/audio/own/gatling2.mp3",
+          "/audio/own/gatling3.mp3",
+          "/audio/own/gatling4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_cannon": {
+        "url": [
+          "/audio/own/cannon1.mp3",
+          "/audio/own/cannon2.mp3",
+          "/audio/own/cannon3.mp3",
+          "/audio/own/cannon4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_missile": {
+        "url": [
+          "/audio/own/missile1.mp3",
+          "/audio/own/missile2.mp3",
+          "/audio/own/missile3.mp3",
+          "/audio/own/missile4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_laser": {
+        "url": [
+          "/audio/own/laser1.mp3",
+          "/audio/own/laser2.mp3",
+          "/audio/own/laser3.mp3",
+          "/audio/own/laser4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_laser_battery": {
+        "url": [
+          "/audio/own/laser_battery1.mp3",
+          "/audio/own/laser_battery2.mp3",
+          "/audio/own/laser_battery3.mp3",
+          "/audio/own/laser_battery4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_sniper": {
+        "url": [
+          "/audio/own/sniper1.mp3",
+          "/audio/own/sniper2.mp3",
+          "/audio/own/sniper3.mp3",
+          "/audio/own/sniper4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_grenade": {
+        "url": [
+          "/audio/own/grenade1.mp3",
+          "/audio/own/grenade2.mp3",
+          "/audio/own/grenade3.mp3",
+          "/audio/own/grenade4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_flamethrower": {
+        "url": [
+          "/audio/own/flamethrower1.mp3",
+          "/audio/own/flamethrower2.mp3",
+          "/audio/own/flamethrower3.mp3",
+          "/audio/own/flamethrower4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_naval_gun": {
+        "url": [
+          "/audio/own/naval_gun1.mp3",
+          "/audio/own/naval_gun2.mp3",
+          "/audio/own/naval_gun3.mp3",
+          "/audio/own/naval_gun4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_torpedo": {
+        "url": [
+          "/audio/own/torpedo1.mp3",
+          "/audio/own/torpedo2.mp3",
+          "/audio/own/torpedo3.mp3",
+          "/audio/own/torpedo4.mp3"
+        ],
+        "race": "dominion",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_pulse": {
+        "url": [
+          "/audio/own/pulse1.mp3",
+          "/audio/own/pulse2.mp3",
+          "/audio/own/pulse3.mp3",
+          "/audio/own/pulse4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_shredder": {
+        "url": [
+          "/audio/own/shredder1.mp3",
+          "/audio/own/shredder2.mp3",
+          "/audio/own/shredder3.mp3",
+          "/audio/own/shredder4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_beam": {
+        "url": [
+          "/audio/own/beam1.mp3",
+          "/audio/own/beam2.mp3",
+          "/audio/own/beam3.mp3",
+          "/audio/own/beam4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_siege_beam": {
+        "url": [
+          "/audio/own/siege_beam1.mp3",
+          "/audio/own/siege_beam2.mp3",
+          "/audio/own/siege_beam3.mp3",
+          "/audio/own/siege_beam4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_light_bolt": {
+        "url": [
+          "/audio/own/light_bolt1.mp3",
+          "/audio/own/light_bolt2.mp3",
+          "/audio/own/light_bolt3.mp3",
+          "/audio/own/light_bolt4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_psi_bolt": {
+        "url": [
+          "/audio/own/psi_bolt1.mp3",
+          "/audio/own/psi_bolt2.mp3",
+          "/audio/own/psi_bolt3.mp3",
+          "/audio/own/psi_bolt4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_blade": {
+        "url": [
+          "/audio/own/blade1.mp3",
+          "/audio/own/blade2.mp3",
+          "/audio/own/blade3.mp3",
+          "/audio/own/blade4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_phase_blade": {
+        "url": [
+          "/audio/own/phase_blade1.mp3",
+          "/audio/own/phase_blade2.mp3",
+          "/audio/own/phase_blade3.mp3",
+          "/audio/own/phase_blade4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_halo_volley": {
+        "url": [
+          "/audio/own/halo_volley1.mp3",
+          "/audio/own/halo_volley2.mp3",
+          "/audio/own/halo_volley3.mp3",
+          "/audio/own/halo_volley4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_eclipse": {
+        "url": [
+          "/audio/own/eclipse1.mp3",
+          "/audio/own/eclipse2.mp3",
+          "/audio/own/eclipse3.mp3",
+          "/audio/own/eclipse4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_starfall": {
+        "url": [
+          "/audio/own/starfall1.mp3",
+          "/audio/own/starfall2.mp3",
+          "/audio/own/starfall3.mp3",
+          "/audio/own/starfall4.mp3"
+        ],
+        "race": "synthesis",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_acid_spit": {
+        "url": [
+          "/audio/own/acid_spit1.mp3",
+          "/audio/own/acid_spit2.mp3",
+          "/audio/own/acid_spit3.mp3",
+          "/audio/own/acid_spit4.mp3"
+        ],
+        "race": "swarm",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_acid_lob": {
+        "url": [
+          "/audio/own/acid_lob1.mp3",
+          "/audio/own/acid_lob2.mp3",
+          "/audio/own/acid_lob3.mp3",
+          "/audio/own/acid_lob4.mp3"
+        ],
+        "race": "swarm",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_claws": {
+        "url": [
+          "/audio/own/claws1.mp3",
+          "/audio/own/claws2.mp3",
+          "/audio/own/claws3.mp3",
+          "/audio/own/claws4.mp3"
+        ],
+        "race": "swarm",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_impale": {
+        "url": [
+          "/audio/own/impale1.mp3",
+          "/audio/own/impale2.mp3",
+          "/audio/own/impale3.mp3",
+          "/audio/own/impale4.mp3"
+        ],
+        "race": "swarm",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_tusks": {
+        "url": [
+          "/audio/own/tusks1.mp3",
+          "/audio/own/tusks2.mp3",
+          "/audio/own/tusks3.mp3",
+          "/audio/own/tusks4.mp3"
+        ],
+        "race": "swarm",
+        "volume": 0.62,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_spines": {
+        "url": [
+          "/audio/own/spines1.mp3",
+          "/audio/own/spines2.mp3",
+          "/audio/own/spines3.mp3",
+          "/audio/own/spines4.mp3"
+        ],
+        "race": "swarm",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_gnat_bite": {
+        "url": [
+          "/audio/own/gnat_bite1.mp3",
+          "/audio/own/gnat_bite2.mp3",
+          "/audio/own/gnat_bite3.mp3",
+          "/audio/own/gnat_bite4.mp3"
+        ],
+        "race": "swarm",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "own_nibble": {
+        "url": [
+          "/audio/own/nibble1.mp3",
+          "/audio/own/nibble2.mp3",
+          "/audio/own/nibble3.mp3",
+          "/audio/own/nibble4.mp3"
+        ],
+        "race": "swarm",
+        "volume": 0.5,
+        "pitch": 0.035,
+        "maxInstances": 8,
+        "priority": "CRITICAL"
+      },
+      "explosion_large": {
+        "url": [
+          "/audio/combat/more/explosion_large1.mp3",
+          "/audio/combat/more/explosion_large2.mp3",
+          "/audio/combat/more/explosion_large3.mp3",
+          "/audio/combat/more/explosion_large4.mp3"
+        ],
+        "volume": 0.75,
+        "spatial": true,
+        "maxInstances": 5,
+        "cooldown": 35,
+        "priority": "HIGH",
+        "maxDistance": 240,
+        "clusterRadius": 9,
+        "pitch": 0.08
+      },
+      "near_miss": {
+        "url": [
+          "/audio/combat/more/near_miss1.mp3",
+          "/audio/combat/more/near_miss2.mp3",
+          "/audio/combat/more/near_miss3.mp3",
+          "/audio/combat/more/near_miss4.mp3",
+          "/audio/combat/more/near_miss5.mp3"
+        ],
+        "volume": 0.5,
+        "pitch": 0.08,
+        "cooldown": 220,
+        "maxInstances": 3,
+        "priority": "HIGH"
+      },
+      "shell_flyby": {
+        "url": [
+          "/audio/combat/more/shell_flyby1.mp3",
+          "/audio/combat/more/shell_flyby2.mp3",
+          "/audio/combat/more/shell_flyby3.mp3"
+        ],
+        "volume": 0.55,
+        "pitch": 0.08,
+        "cooldown": 100,
+        "maxInstances": 3,
+        "priority": "HIGH"
+      },
+      "reload_tank": {
+        "url": [
+          "/audio/combat/more/reload_tank1.mp3",
+          "/audio/combat/more/reload_tank2.mp3",
+          "/audio/combat/more/reload_tank3.mp3"
+        ],
+        "volume": 0.55,
+        "pitch": 0.08,
+        "cooldown": 100,
+        "maxInstances": 3,
+        "priority": "HIGH"
+      },
+      "engine_scorcher": {
+        "url": "/audio/vehicle/engine_scorcher.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_devastator": {
+        "url": "/audio/vehicle/engine_devastator.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_lancer": {
+        "url": "/audio/vehicle/engine_lancer.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_monolith": {
+        "url": "/audio/vehicle/engine_monolith.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_mariner": {
+        "url": "/audio/vehicle/engine_mariner.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_stingray": {
+        "url": "/audio/vehicle/engine_stingray.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_corsair": {
+        "url": "/audio/vehicle/engine_corsair.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_leviathan": {
+        "url": "/audio/vehicle/engine_leviathan.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_hunter": {
+        "url": "/audio/vehicle/engine_hunter.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_kraken": {
+        "url": "/audio/vehicle/engine_kraken.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_skimmer": {
+        "url": "/audio/vehicle/engine_skimmer.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_prism": {
+        "url": "/audio/vehicle/engine_prism.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_citadel": {
+        "url": "/audio/vehicle/engine_citadel.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_lifter": {
+        "url": "/audio/vehicle/engine_lifter.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_valkyrie": {
+        "url": "/audio/vehicle/engine_valkyrie.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_specter": {
+        "url": "/audio/vehicle/engine_specter.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_dreadnought": {
+        "url": "/audio/vehicle/engine_dreadnought.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_overseer": {
+        "url": "/audio/vehicle/engine_overseer.mp3",
+        "race": "dominion",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_wisp": {
+        "url": "/audio/vehicle/engine_wisp.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_seraph": {
+        "url": "/audio/vehicle/engine_seraph.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_halo": {
+        "url": "/audio/vehicle/engine_halo.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_eclipse": {
+        "url": "/audio/vehicle/engine_eclipse.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
+      },
+      "engine_empyrean": {
+        "url": "/audio/vehicle/engine_empyrean.mp3",
+        "race": "synthesis",
+        "volume": 0.5,
+        "loop": true,
+        "maxInstances": 1,
+        "priority": "CRITICAL"
       }
     },
     "unit": {
@@ -2755,24 +3608,6 @@
         "volume": 0.5,
         "maxInstances": 1,
         "priority": "HIGH"
-      }
-    },
-    "music": {
-      "music_menu": {
-        "url": "/audio/music/menu/main_theme.mp3",
-        "volume": 0.3,
-        "loop": true,
-        "priority": "NORMAL"
-      },
-      "music_victory": {
-        "url": "/audio/music/victory/victory.mp3",
-        "volume": 0.4,
-        "priority": "CRITICAL"
-      },
-      "music_defeat": {
-        "url": "/audio/music/defeat/defeat.mp3",
-        "volume": 0.4,
-        "priority": "CRITICAL"
       }
     },
     "ambient": {

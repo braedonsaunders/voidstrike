@@ -64,6 +64,10 @@ const EAR_HEIGHT = 0.35;
 /** Dozens of these play at once, where voices and alerts are alone. */
 const BATTLEFIELD_VOLUME = 0.4;
 const CLUSTER_TIME_WINDOW = 50;
+const FIELD_VOLUME = 0.75;
+
+const getFieldLine = (group: string, mood: string, index: number): string =>
+  `field_${group}_${mood}_${index + 1}`;
 
 /** Holds back the loudest moments, so that a hundred explosions do not distort. */
 function createLimiter(context: AudioContext): DynamicsCompressorNode {
@@ -193,6 +197,13 @@ class AudioManagerClass {
           add(`voice_${groupId}_${kind}_${i + 1}`, file, voiceVolume)
         );
       }
+      for (const [mood, files] of Object.entries(group.field ?? {})) {
+        files?.forEach((file, i) => {
+          const id = getFieldLine(groupId, mood, i);
+          add(id, file, FIELD_VOLUME);
+          this.soundConfigs.get(id)!.spatial = !group.hasRadio;
+        });
+      }
       // Arriving is worth hearing over the noise of battle
       if (group.ready) add(`voice_${groupId}_ready`, group.ready, voiceVolume + 0.1);
     }
@@ -220,6 +231,16 @@ class AudioManagerClass {
       annoyed: list('annoyed'),
       ready: group?.ready ? [`voice_${voiceGroupId}_ready`] : [],
     };
+  }
+
+  /** What a group of voices shouts at somebody who fights next to them. */
+  public getFieldLines(voiceGroupId: string, mood: string): string[] {
+    const group = this.configLoaded ? audioConfig.getVoiceGroup(voiceGroupId) : undefined;
+    return (group?.field?.[mood] ?? []).map((_, i) => getFieldLine(voiceGroupId, mood, i));
+  }
+
+  public hasRadio(voiceGroupId: string): boolean {
+    return audioConfig.getVoiceGroup(voiceGroupId)?.hasRadio === true;
   }
 
   /**

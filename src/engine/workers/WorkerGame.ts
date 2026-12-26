@@ -474,6 +474,7 @@ export class WorkerGame extends GameCore {
       this.pendingEvents.push({
         type: 'unit:died',
         entityId: data.entityId,
+        playerId: data.playerId,
         position: data.position ?? { x: 0, y: 0 },
         isFlying: data.isFlying ?? false,
         unitType: data.unitType ?? 'unknown',

@@ -1168,9 +1168,13 @@ export class PilotController implements CameraDriver {
     else if (isSpectatorMode()) return;
     else if (action === 'attack' && this.aimed) {
       this.squad.attack(this.aimed.entity, this.aimed.ground);
+      this.bridge.eventBus.emit('pilot:order', { mood: 'charge' });
     } else if (action === 'support') this.callSupport();
-    else if (action === 'lead') this.squad.toggleFollowing(this.heading);
-    else if (action === 'jump') this.jump();
+    else if (action === 'lead') {
+      this.squad.toggleFollowing(this.heading);
+      const { isLeading } = usePilotStore.getState();
+      this.bridge.eventBus.emit('pilot:order', { mood: isLeading ? 'follow' : 'hold' });
+    } else if (action === 'jump') this.jump();
     else if (typeof action === 'object') this.cast(action.ability);
   }
 

@@ -1,7 +1,6 @@
 {
   "$schema": "./music.config.schema.json",
   "_description": "Music system configuration - all music playback is driven by this file",
-
   "categories": {
     "menu": {
       "folder": "/audio/music/menu",
@@ -10,30 +9,81 @@
       "loop": true,
       "crossfadeDuration": 1500
     },
-    "gameplay": {
-      "folder": "/audio/music/gameplay",
-      "description": "Background music during gameplay",
+    "dominion_calm": {
+      "folder": "/audio/music/dominion/calm",
+      "description": "For dominion, while nobody shoots",
       "shuffle": true,
       "loop": true,
-      "crossfadeDuration": 1500
-    }
-  },
-
-  "specialTracks": {
-    "victory": {
-      "url": "/audio/music/victory/victory.mp3",
-      "description": "Plays when the player wins the match",
-      "loop": false,
-      "volume": 1.0
+      "crossfadeDuration": 3500
     },
-    "defeat": {
-      "url": "/audio/music/defeat/defeat.mp3",
-      "description": "Plays when the player loses the match",
-      "loop": false,
-      "volume": 1.0
+    "dominion_battle": {
+      "folder": "/audio/music/dominion/battle",
+      "description": "For dominion, in the middle of a fight",
+      "shuffle": true,
+      "loop": true,
+      "crossfadeDuration": 900
+    },
+    "synthesis_calm": {
+      "folder": "/audio/music/synthesis/calm",
+      "description": "For synthesis, while nobody shoots",
+      "shuffle": true,
+      "loop": true,
+      "crossfadeDuration": 3500
+    },
+    "synthesis_battle": {
+      "folder": "/audio/music/synthesis/battle",
+      "description": "For synthesis, in the middle of a fight",
+      "shuffle": true,
+      "loop": true,
+      "crossfadeDuration": 900
+    },
+    "swarm_calm": {
+      "folder": "/audio/music/swarm/calm",
+      "description": "For swarm, while nobody shoots",
+      "shuffle": true,
+      "loop": true,
+      "crossfadeDuration": 3500
+    },
+    "swarm_battle": {
+      "folder": "/audio/music/swarm/battle",
+      "description": "For swarm, in the middle of a fight",
+      "shuffle": true,
+      "loop": true,
+      "crossfadeDuration": 900
     }
   },
-
+  "specialTracks": {
+    "victory_dominion": {
+      "url": "/audio/music/victory/dominion.mp3",
+      "loop": false,
+      "volume": 1
+    },
+    "defeat_dominion": {
+      "url": "/audio/music/defeat/dominion.mp3",
+      "loop": false,
+      "volume": 1
+    },
+    "victory_synthesis": {
+      "url": "/audio/music/victory/synthesis.mp3",
+      "loop": false,
+      "volume": 1
+    },
+    "defeat_synthesis": {
+      "url": "/audio/music/defeat/synthesis.mp3",
+      "loop": false,
+      "volume": 1
+    },
+    "victory_swarm": {
+      "url": "/audio/music/victory/swarm.mp3",
+      "loop": false,
+      "volume": 1
+    },
+    "defeat_swarm": {
+      "url": "/audio/music/defeat/swarm.mp3",
+      "loop": false,
+      "volume": 1
+    }
+  },
   "defaults": {
     "volume": 0.25,
     "crossfadeDuration": 1500,

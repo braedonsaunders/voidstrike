@@ -3,54 +3,44 @@ import { pilotBody, pilotReadout, usePilotStore } from '@/store/pilotStore';
 import { AudioManager } from './AudioManager';
 
 interface Engine {
-  sound: string;
   /** Pitch at rest and at full speed, compared to the recording. */
   slow: number;
   fast: number;
-  /** Shifts up on the way to full speed, and drops back every time. */
-  gears: number;
   volume: number;
+  /** Shifts up on the way to full speed, and drops back every time. */
+  gears?: number;
   /** Heard when it slides over the ground. */
   skids?: boolean;
 }
 
-const JET: Engine = { sound: 'engine_jet', slow: 0.8, fast: 1.3, gears: 1, volume: 0.7 };
-const HOVER: Engine = { sound: 'engine_hover', slow: 0.8, fast: 1.45, gears: 1, volume: 0.8 };
-const BOAT: Engine = { sound: 'engine_boat', slow: 0.75, fast: 1.35, gears: 1, volume: 0.8 };
-const SHIP: Engine = { ...BOAT, slow: 0.55, fast: 0.9 };
-const CAPITAL: Engine = { sound: 'engine_capital', slow: 0.8, fast: 1.2, gears: 1, volume: 0.9 };
+/** Each has a recording of its own, `engine_<unit>`. Large ones hardly change their pitch. */
+const small = (volume = 0.75): Engine => ({ slow: 0.72, fast: 1.35, volume });
+const large = (volume = 0.9): Engine => ({ slow: 0.85, fast: 1.12, volume });
 
 const ENGINES: Record<string, Engine> = {
-  scorcher: {
-    sound: 'engine_buggy',
-    slow: 0.62,
-    fast: 1.4,
-    gears: 4,
-    volume: 0.75,
-    skids: true,
-  },
-  devastator: { sound: 'engine_tank', slow: 0.7, fast: 1.3, gears: 3, volume: 1, skids: true },
-  lancer: HOVER,
-  monolith: { ...HOVER, slow: 0.55, fast: 0.95 },
-  mariner: BOAT,
-  stingray: BOAT,
-  corsair: SHIP,
-  leviathan: SHIP,
-  hunter: SHIP,
-  kraken: { ...SHIP, slow: 0.65 },
-  skimmer: HOVER,
-  prism: { ...HOVER, slow: 0.6, fast: 1 },
-  citadel: CAPITAL,
-  lifter: JET,
-  valkyrie: JET,
-  specter: { ...JET, slow: 0.9, fast: 1.45 },
-  overseer: { ...JET, slow: 0.95, volume: 0.5 },
-  wisp: { ...HOVER, slow: 1.1, fast: 1.6, volume: 0.45 },
-  seraph: { ...HOVER, slow: 1, fast: 1.7 },
-  eclipse: { ...HOVER, slow: 0.65, fast: 1.1 },
-  dreadnought: CAPITAL,
-  halo: CAPITAL,
-  empyrean: { ...CAPITAL, slow: 0.65, fast: 1 },
+  scorcher: { slow: 0.6, fast: 1.3, gears: 4, volume: 0.75, skids: true },
+  devastator: { slow: 0.72, fast: 1.25, gears: 3, volume: 1, skids: true },
+  lancer: small(),
+  monolith: large(),
+  mariner: small(),
+  stingray: small(0.7),
+  corsair: large(0.8),
+  leviathan: large(),
+  hunter: large(0.7),
+  kraken: small(0.85),
+  skimmer: small(0.7),
+  prism: large(0.75),
+  citadel: large(),
+  lifter: small(0.7),
+  valkyrie: small(0.7),
+  specter: small(0.7),
+  overseer: small(0.5),
+  wisp: small(0.45),
+  seraph: small(0.7),
+  eclipse: large(0.85),
+  dreadnought: large(),
+  halo: large(),
+  empyrean: large(),
 };
 
 const INTERVAL_MS = 33;
@@ -64,12 +54,14 @@ const LOUD_PER_UPDATE = 0.15;
 export class EngineSound {
   private timer: ReturnType<typeof setInterval> | null = null;
   private engine: Engine | null = null;
+  private sound = '';
   private revs = 0;
   private loudness = 0;
 
   public start(unitId: string): void {
     this.stop();
     this.engine = ENGINES[unitId] ?? null;
+    this.sound = `engine_${unitId}`;
     if (!this.engine) return;
     this.revs = this.loudness = 0;
     this.timer = setInterval(() => this.update(), INTERVAL_MS);
@@ -78,7 +70,7 @@ export class EngineSound {
   public stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    if (this.engine) AudioManager.stop(this.engine.sound);
+    if (this.engine) AudioManager.stop(this.sound);
     AudioManager.stop(SKID);
     this.engine = null;
   }
@@ -93,11 +85,11 @@ export class EngineSound {
     }
     const share = Math.min(1.5, pilotReadout.share);
     const effort = pilotReadout.throttle;
-    this.revs += (getRevs(share, engine.gears, effort) - this.revs) * REVS_PER_UPDATE;
+    this.revs += (getRevs(share, engine.gears ?? 1, effort) - this.revs) * REVS_PER_UPDATE;
     const loud = 0.34 + Math.min(1, share) * 0.36 + effort * 0.3;
     this.loudness += (loud - this.loudness) * LOUD_PER_UPDATE;
     const rate = engine.slow + (engine.fast - engine.slow) * this.revs;
-    AudioManager.sustain(engine.sound, this.loudness * engine.volume, rate);
+    AudioManager.sustain(this.sound, this.loudness * engine.volume, rate);
     if (!engine.skids) return;
     const slip = pilotBody.isAirborne ? 0 : pilotBody.slip;
     if (slip > 0.03) AudioManager.sustain(SKID, slip, 0.85 + slip * 0.3);

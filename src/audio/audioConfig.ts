@@ -88,6 +88,10 @@ export interface VoiceGroupConfig {
   /** For somebody who keeps selecting the same unit. */
   annoyed: string[];
   ready?: string;
+  /** What it shouts at somebody who fights next to it in person, by mood. */
+  field?: Partial<Record<string, string[]>>;
+  /** Those with a radio are heard from anywhere. */
+  hasRadio?: boolean;
 }
 
 export interface VoicesConfig {

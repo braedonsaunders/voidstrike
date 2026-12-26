@@ -279,6 +279,7 @@ export interface ProjectileImpactEvent {
 export interface UnitDiedEvent {
   type: 'unit:died';
   entityId: number;
+  playerId?: string;
   position: { x: number; y: number };
   isFlying: boolean;
   unitType: string;
