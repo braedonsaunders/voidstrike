@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { SoundsConfig, VoicesConfig } from '@/audio/audioConfig';
+import type { MusicConfig, SoundsConfig, VoicesConfig } from '@/audio/audioConfig';
 import { RACES } from '@/data/races';
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(`public/${path}`, 'utf8')) as T;
@@ -27,8 +27,12 @@ const isMissing = (url: string): boolean => !existsSync(`public${url}`);
 describe('sounds', () => {
   it('has every file that is mentioned', () => {
     const files = [...definitions.values()].flatMap(({ url }) => url);
-    for (const { basePath, select, move, attack, annoyed, ready } of Object.values(voiceGroups)) {
-      const lines = [...select, ...move, ...attack, ...annoyed, ...(ready ? [ready] : [])];
+    for (const { basePath, select, move, attack, annoyed, ready, field = {} } of Object.values(
+      voiceGroups
+    )) {
+      const shouts = Object.values(field).flatMap((lines) => lines ?? []);
+      const said = [...select, ...move, ...attack, ...annoyed, ...shouts];
+      const lines = [...said, ...(ready ? [ready] : [])];
       files.push(...lines.map((line) => `${basePath}/${line}`));
     }
     expect(files.filter(isMissing)).toEqual([]);
@@ -47,6 +51,30 @@ describe('sounds', () => {
       if (!attackDamage) continue;
       expect(voices.attack.length, unitId).toBeGreaterThan(0);
       expect(definitions.has(audio?.weaponSound ?? ''), unitId).toBe(true);
+    }
+  });
+
+  it('lets somebody of every race shout in all moods at whoever fights in person', () => {
+    const moods = ['charge', 'clear', 'contact', 'follow', 'hold', 'hurt', 'joined', 'kill'];
+    for (const { id } of races) {
+      const speakers = Object.values(voiceGroups).filter(({ race, field }) => race === id && field);
+      expect(speakers.length, id).toBeGreaterThan(0);
+      for (const { field } of speakers) {
+        expect(Object.keys(field!).sort()).toEqual([...moods, 'lost', 'support']);
+      }
+    }
+  });
+
+  it('has calm and battle music, a victory and a defeat for every race', () => {
+    const { categories, specialTracks } = readJson<MusicConfig>('audio/music.config.json');
+    for (const { id } of races) {
+      for (const mood of ['calm', 'battle']) {
+        const { folder } = categories[`${id}_${mood}`];
+        expect(readdirSync(`public${folder}`).length, folder).toBeGreaterThan(2);
+      }
+      for (const end of ['victory', 'defeat']) {
+        expect(isMissing(specialTracks[`${end}_${id}`].url)).toBe(false);
+      }
     }
   });
 

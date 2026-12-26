@@ -24,13 +24,21 @@ import type { WorkerBridge } from '@/engine/workers/WorkerBridge';
 import { RenderStateWorldAdapter } from '@/engine/workers/RenderStateAdapter';
 import { isBattleSimulatorMode } from '@/store/gameSetupStore';
 import { useGameStore } from '@/store/gameStore';
-import { isPiloting, isSteered, type PilotShot } from '@/store/pilotStore';
+import {
+  getPilotedId,
+  isPiloting,
+  isSteered,
+  usePilotStore,
+  type PilotShot,
+} from '@/store/pilotStore';
 import { useUIStore } from '@/store/uiStore';
 import { Announcer } from './Announcer';
 import { AudioManager } from './AudioManager';
 import { MusicPlayer } from './MusicPlayer';
 import { UnitVoices, type VoiceAction } from './UnitVoices';
+import { BattleMusic } from './BattleMusic';
 import { EngineSound, getDodgeSound } from './EngineSound';
+import { FieldVoices, type FieldMood } from './FieldVoices';
 import { WorkSounds } from './WorkSounds';
 
 /** Of help from above, by effect. */
@@ -64,6 +72,12 @@ export interface AudioPlayers {
 }
 
 const WORK_INTERVAL_MS = 100;
+const BEATS_PER_LOOK = 3;
+const GREETING_DELAY_MS = 1400;
+const LONGEST_STREAK = 6;
+/** The next shell goes in after every shot. */
+const AUTOLOADERS = new Set(['devastator', 'kraken', 'leviathan']);
+const RELOAD_DELAY_MS = 420;
 const DEFAULT_WEAPON_SOUND = 'attack_rifle';
 /** Meters from one of the player's buildings to minerals that count as theirs. */
 const BASE_RADIUS = 14;
@@ -103,6 +117,9 @@ export class GameAudio {
   private readonly voices = new UnitVoices();
   private readonly work = new WorkSounds();
   private readonly engine = new EngineSound();
+  private readonly field = new FieldVoices();
+  private readonly music = new BattleMusic();
+  private getFocus: () => Position = () => ({ x: 0, y: 0 });
   private workTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -147,7 +164,15 @@ export class GameAudio {
       );
     });
 
-    this.workTimer = setInterval(() => this.work.update(getFocus()), WORK_INTERVAL_MS);
+    this.getFocus = getFocus;
+    let beats = 0;
+    this.workTimer = setInterval(() => {
+      this.work.update(getFocus());
+      if (++beats % BEATS_PER_LOOK !== 0) return;
+      const seconds = (WORK_INTERVAL_MS * BEATS_PER_LOOK) / 1000;
+      this.field.update(seconds);
+      this.music.update(seconds, isPiloting(), this.getMusicRace());
+    }, WORK_INTERVAL_MS);
   }
 
   public async startMusic(): Promise<void> {
@@ -156,8 +181,14 @@ export class GameAudio {
     MusicPlayer.setVolume(musicVolume);
     MusicPlayer.setMuted(!musicEnabled);
     await MusicPlayer.discoverTracks();
-    if (musicEnabled) await MusicPlayer.play('gameplay');
-    else MusicPlayer.switchToCategory('gameplay');
+    const category = this.music.getCategory(this.getMusicRace());
+    if (musicEnabled) await MusicPlayer.play(category);
+    else MusicPlayer.switchToCategory(category);
+  }
+
+  /** In the simulator, it is that of whoever somebody steers. */
+  private getMusicRace(): string {
+    return usePilotStore.getState().status?.faction ?? this.players.getRace(this.localPlayerId);
   }
 
   public dispose(): void {
@@ -173,6 +204,7 @@ export class GameAudio {
   private subscribeToBattle(): void {
     this.subscribe<CombatAttackEvent>('combat:attack', (attack) => {
       const { attackerId, attackerPos, targetUnitType, targetPos } = attack;
+      this.music.noteShot(attackerPos, this.getFocus());
       const sound =
         UNIT_DEFINITIONS[attackerId]?.audio?.weaponSound ??
         BUILDING_DEFINITIONS[attackerId]?.weaponSound ??
@@ -181,6 +213,10 @@ export class GameAudio {
       if (!isSteered(attack.attackerEntityId)) this.playAt(sound, attackerPos);
       // Projectiles are heard when they arrive
       if (attack.damage > 0) this.playAt(getHitSound(targetUnitType), targetPos);
+      // Bullets that were meant for whoever is out there
+      if (attack.targetId !== undefined && attack.targetId === getPilotedId()) {
+        AudioManager.play('near_miss');
+      }
     });
     this.subscribe<ProjectileImpactEvent>('projectile:impact', (impact) => {
       const { faction, damageType, splashRadius, position } = impact;
@@ -191,7 +227,8 @@ export class GameAudio {
       else if (damageType === 'explosive') this.playAt('explosion_small', position);
       else this.playAt('hit_impact', position);
     });
-    this.subscribe<UnitDiedEvent>('unit:died', ({ unitType, position }) => {
+    this.subscribe<UnitDiedEvent>('unit:died', ({ unitType, position, playerId }) => {
+      this.field.noteDeath(playerId, position);
       this.playAt(UNIT_DEFINITIONS[unitType]?.audio?.deathSound ?? 'death_vehicle', position);
     });
     this.subscribe<AbilityUsedEvent>('ability:used', ({ abilityId, casterId, position }) => {
@@ -324,13 +361,21 @@ export class GameAudio {
   private subscribeToPilot(): void {
     this.subscribe<PilotShot>('pilot:shot', ({ unitId, from, isMelee, hasTarget }) => {
       const weapon = UNIT_DEFINITIONS[unitId]?.audio?.weaponSound ?? DEFAULT_WEAPON_SOUND;
-      const sound = isMelee && !hasTarget ? 'pilot_swing' : weapon;
-      AudioManager.playAt(sound, this.position.set(from.x, from.y, from.z));
+      // Whoever holds it hears it from much closer
+      const own = `own_${weapon.replace('attack_', '')}`;
+      if (isMelee && !hasTarget) AudioManager.play('pilot_swing');
+      else if (AudioManager.getSoundConfig(own)) AudioManager.play(own);
+      else AudioManager.playAt(weapon, this.position.set(from.x, from.y, from.z));
+      if (AUTOLOADERS.has(unitId)) {
+        this.timers.push(setTimeout(() => AudioManager.play('reload_tank'), RELOAD_DELAY_MS));
+      }
     });
     this.subscribe<{ unitId: string; x: number; y: number }>('pilot:step', ({ unitId, x, y }) =>
       this.playAt(getStepSound(unitId), { x, y })
     );
-    this.subscribe<{ unitId: string }>('pilot:enter', ({ unitId }) => {
+    this.subscribe<{ unitId: string; isFirst: boolean }>('pilot:enter', ({ unitId, isFirst }) => {
+      if (isFirst) this.announcer.announce('taken_over');
+      this.timers.push(setTimeout(() => this.field.say('joined'), GREETING_DELAY_MS));
       AudioManager.play(`pilot_enter_${UNIT_DEFINITIONS[unitId]?.faction ?? 'dominion'}`);
       this.engine.start(unitId);
     });
@@ -342,8 +387,18 @@ export class GameAudio {
       AudioManager.play('vehicle_crash', 0.4 + strength * 0.6)
     );
     this.subscribe('pilot:ram', () => AudioManager.play('vehicle_ram'));
-    this.subscribe('pilot:ready', () => AudioManager.play('pilot_support_ready'));
-    this.subscribe('pilot:call', () => AudioManager.play('pilot_support_call'));
+    this.subscribe('pilot:ready', () => {
+      AudioManager.play('pilot_support_ready');
+      this.announcer.announce('support_ready');
+    });
+    this.subscribe('pilot:call', () => {
+      AudioManager.play('pilot_support_call');
+      this.announcer.announce('support_called');
+      this.music.noteBlast();
+      this.timers.push(setTimeout(() => this.field.say('support'), GREETING_DELAY_MS));
+    });
+    this.subscribe<{ mood: FieldMood }>('pilot:order', ({ mood }) => this.field.say(mood));
+    this.subscribe('pilot:died', () => this.announcer.announceLast('signal_lost'));
     this.subscribe<{ type: string; position: Position }>('ability:effect', ({ type, position }) => {
       const sound = SUPPORT_SOUNDS[type];
       if (sound) this.playAt(sound, position);
@@ -358,7 +413,12 @@ export class GameAudio {
     this.subscribe('pilot:focus', () => AudioManager.play('pilot_focus'));
     this.subscribe<{ streak: number }>('pilot:kill', ({ streak }) => {
       AudioManager.play('pilot_kill');
-      if (streak > 1) AudioManager.play('pilot_streak');
+      if (streak > 1) {
+        AudioManager.play('pilot_streak');
+        this.announcer.announce(`streak_${Math.min(streak, LONGEST_STREAK)}`);
+      } else {
+        this.field.say('kill');
+      }
     });
     this.subscribe('pilot:hurt', () => AudioManager.play('pilot_hurt'));
   }
