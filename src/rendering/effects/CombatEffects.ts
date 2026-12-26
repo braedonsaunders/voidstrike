@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { getUnitLook } from '@/data/looks';
-import { getAltitude, getModelRadius, getModelSize, getTurretMuzzle } from '@/data/models';
+import { getAltitude, getModelRadius, getModelSize, getTurretMuzzle, MODELS } from '@/data/models';
 import { BUILDING_DEFINITIONS } from '@/data/buildings/dominion';
 import { UNIT_DEFINITIONS } from '@/data/units/dominion';
 import { getProjectileType, isInstantProjectile } from '@/data/projectiles';
@@ -515,7 +515,8 @@ export class CombatEffects {
     const gun = Math.atan2(-_direction.z, _direction.x);
     const muzzle = getTurretMuzzle(modelId, transform.rotation, gun);
     if (!muzzle) return false;
-    _from.set(x + muzzle.x, this.getHeightAt(x, y) + muzzle.y, y + muzzle.z);
+    const base = this.getHeightAt(x, y) + (MODELS[modelId].hover ?? 0);
+    _from.set(x + muzzle.x, base + muzzle.y, y + muzzle.z);
     _direction.subVectors(_to, _from).normalize();
     return true;
   }

@@ -23,9 +23,11 @@ function readBounds(path: string): { min: number[]; max: number[] } {
   for (const { mesh, scale = [1, 1, 1], translation = [0, 0, 0] } of nodes) {
     if (mesh === undefined) continue;
     const box = accessors[meshes[mesh].primitives[0].attributes.POSITION];
+    // Compressed files may hold shares of the largest 16-bit number instead of meters
+    const unit = box.normalized ? 1 / 32767 : 1;
     for (let i = 0; i < 3; i++) {
-      min[i] = Math.min(min[i], box.min[i] * scale[i] + translation[i]);
-      max[i] = Math.max(max[i], box.max[i] * scale[i] + translation[i]);
+      min[i] = Math.min(min[i], box.min[i] * unit * scale[i] + translation[i]);
+      max[i] = Math.max(max[i], box.max[i] * unit * scale[i] + translation[i]);
     }
   }
   return { min, max };
@@ -36,6 +38,10 @@ const DOMINION_VEHICLES = Object.values(UNIT_DEFINITIONS)
     return faction === 'dominion' && !isBiological && !(id in clipSpeeds);
   })
   .map(({ id }) => id);
+const SYNTHESIS_MACHINES = [
+  ...['sentinel', 'monolith', 'seraph', 'empyrean'],
+  ...['skimmer', 'prism', 'citadel'],
+];
 
 describe('models', () => {
   it('has one for every unit and building', () => {
@@ -91,15 +97,18 @@ describe('models', () => {
     }
   });
 
-  it.each([...DOMINION_VEHICLES, 'devastator_siege'])('%s is the same on both sides', (id) => {
-    const { min, max } = readBounds(`public/models/units/${id}.glb`);
-    expect(max[2]).toBeCloseTo(-min[2], 2);
-    // Trails and seats are shares of the length, from the middle
-    expect(max[0]).toBeCloseTo(-min[0], 1);
-    expect(max[2] - min[2]).toBeCloseTo(getModelSize(id).width, 1);
-    expect(max[0] - min[0]).toBeCloseTo(getModelSize(id).length, 1);
-    expect(MODELS[id].machine?.turret?.pivot[1] ?? 0).toBe(0);
-  });
+  it.each([...DOMINION_VEHICLES, 'devastator_siege', ...SYNTHESIS_MACHINES])(
+    '%s is the same on both sides',
+    (id) => {
+      const { min, max } = readBounds(`public/models/units/${id}.glb`);
+      expect(max[2]).toBeCloseTo(-min[2], 2);
+      // Trails and seats are shares of the length, from the middle
+      expect(max[0]).toBeCloseTo(-min[0], 1);
+      expect(max[2] - min[2]).toBeCloseTo(getModelSize(id).width, 1);
+      expect(max[0] - min[0]).toBeCloseTo(getModelSize(id).length, 1);
+      expect(MODELS[id].machine?.turret?.pivot[1] ?? 0).toBe(0);
+    }
+  );
 
   it('lets shots leave a turret at the end of its barrel, wherever the hull points', () => {
     const [pivot] = MODELS.devastator.machine!.turret!.pivot;

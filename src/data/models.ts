@@ -65,7 +65,7 @@ export interface Machine {
     barrelFrom: number;
     /** The model has its barrel at the back. */
     facesBack?: boolean;
-    /** Where shots leave it, in meters: how far from the pivot, and above the ground. */
+    /** Where shots leave it, in meters: how far from the pivot, and above its feet. */
     muzzle?: { reach: number; up: number };
   };
   /** Keeps turning, like a radar dish. Masts further from the pivot than `reach` stand still. */
@@ -220,7 +220,15 @@ export const MODELS: Record<string, ModelSpec> = {
     hover: 0.45,
     trails: [{ type: 'dust', points: both(-0.3, 0.02, 0.35), perSecond: 7, scale: 0.9 }],
   },
-  monolith: { kind: 'units', hover: 0.5, pulse: { amount: 0.35, speed: 0.4 } },
+  monolith: {
+    kind: 'units',
+    hover: 0.5,
+    pulse: { amount: 0.35, speed: 0.4 },
+    // All of it turns, until its eye looks at the target
+    machine: {
+      turret: { above: 0.001, pivot: [0, 0], barrelFrom: 9, muzzle: { reach: 1.75, up: 1.52 } },
+    },
+  },
   wisp: { kind: 'units', altitude: 2.6, pulse: { amount: 0.4, speed: 0.6 } },
   skimmer: { kind: 'units', hover: 0.05, trails: wake(0.9) },
   prism: { kind: 'units', hover: -0.22, pulse: { amount: 0.4, speed: 0.5 }, trails: wake(1.3) },
@@ -236,7 +244,7 @@ export const MODELS: Record<string, ModelSpec> = {
     kind: 'units',
     altitude: 5.6,
     pulse: { amount: 0.25, speed: 0.35 },
-    trails: jet([...both(-0.46, 0.35, 0.08), ...both(-0.4, 0.3, 0.16)], 0.95),
+    trails: jet([...both(-0.47, 0.27, 0.1), [-0.47, 0.27, 0]], 0.95),
   },
   halo: {
     kind: 'units',
